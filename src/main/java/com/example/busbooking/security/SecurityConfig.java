@@ -50,7 +50,7 @@ public class SecurityConfig {
         cors.setAllowedOrigins(origins);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
-        cors.setExposedHeaders(List.of("Retry-After"));
+        cors.setExposedHeaders(List.of("Retry-After", "Date"));
         cors.setAllowCredentials(false);
         // Browsers cache each preflight this long (Chromium caps it at 2 h); fewer OPTIONS round trips.
         cors.setMaxAge(7200L);

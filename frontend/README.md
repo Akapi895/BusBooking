@@ -27,6 +27,12 @@ docker exec -i busbooking-db psql -U busbooking_user -d busbooking_dev_fresh < l
 | Đăng ký → OTP (Mailpit http://localhost:8026) → đăng nhập | `POST /api/auth/register`, `/verify-email`, `/login`, `GET /api/auth/me` |
 | Thử tải đồng thời | fires N `POST /api/bookings` at once on one trip, then checks seats before − successes = seats after |
 
+## Tests
+
+Run `node --test frontend/app.test.cjs` from the repository root (Node.js 22 or newer).
+These tests exercise booking retries, hold expiry, replayed booking states and confirmation errors without a backend or extra packages; CI runs them too.
+The countdown reads `holdExpiresAt` as Vietnam time and uses HTTP `Date` to avoid client clock skew. If that header is unavailable, it falls back to the client clock. The backend always decides whether a hold can still be confirmed.
+
 ## Notes
 
 - JWT is kept in `sessionStorage`; fine for a demo, not for production.

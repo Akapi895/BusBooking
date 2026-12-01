@@ -1,0 +1,206 @@
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { test } = require('node:test');
+const vm = require('node:vm');
+
+const source = readFileSync(`${__dirname}/app.js`, 'utf8');
+const serverDate = 'Tue, 01 Dec 2026 03:05:00 GMT';
+const booking = {
+  id: 7, bookingCode: 'BK-7', tripId: 1, quantity: 2, totalAmount: 200000,
+  status: 'HELD', bookedAt: '2026-12-01T10:00:00', holdExpiresAt: '2026-12-01T10:10:00',
+};
+
+async function page(apiOrigin = '') {
+  const elements = new Map();
+  const intervals = new Map();
+  const requests = [];
+  let elapsed = 0;
+  let wallTime = Date.parse('2030-01-01T00:00:00Z'); // A deliberately wrong client clock.
+  let nextId = 0;
+  const element = (selector) => {
+    if (!elements.has(selector)) elements.set(selector, {
+      hidden: true, disabled: false, textContent: '', value: '', values: {}, listeners: new Map(),
+      classList: { toggle() {} }, querySelector: (s) => element(`${selector} ${s}`),
+      addEventListener(type, listener) { this.listeners.set(type, listener); },
+      close() { this.open = false; this.listeners.get('close')?.(); },
+    });
+    return elements.get(selector);
+  };
+  class ClientDate extends Date { static now() { return wallTime; } }
+  const context = vm.createContext({
+    Date: ClientDate, performance: { now: () => elapsed }, crypto: require('node:crypto').webcrypto,
+    document: { querySelector: element, querySelectorAll: () => [] },
+    sessionStorage: { getItem: () => null }, window: { BUSBOOKING_API: apiOrigin, scrollTo() {} },
+    FormData: class { constructor(form) { this.form = form; } [Symbol.iterator]() { return Object.entries(this.form.values)[Symbol.iterator](); } },
+    URLSearchParams, Uint8Array, setTimeout: () => ++nextId, clearTimeout() {},
+    setInterval: (fn) => { intervals.set(++nextId, fn); return nextId; },
+    clearInterval: (id) => intervals.delete(id),
+    fetch: async (url, options) => {
+      requests.push({ url, ...options });
+      if (url === apiOrigin + '/api/bookings' || url.endsWith('/confirm')) return response(url, options);
+      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+    },
+  });
+  let response = () => ({
+    status: 201, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ ...booking }),
+  });
+  element('#book-form').quantity = element('#quantity');
+  vm.runInContext(source, context);
+  await new Promise(setImmediate); // Let the application's boot requests finish.
+  vm.runInContext("bookingTrip = { origin: 'Hà Nội', destination: 'Hải Phòng', departureTime: '2026-12-02T10:00:00' }", context);
+  element('#book-form').values = { tripId: '1', passengerName: 'Test User', passengerPhone: '0900000000', quantity: '2' };
+  return {
+    element, intervals, requests,
+    respond(fn) { response = fn; },
+    run(code) { return vm.runInContext(code, context); },
+    advance(ms) { elapsed += ms; for (const fn of [...intervals.values()]) fn(); },
+    changeClock(ms) { wallTime += ms; },
+    async submit() {
+      await element('#book-form').listeners.get('submit')({
+        submitter: { value: 'ok', disabled: false }, target: element('#book-form'), preventDefault() {},
+      });
+    },
+    async confirm() {
+      const event = { currentTarget: element('#hold-confirm') };
+      const result = event.currentTarget.listeners.get('click')(event);
+      event.currentTarget = null; // Browsers clear currentTarget when event dispatch returns.
+      await result;
+    },
+    hold(value = booking) { context.bookingFixture = value; vm.runInContext('startHold(bookingFixture)', context); },
+  };
+}
+
+test('a lost booking response is retried with the same key and only the remaining hold time', async () => {
+  const p = await page();
+  p.respond(() => { throw new TypeError('Network error'); });
+  await p.submit();
+  p.respond(() => ({ status: 201, ok: true, headers: new Headers({ Date: serverDate }), json: async () => booking }));
+  await p.submit();
+  const requests = p.requests.filter((r) => r.url === '/api/bookings');
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].headers['Idempotency-Key'], requests[1].headers['Idempotency-Key']);
+  assert.equal(p.element('#hold-countdown').textContent, '05:00');
+  assert.equal(p.element('#hold-confirm').disabled, false);
+  assert.equal(p.element('#book-hold').hidden, false);
+  p.changeClock(86400000);
+  p.advance(1000);
+  assert.equal(p.element('#hold-countdown').textContent, '04:59');
+});
+
+test('time spent reading the response is deducted from the hold', async () => {
+  const p = await page();
+  p.respond(() => ({
+    status: 201, ok: true, headers: new Headers({ Date: serverDate }),
+    json: async () => { p.advance(2000); return booking; },
+  }));
+  await p.submit();
+  assert.equal(p.element('#hold-countdown').textContent, '04:58');
+});
+
+test('the configured backend origin is preserved and its Date anchors the countdown', async () => {
+  const p = await page('https://api.example');
+  await p.submit();
+  assert.ok(p.requests.every((r) => r.url.startsWith('https://api.example/api/')));
+  assert.equal(p.element('#hold-countdown').textContent, '05:00');
+});
+
+test('without HTTP Date a correctly set client clock still respects the Vietnam expiry', async () => {
+  const p = await page();
+  p.run('serverTime = null');
+  p.changeClock(Date.parse(serverDate) - Date.parse('2030-01-01T00:00:00Z'));
+  p.hold();
+  assert.equal(p.element('#hold-countdown').textContent, '05:00');
+});
+
+test('a hold expires at its deadline, disables both actions and stops its timer', async () => {
+  const p = await page();
+  await p.submit();
+  p.advance(300000);
+  assert.equal(p.element('#hold-countdown').textContent, '00:00');
+  assert.equal(p.element('#hold-confirm').disabled, true);
+  assert.equal(p.element('#hold-release').disabled, true);
+  assert.equal(p.intervals.size, 0);
+});
+
+test('a new hold re-enables actions after the previous hold expired', async () => {
+  const p = await page();
+  await p.submit();
+  p.advance(300000);
+  p.hold({ ...booking, holdExpiresAt: '2026-12-01T10:15:00' });
+  assert.equal(p.element('#hold-confirm').disabled, false);
+  assert.equal(p.element('#hold-release').disabled, false);
+  assert.equal(p.element('#hold-countdown').textContent, '05:00');
+});
+
+for (const holdExpiresAt of ['2026-12-01T10:05:00', 'invalid', null]) {
+  test(`an already lapsed or invalid hold cannot start a countdown (${holdExpiresAt})`, async () => {
+    const p = await page();
+    p.hold({ ...booking, holdExpiresAt });
+    assert.equal(p.element('#hold-countdown').textContent, '00:00');
+    assert.equal(p.element('#hold-confirm').disabled, true);
+    assert.equal(p.intervals.size, 0);
+  });
+}
+
+test('replaying a confirmed booking shows success and clears any previous hold timer', async () => {
+  const p = await page();
+  await p.submit();
+  p.hold({ ...booking, status: 'CONFIRMED', holdExpiresAt: null });
+  assert.equal(p.element('#book-done').hidden, false);
+  assert.equal(p.element('#book-hold').hidden, true);
+  assert.equal(p.element('#done-code').textContent, 'BK-7');
+  assert.equal(p.intervals.size, 0);
+});
+
+for (const status of ['EXPIRED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED']) {
+  test(`replaying a ${status} booking opens history instead of offering confirmation`, async () => {
+    const p = await page();
+    await p.submit();
+    p.hold({ ...booking, status, holdExpiresAt: null });
+    assert.equal(p.element('#book-dialog').open, false);
+    assert.equal(p.element('#view-bookings').hidden, false);
+    assert.match(p.element('#toast').textContent, /BK-7/);
+    assert.equal(p.intervals.size, 0);
+  });
+}
+
+test('a transient confirmation failure allows retry after event dispatch has ended', async () => {
+  const p = await page();
+  await p.submit();
+  p.respond(() => ({ status: 503, ok: false, headers: new Headers({ Date: serverDate }), json: async () => ({ message: 'Please retry' }) }));
+  await p.confirm();
+  assert.equal(p.element('#hold-confirm').disabled, false);
+  assert.equal(p.element('#toast').textContent, 'Please retry');
+});
+
+test('a failed confirmation cannot re-enable a hold that expired while awaiting the response', async () => {
+  const p = await page();
+  await p.submit();
+  p.respond(() => {
+    p.advance(300000);
+    return { status: 503, ok: false, headers: new Headers({ Date: serverDate }), json: async () => ({ message: 'Please retry' }) };
+  });
+  await p.confirm();
+  assert.equal(p.element('#hold-confirm').disabled, true);
+  assert.equal(p.intervals.size, 0);
+});
+
+test('the server rejecting an expired hold stops the countdown immediately', async () => {
+  const p = await page();
+  await p.submit();
+  p.respond(() => ({ status: 409, ok: false, headers: new Headers({ Date: serverDate }), json: async () => ({ code: 'HOLD_EXPIRED' }) }));
+  await p.confirm();
+  assert.equal(p.element('#hold-confirm').disabled, true);
+  assert.equal(p.element('#hold-countdown').textContent, '00:00');
+  assert.equal(p.intervals.size, 0);
+});
+
+test('a successful confirmation shows the booking code and stops the countdown', async () => {
+  const p = await page();
+  await p.submit();
+  p.respond(() => ({ status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ ...booking, status: 'CONFIRMED', holdExpiresAt: null }) }));
+  await p.confirm();
+  assert.equal(p.element('#book-done').hidden, false);
+  assert.equal(p.element('#done-code').textContent, 'BK-7');
+  assert.equal(p.intervals.size, 0);
+});

@@ -20,6 +20,7 @@ const chip = (s) => `<span class="chip ${STATUS[s]?.[1] ?? ''}">${esc(STATUS[s]?
 // Demo only: token in sessionStorage is readable by any script on the page.
 let token = sessionStorage.getItem('token');
 let me = null;
+let serverTime = null;
 // '' + '/api' locally (same origin); the backend's own URL on Render, which saves the static-site hop.
 const API = (window.BUSBOOKING_API || '') + '/api';
 
@@ -29,6 +30,8 @@ async function api(path, { method = 'GET', body, idempotencyKey } = {}) {
   if (token) headers.Authorization = 'Bearer ' + token;
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
   const res = await fetch(API + path, { method, headers, body: body && JSON.stringify(body) });
+  const date = Date.parse(res.headers.get('Date'));
+  if (Number.isFinite(date)) serverTime = { date, receivedAt: performance.now() };
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
     if (res.status === 401 && token) logout();
@@ -255,28 +258,43 @@ $('#go-bookings').addEventListener('click', () => { $('#book-dialog').close(); s
 // ---------- Seat hold: HELD until confirmed, or EXPIRED after the deadline ----------
 const bookStep = (name) => ['step', 'hold', 'done'].forEach((s) => ($('#book-' + s).hidden = s !== name));
 let heldBooking = null;
+let holdDeadline = 0;
 
 function startHold(b) {
+  clearInterval(startHold.timer);
+  heldBooking = null;
+  if (b.status === 'CONFIRMED') return showDone(b);
+  if (b.status !== 'HELD') {
+    $('#book-dialog').close();
+    toast(`Vé ${b.bookingCode}: ${STATUS[b.status]?.[0] ?? b.status}.`);
+    return show('bookings');
+  }
   heldBooking = b;
-  // Count down from the server's own hold length, so browser clock and timezone don't matter.
-  const deadline = Date.now() + (new Date(b.holdExpiresAt) - new Date(b.bookedAt));
+  const now = performance.now();
+  // API wall-clock timestamps are Vietnam time; HTTP Date anchors the countdown across retries and clock changes.
+  // shortcut: without HTTP Date, use the browser clock; add server time to the API if a proxy strips that header.
+  const serverNow = serverTime ? serverTime.date + now - serverTime.receivedAt : Date.now();
+  holdDeadline = now + Date.parse(b.holdExpiresAt + '+07:00') - serverNow;
   $('#hold-total').textContent = `${b.quantity} ghế · ${money(b.totalAmount)}`;
   $('#hold-confirm').disabled = false;
+  $('#hold-release').disabled = false;
   $('#hold-note').textContent = 'Xác nhận trước khi hết giờ, nếu không ghế sẽ được trả lại cho chuyến.';
-  clearInterval(startHold.timer);
   const tick = () => {
-    const left = Math.max(0, Math.round((deadline - Date.now()) / 1000));
+    const left = Math.max(0, Math.ceil((holdDeadline - performance.now()) / 1000));
     $('#hold-countdown').textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
-    if (left === 0) { clearInterval(startHold.timer); holdLapsed(); }
+    if (!Number.isFinite(left) || left === 0) { clearInterval(startHold.timer); holdLapsed(); }
   };
-  tick();
   startHold.timer = setInterval(tick, 1000);
+  tick();
   bookStep('hold');
 }
 
 function holdLapsed() {
+  clearInterval(startHold.timer);
+  $('#hold-countdown').textContent = '00:00';
   $('#hold-confirm').disabled = true;
-  $('#hold-note').textContent = 'Hết thời gian giữ chỗ, ghế đã được trả lại. Chọn chuyến để đặt lại.';
+  $('#hold-release').disabled = true;
+  $('#hold-note').textContent = 'Đã hết thời gian giữ chỗ. Chọn chuyến để đặt lại.';
 }
 
 function showDone(b) {
@@ -287,14 +305,19 @@ function showDone(b) {
 }
 
 const confirmBooking = (id) => api(`/bookings/${id}/confirm`, { method: 'POST' }).catch((err) => {
-  if (err.status === 409) throw new Error('Hết thời gian giữ chỗ, ghế đã được trả lại. Vui lòng đặt lại.');
+  if (err.status === 409) throw new Error('Hết thời gian giữ chỗ. Vui lòng đặt lại.');
   throw err;
 });
 
 $('#hold-confirm').addEventListener('click', async (e) => {
-  e.currentTarget.disabled = true;
+  const button = e.currentTarget;
+  button.disabled = true;
   try { showDone(await confirmBooking(heldBooking.id)); }
-  catch (err) { toast(err.message, true); if (/Hết thời gian/.test(err.message)) holdLapsed(); else e.currentTarget.disabled = false; }
+  catch (err) {
+    toast(err.message, true);
+    if (/Hết thời gian/.test(err.message) || !Number.isFinite(holdDeadline) || performance.now() >= holdDeadline) holdLapsed();
+    else button.disabled = false;
+  }
 });
 
 $('#hold-release').addEventListener('click', async () => {

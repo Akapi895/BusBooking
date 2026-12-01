@@ -260,6 +260,10 @@ class AuthHttpIntegrationTest {
 
     @Test
     void corsPreflightIsAllowlistedAndDeniedOriginsGetJson403() throws Exception {
+        mvc.perform(get("/api/locations").header("Origin", "https://client.example"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Access-Control-Expose-Headers", containsString("Date")))
+                .andExpect(header().string("Access-Control-Expose-Headers", containsString("Retry-After")));
         mvc.perform(options("/api/auth/login").header("Origin", "https://client.example")
                         .header("Access-Control-Request-Method", "POST")
                         .header("Access-Control-Request-Headers", "authorization,content-type"))
