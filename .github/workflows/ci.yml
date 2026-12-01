@@ -55,6 +55,7 @@ jobs:
           node-version: '22'
           package-manager-cache: false
       - run: node --check frontend/app.js
+      - run: node --test frontend/app.test.cjs
 
   docker-image:
     runs-on: ubuntu-latest
