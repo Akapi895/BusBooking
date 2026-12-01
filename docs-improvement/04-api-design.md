@@ -16,7 +16,7 @@
 
 Các mã HTTP thường gặp: `200` (đọc/cập nhật/xác nhận/hủy mềm thành công), `201` (tạo), `202` (tiếp nhận yêu cầu), `204` (thành công không body), `400` (đầu vào không hợp lệ), `401` (chưa xác thực), `403` (không đủ quyền), `404` (không tìm thấy), `409` (xung đột nghiệp vụ), `429` (vượt giới hạn tần suất, có `Retry-After`), `503` (tạm thời không phục vụ được: quá tải đặt vé, DB/Redis tạm lỗi — có `Retry-After`; hoặc dịch vụ email không khả dụng). Mã và body cụ thể phải theo controller/handler; OpenAPI hiện ghi sai `200` thay vì `201` cho POST Admin Location/Operator/Route/Vehicle.
 
-Header đáng chú ý: mọi response của `/api/auth/**` và `PUT /api/users/me/password` có `Cache-Control: no-store`; `POST /api/bookings` nhận header tùy chọn `Idempotency-Key` (mục 4.3.4); CORS cho phép header `Authorization`, `Content-Type`, `Idempotency-Key` và cho trình duyệt đọc `Retry-After`.
+Header đáng chú ý: mọi response của `/api/auth/**` và `PUT /api/users/me/password` có `Cache-Control: no-store`; `POST /api/bookings` nhận header tùy chọn `Idempotency-Key` (mục 4.3.4); CORS cho phép header `Authorization`, `Content-Type`, `Idempotency-Key` và cho trình duyệt đọc `Retry-After`, `Date` (đồng bộ đếm ngược giữ ghế với thời gian server).
 
 ## 4.2. Danh sách các API đã triển khai
 
