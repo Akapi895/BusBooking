@@ -74,9 +74,13 @@ Giới hạn còn lại: đặt vé cho một chuyến đông khách bị nghẽ
 - Khách chưa đăng nhập chọn chuyến thì được đưa sang đăng nhập, sau đó quay lại đặt đúng chuyến đó. Thông tin hành khách điền sẵn từ tài khoản. Đặt xong hiện mã vé.
 - Profile `dev` nạp dữ liệu mẫu qua Flyway ([`R__demo_catalogue.sql`](../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [`R__dev_seed_data.sql`](../src/main/resources/db/seed/R__dev_seed_data.sql)): khoảng 13.600 chuyến, 152 tài khoản và 2.300 vé.
 
-### Chưa làm
+### Làm sau mốc Phase 2
 
-Prometheus và Grafana (mới có Actuator), giữ ghế tạm `HELD` → `CONFIRMED`, và đo tải kéo dài với 3 instance như [kế hoạch](07-optimization-team-plan.md).
+Ba hạng mục còn thiếu ở mốc Phase 2 so với [kế hoạch](07-optimization-team-plan.md) đã được bổ sung trên nhánh `dev` (commit `f02c777`):
+
+- Prometheus, Grafana và postgres-exporter: `compose.yaml` profile `metrics`, cấu hình trong [`deploy/observability/`](../deploy/observability/).
+- Giữ ghế tạm `HELD` → `CONFIRMED`, hold quá hạn chuyển `EXPIRED` và trả ghế: migration V26, `BookingService`.
+- Đo tải kéo dài 30 phút với 1 và 3 backend: xem [kết quả soak](../load-tests/README.md#đo-tải-dài-30-phút-1-và-3-backend), dữ liệu gốc trong [`load-tests/results/soak/`](../load-tests/results/soak/).
 
 Số liệu hiệu năng đo trên một máy local, ba lượt cho mỗi bản.
 
