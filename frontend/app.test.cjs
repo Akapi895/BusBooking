@@ -10,8 +10,9 @@ const booking = {
   status: 'HELD', bookedAt: '2026-12-01T10:00:00', holdExpiresAt: '2026-12-01T10:10:00',
 };
 
-async function page(apiOrigin = '') {
+async function page(apiOrigin = '', hostname = 'localhost') {
   const elements = new Map();
+  const demoNotes = [{ hidden: true }, { hidden: true }];
   const intervals = new Map();
   const requests = [];
   let elapsed = 0;
@@ -29,8 +30,8 @@ async function page(apiOrigin = '') {
   class ClientDate extends Date { static now() { return wallTime; } }
   const context = vm.createContext({
     Date: ClientDate, performance: { now: () => elapsed }, crypto: require('node:crypto').webcrypto,
-    document: { querySelector: element, querySelectorAll: () => [] },
-    sessionStorage: { getItem: () => null }, window: { BUSBOOKING_API: apiOrigin, scrollTo() {} },
+    document: { querySelector: element, querySelectorAll: (s) => (s === '.demo-note' ? demoNotes : []) },
+    sessionStorage: { getItem: () => null }, window: { BUSBOOKING_API: apiOrigin, location: { hostname }, scrollTo() {} },
     FormData: class { constructor(form) { this.form = form; } [Symbol.iterator]() { return Object.entries(this.form.values)[Symbol.iterator](); } },
     URLSearchParams, Uint8Array, setTimeout: () => ++nextId, clearTimeout() {},
     setInterval: (fn) => { intervals.set(++nextId, fn); return nextId; },
@@ -50,7 +51,7 @@ async function page(apiOrigin = '') {
   vm.runInContext("bookingTrip = { origin: 'Hà Nội', destination: 'Hải Phòng', departureTime: '2026-12-02T10:00:00' }", context);
   element('#book-form').values = { tripId: '1', passengerName: 'Test User', passengerPhone: '0900000000', quantity: '2' };
   return {
-    element, intervals, requests,
+    element, demoNotes, intervals, requests,
     respond(fn) { response = fn; },
     run(code) { return vm.runInContext(code, context); },
     advance(ms) { elapsed += ms; for (const fn of [...intervals.values()]) fn(); },
@@ -203,4 +204,20 @@ test('a successful confirmation shows the booking code and stops the countdown',
   assert.equal(p.element('#book-done').hidden, false);
   assert.equal(p.element('#done-code').textContent, 'BK-7');
   assert.equal(p.intervals.size, 0);
+});
+
+test('Mailpit demo notes are hidden by default in HTML and shown only on local loopback without remote API', async () => {
+  const html = readFileSync(`${__dirname}/index.html`, 'utf8');
+  const noteTags = html.match(/<[^>]*demo-note[^>]*>/g) ?? [];
+  assert.equal(noteTags.length, 2);
+  assert.ok(noteTags.every((tag) => /\bhidden\b/.test(tag)));
+
+  const local = await page('', 'localhost');
+  assert.ok(local.demoNotes.every((el) => el.hidden === false));
+
+  const cloud = await page('', 'busbooking.example');
+  assert.ok(cloud.demoNotes.every((el) => el.hidden === true));
+
+  const remoteApiOnLocalhost = await page('https://api.example', 'localhost');
+  assert.ok(remoteApiOnLocalhost.demoNotes.every((el) => el.hidden === true));
 });

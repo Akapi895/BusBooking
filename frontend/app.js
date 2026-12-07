@@ -21,7 +21,6 @@ const chip = (s) => `<span class="chip ${STATUS[s]?.[1] ?? ''}">${esc(STATUS[s]?
 let token = sessionStorage.getItem('token');
 let me = null;
 let serverTime = null;
-// '' + '/api' locally (same origin); the backend's own URL on Render, which saves the static-site hop.
 const API = (window.BUSBOOKING_API || '') + '/api';
 
 async function api(path, { method = 'GET', body, idempotencyKey } = {}) {
@@ -511,5 +510,7 @@ onSubmit($('#reset-form'), async (d, form) => {
 });
 
 // ---------- Boot ----------
+const isLocalDemo = !window.BUSBOOKING_API && ['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location?.hostname);
+document.querySelectorAll('.demo-note').forEach((el) => (el.hidden = !isLocalDemo));
 loadLocations();
 refreshUser().then(() => show('search'));
