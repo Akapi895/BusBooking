@@ -40,6 +40,7 @@ Khi tranh ghế, Phase 2 từ chối sớm bằng `503` thay vì xếp hàng ch�
 - Gửi lại cùng `Idempotency-Key` không tạo booking trùng và chỉ trừ ghế một lần. Cùng key với nội dung khác bị từ chối.
 - Không bán quá số ghế. Ràng buộc DB chặn một xe bị xếp hai chuyến trùng giờ (V18). Không đặt được chuyến đã khởi hành. Chuyến tự chuyển `SCHEDULED` → `IN_PROGRESS` → `COMPLETED`.
 - Hủy vé lặp lại chỉ hoàn ghế một lần. Khách hủy được tới trước giờ khởi hành 30 phút, admin hủy được tới lúc xe chạy.
+- Giữ ghế tạm trước khi xác nhận (`HELD` → `CONFIRMED`, V26); hết hạn tự chuyển `EXPIRED` và trả lại ghế.
 - Khi admin hủy chuyến, các vé đã xác nhận chuyển sang `REFUND_PENDING` và khách nhận email thông báo. Admin hoàn tiền bên ngoài hệ thống rồi đánh dấu vé `REFUNDED` (V25).
 - SMTP lỗi không làm đăng ký thất bại: email được gửi lại qua outbox, và mã OTP đã gửi trước đó vẫn dùng được khi lần gửi mới lỗi.
 - Quá tải trả `503` kèm `Retry-After` thay vì treo kết nối.
@@ -58,14 +59,14 @@ Khi tranh ghế, Phase 2 từ chối sớm bằng `503` thay vì xếp hàng ch�
 
 Backend không giữ trạng thái nên chạy được nhiều instance sau Nginx. Rate limit (Redis) và các outbox (`SKIP LOCKED`) vẫn đúng khi nhiều instance cùng chạy.
 
-Giới hạn còn lại: đặt vé cho một chuyến đông khách bị nghẽn ở khóa dòng của chuyến đó trong PostgreSQL. Thêm backend không làm phần này nhanh hơn: giới hạn xử lý cùng lúc tính riêng cho từng instance, nên mỗi backend thêm vào lại đưa thêm yêu cầu vào chờ cùng một khóa. Chưa có phép đo nhiều instance nào có dữ liệu gốc trong repo. Các số của [lượt chạy thử với một và hai backend](#lượt-chạy-thử-với-một-và-hai-backend) chỉ có trong tài liệu này, mỗi cấu hình một mẫu.
+Giới hạn còn lại: đặt vé cho một chuyến đông khách bị nghẽn ở khóa dòng của chuyến đó trong PostgreSQL. Thêm backend không làm phần này nhanh hơn: giới hạn xử lý cùng lúc tính riêng cho từng instance, nên mỗi backend thêm vào lại đưa thêm yêu cầu vào chờ cùng một khóa. Với tải hỗn hợp 300 VU trong 30 phút (soak 1 vs 3 backend tại [`load-tests/results/soak/1-backend/summary.json`](../load-tests/results/soak/1-backend/summary.json) và [`load-tests/results/soak/3-backend/summary.json`](../load-tests/results/soak/3-backend/summary.json)), p95 tổng giảm từ 69 ms xuống 32 ms (`GET /api/trips?filter` từ 59 ms xuống 21 ms) với 0 lỗi ngoài dự kiến và 0 sai lệch ghế/tiền (`oracle: PASS`). Các số của [lượt chạy thử với một và hai backend](#lượt-chạy-thử-với-một-và-hai-backend) bên dưới là bài thử tranh ghế riêng trên một chuyến duy nhất.
 
 ### Khả năng bảo trì và vận hành
 
-- CI ([`ci.yml`](../.github/workflows/ci.yml)) chạy test với PostgreSQL 16 và Redis 7. Số phương thức test tăng từ 282 lên 317, không gồm 3 smoke test `*IT` chạy riêng.
+- CI ([`ci.yml`](../.github/workflows/ci.yml)) chạy test với PostgreSQL 16 và Redis 7. Số phương thức test JUnit tăng từ 282 lên 327 (không gồm 3 smoke test `*IT` chạy riêng), cộng thêm 19 test frontend (`frontend/app.test.cjs`).
 - Có test nâng cấp Flyway từ V16 (`FlywayUpgradeIntegrationTest`) và bước quét constant pool kiểm tra code nghiệp vụ không phụ thuộc thẳng vào hạ tầng.
 - Có bộ load test Locust và kịch bản chạy trên Kaggle ([`load-tests/`](../load-tests/)).
-- Actuator cung cấp health và metric pool kết nối (`hikaricp.*`).
+- Actuator cung cấp health và metric (`hikaricp.*`, Prometheus); `compose.yaml --profile metrics` bổ sung Prometheus, Grafana (dashboard "BusBooking") và `postgres-exporter` ([`deploy/observability/`](../deploy/observability/)).
 
 ### Giao diện người dùng
 
@@ -74,9 +75,9 @@ Giới hạn còn lại: đặt vé cho một chuyến đông khách bị nghẽ
 - Khách chưa đăng nhập chọn chuyến thì được đưa sang đăng nhập, sau đó quay lại đặt đúng chuyến đó. Thông tin hành khách điền sẵn từ tài khoản. Đặt xong hiện mã vé.
 - Profile `dev` nạp dữ liệu mẫu qua Flyway ([`R__demo_catalogue.sql`](../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [`R__dev_seed_data.sql`](../src/main/resources/db/seed/R__dev_seed_data.sql)): khoảng 13.600 chuyến, 152 tài khoản và 2.300 vé.
 
-### Chưa làm
+### Trạng thái các hạng mục bổ sung sau Phase 2
 
-Prometheus và Grafana (mới có Actuator), giữ ghế tạm `HELD` → `CONFIRMED`, và đo tải kéo dài với 3 instance như [kế hoạch](07-optimization-team-plan.md).
+Các hạng mục từng liệt kê trong [kế hoạch](07-optimization-team-plan.md) gồm Prometheus/Grafana (`compose.yaml --profile metrics`, [`deploy/observability/`](../deploy/observability/)), giữ ghế tạm `HELD` → `CONFIRMED` (V26) và đo tải kéo dài 1 vs 3 backend ([`load-tests/scripts/run_soak.py`](../load-tests/scripts/run_soak.py), [`load-tests/results/soak/`](../load-tests/results/soak/)) đều đã được triển khai. Danh sách các việc còn lại theo chuẩn bảo mật và nghiệm thu nằm ở [mục 7 của đối chiếu tiêu chuẩn](09-standards-compliance.md#7-việc-còn-lại).
 
 Số liệu hiệu năng đo trên một máy local, ba lượt cho mỗi bản.
 
@@ -139,7 +140,7 @@ Các lượt thử lại lấp đủ 40 ghế khi có đủ nhu cầu và giữ 
 
 ### Giới hạn phép đo
 
-Hai JAR chạy theo thứ tự `dev` rồi Phase 2 trên máy dùng chung với tiến trình phát tải. Đồng hồ của benchmark chính có độ phân giải khoảng 16 ms trên Windows. Mức 40 người dùng ảo là kịch bản đo tải cố định, còn các đợt 160 client có yêu cầu bắt đầu rải trong tối đa khoảng 0,3 giây. Kết quả áp dụng cho cấu hình local này. Đo tải nhiều instance và chạy kéo dài vẫn thuộc [kế hoạch tối ưu](07-optimization-team-plan.md).
+Hai JAR chạy theo thứ tự `dev` rồi Phase 2 trên máy dùng chung với tiến trình phát tải. Đồng hồ của benchmark chính có độ phân giải khoảng 16 ms trên Windows. Mức 40 người dùng ảo là kịch bản đo tải cố định, còn các đợt 160 client có yêu cầu bắt đầu rải trong tối đa khoảng 0,3 giây. Kết quả phần này áp dụng cho cấu hình local 1 instance; đo tải kéo dài nhiều instance (soak 1 vs 3 backend trong 30 phút) đã được chạy bổ sung sau đó ở [`load-tests/results/soak/`](../load-tests/results/soak/).
 
 [Số liệu theo từng lượt và cấu hình đo](../load-tests/results/phase2-before-after.json)
 

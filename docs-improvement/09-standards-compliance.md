@@ -18,7 +18,7 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 
 | Đặc tính | Trạng thái | Bằng chứng |
 |---|---|---|
-| Phù hợp chức năng | Đạt | 327 test JUnit, gồm test tích hợp trên PostgreSQL thật (`src/test/java/.../integration`, `.../api`) |
+| Phù hợp chức năng | Đạt | 327 test JUnit chạy mặc định (cộng 3 smoke test `*IT`), gồm test tích hợp trên PostgreSQL thật (`src/test/java/.../integration`, `.../api`), và 19 test frontend (`frontend/app.test.cjs`) |
 | Hiệu năng | Một phần | SLO và kịch bản tải trong `load-tests/config/acceptance.yaml`, `load-tests/ACCEPTANCE.md`; kết quả trước/sau ở `load-tests/results/phase2-before-after.json`. Chưa có lượt acceptance đầy đủ sau các thay đổi auth |
 | Tương thích | Đạt | REST + JSON, mô tả OpenAPI qua springdoc; chạy bằng Docker Compose |
 | Tương tác (giao diện) | Một phần | Frontend demo tĩnh (`frontend/`); trọng số thấp theo phạm vi đề tài |
