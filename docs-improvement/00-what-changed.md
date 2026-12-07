@@ -2,7 +2,7 @@
 
 **Mốc so sánh:** repo gốc [BuiHuy16/Bus-booking-system](https://github.com/BuiHuy16/Bus-booking-system), commit `fd6b5f3`. Tài liệu gốc tại mốc này được giữ nguyên ở [`docs-upstream/`](../docs-upstream/). Các tài liệu 01–06 trong thư mục này là bản đã cập nhật theo code hiện tại.
 
-**Quy mô:** 55 commit (không tính merge), 11 migration mới (V17–V27), số file test từ 37 lên 45 (327 test JUnit).
+**Quy mô:** hơn 100 commit (không tính merge), 11 migration mới (V17–V27), số lớp test Java tăng từ 37 lên 45 (327 test JUnit chạy mặc định, cộng 3 smoke test `*IT`), thêm 19 test frontend (`frontend/app.test.cjs`).
 
 ## 1. Hiệu năng
 
@@ -54,7 +54,7 @@ Số liệu đo trước/sau ở [08 — Kết quả Phase 2](08-phase2-results.
 | Cổng database, backend, Mailpit chỉ mở trên loopback; profile `prod` không nạp dữ liệu demo | `compose.yaml` |
 | Image chạy user không phải root, có healthcheck, múi giờ Việt Nam | `Dockerfile`, `compose.yaml` |
 | Cấu hình deploy cloud (Docker backend, static frontend, PostgreSQL và SMTP) | `render.yaml`, [06](06-running-guide.md) |
-| CI: test với PostgreSQL và Redis, build Docker image, kiểm tra file compose | `.github/workflows/ci.yml` |
+| CI: test Java với PostgreSQL và Redis, test frontend (`node --test`), test script tải (`unittest`), build Docker image, kiểm tra file compose | `.github/workflows/ci.yml` |
 
 ## 5. Kiểm thử
 
@@ -63,7 +63,7 @@ Số liệu đo trước/sau ở [08 — Kết quả Phase 2](08-phase2-results.
 
 ## 6. Giao diện
 
-Frontend tĩnh qua Nginx (`frontend/`): tìm chuyến theo ngày, đăng nhập, đặt và xác nhận vé. Dữ liệu demo nằm ở một chỗ: danh mục và chuyến (`db/catalogue/R__demo_catalogue.sql`) dùng cho profile `dev` và bản deploy Render; tài khoản và vé demo (`db/seed/R__dev_seed_data.sql`) chỉ cho `dev`.
+Frontend tĩnh qua Nginx (`frontend/`): tìm chuyến theo ngày, đăng nhập, đặt và xác nhận vé. Dữ liệu demo nằm ở một chỗ: danh mục và chuyến (`db/catalogue/R__demo_catalogue.sql`) dùng cho profile `dev` và bản deploy cloud; tài khoản và vé demo (`db/seed/R__dev_seed_data.sql`) chỉ cho `dev`.
 
 ## Bản đồ tài liệu
 

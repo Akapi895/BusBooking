@@ -80,7 +80,7 @@ Thoát chế độ xem log bằng `Ctrl+C` (không dừng container).
 
 **Bước 4.** Mở giao diện tại `http://localhost:5173`, Swagger tại `http://localhost:8086/swagger-ui/index.html` và Mailpit UI tại `http://localhost:8026`. Gửi yêu cầu đăng ký, đợi email xuất hiện trong Mailpit rồi dùng OTP để xác minh.
 
-Profile `dev` nạp dữ liệu demo: danh mục và chuyến từ `src/main/resources/db/catalogue/R__demo_catalogue.sql` (cùng file bản deploy Render dùng), tài khoản và vé từ `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản `demo@busbooking.local` (USER, có sẵn booking) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`, đã xác minh email; kèm danh mục, chuyến xe và các tài khoản `khach001`…`khach150@busbooking.local`.
+Profile `dev` nạp dữ liệu demo: danh mục và chuyến từ `src/main/resources/db/catalogue/R__demo_catalogue.sql` (cùng file cấu hình deploy cloud dùng), tài khoản và vé từ `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản `demo@busbooking.local` (USER, có sẵn booking) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`, đã xác minh email; kèm danh mục, chuyến xe và các tài khoản `khach001`…`khach150@busbooking.local`.
 
 **Dừng hệ thống** (không xóa database volume):
 
