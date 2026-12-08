@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f2942">
   <title>BusBooking</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,11 +13,14 @@
 </head>
 <body>
 <a class="skip-link" href="#main">Bỏ qua tới nội dung chính</a>
+
 <header class="topbar">
   <div class="wrap topbar-inner">
-    <button type="button" class="brand" data-view="search">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="14" rx="2"/><path d="M3 10h18M7 17v3M17 17v3M7 13.5h.01M17 13.5h.01"/></svg>
-      BusBooking
+    <button type="button" class="brand" data-view="search" translate="no">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="14" rx="2"/><path d="M3 10h18M7 17v3M17 17v3M7 13.5h.01M17 13.5h.01"/></svg>
+      </span>
+      <span>BusBooking</span>
     </button>
     <nav aria-label="Điều hướng chính">
       <button type="button" data-view="search">Tìm chuyến</button>
@@ -25,7 +29,7 @@
       <button type="button" data-view="stress" class="auth-only">Thử tải</button>
     </nav>
     <div class="account">
-      <span id="who" class="auth-only"></span>
+      <span id="who" class="auth-only user-pill"></span>
       <button type="button" id="logout" class="auth-only ghost">Đăng xuất</button>
       <button type="button" class="guest-only ghost" data-auth="login">Đăng nhập</button>
       <button type="button" class="guest-only primary" data-auth="register">Đăng ký</button>
@@ -36,26 +40,44 @@
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
 <main id="main" tabindex="-1">
-  <!-- Search -->
   <section id="view-search">
     <div class="search-band">
       <div class="wrap">
-        <h1>Tìm chuyến xe</h1>
-        <p class="lede">Chọn điểm đi, điểm đến và ngày khởi hành. Để trống để xem tất cả chuyến.</p>
+        <div class="hero-copy">
+          <h1>Đặt vé xe khách liên tỉnh</h1>
+          <p class="lede">Tra cứu lịch trình theo tuyến, giữ chỗ trực tiếp trong 10 phút.</p>
+        </div>
         <form id="search-form" class="search">
-          <label>Điểm đi <select id="origin" name="originId"><option value="">Tất cả</option></select></label>
-          <button type="button" id="swap" class="swap" aria-label="Đổi chiều điểm đi và điểm đến" title="Đổi chiều">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/></svg>
+          <label class="search-cell">
+            <span class="search-label">Điểm đi</span>
+            <select id="origin" name="originId"><option value="">Tất cả điểm đi</option></select>
+          </label>
+          <div class="swap-wrap">
+            <button type="button" id="swap" class="swap" aria-label="Đổi chiều điểm đi và điểm đến" title="Đổi chiều">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5 3 9l4 4M3 9h15M17 19l4-4-4-4M21 15H6"/></svg>
+            </button>
+          </div>
+          <label class="search-cell">
+            <span class="search-label">Điểm đến</span>
+            <select id="destination" name="destinationId"><option value="">Tất cả điểm đến</option></select>
+          </label>
+          <label class="search-cell">
+            <span class="search-label">Ngày khởi hành</span>
+            <input id="departure-date" type="date" name="departureDate">
+          </label>
+          <button class="cta search-submit">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            <span>Tìm chuyến</span>
           </button>
-          <label>Điểm đến <select id="destination" name="destinationId"><option value="">Tất cả</option></select></label>
-          <label>Ngày đi <input id="departure-date" type="date" name="departureDate"></label>
-          <button class="primary">Tìm chuyến</button>
         </form>
       </div>
     </div>
 
     <div class="wrap page">
-      <h2>Các chuyến khởi hành</h2>
+      <div class="results-head">
+        <h2>Lịch khởi hành</h2>
+        <span id="trip-summary" class="results-count" aria-live="polite"></span>
+      </div>
       <ol id="trips" class="trips"></ol>
       <div class="pager" id="trip-pager" role="navigation" aria-label="Phân trang chuyến xe" hidden>
         <button type="button" id="trip-prev" class="pager-btn" disabled>
@@ -73,7 +95,11 @@
     <dialog id="book-dialog" aria-labelledby="book-route" aria-describedby="book-when">
       <form id="book-form" method="dialog">
         <div class="dialog-head">
-          <p class="eyebrow">Đặt vé</p>
+          <div class="dialog-steps" aria-hidden="true">
+            <span class="dstep" data-dstep="step">1. Hành khách</span>
+            <span class="dstep" data-dstep="hold">2. Giữ chỗ</span>
+            <span class="dstep" data-dstep="done">3. Hoàn tất</span>
+          </div>
           <h3 id="book-route"></h3>
           <p id="book-when"></p>
         </div>
@@ -81,36 +107,37 @@
           <div class="dialog-body">
             <p class="form-error" role="alert" hidden></p>
             <input type="hidden" name="tripId">
-            <p class="section-label">Thông tin hành khách</p>
-            <label>Họ tên <input id="passenger-name" name="passengerName" maxlength="100" autocomplete="name" required></label>
-            <label>Số điện thoại <input id="passenger-phone" name="passengerPhone" type="tel" maxlength="20" autocomplete="tel" required></label>
-            <label>Số ghế <input id="quantity" type="number" name="quantity" min="1" value="1" required></label>
+            <label>Họ tên hành khách <input id="passenger-name" name="passengerName" maxlength="100" autocomplete="name" required></label>
+            <label>Số điện thoại <input id="passenger-phone" name="passengerPhone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" required></label>
+            <label>Số ghế <input id="quantity" type="number" name="quantity" inputmode="numeric" min="1" value="1" required></label>
             <div class="total"><span>Tạm tính</span><output id="book-total"></output></div>
-            <p class="hint">Ghế được giữ 10 phút để bạn xác nhận ở bước tiếp theo.</p>
+            <p class="hint">Ghế được giữ trong 10 phút để bạn kiểm tra và xác nhận ở bước kế tiếp.</p>
           </div>
           <div class="actions">
             <button value="cancel" class="ghost" formnovalidate>Huỷ</button>
-            <button value="ok" class="primary">Giữ chỗ</button>
+            <button value="ok" class="cta">Giữ chỗ</button>
           </div>
         </div>
         <div id="book-hold" hidden>
           <div class="dialog-body hold">
-            <p class="section-label">Đang giữ chỗ cho bạn</p>
+            <p class="section-label">Thời gian giữ chỗ còn lại</p>
             <p id="hold-countdown" class="hold-countdown" aria-live="off">10:00</p>
             <p id="hold-note" class="hint">Xác nhận trước khi hết giờ, nếu không ghế sẽ được trả lại cho chuyến.</p>
-            <div class="total"><span>Tổng tiền</span><output id="hold-total"></output></div>
+            <div class="total"><span>Tổng thanh toán</span><output id="hold-total"></output></div>
           </div>
           <div class="actions">
             <button type="button" id="hold-release" class="ghost">Huỷ giữ chỗ</button>
-            <button type="button" id="hold-confirm" class="primary">Xác nhận đặt vé</button>
+            <button type="button" id="hold-confirm" class="cta">Xác nhận đặt vé</button>
           </div>
         </div>
         <div id="book-done" hidden>
           <div class="dialog-body done">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg>
+            <span class="done-badge" aria-hidden="true">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>
+            </span>
             <h3>Đặt vé thành công</h3>
-            <p class="done-label">Mã vé của bạn</p>
-            <p id="done-code" class="done-code"></p>
+            <p class="done-label">Mã đặt chỗ</p>
+            <p id="done-code" class="done-code" translate="no"></p>
             <p id="done-summary" class="hint"></p>
           </div>
           <div class="actions">
@@ -122,9 +149,11 @@
     </dialog>
   </section>
 
-  <!-- My bookings -->
   <section id="view-bookings" class="wrap page" hidden>
-    <h1>Vé của tôi</h1>
+    <div class="page-head">
+      <h1>Vé của tôi</h1>
+      <p class="intro">Quản lý vé đang giữ chỗ, vé đã xác nhận và trạng thái hoàn tiền.</p>
+    </div>
     <ol id="bookings" class="bookings"></ol>
     <div class="pager" id="booking-pager" role="navigation" aria-label="Phân trang vé của tôi" hidden>
       <button type="button" id="booking-prev" class="pager-btn" disabled>
@@ -140,14 +169,17 @@
   </section>
 
   <section id="view-account" class="wrap page" hidden>
-    <h1>Tài khoản của tôi</h1>
+    <div class="page-head">
+      <h1>Tài khoản</h1>
+      <p class="intro">Cập nhật thông tin hành khách mặc định hoặc đổi mật khẩu đăng nhập.</p>
+    </div>
     <div class="account-grid">
       <form id="profile-form" class="card auth-form panel-pad">
         <h2>Thông tin cá nhân</h2>
         <p class="form-error" role="alert" hidden></p>
-        <label>Email <input id="profile-email" type="email" disabled></label>
+        <label>Email <input id="profile-email" type="email" spellcheck="false" disabled></label>
         <label>Họ tên <input id="profile-name" name="fullName" maxlength="100" autocomplete="name" required></label>
-        <label>Số điện thoại <input id="profile-phone" name="phone" type="tel" maxlength="20" autocomplete="tel" required></label>
+        <label>Số điện thoại <input id="profile-phone" name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" required></label>
         <button class="primary">Lưu thay đổi</button>
       </form>
       <form id="password-form" class="card auth-form panel-pad">
@@ -167,27 +199,26 @@
     </div>
   </section>
 
-  <!-- Concurrency demo (developer tool) -->
   <section id="view-stress" class="wrap page" hidden>
-    <p class="eyebrow-muted">Công cụ cho nhà phát triển</p>
-    <h1>Thử tải đồng thời</h1>
-    <p class="intro">Gửi N yêu cầu đặt vé <b>cùng lúc</b> vào một chuyến, mỗi yêu cầu 1 ghế. Nếu hệ thống đúng, số vé đặt thành công không bao giờ vượt quá số ghế còn trống.</p>
+    <div class="page-head">
+      <h1>Thử tải đặt vé đồng thời</h1>
+      <p class="intro">Gửi N yêu cầu giữ ghế song song vào cùng một chuyến (mỗi yêu cầu 1 ghế) để kiểm chứng không vượt quá số ghế còn trống.</p>
+    </div>
     <form id="stress-form" class="panel inline-form">
-      <label>Mã chuyến <input id="stress-trip" type="number" name="tripId" required></label>
-      <label>Số yêu cầu N <input id="stress-n" type="number" name="n" min="1" max="500" value="50" required></label>
-      <button class="primary">Chạy thử</button>
+      <label>Mã chuyến <input id="stress-trip" type="number" name="tripId" inputmode="numeric" autocomplete="off" required></label>
+      <label>Số yêu cầu đồng thời (N) <input id="stress-n" type="number" name="n" inputmode="numeric" min="1" max="500" value="50" autocomplete="off" required></label>
+      <button class="primary">Chạy kiểm thử</button>
     </form>
     <pre id="stress-out" class="console"></pre>
   </section>
 
-  <!-- Sign-in: one card, one screen at a time -->
   <section id="view-auth" class="wrap page" hidden>
     <div class="auth-card">
       <form id="login-form" class="auth-form">
         <h1>Đăng nhập</h1>
         <p class="form-notice" hidden></p>
         <p class="form-error" role="alert" hidden></p>
-        <label>Email <input id="login-email" type="email" name="email" autocomplete="email" placeholder="ban@email.com" required></label>
+        <label>Email <input id="login-email" type="email" name="email" autocomplete="email" spellcheck="false" placeholder="ban@email.com…" required></label>
         <div class="field">
           <div class="label-row"><label for="login-password">Mật khẩu</label><button type="button" class="link" data-auth="forgot">Quên mật khẩu?</button></div>
           <span class="pw"><input id="login-password" type="password" name="password" maxlength="128" autocomplete="current-password" required><button type="button" class="pw-toggle" data-toggle-pw aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button></span>
@@ -199,22 +230,25 @@
       </form>
 
       <form id="totp-form" class="auth-form" hidden>
-        <button type="button" class="back link" data-auth="login">← Quay lại đăng nhập</button>
+        <button type="button" class="back link" data-auth="login">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          <span>Quay lại đăng nhập</span>
+        </button>
         <h1>Xác thực hai yếu tố</h1>
-        <p class="sub">Nhập mã 6 số từ ứng dụng xác thực của bạn để hoàn tất đăng nhập.</p>
+        <p class="sub">Nhập mã 6 chữ số từ ứng dụng xác thực để hoàn tất đăng nhập.</p>
         <p class="form-notice" hidden></p>
         <p class="form-error" role="alert" hidden></p>
-        <label>Mã xác thực 2FA <input id="totp-code" class="otp" name="totpCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required></label>
+        <label>Mã xác thực 2FA <input id="totp-code" class="otp" name="totpCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" spellcheck="false" placeholder="000000" required></label>
         <button class="primary">Xác nhận</button>
       </form>
 
       <form id="register-form" class="auth-form" hidden>
         <h1>Tạo tài khoản</h1>
-        <p class="sub">Sau khi đăng ký, bạn sẽ nhận một mã 6 số qua email để kích hoạt tài khoản.</p>
+        <p class="sub">Mã kích hoạt 6 chữ số sẽ được gửi tới email của bạn sau khi đăng ký.</p>
         <p class="form-error" role="alert" hidden></p>
-        <label>Họ tên <input id="reg-name" name="fullName" maxlength="100" autocomplete="name" placeholder="Nguyễn Văn A" required></label>
-        <label>Email <input id="reg-email" type="email" name="email" maxlength="100" autocomplete="email" placeholder="ban@email.com" required></label>
-        <label>Số điện thoại <input id="reg-phone" name="phone" type="tel" autocomplete="tel" placeholder="0912345678" required></label>
+        <label>Họ tên <input id="reg-name" name="fullName" maxlength="100" autocomplete="name" placeholder="Nguyễn Văn A…" required></label>
+        <label>Email <input id="reg-email" type="email" name="email" maxlength="100" autocomplete="email" spellcheck="false" placeholder="ban@email.com…" required></label>
+        <label>Số điện thoại <input id="reg-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="0912345678…" required></label>
         <div class="field">
           <label for="reg-password">Mật khẩu</label>
           <span class="pw"><input id="reg-password" type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="reg-password-hint" required><button type="button" class="pw-toggle" data-toggle-pw aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button></span>
@@ -225,36 +259,45 @@
       </form>
 
       <form id="verify-form" class="auth-form" hidden>
-        <button type="button" class="back link" data-auth="login">← Quay lại đăng nhập</button>
+        <button type="button" class="back link" data-auth="login">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          <span>Quay lại đăng nhập</span>
+        </button>
         <h1>Kích hoạt tài khoản</h1>
-        <p class="sub">Nhập mã 6 số được gửi tới email bạn dùng để đăng ký. Mã chỉ dùng một lần.</p>
+        <p class="sub">Nhập mã 6 chữ số được gửi tới hộp thư đăng ký.</p>
         <p class="form-notice" hidden></p>
         <p class="form-error" role="alert" hidden></p>
-        <label>Email <input id="verify-email" type="email" name="email" autocomplete="email" required></label>
-        <label>Mã xác minh <input id="verify-code" class="otp" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required></label>
+        <label>Email <input id="verify-email" type="email" name="email" autocomplete="email" spellcheck="false" required></label>
+        <label>Mã xác minh <input id="verify-code" class="otp" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" spellcheck="false" placeholder="000000" required></label>
         <button class="primary">Kích hoạt</button>
         <div class="auth-alt">
           <p>Không nhận được mã? <button type="button" id="resend" class="link">Gửi lại mã</button></p>
-          <p class="demo-note" hidden>Bản demo: email được giữ trong Mailpit tại <a href="http://localhost:8026" target="_blank" rel="noopener">localhost:8026</a>.</p>
+          <p class="demo-note" hidden>Bản demo: xem hộp thư Mailpit tại <a href="http://localhost:8026" target="_blank" rel="noopener">localhost:8026</a>.</p>
         </div>
       </form>
 
       <form id="forgot-form" class="auth-form" hidden>
-        <button type="button" class="back link" data-auth="login">← Quay lại đăng nhập</button>
+        <button type="button" class="back link" data-auth="login">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          <span>Quay lại đăng nhập</span>
+        </button>
         <h1>Quên mật khẩu</h1>
-        <p class="sub">Nhập email của tài khoản. Chúng tôi sẽ gửi mã 6 số để bạn đặt mật khẩu mới.</p>
+        <p class="sub">Nhập email tài khoản để nhận mã đặt lại mật khẩu 6 chữ số.</p>
         <p class="form-error" role="alert" hidden></p>
-        <label>Email <input id="forgot-email" type="email" name="email" autocomplete="email" placeholder="ban@email.com" required></label>
+        <label>Email <input id="forgot-email" type="email" name="email" autocomplete="email" spellcheck="false" placeholder="ban@email.com…" required></label>
         <button class="primary">Gửi mã đặt lại</button>
       </form>
 
       <form id="reset-form" class="auth-form" hidden>
-        <button type="button" class="back link" data-auth="forgot">← Đổi email</button>
+        <button type="button" class="back link" data-auth="forgot">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          <span>Đổi email</span>
+        </button>
         <h1>Đặt mật khẩu mới</h1>
         <p class="form-notice" hidden></p>
         <p class="form-error" role="alert" hidden></p>
-        <label>Email <input id="reset-email" type="email" name="email" autocomplete="email" required></label>
-        <label>Mã đặt lại <input id="reset-code" class="otp" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required></label>
+        <label>Email <input id="reset-email" type="email" name="email" autocomplete="email" spellcheck="false" required></label>
+        <label>Mã đặt lại <input id="reset-code" class="otp" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" spellcheck="false" placeholder="000000" required></label>
         <div class="field">
           <label for="reset-password">Mật khẩu mới</label>
           <span class="pw"><input id="reset-password" type="password" name="newPassword" minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="reset-password-hint" required><button type="button" class="pw-toggle" data-toggle-pw aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button></span>

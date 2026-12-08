@@ -312,8 +312,9 @@ test('tripCard displays full dd/mm/yyyy dates for departure and arrival', async 
     departureTime: '2026-12-08T10:00:00', arrivalTime: '2026-12-09T04:30:00',
     price: 450000, availableSeats: 12
   })`);
-  assert.match(html, /10:00<\/time><span class="date">08\/12\/2026<\/span>/);
-  assert.match(html, /04:30<\/time><span class="date">09\/12\/2026 <em>\+1 ngày<\/em><\/span>/);
+  assert.match(html, /<time class="stop-time">10:00<\/time>\s*<span class="stop-place">TP\. Hồ Chí Minh<\/span>\s*<span class="stop-date">08\/12\/2026<\/span>/);
+  assert.match(html, /<time class="stop-time">04:30<\/time>\s*<span class="stop-place">Đà Nẵng<\/span>\s*<span class="stop-date">09\/12\/2026<\/span>/);
+  assert.doesNotMatch(html, /day-plus|\+1 ngày/);
 });
 
 test('loadTrips sets aria-busy while fetching and clears it afterward', async () => {
