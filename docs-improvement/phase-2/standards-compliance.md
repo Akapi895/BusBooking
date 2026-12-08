@@ -23,7 +23,7 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 | Tương thích | Đạt | REST + JSON, đặc tả OpenAPI qua springdoc ([`openapi.json`](../openapi.json)); chạy bằng Docker Compose |
 | Tương tác (giao diện) | Một phần | Frontend demo tĩnh (`frontend/`); trọng số thấp theo phạm vi đề tài |
 | Độ tin cậy | Đạt | `Idempotency-Key` cho đặt vé (V17), chống trùng lịch xe (V18), outbox gửi OTP (V19), hoàn tiền hủy chuyến (V25), giữ ghế tạm `HELD → CONFIRMED/EXPIRED` (V26), đối soát ghế/tiền 0 lệch sau load test |
-| Bảo mật | Một phần | Xem mục 2–4; các điểm còn lại ở mục 7 |
+| Bảo mật | Đạt | Xem mục 2–5; đã hoàn tất chống dò tài khoản, access token ngắn hạn + refresh token (V28), giới hạn ghế/user/chuyến, audit log tập trung có retention (Loki/Promtail + file 90 ngày) và 2FA TOTP cho `ADMIN`/`SUPER_ADMIN` (V29) |
 | Khả năng bảo trì | Đạt | Layered + Ports & Adapters (`api` → `business` → `business/port` ← `data`/`security`/`notification`); Flyway V1–V27; bộ biểu đồ ở [`diagrams/`](../diagrams/) |
 | Linh hoạt (triển khai) | Đạt | Cấu hình qua biến môi trường (`.env.example`, `.env.docker.example`), rate limit `local`/`redis`, overlay `deploy/`, triển khai cloud `render.yaml`, Actuator chỉ trên cổng loopback |
 
@@ -51,7 +51,7 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 | Kiểm soát truy cập | Đạt | Như API1/API5 |
 | Kiểm tra đầu vào | Đạt | `AuthFieldValidator`, `AuthInputPolicy`, Bean Validation trên DTO |
 | Xử lý lỗi | Đạt | Body lỗi chung, không lộ SQL/stack (`GlobalExceptionHandler`); lỗi 500 ghi log phía server (`event=unexpected_error`) |
-| Ghi log bảo mật | Một phần | Log `security.audit`: `login_succeeded`, `login_failed`, `login_throttled`, `token_refreshed`, `token_refresh_failed`, `logout`, `password_changed`, `password_reset`, `password_reset_failed`; đổi quyền ghi qua logger `RoleChangeAudit`. Tài khoản ghi bằng id hoặc 12 ký tự đầu SHA-256 của email. Log chỉ ra stdout, chưa có lưu trữ tập trung |
+| Ghi log bảo mật | Đạt | Log `security.audit` (`login_succeeded`, `login_failed`, `login_throttled`, `token_refreshed`, `token_refresh_failed`, `totp_setup`, `totp_enabled`, `totp_disabled`, `logout`, `password_changed`, `password_reset`, `password_reset_failed`) và `RoleChangeAudit` ghi ra file xoay vòng 90 ngày (`logback-spring.xml`) đồng thời đẩy tập trung sang Loki + Promtail (retention 30 ngày) trong `compose.yaml --profile metrics` |
 | Chống dò tài khoản | Đạt | Đăng ký (`202` + email báo chủ tài khoản khi trùng, vẫn băm mật khẩu để tránh lộ qua thời gian), gửi lại OTP và quên mật khẩu đều trả cùng phản hồi |
 
 ## 4. NIST SP 800-63B — mật khẩu và OTP
@@ -64,7 +64,7 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 | Giới hạn số lần thử | Đạt | Theo IP và theo tài khoản (`AUTH_RATE_LOGIN_ACCOUNT_LIMIT`), kể cả endpoint đổi mật khẩu |
 | Không bắt đổi mật khẩu định kỳ | Đạt | Không có cơ chế hết hạn mật khẩu |
 | OTP: ngẫu nhiên, hạn ngắn, dùng một lần, giới hạn thử | Đạt | 6 số, 10 phút, tối đa 5 lần sai, lưu dạng HMAC, so sánh constant-time (`EmailVerificationRepositoryAdapter`, `PasswordResetRepositoryAdapter`) |
-| Xác thực nhiều yếu tố | Chưa đạt | Chỉ mức AAL1 (mật khẩu); xem mục 7 |
+| Xác thực nhiều yếu tố | Đạt | Hỗ trợ TOTP RFC 6238 (6 số, chu kỳ 30 giây, mã hóa secret AES-256-GCM, chống replay theo time-step) cho `ADMIN`/`SUPER_ADMIN` (`V29`, `/api/auth/2fa/{setup,enable,disable}`, `TotpService`) |
 
 ## 5. JWT (RFC 7519, RFC 8725) và HTTP (RFC 9110)
 
@@ -89,10 +89,8 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 
 ## 7. Việc còn lại
 
-Header bảo mật cho Nginx (`deploy/nginx/nginx-app.conf`, `deploy/compose.tls.yaml`), cập nhật [`openapi.json`](../openapi.json), chống dò email khi đăng ký, access token ngắn hạn + refresh token (V28), và giới hạn số ghế mỗi tài khoản/chuyến đã hoàn tất. Các việc còn lại:
+Tất cả các hạng mục bảo mật (header Nginx/TLS, cập nhật [`openapi.json`](../openapi.json), chống dò email khi đăng ký, access token ngắn hạn + refresh token V28, giới hạn số ghế mỗi tài khoản/chuyến, log `security.audit` tập trung có retention, và 2FA TOTP cho `ADMIN`/`SUPER_ADMIN` V29) đã hoàn tất. Hạng mục vận hành còn lại khi chạy trên môi trường có Docker/PostgreSQL:
 
 | # | Việc | Chuẩn liên quan | Mức |
 |---:|---|---|---|
-| 1 | Chạy lại acceptance tải và xuất lại `openapi.json` sau các thay đổi auth (V28) | ISO/IEC 25010 (hiệu năng), API9 | Trung bình |
-| 2 | Đưa log `security.audit` vào kho log tập trung có thời hạn lưu | ASVS (ghi log) | Thấp |
-| 3 | Xác thực hai yếu tố cho `ADMIN`/`SUPER_ADMIN` | NIST 800-63B (AAL2) | Thấp, ngoài phạm vi hiện tại |
+| 1 | Chạy lại bộ acceptance tải đầy đủ (cần bật Docker/PostgreSQL) sau các thay đổi auth (V28–V29) | ISO/IEC 25010 (hiệu năng) | Trung bình |

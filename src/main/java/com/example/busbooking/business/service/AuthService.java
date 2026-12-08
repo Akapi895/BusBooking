@@ -34,24 +34,32 @@ public class AuthService {
     private final TokenProvider tokens;
     private final EmailVerificationService verification;
     private final RefreshTokenRepository refreshTokens;
+    private final TotpService totp;
     private final Clock clock;
     private final long refreshTtlSeconds;
     private final String dummyHash;
 
     public AuthService(UserRepository users, RoleRepository roles, PasswordHasher passwords,
                        TokenProvider tokens, EmailVerificationService verification) {
-        this(users, roles, passwords, tokens, verification, null, Clock.systemUTC(), 604_800L);
+        this(users, roles, passwords, tokens, verification, null, null, Clock.systemUTC(), 604_800L);
     }
 
     public AuthService(UserRepository users, RoleRepository roles, PasswordHasher passwords,
                        TokenProvider tokens, EmailVerificationService verification,
                        RefreshTokenRepository refreshTokens, Clock clock, long refreshTtlSeconds) {
+        this(users, roles, passwords, tokens, verification, refreshTokens, null, clock, refreshTtlSeconds);
+    }
+
+    public AuthService(UserRepository users, RoleRepository roles, PasswordHasher passwords,
+                       TokenProvider tokens, EmailVerificationService verification,
+                       RefreshTokenRepository refreshTokens, TotpService totp, Clock clock, long refreshTtlSeconds) {
         this.users = users;
         this.roles = roles;
         this.passwords = passwords;
         this.tokens = tokens;
         this.verification = verification;
         this.refreshTokens = refreshTokens;
+        this.totp = totp;
         this.clock = clock;
         this.refreshTtlSeconds = refreshTtlSeconds;
         this.dummyHash = passwords.hash("dummy-password-comparison-only");
@@ -102,6 +110,9 @@ public class AuthService {
             throw new InvalidCredentialsException();
         }
         User authenticated = user.get();
+        if (totp != null && !totp.verifyLogin(authenticated.getId(), command.totpCode())) {
+            throw new InvalidCredentialsException();
+        }
         return issueSession(authenticated);
     }
 

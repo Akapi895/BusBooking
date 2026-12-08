@@ -75,6 +75,11 @@ services:
       SERVER_FORWARD_HEADERS_STRATEGY: native
       MANAGEMENT_ADDRESS: 0.0.0.0
       SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES: "172[.]31[.]241[.]2"
+      SECURITY_AUDIT_LOG_DIR: /var/log/busbooking
+      SECURITY_AUDIT_RETENTION_DAYS: ${SECURITY_AUDIT_RETENTION_DAYS:-90}
+
+    volumes:
+      - audit_logs:/var/log/busbooking
 
     networks:
       default:
@@ -168,10 +173,35 @@ services:
       - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
+      - loki
+
+  loki:
+    profiles: [metrics]
+    image: grafana/loki:3.2.1
+    container_name: busbooking-loki
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - ./deploy/observability/loki-config.yaml:/etc/loki/local-config.yaml:ro
+      - loki_data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+
+  promtail:
+    profiles: [metrics]
+    image: grafana/promtail:3.2.1
+    container_name: busbooking-promtail
+    command: ["-config.file=/etc/promtail/config.yml"]
+    volumes:
+      - ./deploy/observability/promtail-config.yaml:/etc/promtail/config.yml:ro
+      - audit_logs:/var/log/busbooking:ro
+    depends_on:
+      - loki
 
 volumes:
   busbooking_data:
+  audit_logs:
   prometheus_data:
+  loki_data:
   grafana_data:
 
 networks:

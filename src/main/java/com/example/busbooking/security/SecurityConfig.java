@@ -77,6 +77,8 @@ public class SecurityConfig {
                             "/api/auth/forgot-password", "/api/auth/reset-password").permitAll();
                     access.requestMatchers(HttpMethod.GET, "/api/auth/me").hasAnyRole("USER", "ADMIN", "SUPER_ADMIN");
                     access.requestMatchers(HttpMethod.POST, "/api/auth/logout").hasAnyRole("USER", "ADMIN", "SUPER_ADMIN");
+                    access.requestMatchers(HttpMethod.POST, "/api/auth/2fa/setup", "/api/auth/2fa/enable",
+                            "/api/auth/2fa/disable").hasAnyRole("ADMIN", "SUPER_ADMIN");
                     access.requestMatchers(HttpMethod.GET, "/api/trips", "/api/trips/{id}").permitAll();
                     access.requestMatchers(HttpMethod.GET, "/api/locations").permitAll();
                     access.requestMatchers(HttpMethod.GET, "/api/users/me").hasAnyRole("USER", "ADMIN", "SUPER_ADMIN");
