@@ -97,7 +97,7 @@ Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailp
 - **File api json:** [api json file](docs-improvement/openapi.json)
 
 - **Kiểm thử tự động:** JUnit/Mockito và integration test; chạy `.\mvnw.cmd test` sau khi khởi động **database test riêng** (`busbooking_test` trên `127.0.0.1:55433`, biến `TEST_DB_*`) như Running Guide mục 6.7.
-- **Load test Pha 1 (Kaggle CPU, Locust):** tại 20 người dùng ảo, snapshot CSV ghi GET **2.834 request / 48,01 RPS**, POST **2.789 / 47,21 RPS**; console cuối lượt ghi tương ứng **2.864 / 48,05 RPS** và **2.816 / 47,16 RPS**. Cả hai nguồn ghi 0 lỗi; nguyên nhân chênh lệch và mốc thống kê chuẩn **chưa xác minh**. Đây là *baseline thử nghiệm*, không phải giới hạn hiệu năng của hệ thống. Xem [kết quả kiểm thử tải](load-tests/README.md).
+- **Load test Pha 1 (Kaggle CPU, Locust):** tại 20 người dùng ảo, snapshot CSV ghi GET **2.834 request / 48,01 RPS**, POST **2.789 / 47,21 RPS**; console cuối lượt ghi tương ứng **2.864 / 48,05 RPS** và **2.816 / 47,16 RPS**. Cả hai nguồn ghi 0 lỗi; nguyên nhân chênh lệch và mốc thống kê chuẩn **chưa xác minh**. Đây là *baseline thử nghiệm*, không phải giới hạn hiệu năng của hệ thống. Xem [tổng quan kiểm thử tải](load-tests/README.md) và [baseline Pha 1](load-tests/phase1-baseline/README.md).
 
 ## 6. Tài liệu chi tiết và bàn giao Pha 2
 
@@ -113,8 +113,9 @@ Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailp
 | [7 Kế hoạch tối ưu Phase 2](docs-improvement/07-optimization-team-plan.md) | Kế hoạch ban đầu và phân công nhóm |
 | [8 Kết quả Phase 2](docs-improvement/08-phase2-results.md) | Kết quả kiểm chứng Phase 2 |
 | [9 Đối chiếu tiêu chuẩn](docs-improvement/09-standards-compliance.md) | Trạng thái so với các chuẩn được chọn |
-| [Kết quả kiểm thử tải](load-tests/README.md) | Kết quả baseline Locust, CSV và console |
-| [Hướng dẫn kiểm thử tải](load-tests/scripts/load_testing.md) | Hướng dẫn chạy Locust, tạo fixture và phân tích kết quả |
+| [Kiểm thử tải (Pha 2 & Pha 1)](load-tests/README.md) | Tổng quan bộ kiểm tải Pha 2, soak và link baseline Pha 1 |
+| [Kế hoạch nghiệm thu tải Pha 2](load-tests/ACCEPTANCE.md) | Quy trình smoke, acceptance, tìm ngưỡng động và đối soát dữ liệu |
+| [Hướng dẫn baseline Pha 1](load-tests/phase1-baseline/scripts/load_testing.md) | Hướng dẫn chạy Locust Pha 1, tạo fixture và phân tích kết quả |
 
 Bản tài liệu gốc của upstream được giữ nguyên, chỉ đọc, trong [`docs-upstream/`](docs-upstream/).
 

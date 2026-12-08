@@ -2,7 +2,7 @@
 
 ## 1. Upload và Run All
 
-Notebook mới: **`notebook/busbooking-architecture-acceptance.ipynb`**. Notebook `busbooking-kaggle-cpu-test.ipynb` và kết quả ngày 27/10 là baseline lịch sử, không bị ghi đè.
+Notebook mới: **`notebook/busbooking-architecture-acceptance.ipynb`**. Notebook cũ `phase1-baseline/notebook/busbooking-kaggle-cpu-test.ipynb` và kết quả ngày 27/10 là baseline lịch sử, không bị ghi đè.
 
 Cách chuẩn bị một bộ upload sạch, từ repository root:
 
