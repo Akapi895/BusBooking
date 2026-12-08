@@ -78,6 +78,7 @@ async function page(apiOrigin = '', hostname = 'localhost') {
   });
   element('#book-form').quantity = element('#quantity');
   element('#login-form').email = element('#login-email');
+  element('#verify-form').email = element('#verify-email');
   vm.runInContext(source, context);
   await new Promise(setImmediate); // Let the application's boot requests finish.
   vm.runInContext("bookingTrip = { origin: 'Hà Nội', destination: 'Hải Phòng', departureTime: '2026-12-02T10:00:00' }", context);
@@ -347,4 +348,57 @@ test('profile update refreshes displayed name and password change revokes local 
   assert.equal(p.storage.get('refreshToken'), undefined);
   assert.equal(p.element('#view-auth').hidden, false);
   assert.equal(p.element('#login-form').hidden, false);
+});
+
+test('login screen hides static verify link and redirects to verify form on 403 EMAIL_NOT_VERIFIED', async () => {
+  const html = readFileSync(`${__dirname}/index.html`, 'utf8');
+  assert.doesNotMatch(html, /data-auth="verify"/);
+
+  const p = await page();
+  p.handleFetch(async (url) => {
+    if (url.endsWith('/auth/login')) {
+      return {
+        status: 403, ok: false, headers: new Headers({ Date: serverDate }),
+        json: async () => ({ error: 'EMAIL_NOT_VERIFIED', message: 'Email address is not verified' }),
+      };
+    }
+    return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+  });
+
+  const form = p.element('#login-form');
+  let resetCalled = false;
+  form.reset = () => { resetCalled = true; };
+  form.values = { email: 'pending@example.com', password: 'secret-password', totpCode: '' };
+  await form.listeners.get('submit')({ preventDefault() {} });
+
+  assert.equal(resetCalled, true);
+  assert.equal(p.element('#view-auth').hidden, false);
+  assert.equal(p.element('#verify-form').hidden, false);
+  assert.equal(p.element('#login-form').hidden, true);
+  assert.equal(p.element('#verify-email').value, 'pending@example.com');
+  assert.equal(p.element('#verify-form .form-notice').hidden, false);
+  assert.equal(p.element('#login-form .form-error').hidden, true);
+});
+
+test('login with wrong credentials stays on login form with generic error', async () => {
+  const p = await page();
+  p.run("showAuth('login')");
+  p.handleFetch(async (url) => {
+    if (url.endsWith('/auth/login')) {
+      return {
+        status: 401, ok: false, headers: new Headers({ Date: serverDate }),
+        json: async () => ({ error: 'UNAUTHORIZED', message: 'Authentication is required' }),
+      };
+    }
+    return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+  });
+
+  const form = p.element('#login-form');
+  form.values = { email: 'user@example.com', password: 'wrong-password', totpCode: '' };
+  await form.listeners.get('submit')({ preventDefault() {} });
+
+  assert.equal(p.element('#login-form').hidden, false);
+  assert.equal(p.element('#verify-form').hidden, true);
+  assert.equal(p.element('#login-form .form-error').hidden, false);
+  assert.equal(p.element('#login-form .form-error').textContent, 'Email hoặc mật khẩu không đúng.');
 });

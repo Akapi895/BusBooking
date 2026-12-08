@@ -1041,6 +1041,16 @@
               }
             }
           },
+          "403": {
+            "description": "Email verification required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Request limit or resend cooldown",
             "content": {

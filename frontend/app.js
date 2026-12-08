@@ -66,6 +66,7 @@ async function api(path, { method = 'GET', body, idempotencyKey, _retried = fals
     const details = data?.details ? ' (' + Object.values(data.details).join('; ') + ')' : '';
     const err = new Error((data?.message || res.statusText || 'Request failed') + details);
     err.status = res.status;
+    err.code = data?.error ?? null;
     throw err;
   }
   return data;
@@ -540,8 +541,12 @@ onSubmit($('#login-form'), async (d, form) => {
   let res;
   try { res = await api('/auth/login', { method: 'POST', body }); }
   catch (e) {
-    // The API answers the same for a wrong password and an unverified email, on purpose.
-    if (e.status === 401) throw new Error('Email hoặc mật khẩu không đúng. Nếu vừa đăng ký, hãy kích hoạt tài khoản bằng mã gửi qua email trước.');
+    if (e.status === 403 && e.code === 'EMAIL_NOT_VERIFIED') {
+      form.reset();
+      showAuth('verify', { email: d.email, notice: 'Tài khoản chưa được kích hoạt. Nhập mã 6 số đã gửi qua email hoặc bấm Gửi lại mã.' });
+      return;
+    }
+    if (e.status === 401) throw new Error('Email hoặc mật khẩu không đúng.');
     throw e;
   }
   token = res.token;

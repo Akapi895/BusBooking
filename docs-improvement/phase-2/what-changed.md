@@ -8,7 +8,7 @@ Tài liệu upstream tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../
 |---|---|---|
 | Commit (không tính merge) | Mốc gốc | +120 commit |
 | Flyway migration / số bảng | `V1`–`V16` (9 bảng) | `V1`–`V29` (13 bảng) |
-| Automated tests | 37 `*Test` | 46 `*Test` (332 JUnit) + 3 `*IT`, 24 frontend (`app.test.cjs`), 35 load-harness (`load-tests/tests/`) |
+| Automated tests | 37 `*Test` | 46 `*Test` (332 JUnit) + 3 `*IT`, 26 frontend (`app.test.cjs`), 35 load-harness (`load-tests/tests/`) |
 | Deployment & Observability | Compose cơ bản | Compose scale (Nginx + Redis), TLS/ACME, Prometheus/Grafana/Loki/Promtail, `render.yaml`, CI |
 
 ## Added

@@ -49,7 +49,8 @@ class SuperAdminStartupIntegrationTest {
         verify(sender).send(eq(root.getEmail()), code.capture(), any());
         byte[] login = json.writeValueAsBytes(Map.of("email", root.getEmail(), "password", "StartupBusTrip2026"));
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(login))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("EMAIL_NOT_VERIFIED"));
         mvc.perform(post("/api/auth/verify-email").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsBytes(Map.of("email", root.getEmail(), "code", code.getValue()))))
                 .andExpect(status().isNoContent());

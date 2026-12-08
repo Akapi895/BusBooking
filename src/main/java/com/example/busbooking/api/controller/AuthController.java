@@ -17,6 +17,7 @@ import io.swagger.v3.oas.annotations.media.*;
 import com.example.busbooking.exception.ErrorResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import com.example.busbooking.domain.exception.EmailNotVerifiedException;
 import com.example.busbooking.domain.exception.InvalidAuthInputException;
 import com.example.busbooking.domain.exception.InvalidVerificationCodeException;
 import com.example.busbooking.domain.exception.InvalidCredentialsException;
@@ -68,6 +69,7 @@ public class AuthController {
     }
 
     @PostMapping("/login")
+    @ApiResponse(responseCode = "403", description = "Email verification required", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @Operation(summary = "Login after email verification and receive an access JWT")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         String account = throttleAccount(request.email());
@@ -75,6 +77,9 @@ public class AuthController {
             var result = auth.login(mapper.command(request));
             AUDIT.info("event=login_succeeded userId={}", result.user().id());
             return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(mapper.login(result));
+        } catch (EmailNotVerifiedException unverified) {
+            AUDIT.warn("event=login_unverified account={}", account);
+            throw unverified;
         } catch (InvalidCredentialsException failed) {
             AUDIT.warn("event=login_failed account={}", account);
             throw failed;
