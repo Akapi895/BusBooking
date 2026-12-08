@@ -1,0 +1,70 @@
+@startuml
+left to right direction
+skinparam packageStyle rectangle
+
+actor "Guest" as guest
+actor "USER (Passenger)" as user
+actor "ADMIN" as admin
+actor "SUPER_ADMIN" as super_admin
+
+super_admin --|> admin
+
+rectangle "BusBooking System" {
+    usecase "Browse locations" as UC_locations
+    usecase "Search & view trips" as UC_trips
+    usecase "Register & verify OTP" as UC_register
+    usecase "Reset password" as UC_reset_pw
+    usecase "Log in" as UC_login
+    usecase "Log out" as UC_logout
+    usecase "Manage profile & password" as UC_profile
+    usecase "Hold seats" as UC_hold
+    usecase "View booking history" as UC_history
+    usecase "Confirm booking" as UC_confirm
+    usecase "View booking details" as UC_booking_detail
+    usecase "Cancel booking" as UC_cancel_booking
+    usecase "Manage operators & vehicles" as UC_manage_operators
+    usecase "Manage locations & routes" as UC_manage_routes
+    usecase "Manage & cancel trips" as UC_manage_trips
+    usecase "Inspect bookings & refund" as UC_admin_bookings
+    usecase "Manage user roles" as UC_manage_roles
+}
+
+guest --> UC_locations
+guest --> UC_trips
+guest --> UC_register
+guest --> UC_reset_pw
+guest --> UC_login
+
+user --> UC_locations
+user --> UC_trips
+user --> UC_login
+user --> UC_logout
+user --> UC_profile
+user --> UC_hold
+user --> UC_history
+user --> UC_confirm
+user --> UC_booking_detail
+user --> UC_cancel_booking
+
+admin --> UC_locations
+admin --> UC_trips
+admin --> UC_login
+admin --> UC_logout
+admin --> UC_profile
+admin --> UC_confirm
+admin --> UC_booking_detail
+admin --> UC_cancel_booking
+admin --> UC_manage_operators
+admin --> UC_manage_routes
+admin --> UC_manage_trips
+admin --> UC_admin_bookings
+
+super_admin --> UC_manage_roles
+
+UC_hold ..> UC_login : <<include>>
+UC_confirm ..> UC_login : <<include>>
+UC_cancel_booking ..> UC_login : <<include>>
+UC_manage_trips ..> UC_login : <<include>>
+UC_admin_bookings ..> UC_login : <<include>>
+UC_manage_roles ..> UC_login : <<include>>
+@enduml

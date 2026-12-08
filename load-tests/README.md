@@ -8,7 +8,7 @@ Thư mục này chứa bộ khung kiểm thử hiệu năng và nghiệm thu **P
 |---|---|---|
 | Performance Test Plan & hướng dẫn nghiệm thu | [`ACCEPTANCE.md`](ACCEPTANCE.md) | Quy trình `smoke` → `acceptance`, tìm ngưỡng động, concurrency, fault injection |
 | Cấu hình SLO & tham số tải | [`config/acceptance.yaml`](config/acceptance.yaml), [`config/smoke.yaml`](config/smoke.yaml) | Ngưỡng p95 đọc ≤ 300 ms, ghi ≤ 500 ms, lỗi ≤ 0,1%, 50.000 chuyến |
-| Performance Test Report | [`../docs-improvement/08-phase2-results.md`](../docs-improvement/08-phase2-results.md) | Báo cáo trước/sau Phase 2 và tóm tắt soak 1 vs 3 backend |
+| Performance Test Report | [`../docs-improvement/phase-2/results.md`](../docs-improvement/phase-2/results.md) | Báo cáo trước/sau Phase 2 và tóm tắt soak 1 vs 3 backend |
 | Dữ liệu đo gốc Pha 2 | [`results/phase2-before-after.json`](results/phase2-before-after.json), [`results/soak/`](results/soak/) | Số liệu từng lượt, CSV Locust, Prometheus JSON và Oracle đối soát |
 | Mã nguồn harness & workload | [`scripts/bbtest/`](scripts/bbtest/), [`scripts/`](scripts/) | Package lõi 12 module, Locust workloads, `run_acceptance.py`, `run_soak.py`, `run_hotspot_scaling.py` |
 | Notebook chạy nghiệm thu | [`notebook/busbooking-architecture-acceptance.ipynb`](notebook/busbooking-architecture-acceptance.ipynb) | Chạy độc lập `MODE = 'smoke'` hoặc `'acceptance'` |

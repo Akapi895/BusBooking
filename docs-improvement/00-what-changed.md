@@ -6,7 +6,7 @@
 
 ## 1. Hiệu năng
 
-Số liệu đo trước/sau ở [08 — Kết quả Phase 2](08-phase2-results.md). Tóm tắt:
+Số liệu đo trước/sau ở [Kết quả Phase 2](phase-2/results.md). Tóm tắt:
 
 | Thay đổi | Cơ chế | Code/migration |
 |---|---|---|
@@ -32,7 +32,7 @@ Số liệu đo trước/sau ở [08 — Kết quả Phase 2](08-phase2-results.
 
 ## 3. Bảo mật
 
-Đối chiếu đầy đủ với OWASP, NIST, RFC ở [09 — Đối chiếu tiêu chuẩn](09-standards-compliance.md).
+Đối chiếu đầy đủ với OWASP, NIST, RFC ở [Đối chiếu tiêu chuẩn](phase-2/standards-compliance.md).
 
 | Thay đổi | Code/migration |
 |---|---|
@@ -70,7 +70,6 @@ Frontend tĩnh qua Nginx (`frontend/`): tìm chuyến theo ngày, đăng nhập,
 | Tài liệu | Nội dung |
 |---|---|
 | [01](01-overview-and-requirements.md) – [06](06-running-guide.md) | Tổng quan, database, kiến trúc, API, mã nguồn, cách chạy và deploy (theo code hiện tại) |
-| [07](07-optimization-team-plan.md) | Kế hoạch Phase 2 ban đầu (giữ nguyên để đối chiếu) |
-| [08](08-phase2-results.md) | Kết quả và số liệu đo Phase 2 |
-| [09](09-standards-compliance.md) | Đối chiếu tiêu chuẩn và việc còn lại |
+| [phase-2/](phase-2/) | Hồ sơ Phase 2: [kế hoạch](phase-2/plan.md), [kết quả & benchmark](phase-2/results.md), [đối chiếu tiêu chuẩn](phase-2/standards-compliance.md) |
+| [diagrams/](diagrams/) | 5 biểu đồ hệ thống: Use Case, System Architecture, ERD (kèm DBML), Sequence và Deployment |
 | [openapi.json](openapi.json) | Đặc tả OpenAPI xuất từ `/v3/api-docs` |
