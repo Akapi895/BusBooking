@@ -87,7 +87,7 @@ class AuthServiceTest {
                 new RegisterCommand(" ", "hoang@example.com", "BusTrip2026", "0901234567"),
                 new RegisterCommand("Hoang", "bad-email", "BusTrip2026", "0901234567"),
                 new RegisterCommand("Hoang", "hoang@example.com", "short", "0901234567"),
-                new RegisterCommand("Hoang", "hoang@example.com", "a".repeat(73), "0901234567"),
+                new RegisterCommand("Hoang", "hoang@example.com", "a".repeat(129), "0901234567"),
                 new RegisterCommand("Hoang", "hoang@example.com", "BusTrip2026", "+14155552671"),
                 new RegisterCommand("Hoang", "hoang@example.com", "BusTrip2026", "0123456789"),
                 new RegisterCommand("Hoang", "hoang@example.com", "BusTrip2026", null) }) {

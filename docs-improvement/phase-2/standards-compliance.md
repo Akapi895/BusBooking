@@ -59,7 +59,7 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 | Yêu cầu | Trạng thái | Bằng chứng |
 |---|---|---|
 | Tối thiểu 8 ký tự, không ép quy tắc ký tự | Đạt | `AuthInputPolicy.registrationPassword` |
-| Cho phép mật khẩu dài | Một phần | Giới hạn 72 byte UTF-8 do BCrypt; đủ 64 ký tự ASCII nhưng ít hơn với ký tự có dấu |
+| Cho phép mật khẩu dài | Đạt | Hỗ trợ tối đa 128 ký tự Unicode (kể cả tiếng Việt có dấu, vượt mốc 64 ký tự của NIST) qua SHA-256 pre-hash + BCrypt (`$sha256-bcrypt$`), vẫn tương thích ngược với hash BCrypt cũ (`BCryptPasswordHasher`, `AuthInputPolicy`) |
 | Chặn mật khẩu phổ biến | Đạt | Danh sách mật khẩu phổ biến trong `AuthInputPolicy`, áp dụng khi đăng ký, đổi và đặt lại mật khẩu; test `AuthInputPolicyTest` |
 | Giới hạn số lần thử | Đạt | Theo IP và theo tài khoản (`AUTH_RATE_LOGIN_ACCOUNT_LIMIT`), kể cả endpoint đổi mật khẩu |
 | Không bắt đổi mật khẩu định kỳ | Đạt | Không có cơ chế hết hạn mật khẩu |

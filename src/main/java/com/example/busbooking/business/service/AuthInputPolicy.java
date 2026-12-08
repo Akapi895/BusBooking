@@ -46,13 +46,25 @@ public final class AuthInputPolicy {
         return phone;
     }
 
+    public static final int MAX_PASSWORD_CODE_POINTS = 128;
+
     public static void registrationPassword(String password) {
-        if (password == null || password.codePointCount(0, password.length()) < 8
-                || password.isBlank() || password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new InvalidAuthInputException("password", "Password requires at least 8 characters and at most 72 UTF-8 bytes");
+        if (password == null || password.isBlank()) {
+            throw new InvalidAuthInputException("password", "Password requires 8 to 128 characters");
+        }
+        int length = password.codePointCount(0, password.length());
+        if (length < 8 || length > MAX_PASSWORD_CODE_POINTS) {
+            throw new InvalidAuthInputException("password", "Password requires 8 to 128 characters");
         }
         if (COMMON_PASSWORDS.contains(password.toLowerCase(Locale.ROOT))) {
             throw new InvalidAuthInputException("password", "Password is too common; choose a less predictable one");
+        }
+    }
+
+    public static void loginPassword(String password) {
+        if (password == null || password.isEmpty()
+                || password.codePointCount(0, password.length()) > MAX_PASSWORD_CODE_POINTS) {
+            throw new InvalidAuthInputException("password", "Password requires 1 to 128 characters");
         }
     }
 }
