@@ -25,7 +25,7 @@ Thiết kế tách các thực thể theo trách nhiệm để hạn chế trùn
 
 ## 2.2. Sơ đồ quan hệ (ERD)
 
-Bản nguồn đầy đủ (Mermaid, PlantUML và DBML cho dbdiagram.io) nằm trong [`diagrams/erd/`](diagrams/erd/): [`README.md`](diagrams/erd/README.md), [`erd.mmd`](diagrams/erd/erd.mmd), [`erd.puml`](diagrams/erd/erd.puml), [`database.dbml`](diagrams/erd/database.dbml).
+Bản nguồn đầy đủ (Mermaid, PlantUML và DBML cho dbdiagram.io) nằm trong [`phase-2/diagrams/erd/`](phase-2/diagrams/erd/): [`README.md`](phase-2/diagrams/erd/README.md), [`erd.mmd`](phase-2/diagrams/erd/erd.mmd), [`erd.puml`](phase-2/diagrams/erd/erd.puml), [`database.dbml`](phase-2/diagrams/erd/database.dbml).
 
 ```mermaid
 erDiagram

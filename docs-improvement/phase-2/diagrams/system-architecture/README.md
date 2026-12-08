@@ -1,6 +1,6 @@
 # System Architecture Diagram
 
-Sơ đồ kiến trúc tổng thể của BusBooking gồm frontend tĩnh, Nginx proxy, backend Java 21 / Spring Boot 4.0.8 (Layered + Ports & Adapters), PostgreSQL 16, Redis tùy chọn cho rate limit dùng chung và SMTP / Mailpit. Chi tiết xem [Kiến trúc hệ thống](../../03-system-architecture.md).
+Sơ đồ kiến trúc tổng thể của BusBooking gồm frontend tĩnh, Nginx proxy, backend Java 21 / Spring Boot 4.0.8 (Layered + Ports & Adapters), PostgreSQL 16, Redis tùy chọn cho rate limit dùng chung và SMTP / Mailpit. Chi tiết xem [Kiến trúc hệ thống](../../../03-system-architecture.md).
 
 ## Trực quan hóa
 

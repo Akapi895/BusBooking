@@ -1,6 +1,6 @@
 # Entity Relationship Diagram (ERD)
 
-Sơ đồ quan hệ thực thể mô tả 13 bảng PostgreSQL của BusBooking theo Flyway V1–V29: `roles`, `users`, `email_verifications`, `verification_outbox`, `password_resets`, `refresh_tokens`, `bus_operators`, `locations`, `vehicles`, `routes`, `trips`, `bookings`, `booking_idempotency`. Chi tiết ràng buộc và index xem [Thiết kế Database](../../02-database-design.md).
+Sơ đồ quan hệ thực thể mô tả 13 bảng PostgreSQL của BusBooking theo Flyway V1–V29: `roles`, `users`, `email_verifications`, `verification_outbox`, `password_resets`, `refresh_tokens`, `bus_operators`, `locations`, `vehicles`, `routes`, `trips`, `bookings`, `booking_idempotency`. Chi tiết ràng buộc và index xem [Thiết kế Database](../../../02-database-design.md).
 
 ## Trực quan hóa
 

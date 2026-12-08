@@ -1,6 +1,6 @@
 # Use Case Diagram
 
-Sơ đồ ca sử dụng của BusBooking mô tả tương tác giữa 4 tác nhân (Guest, USER, ADMIN, SUPER_ADMIN) với các chức năng tương ứng 42 endpoint API theo `SecurityConfig` và [Thiết kế API](../../04-api-design.md).
+Sơ đồ ca sử dụng của BusBooking mô tả tương tác giữa 4 tác nhân (Guest, USER, ADMIN, SUPER_ADMIN) với các chức năng tương ứng 42 endpoint API theo `SecurityConfig` và [Thiết kế API](../../../04-api-design.md).
 
 ## Trực quan hóa
 
