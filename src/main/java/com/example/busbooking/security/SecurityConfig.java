@@ -42,6 +42,7 @@ public class SecurityConfig {
         var jwtFilter = new JwtAuthenticationFilter(jwt, users, entryPoint);
         var rateFilter = new AuthRateLimitFilter(limiter, errors);
         var boundary = new ApiExceptionBoundaryFilter(errors);
+        var correlation = new RequestCorrelationFilter();
         var corsSource = new UrlBasedCorsConfigurationSource();
         var cors = new CorsConfiguration();
         var origins = allowedOrigins.stream().map(String::strip).filter(origin -> !origin.isEmpty()).toList();
@@ -50,8 +51,8 @@ public class SecurityConfig {
         }
         cors.setAllowedOrigins(origins);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
-        cors.setExposedHeaders(List.of("Retry-After", "Date"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", RequestCorrelationFilter.HEADER));
+        cors.setExposedHeaders(List.of("Retry-After", "Date", RequestCorrelationFilter.HEADER));
         cors.setAllowCredentials(false);
         // Browsers cache each preflight this long (Chromium caps it at 2 h); fewer OPTIONS round trips.
         cors.setMaxAge(7200L);
@@ -103,6 +104,7 @@ public class SecurityConfig {
                     access.anyRequest().denyAll();
                 })
                 .addFilterAt(corsFilter, CorsFilter.class)
+                .addFilterBefore(correlation, CorsFilter.class)
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(rateFilter, JwtAuthenticationFilter.class)
                 .addFilterBefore(boundary, AuthRateLimitFilter.class);
