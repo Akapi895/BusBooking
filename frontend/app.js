@@ -19,11 +19,37 @@ const chip = (s) => `<span class="chip ${STATUS[s]?.[1] ?? ''}">${esc(STATUS[s]?
 
 // Demo only: token in sessionStorage is readable by any script on the page.
 let token = sessionStorage.getItem('token');
+let refreshToken = sessionStorage.getItem('refreshToken');
+let refreshInFlight = null;
 let me = null;
 let serverTime = null;
 const API = (window.BUSBOOKING_API || '') + '/api';
 
-async function api(path, { method = 'GET', body, idempotencyKey } = {}) {
+async function tryRefresh() {
+  if (!refreshToken) return false;
+  if (!refreshInFlight) {
+    const rt = refreshToken;
+    refreshInFlight = fetch(API + '/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: rt }),
+    }).then(async (r) => {
+      if (!r.ok) return false;
+      const d = await r.json().catch(() => null);
+      if (!d?.token) return false;
+      token = d.token;
+      sessionStorage.setItem('token', token);
+      if (d.refreshToken) {
+        refreshToken = d.refreshToken;
+        sessionStorage.setItem('refreshToken', refreshToken);
+      }
+      return true;
+    }).catch(() => false).finally(() => { refreshInFlight = null; });
+  }
+  return refreshInFlight;
+}
+
+async function api(path, { method = 'GET', body, idempotencyKey, _retried = false } = {}) {
   const headers = {};
   if (body) headers['Content-Type'] = 'application/json';
   if (token) headers.Authorization = 'Bearer ' + token;
@@ -33,6 +59,9 @@ async function api(path, { method = 'GET', body, idempotencyKey } = {}) {
   if (Number.isFinite(date)) serverTime = { date, receivedAt: performance.now() };
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
+    if (res.status === 401 && token && !_retried && path !== '/auth/refresh' && await tryRefresh()) {
+      return api(path, { method, body, idempotencyKey, _retried: true });
+    }
     if (res.status === 401 && token) logout();
     const details = data?.details ? ' (' + Object.values(data.details).join('; ') + ')' : '';
     const err = new Error((data?.message || res.statusText || 'Request failed') + details);
@@ -95,10 +124,12 @@ async function refreshUser() {
 function logout() {
   const old = token;
   token = null;
+  refreshToken = null;
   pendingBooking = null;
   resumeTrip = null;
   bookingPage = 0;
   sessionStorage.removeItem('token');
+  sessionStorage.removeItem('refreshToken');
   // Revoke server-side too; plain fetch so a 401 here cannot loop back into logout().
   if (old) fetch(API + '/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + old } }).catch(() => {});
   refreshUser();
@@ -464,6 +495,10 @@ onSubmit($('#login-form'), async (d, form) => {
   }
   token = res.token;
   sessionStorage.setItem('token', token);
+  if (res.refreshToken) {
+    refreshToken = res.refreshToken;
+    sessionStorage.setItem('refreshToken', refreshToken);
+  }
   form.reset();
   await refreshUser();
   toast(`Xin chào, ${me?.fullName ?? ''}`);
@@ -476,7 +511,7 @@ onSubmit($('#login-form'), async (d, form) => {
 onSubmit($('#register-form'), async (d, form) => {
   await api('/auth/register', { method: 'POST', body: d });
   form.reset();
-  showAuth('verify', { email: d.email, notice: `Đã gửi mã kích hoạt tới ${d.email}. Mã có thể mất vài giây để tới.` });
+  showAuth('verify', { email: d.email, notice: `Nếu ${d.email} hợp lệ, mã kích hoạt đã được gửi tới hộp thư. Mã có thể mất vài giây để tới.` });
   cooldown($('#resend'), 60);
 });
 

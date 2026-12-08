@@ -2,6 +2,7 @@ package com.example.busbooking.business;
 
 import com.example.busbooking.business.command.LoginCommand;
 import com.example.busbooking.business.command.RegisterCommand;
+import com.example.busbooking.business.port.repository.RefreshTokenRepository;
 import com.example.busbooking.business.port.repository.RoleRepository;
 import com.example.busbooking.business.port.repository.UserRepository;
 import com.example.busbooking.business.port.security.PasswordHasher;
@@ -17,6 +18,9 @@ import com.example.busbooking.domain.model.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
@@ -53,7 +57,7 @@ class AuthServiceTest {
             return pending;
         });
         var result = auth.register(new RegisterCommand(" Nguyễn Văn Huy Hoàng ",
-                " Hoang@Example.COM ", " Password!123 ", "+84901234567"));
+                " Hoang@Example.COM ", " Password!123 ", "+84901234567")).orElseThrow();
         assertThat(result.emailVerified()).isFalse();
         assertThat(result.toString()).doesNotContain("hash-fixture", "Password!123");
         verify(passwords).hash(" Password!123 ");
@@ -61,11 +65,13 @@ class AuthServiceTest {
     }
 
     @Test
-    void rejectsDuplicateBeforeHashingOrSending() {
+    void duplicateRegistrationReturnsEmptyAndNotifiesOwnerAfterHashing() {
         when(users.existsByEmail("hoang@example.com")).thenReturn(true);
-        assertThatThrownBy(() -> auth.register(validRegistration())).isInstanceOf(DuplicateEmailException.class);
-        verifyNoInteractions(verification, tokens);
-        verify(passwords, times(1)).hash(anyString()); // Only the constructor dummy hash.
+        assertThat(auth.register(validRegistration())).isEmpty();
+        verify(verification).notifyExistingAccount("hoang@example.com");
+        verify(verification, never()).register(any());
+        verifyNoInteractions(tokens);
+        verify(passwords, times(2)).hash(anyString());
     }
 
     @Test
@@ -95,7 +101,7 @@ class AuthServiceTest {
     void acceptsVietnameseLandlineAndUnicodePassword() {
         when(verification.register(any())).thenAnswer(invocation -> invocation.getArgument(0));
         assertThat(auth.register(new RegisterCommand("Hoang", "hoang@example.com",
-                "ắ".repeat(24), "+842412345678")).phone()).isEqualTo("02412345678");
+                "ắ".repeat(24), "+842412345678")).orElseThrow().phone()).isEqualTo("02412345678");
     }
 
     @Test
@@ -171,6 +177,39 @@ class AuthServiceTest {
         assertThat(new com.example.busbooking.business.command.VerifyEmailCommand("hoang@example.com", "123456").toString())
                 .doesNotContain("123456");
         assertThat(new IssuedToken("secret-token", 60).toString()).doesNotContain("secret-token");
+    }
+
+    @Test
+    void loginIssuesRefreshTokenAndRefreshRotatesAndDetectsReuse() {
+        var refreshRepo = mock(RefreshTokenRepository.class);
+        var fixedClock = Clock.fixed(Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC);
+        var sessionAuth = new AuthService(users, roles, passwords, tokens, verification, refreshRepo, fixedClock, 604_800L);
+        var active = user(UserStatus.ACTIVE, true);
+        when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(active));
+        when(users.findById(10L)).thenReturn(Optional.of(active));
+        when(passwords.matches("BusTrip2026", "hash-fixture")).thenReturn(true);
+        when(tokens.issue(10L, 0)).thenReturn(new IssuedToken("access-1", 900), new IssuedToken("access-2", 900));
+
+        var login = sessionAuth.login(new LoginCommand("hoang@example.com", "BusTrip2026"));
+        assertThat(login.refreshToken()).isNotNull();
+        assertThat(login.refreshToken().expiresInSeconds()).isEqualTo(604_800L);
+        verify(refreshRepo).save(anyString(), eq(10L), eq(0), eq(fixedClock.instant()),
+                eq(fixedClock.instant().plusSeconds(604_800L)));
+
+        when(refreshRepo.consume(anyString(), eq(fixedClock.instant())))
+                .thenReturn(RefreshTokenRepository.ConsumeResult.valid(10L, 0));
+        var refreshed = sessionAuth.refresh(login.refreshToken().value());
+        assertThat(refreshed.token().value()).isEqualTo("access-2");
+        assertThat(refreshed.refreshToken().value()).isNotEqualTo(login.refreshToken().value());
+
+        when(refreshRepo.consume(anyString(), eq(fixedClock.instant())))
+                .thenReturn(RefreshTokenRepository.ConsumeResult.reused(10L));
+        assertThatThrownBy(() -> sessionAuth.refresh(login.refreshToken().value()))
+                .isInstanceOf(InvalidCredentialsException.class);
+        verify(users).revokeTokens(10L);
+
+        sessionAuth.logout(10L);
+        verify(refreshRepo).revokeAllForUser(10L, fixedClock.instant());
     }
 
     private RegisterCommand validRegistration() {

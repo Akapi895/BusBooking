@@ -28,8 +28,8 @@ class AuthLiveHttpSmokeIT {
         try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
             var register = post(client, "/api/auth/register", Map.of("fullName", "Hoang HTTP Smoke",
                     "email", email, "password", "SmokeBusTrip2026", "phone", "0901234567"));
-            assertThat(register.statusCode()).isEqualTo(201);
-            assertThat(json.readTree(register.body()).get("emailVerified").asBoolean()).isFalse();
+            assertThat(register.statusCode()).isEqualTo(202);
+            assertThat(json.readTree(register.body()).get("message").asString()).isNotBlank();
             var denied = post(client, "/api/auth/login", Map.of("email", email, "password", "SmokeBusTrip2026"));
             assertThat(denied.statusCode()).isEqualTo(401);
 

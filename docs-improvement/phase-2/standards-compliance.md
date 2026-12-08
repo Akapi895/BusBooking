@@ -36,7 +36,7 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 | API3 Broken Object Property Level Authorization | Đạt | DTO từ chối trường lạ (`@JsonAnySetter rejectUnknown`); đổi role chỉ qua endpoint `SUPER_ADMIN` |
 | API4 Unrestricted Resource Consumption | Đạt | `PageQuery` tối đa 100 bản ghi/trang; rate limit cho mọi endpoint auth công khai (`AuthRateLimitFilter`); `BookingAdmission` giới hạn đặt vé đồng thời |
 | API5 Broken Function Level Authorization | Đạt | Quy tắc theo method + path, mặc định `denyAll` (`SecurityConfig`) |
-| API6 Unrestricted Access to Sensitive Business Flows | Một phần | Có giới hạn đăng nhập/OTP; chưa giới hạn số vé mỗi tài khoản trên một chuyến |
+| API6 Unrestricted Access to Sensitive Business Flows | Đạt | Có giới hạn đăng nhập/OTP/refresh; giới hạn tối đa 10 ghế (`HELD` + `CONFIRMED`) mỗi tài khoản cho một chuyến (`booking.max-seats-per-user-per-trip` trong `BookingService`) |
 | API7 SSRF | Không áp dụng | API không gọi URL do người dùng cung cấp |
 | API8 Security Misconfiguration | Một phần | CORS chỉ nhận origin cụ thể; Swagger tắt mặc định; Actuator loopback, `show-details=never`; Nginx gửi CSP, `X-Content-Type-Options`, `Referrer-Policy` (`deploy/nginx/nginx-app.conf`), HTTPS + HSTS qua `deploy/compose.tls.yaml`; Compose chỉ publish DB, backend, Mailpit trên loopback. Chứng chỉ TLS do người triển khai cung cấp |
 | API9 Improper Inventory Management | Đạt | OpenAPI sinh tự động (springdoc); [`openapi.json`](../openapi.json) xuất lại từ `/v3/api-docs`, bỏ `/error` nội bộ |
@@ -51,8 +51,8 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 | Kiểm soát truy cập | Đạt | Như API1/API5 |
 | Kiểm tra đầu vào | Đạt | `AuthFieldValidator`, `AuthInputPolicy`, Bean Validation trên DTO |
 | Xử lý lỗi | Đạt | Body lỗi chung, không lộ SQL/stack (`GlobalExceptionHandler`); lỗi 500 ghi log phía server (`event=unexpected_error`) |
-| Ghi log bảo mật | Một phần | Log `security.audit`: `login_succeeded`, `login_failed`, `login_throttled`, `logout`, `password_changed`, `password_reset`, `password_reset_failed`; đổi quyền ghi qua logger `RoleChangeAudit`. Tài khoản ghi bằng id hoặc 12 ký tự đầu SHA-256 của email. Log chỉ ra stdout, chưa có lưu trữ tập trung |
-| Chống dò tài khoản | Một phần | Gửi lại OTP và quên mật khẩu trả cùng phản hồi; riêng đăng ký trả `409` khi email đã tồn tại |
+| Ghi log bảo mật | Một phần | Log `security.audit`: `login_succeeded`, `login_failed`, `login_throttled`, `token_refreshed`, `token_refresh_failed`, `logout`, `password_changed`, `password_reset`, `password_reset_failed`; đổi quyền ghi qua logger `RoleChangeAudit`. Tài khoản ghi bằng id hoặc 12 ký tự đầu SHA-256 của email. Log chỉ ra stdout, chưa có lưu trữ tập trung |
+| Chống dò tài khoản | Đạt | Đăng ký (`202` + email báo chủ tài khoản khi trùng, vẫn băm mật khẩu để tránh lộ qua thời gian), gửi lại OTP và quên mật khẩu đều trả cùng phản hồi |
 
 ## 4. NIST SP 800-63B — mật khẩu và OTP
 
@@ -74,7 +74,7 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 | Khóa đủ mạnh | Đạt | `JWT_SECRET` tối thiểu 32 byte, kiểm tra khi khởi động (`JwtProperties`) |
 | Kiểm tra `iss`, `exp`, `iat` | Đạt | `requireIssuer`, kiểm tra biên hết hạn chính xác |
 | Thu hồi token | Đạt | Claim `ver` so với `users.token_version` |
-| Thời hạn token ngắn | Một phần | Mặc định 24 giờ, chưa có refresh token |
+| Thời hạn token ngắn | Đạt | Access token mặc định 15 phút (`900s`), kết hợp refresh token opaque 7 ngày (`V28`, `POST /api/auth/refresh`) có rotation một lần và phát hiện dùng lại (thu hồi toàn bộ phiên) |
 | Claim `aud` | Không áp dụng | Một dịch vụ duy nhất phát hành và nhận token |
 | Mã trạng thái, `Retry-After`, `Cache-Control: no-store` | Đạt | `201/202/204/409/429/503` theo đúng ngữ nghĩa; `no-store` trên mọi response auth |
 
@@ -89,13 +89,10 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 
 ## 7. Việc còn lại
 
-Header bảo mật cho Nginx (`deploy/nginx/nginx-app.conf`, `deploy/compose.tls.yaml`) và cập nhật [`openapi.json`](../openapi.json) đã hoàn tất. Các việc còn lại:
+Header bảo mật cho Nginx (`deploy/nginx/nginx-app.conf`, `deploy/compose.tls.yaml`), cập nhật [`openapi.json`](../openapi.json), chống dò email khi đăng ký, access token ngắn hạn + refresh token (V28), và giới hạn số ghế mỗi tài khoản/chuyến đã hoàn tất. Các việc còn lại:
 
 | # | Việc | Chuẩn liên quan | Mức |
 |---:|---|---|---|
-| 1 | Đăng ký không lộ email đã tồn tại (trả cùng phản hồi, gửi email báo cho chủ tài khoản) | ASVS, API2 | Trung bình |
-| 2 | Rút ngắn thời hạn access token, thêm refresh token | RFC 8725, ASVS | Trung bình |
-| 3 | Chạy lại acceptance tải sau các thay đổi auth | ISO/IEC 25010 (hiệu năng) | Trung bình |
-| 4 | Giới hạn số vé mỗi tài khoản cho một chuyến | API6 | Cần chốt nghiệp vụ |
-| 5 | Đưa log `security.audit` vào kho log tập trung có thời hạn lưu | ASVS (ghi log) | Thấp |
-| 6 | Xác thực hai yếu tố cho `ADMIN`/`SUPER_ADMIN` | NIST 800-63B (AAL2) | Thấp, ngoài phạm vi hiện tại |
+| 1 | Chạy lại acceptance tải và xuất lại `openapi.json` sau các thay đổi auth (V28) | ISO/IEC 25010 (hiệu năng), API9 | Trung bình |
+| 2 | Đưa log `security.audit` vào kho log tập trung có thời hạn lưu | ASVS (ghi log) | Thấp |
+| 3 | Xác thực hai yếu tố cho `ADMIN`/`SUPER_ADMIN` | NIST 800-63B (AAL2) | Thấp, ngoài phạm vi hiện tại |

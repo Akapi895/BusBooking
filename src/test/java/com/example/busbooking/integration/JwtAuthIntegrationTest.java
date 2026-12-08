@@ -56,14 +56,14 @@ class JwtAuthIntegrationTest {
 
     @Test
     void productionWiringIssuesRealJwtOnlyAfterEmailVerification() {
-        var registered = auth.register(registration());
+        var registered = auth.register(registration()).orElseThrow();
         assertThat(registered.emailVerified()).isFalse();
         assertThatThrownBy(() -> auth.login(login())).isInstanceOf(InvalidCredentialsException.class);
         verification.verify(new VerifyEmailCommand(EMAIL, otp.get()));
         var result = auth.login(login());
         assertThat(tokenProvider).isSameAs(jwt);
         assertThat(jwt.verify(result.token().value()).userId()).isEqualTo(registered.id());
-        assertThat(result.token().expiresInSeconds()).isEqualTo(86400);
+        assertThat(result.token().expiresInSeconds()).isEqualTo(900);
         assertThat(users.findById(registered.id()).orElseThrow().getPasswordHash()).startsWith("$2a$10$");
     }
 

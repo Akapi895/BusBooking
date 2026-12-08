@@ -381,6 +381,22 @@ class BookingServiceTest {
         verify(tripRepository, never()).reserveSeats(anyLong(), anyInt(), any());
     }
 
+    @Test
+    void create_whenExceedingPerUserSeatLimit_shouldRejectSingleAndCumulativeRequests() {
+        assertThrows(BusinessException.class,
+                () -> bookingService.create(USER_ID, TRIP_ID, "Nguyen Van A", "0901234567", 11));
+        verify(tripRepository, never()).reserveSeats(anyLong(), anyInt(), any());
+
+        when(tripRepository.reserveSeats(eq(TRIP_ID), eq(3), any()))
+                .thenReturn(Optional.of(new com.example.busbooking.business.port.repository.TripRepository.SeatReservation(
+                        new BigDecimal("150000"), future)));
+        when(bookingRepository.countUserTakenSeats(USER_ID, TRIP_ID)).thenReturn(8L);
+
+        assertThrows(BusinessException.class,
+                () -> bookingService.create(USER_ID, TRIP_ID, "Nguyen Van A", "0901234567", 3));
+        verify(bookingRepository, never()).save(any());
+    }
+
     // Clock is 2026-01-01T00:00Z, i.e. 07:00 in Vietnam.
     private Booking held(java.time.LocalDateTime holdExpiresAt) {
         return new Booking(BOOKING_ID, "BK-1", USER_ID, TRIP_ID, "Nguyen Van A", "0901234567", 1,

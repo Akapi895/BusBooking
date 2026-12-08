@@ -73,7 +73,7 @@ public class SecurityConfig {
                     // Actuator only listens on the loopback management port; the API port never serves it.
                     access.requestMatchers(EndpointRequest.toAnyEndpoint()).permitAll();
                     access.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
-                            "/api/auth/verify-email", "/api/auth/resend-verification",
+                            "/api/auth/refresh", "/api/auth/verify-email", "/api/auth/resend-verification",
                             "/api/auth/forgot-password", "/api/auth/reset-password").permitAll();
                     access.requestMatchers(HttpMethod.GET, "/api/auth/me").hasAnyRole("USER", "ADMIN", "SUPER_ADMIN");
                     access.requestMatchers(HttpMethod.POST, "/api/auth/logout").hasAnyRole("USER", "ADMIN", "SUPER_ADMIN");

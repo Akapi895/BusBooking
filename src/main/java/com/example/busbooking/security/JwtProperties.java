@@ -8,18 +8,20 @@ import java.util.Base64;
 @ConfigurationProperties(prefix = "jwt")
 public class JwtProperties {
     private String secret;
-    private long expirationMs = 86_400_000;
+    private long expirationMs = 900_000;
+    private long refreshExpirationMs = 604_800_000;
     private String issuer = "busbooking";
 
     public String getSecret() { return secret; }
     public void setSecret(String secret) { this.secret = secret; }
     public long getExpirationMs() { return expirationMs; }
     public void setExpirationMs(long expirationMs) { this.expirationMs = expirationMs; }
+    public long getRefreshExpirationMs() { return refreshExpirationMs; }
+    public void setRefreshExpirationMs(long refreshExpirationMs) { this.refreshExpirationMs = refreshExpirationMs; }
     public String getIssuer() { return issuer; }
     public void setIssuer(String issuer) { this.issuer = issuer; }
 
     public SecretKey validatedSigningKey() {
-        // Validate outside property binding so a rejected secret is never rendered in a binding error.
         byte[] decoded;
         try { decoded = Base64.getDecoder().decode(secret); }
         catch (IllegalArgumentException | NullPointerException invalid) {
@@ -30,6 +32,9 @@ public class JwtProperties {
         }
         if (expirationMs < 1000 || expirationMs % 1000 != 0) {
             throw new IllegalStateException("JWT_EXPIRATION_MS must be positive whole seconds in milliseconds");
+        }
+        if (refreshExpirationMs < 1000 || refreshExpirationMs % 1000 != 0) {
+            throw new IllegalStateException("JWT_REFRESH_EXPIRATION_MS must be positive whole seconds in milliseconds");
         }
         if (issuer == null || issuer.isBlank() || !issuer.equals(issuer.strip())) {
             throw new IllegalStateException("JWT_ISSUER must be nonblank without surrounding whitespace");

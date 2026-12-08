@@ -42,6 +42,7 @@ public class AuthRateLimitProperties {
         return switch (path) {
             case "/api/auth/register" -> registerLimit;
             case "/api/auth/login" -> loginLimit;
+            case "/api/auth/refresh" -> verifyLimit;
             case LOGIN_ACCOUNT -> loginAccountLimit;
             case "/api/auth/forgot-password" -> resendLimit;
             case "/api/auth/reset-password" -> verifyLimit;
