@@ -15,7 +15,7 @@ Edits to `frontend/*` show up on browser refresh (files are mounted, not copied)
 Catalog data for a fresh DB:
 
 ```bash
-docker exec -i busbooking-db psql -U busbooking_user -d busbooking_dev_fresh < load-tests/datasets/busbooking_seed.sql
+docker exec -i busbooking-db psql -U busbooking_user -d busbooking_dev_fresh < load-tests/phase1-baseline/datasets/busbooking_seed.sql
 ```
 
 ## Screens
