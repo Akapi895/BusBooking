@@ -28,6 +28,9 @@ public class BookingRepositoryAdapter implements BookingRepository {
     public long countTakenSeats(Long tripId) {
         return repository.countSeats(tripId, List.of(BookingStatus.CONFIRMED, BookingStatus.HELD));
     }
+    public long countUserTakenSeats(Long userId, Long tripId) {
+        return repository.countUserSeats(userId, tripId, List.of(BookingStatus.CONFIRMED, BookingStatus.HELD));
+    }
     public Booking confirm(Long id) {
         repository.confirm(id);
         return repository.findById(id).map(mapper::toDomain).orElseThrow();

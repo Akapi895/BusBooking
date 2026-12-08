@@ -8,6 +8,7 @@ import java.util.Optional;
 public interface BookingRepository {
     /** Seats a trip has given out: confirmed bookings plus unexpired holds. */
     long countTakenSeats(Long tripId);
+    default long countUserTakenSeats(Long userId, Long tripId) { return 0; }
     List<Booking> findForAdmin(Long userId, Long tripId, com.example.busbooking.domain.enums.BookingStatus status);
     List<Booking> findForAdmin(Long userId, Long tripId, com.example.busbooking.domain.enums.BookingStatus status,
                                int page, int size);

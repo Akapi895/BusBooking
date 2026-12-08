@@ -13,6 +13,9 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
     @Query("SELECT COALESCE(SUM(b.quantity), 0) FROM BookingEntity b WHERE b.tripId = :tripId AND b.status IN :statuses")
     long countSeats(@Param("tripId") Long tripId, @Param("statuses") List<BookingStatus> statuses);
 
+    @Query("SELECT COALESCE(SUM(b.quantity), 0) FROM BookingEntity b WHERE b.userId = :userId AND b.tripId = :tripId AND b.status IN :statuses")
+    long countUserSeats(@Param("userId") Long userId, @Param("tripId") Long tripId, @Param("statuses") List<BookingStatus> statuses);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = "UPDATE bookings SET status = 'CONFIRMED', hold_expires_at = NULL WHERE id = :id AND status = 'HELD'",
             nativeQuery = true)

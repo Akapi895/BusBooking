@@ -31,6 +31,8 @@ public class BookingService {
     // Field injection keeps the default for services built directly in unit tests.
     @Value("${booking.hold-minutes:10}")
     private long holdMinutes = 10;
+    @Value("${booking.max-seats-per-user-per-trip:10}")
+    private int maxSeatsPerUserPerTrip = 10;
 
     public BookingService(BookingRepository bookingRepository, TripRepository tripRepository,
                           BookingIdempotencyRepository idempotency, Clock clock) {
@@ -50,6 +52,9 @@ public class BookingService {
     public Booking create(Long userId, Long tripId, String passengerName,
                           String passengerPhone, int quantity, String key) {
         if (quantity <= 0) throw new BusinessException("Quantity must be greater than zero");
+        if (maxSeatsPerUserPerTrip > 0 && quantity > maxSeatsPerUserPerTrip) {
+            throw new BusinessException("Maximum " + maxSeatsPerUserPerTrip + " seats per account for a single trip");
+        }
         String name = AuthInputPolicy.fullName(passengerName);
         String phone = AuthInputPolicy.phone(passengerPhone);
         if (key != null) {
@@ -70,6 +75,10 @@ public class BookingService {
         // The UPDATE can wait for another transaction across the departure boundary.
         if (!reservation.departureTime().isAfter(now)) {
             throw new BusinessException("Trip is not available for booking");
+        }
+        if (maxSeatsPerUserPerTrip > 0
+                && bookingRepository.countUserTakenSeats(userId, tripId) + quantity > maxSeatsPerUserPerTrip) {
+            throw new BusinessException("Maximum " + maxSeatsPerUserPerTrip + " seats per account for a single trip");
         }
         BigDecimal total = reservation.price().multiply(BigDecimal.valueOf(quantity));
         Booking booking = new Booking(null, "BK-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20), userId, tripId,
