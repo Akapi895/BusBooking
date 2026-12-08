@@ -106,7 +106,7 @@ class AuthHttpIntegrationTest {
                     .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
         }
         for (Map<String, Object> body : List.of(
-                changed("phone", "+14155552671"), changed("password", "ắ".repeat(25)),
+                changed("phone", "+14155552671"), changed("password", "ắ".repeat(129)),
                 changed("password", "short"), changed("email", "bad email"), changed("fullName", " "))) {
             postJson("/api/auth/register", body).andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));

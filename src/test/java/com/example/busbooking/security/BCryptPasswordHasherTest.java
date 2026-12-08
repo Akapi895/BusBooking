@@ -14,7 +14,7 @@ class BCryptPasswordHasherTest {
     void hashesWithRandomSaltAndVerifiesCorrectPassword() {
         String first = hasher.hash("Password!123");
         String second = hasher.hash("Password!123");
-        assertThat(first).startsWith("$2a$10$").isNotEqualTo(second).isNotEqualTo("Password!123");
+        assertThat(first).startsWith("$sha256-bcrypt$$2a$10$").isNotEqualTo(second).isNotEqualTo("Password!123");
         assertThat(hasher.matches("Password!123", first)).isTrue();
         assertThat(hasher.matches("Password!123", second)).isTrue();
         assertThat(hasher.matches("WrongPassword", first)).isFalse();
@@ -29,15 +29,18 @@ class BCryptPasswordHasherTest {
     }
 
     @Test
-    void acceptsExactly72Utf8BytesAndRejectsMoreWithoutTruncation() {
-        String password = "ắ".repeat(24); // 24 x 3 bytes
-        String hash = hasher.hash(password);
-        assertThat(hasher.matches(password, hash)).isTrue();
-        assertThatThrownBy(() -> hasher.hash(password + "a"))
+    void acceptsUpTo128UnicodeCharactersWithoutTruncationAndSupportsLegacyBcryptHashes() {
+        String longUnicode = "ắ".repeat(128);
+        String hash = hasher.hash(longUnicode);
+        assertThat(hasher.matches(longUnicode, hash)).isTrue();
+        assertThat(hasher.matches("ắ".repeat(127) + "a", hash)).isFalse();
+        assertThatThrownBy(() -> hasher.hash(longUnicode + "a"))
                 .isInstanceOf(InvalidAuthInputException.class);
-        assertThat(hasher.matches(password + "a", hash)).isFalse();
-        assertThatThrownBy(() -> hasher.hash("a".repeat(73)))
-                .isInstanceOf(InvalidAuthInputException.class);
+        assertThat(hasher.matches(longUnicode + "a", hash)).isFalse();
+
+        String legacyHash = new PasswordEncoderConfig().passwordEncoder().encode("LegacyPass123");
+        assertThat(hasher.matches("LegacyPass123", legacyHash)).isTrue();
+        assertThat(hasher.matches("WrongPass123", legacyHash)).isFalse();
     }
 
     @Test

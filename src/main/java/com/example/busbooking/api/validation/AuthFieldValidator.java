@@ -18,11 +18,7 @@ public class AuthFieldValidator implements ConstraintValidator<AuthField, String
                 case FULL_NAME -> AuthInputPolicy.fullName(value);
                 case PHONE -> AuthInputPolicy.phone(value);
                 case REGISTER_PASSWORD -> AuthInputPolicy.registrationPassword(value);
-                case LOGIN_PASSWORD -> {
-                    if (value == null || value.isEmpty() || value.getBytes(StandardCharsets.UTF_8).length > 72) {
-                        throw new InvalidAuthInputException("password", "Password requires 1 to 72 UTF-8 bytes");
-                    }
-                }
+                case LOGIN_PASSWORD -> AuthInputPolicy.loginPassword(value);
             }
             return true;
         } catch (InvalidAuthInputException invalid) {
