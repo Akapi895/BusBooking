@@ -1,8 +1,6 @@
 # Sequence Diagram (API-level)
 
-Sơ đồ tuần tự mức API mô tả luồng đặt vé hai bước: giữ ghế (`POST /api/bookings`) qua JWT, `BookingAdmission`, `Idempotency-Key` và `UPDATE ... RETURNING` trong transaction PostgreSQL, rồi xác nhận vé (`POST /api/bookings/{bookingId}/confirm`) trước `holdExpiresAt` (quá hạn trả `409 HOLD_EXPIRED`, job `expireHolds` trả ghế).
-
-## Trực quan hóa
+Luồng đặt vé 2 bước: seat hold (`POST /api/bookings`) qua JWT, `BookingAdmission`, `Idempotency-Key` và `UPDATE ... RETURNING`, tiếp theo là xác nhận (`POST /api/bookings/{bookingId}/confirm`) trước `holdExpiresAt` (quá hạn trả `409 HOLD_EXPIRED`, scheduler `expireHolds` hoàn ghế).
 
 ```mermaid
 sequenceDiagram
@@ -103,7 +101,7 @@ sequenceDiagram
     end
 ```
 
-## Định dạng có sẵn
+## Source
 
-- [Mermaid source](api-sequence.mmd) (`api-sequence.mmd`)
-- [PlantUML source](api-sequence.puml) (`api-sequence.puml`)
+- [`api-sequence.mmd`](api-sequence.mmd) (Mermaid)
+- [`api-sequence.puml`](api-sequence.puml) (PlantUML)

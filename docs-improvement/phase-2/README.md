@@ -1,12 +1,21 @@
-# Tài liệu Phase 2
+# Phase 2 Documentation
 
-Thư mục này gom các tài liệu tóm tắt thay đổi, kết quả kiểm chứng và đối chiếu tiêu chuẩn của Phase 2 (so với mốc upstream `fd6b5f3` ở [`docs-upstream/`](../../docs-upstream/)).
+Baseline: [`BuiHuy16/Bus-booking-system@fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system) · Branch: `dev` · Schema: Flyway `V1`–`V29` (13 tables)
 
-| Tài liệu | Nội dung |
+Original upstream documentation (`fd6b5f3`) is preserved in [`docs-upstream/`](../../docs-upstream/). Updated system documentation (`01`–`06`) and `openapi.json` are in [`docs-improvement/`](../).
+
+## Documents
+
+| File | Scope |
 |---|---|
-| [what-changed.md](what-changed.md) | Tóm tắt toàn bộ thay đổi so với upstream (V17–V29) |
-| [results.md](results.md) | Kết quả kiểm chứng chức năng/bảo mật, benchmark trước/sau, `EXPLAIN ANALYZE` V22 và đo tải nhiều backend |
-| [standards-compliance.md](standards-compliance.md) | Đối chiếu ISO/IEC 25010, OWASP, NIST, RFC, ISTQB và việc còn lại |
-| [diagrams/](diagrams/) | 5 biểu đồ hệ thống: Use Case, System Architecture, ERD (Mermaid/PlantUML/DBML), Sequence và Deployment |
+| [`what-changed.md`](what-changed.md) | Changelog from upstream `fd6b5f3` (`V17`–`V29`) and upgrade notes |
+| [`verification-report.md`](verification-report.md) | Functional/security verification, before/after benchmarks, `V22` query plans, and soak tests |
+| [`standards-compliance.md`](standards-compliance.md) | Compliance matrix (ISO/IEC 25010, OWASP API Top 10 & ASVS, NIST SP 800-63B, RFCs, ISTQB) |
+| [`diagrams/`](diagrams/) | Use Case, System Architecture, ERD, API Sequence, and Deployment diagrams |
 
-Dữ liệu đo gốc nằm tại [`load-tests/results/phase2-before-after.json`](../../load-tests/results/phase2-before-after.json) và [`load-tests/results/soak/`](../../load-tests/results/soak/).
+## References
+
+- [`load-tests/ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md) — load profiles and SLO thresholds
+- [`load-tests/results/phase2-before-after.json`](../../load-tests/results/phase2-before-after.json) — raw before/after benchmark dataset (`919bcef` → `e43c7c5`)
+- [`load-tests/results/soak/`](../../load-tests/results/soak/) — 30-minute soak outputs (1 vs 3 backends)
+- [`docs-improvement/openapi.json`](../openapi.json) — OpenAPI 3 specification (`/v3/api-docs`)

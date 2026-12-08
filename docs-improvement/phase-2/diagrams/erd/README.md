@@ -1,8 +1,6 @@
 # Entity Relationship Diagram (ERD)
 
-Sơ đồ quan hệ thực thể mô tả 13 bảng PostgreSQL của BusBooking theo Flyway V1–V29: `roles`, `users`, `email_verifications`, `verification_outbox`, `password_resets`, `refresh_tokens`, `bus_operators`, `locations`, `vehicles`, `routes`, `trips`, `bookings`, `booking_idempotency`. Chi tiết ràng buộc và index xem [Thiết kế Database](../../../02-database-design.md).
-
-## Trực quan hóa
+ERD cho 13 bảng PostgreSQL theo Flyway `V1`–`V29`. Chi tiết ràng buộc và index xem [Database Design](../../../02-database-design.md).
 
 ```mermaid
 erDiagram
@@ -156,8 +154,8 @@ erDiagram
     }
 ```
 
-## Định dạng có sẵn
+## Source
 
-- [Mermaid source](erd.mmd) (`erd.mmd`) - Dùng cho GitHub preview và Markdown docs
-- [DBML source](database.dbml) (`database.dbml`) - Dùng cho [dbdiagram.io](https://dbdiagram.io)
-- [PlantUML source](erd.puml) (`erd.puml`) - Dùng cho PlantUML tools
+- [`erd.mmd`](erd.mmd) (Mermaid)
+- [`database.dbml`](database.dbml) (DBML — [dbdiagram.io](https://dbdiagram.io))
+- [`erd.puml`](erd.puml) (PlantUML)
