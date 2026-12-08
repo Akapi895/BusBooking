@@ -18,6 +18,9 @@ entity "users" as users {
     * status : varchar(20)
     * email_verified : boolean
     * token_version : integer
+    totp_secret_encrypted : bytea
+    * totp_enabled : boolean
+    totp_last_step : bigint
     * created_at : timestamptz
     * updated_at : timestamptz
 }
@@ -52,6 +55,16 @@ entity "password_resets" as password_resets {
     * sent_at : timestamptz
     * expires_at : timestamptz
     * failed_attempts : integer
+}
+
+entity "refresh_tokens" as refresh_tokens {
+    * token_hash : varchar(64) <<PK>>
+    --
+    * user_id : bigint <<FK>>
+    * token_version : integer
+    * created_at : timestamptz
+    * expires_at : timestamptz
+    revoked_at : timestamptz
 }
 
 entity "bus_operators" as bus_operators {
@@ -138,6 +151,7 @@ roles ||--o{ users : "grants"
 users ||--o| email_verifications : "verifies"
 users ||--o{ verification_outbox : "queues"
 users ||--o| password_resets : "resets"
+users ||--o{ refresh_tokens : "issues"
 users ||--o{ bookings : "makes"
 users ||--o{ booking_idempotency : "sends"
 

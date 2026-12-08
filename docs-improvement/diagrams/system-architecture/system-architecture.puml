@@ -14,7 +14,7 @@ package "Backend Service (Java 21 + Spring Boot 4.0.8)" {
     component "API Layer\n(Controllers, DTOs, BookingAdmission)" as api
     component "Business & Domain Layer\n(Services, Rules, Models, Schedulers)" as business
     interface "Outbound Ports\n(Repository, Security, Notification)" as ports
-    component "Data & Security Adapters\n(Spring Data JPA, JdbcTemplate,\nFlyway V1-V27, JWT, BCrypt, HMAC, AES-GCM)" as data_adp
+    component "Data & Security Adapters\n(Spring Data JPA, JdbcTemplate,\nFlyway V1-V29, JWT, SHA256+BCrypt, HMAC, TOTP, AES-GCM)" as data_adp
     component "Notification Adapters & Workers\n(VerificationOutboxWorker,\nTripCancellationNoticeWorker, SMTP Senders)" as notif_adp
     component "OpenAPI / Swagger\n(:8085 /v3/api-docs, dev)" as swagger
     component "Spring Boot Actuator\n(:8081 loopback /actuator)" as actuator

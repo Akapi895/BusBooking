@@ -2,7 +2,7 @@
 
 Sơ đồ triển khai cho hai môi trường (chi tiết xem [Hướng dẫn chạy](../../06-running-guide.md)):
 
-1. Local / Self-Hosted (Docker Compose): `frontend` (Nginx + UI tĩnh), `backend` (Spring Boot / Java 21, mở rộng nhiều replica + `redis` qua `deploy/compose.scale.yaml`, HTTPS qua `deploy/compose.tls.yaml`), `postgres` (PostgreSQL 16 + volume `busbooking_data`), `mailpit`, và cụm quan sát tùy chọn `--profile metrics` (`prometheus`, `postgres-exporter`, `grafana`).
+1. Local / Self-Hosted (Docker Compose): `frontend` (Nginx + UI tĩnh), `backend` (Spring Boot / Java 21, mở rộng nhiều replica + `redis` qua `deploy/compose.scale.yaml`, HTTPS qua `deploy/compose.tls.yaml`, ghi audit log ra volume `audit_logs`), `postgres` (PostgreSQL 16 + volume `busbooking_data`), `mailpit`, và cụm quan sát tùy chọn `--profile metrics` (`prometheus`, `postgres-exporter`, `loki`, `promtail`, `grafana`).
 2. Triển khai cloud (`render.yaml`): `busbooking-web` (static site sinh `frontend/config.js` gọi thẳng API qua CORS kèm fallback `/api/*`), `busbooking-api` (Docker image, profile `prod`, health check `/api/trips`), kết nối tới PostgreSQL quản trị bên ngoài (direct endpoint, `sslmode=require`) và SMTP bên ngoài qua STARTTLS cổng `2587`.
 
 ## Trực quan hóa
@@ -18,15 +18,18 @@ flowchart TB
         local_vol[("busbooking_data volume")]
         local_mail["mailpit container<br/>SMTP :1025 | UI 127.0.0.1:8026"]
         local_redis[("redis container (deploy/compose.scale.yaml)<br/>Redis 7 + auth_limits volume")]
-        local_obs["Observability (--profile metrics)<br/>Prometheus :9090, postgres-exporter, Grafana :3000"]
+        local_audit[("audit_logs volume<br/>rolling 90d security audit")]
+        local_obs["Observability (--profile metrics)<br/>Prometheus :9090, postgres-exporter,<br/>Loki :3100, Promtail, Grafana :3000"]
 
         local_fe -->|"/api proxy (:8085)"| local_be
         local_be -->|"JDBC :5432"| local_db
         local_db --- local_vol
         local_be -->|"SMTP :1025"| local_mail
         local_be -.->|"shared auth rate limit (internal network)"| local_redis
+        local_be --- local_audit
         local_obs -.->|"scrape :8081 /actuator/prometheus"| local_be
         local_obs -.->|"postgres-exporter :9187 -> :5432"| local_db
+        local_obs -.->|"Promtail -> Loki (30d retention)"| local_audit
     end
 
     subgraph cloud["Cloud Deployment (render.yaml)"]
@@ -48,7 +51,7 @@ flowchart TB
     classDef data fill:#fff7ed,stroke:#ea580c,color:#111827
     classDef external fill:#f3e8ff,stroke:#7c3aed,color:#111827
     class local_fe,local_be,local_obs,cloud_web,cloud_api runtime
-    class local_db,local_vol,local_redis,cloud_db data
+    class local_db,local_vol,local_redis,local_audit,cloud_db data
     class local_mail,cloud_smtp external
 ```
 

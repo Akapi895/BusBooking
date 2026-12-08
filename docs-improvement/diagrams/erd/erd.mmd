@@ -3,6 +3,7 @@ erDiagram
     users ||--o| email_verifications : "verifies"
     users ||--o{ verification_outbox : "queues"
     users ||--o| password_resets : "resets"
+    users ||--o{ refresh_tokens : "issues"
     users ||--o{ bookings : "makes"
     users ||--o{ booking_idempotency : "sends"
 
@@ -29,6 +30,9 @@ erDiagram
         varchar status
         boolean email_verified
         int token_version
+        bytea totp_secret_encrypted
+        boolean totp_enabled
+        bigint totp_last_step
         timestamptz created_at
         timestamptz updated_at
     }
@@ -60,6 +64,15 @@ erDiagram
         timestamptz sent_at
         timestamptz expires_at
         int failed_attempts
+    }
+
+    refresh_tokens {
+        varchar token_hash PK
+        bigint user_id FK
+        int token_version
+        timestamptz created_at
+        timestamptz expires_at
+        timestamptz revoked_at
     }
 
     bus_operators {
