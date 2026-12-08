@@ -5,7 +5,6 @@ const money = (v) => Number(v).toLocaleString('vi-VN') + ' ₫';
 const clock = (v) => (v ? v.slice(11, 16) : '--:--');
 const shortDate = (v) => (v && v.length >= 10 ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : '');
 const day = (v) => (v ? new Date(v).toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
-const dayDiff = (a, b) => Math.round((new Date(b.slice(0, 10)) - new Date(a.slice(0, 10))) / 864e5);
 function duration(t) {
   const mins = t.arrivalTime ? (new Date(t.arrivalTime) - new Date(t.departureTime)) / 6e4 : t.route?.estimatedDurationMinutes;
   return mins > 0 ? `${Math.floor(mins / 60)}h${String(mins % 60).padStart(2, '0')}` : '';
@@ -93,11 +92,10 @@ function formError(form, msg) {
   el.hidden = false;
 }
 
-// Wrap a form handler: prevent submit, block double submits, show errors inside the form (or as a toast).
 function onSubmit(form, fn) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const btn = form.querySelector('button.primary');
+    const btn = form.querySelector('button.primary, button.cta');
     const err = form.querySelector('.form-error');
     if (err) err.hidden = true;
     btn.disabled = true;
@@ -182,29 +180,44 @@ $('#swap').addEventListener('click', () => {
 
 const longDay = (v) => new Date(v).toLocaleDateString('vi-VN', { weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric' });
 
-// A ticket: operator + vertical timeline on the left, a tear-off stub with price and action on the right.
 function tripCard(t) {
   const seats = t.availableSeats ?? 0;
   const bookable = t.status === 'SCHEDULED' && seats > 0;
-  const next = t.arrivalTime ? dayDiff(t.departureTime, t.arrivalTime) : 0;
+  const dur = duration(t);
   return `
     <li class="trip">
-      <div class="ticket">
-        <div class="ticket-head">
-          <b>${esc(t.operatorName)}</b>
-          ${t.vehicleType ? `<span>${esc(t.vehicleType)}</span>` : ''}
-          ${t.status === 'SCHEDULED' ? '' : chip(t.status)}
+      <div class="trip-carrier">
+        <b class="operator">${esc(t.operatorName)}</b>
+        ${t.vehicleType ? `<span class="vehicle-tag">${esc(t.vehicleType)}</span>` : ''}
+        ${t.status === 'SCHEDULED' ? '' : chip(t.status)}
+      </div>
+      <div class="journey">
+        <div class="stop">
+          <time class="stop-time">${clock(t.departureTime)}</time>
+          <span class="stop-place">${esc(t.origin)}</span>
+          <span class="stop-date">${shortDate(t.departureTime)}</span>
         </div>
-        <div class="timeline">
-          <div class="stamp"><time>${clock(t.departureTime)}</time><span class="date">${shortDate(t.departureTime)}</span></div><i class="dot"></i><span class="place">${esc(t.origin)}</span>
-          <span></span><i class="rail"></i><span class="dur">${duration(t)}</span>
-          <div class="stamp"><time>${clock(t.arrivalTime)}</time><span class="date">${shortDate(t.arrivalTime)}${next > 0 ? ` <em>+${next} ngày</em>` : ''}</span></div><i class="dot end"></i><span class="place">${esc(t.destination)}</span>
+        <div class="leg" aria-hidden="true">
+          <div class="leg-track">
+            <i class="dot"></i>
+            <i class="line"></i>
+            ${dur ? `<span class="leg-dur">${dur}</span>` : ''}
+            <i class="line"></i>
+            <i class="dot end"></i>
+          </div>
+        </div>
+        <div class="stop stop-end">
+          <time class="stop-time">${clock(t.arrivalTime)}</time>
+          <span class="stop-place">${esc(t.destination)}</span>
+          <span class="stop-date">${shortDate(t.arrivalTime)}</span>
         </div>
       </div>
-      <div class="stub">
-        <span class="price">${money(t.price)}</span>
-        <span class="seats ${seats === 0 ? 'none' : seats <= 5 ? 'low' : ''}">${seats === 0 ? 'Hết chỗ' : `Còn ${seats} chỗ trống`}</span>
-        <button class="primary" data-book="${t.id}" ${bookable ? '' : 'disabled'}>Chọn chuyến</button>
+      <div class="trip-offer">
+        <div class="offer-meta">
+          <span class="price">${money(t.price)}</span>
+          <span class="seats ${seats === 0 ? 'none' : seats <= 5 ? 'low' : ''}">${seats === 0 ? 'Hết chỗ' : `Còn ${seats} chỗ`}</span>
+        </div>
+        <button class="cta" data-book="${t.id}" ${bookable ? '' : 'disabled'}>Chọn chuyến</button>
       </div>
     </li>`;
 }
@@ -232,6 +245,8 @@ async function loadTrips(page = tripPage) {
     if (request !== tripRequest) return;
     tripPage = page;
     updatePage('trip', tripPage, trips.length);
+    const summary = $('#trip-summary');
+    if (summary) summary.textContent = trips.length ? `${trips.length} chuyến trên trang này` : '';
     tripsById = new Map(trips.map((t) => [String(t.id), t]));
     listEl.innerHTML = tripList(trips)
       || '<li class="empty">Không có chuyến nào khớp. Thử bỏ bớt điều kiện hoặc chọn ngày khác.</li>';
@@ -306,8 +321,16 @@ $('#book-form').addEventListener('submit', async (e) => {
 });
 $('#go-bookings').addEventListener('click', () => { $('#book-dialog').close(); show('bookings'); });
 
-// ---------- Seat hold: HELD until confirmed, or EXPIRED after the deadline ----------
-const bookStep = (name) => ['step', 'hold', 'done'].forEach((s) => ($('#book-' + s).hidden = s !== name));
+const bookSteps = ['step', 'hold', 'done'];
+const bookStep = (name) => {
+  const idx = bookSteps.indexOf(name);
+  bookSteps.forEach((s) => ($('#book-' + s).hidden = s !== name));
+  document.querySelectorAll('[data-dstep]').forEach((el) => {
+    const i = bookSteps.indexOf(el.dataset.dstep);
+    el.classList.toggle('active', i === idx);
+    el.classList.toggle('done', i < idx);
+  });
+};
 let heldBooking = null;
 let holdDeadline = 0;
 
@@ -392,7 +415,7 @@ const tripFor = (id) => {
 };
 
 function bookingCard(b, t) {
-  const actions = (b.status === 'HELD' ? `<button class="primary" data-confirm="${b.id}">Xác nhận</button>` : '')
+  const actions = (b.status === 'HELD' ? `<button class="cta" data-confirm="${b.id}">Xác nhận</button>` : '')
     + (b.status === 'CONFIRMED' || b.status === 'HELD' ? `<button class="ghost danger" data-cancel="${b.id}">Huỷ vé</button>` : '');
   return `
     <li class="booking">
@@ -446,7 +469,7 @@ $('#bookings').addEventListener('click', async (e) => {
 onSubmit($('#stress-form'), async ({ tripId, n }) => {
   const out = $('#stress-out');
   const before = await api('/trips/' + tripId);
-  out.textContent = `Chuyến #${tripId}: còn ${before.availableSeats} ghế. Đang gửi ${n} yêu cầu cùng lúc...`;
+  out.textContent = `Chuyến #${tripId}: còn ${before.availableSeats} ghế. Đang gửi ${n} yêu cầu cùng lúc…`;
 
   const body = { tripId: +tripId, passengerName: 'Load Test', passengerPhone: '0900000000', quantity: 1 };
   const started = performance.now();
@@ -468,7 +491,7 @@ onSubmit($('#stress-form'), async ({ tripId, n }) => {
     ...Object.entries(errors).map(([m, c]) => `   ${c} × ${m}`),
     `Ghế sau:        ${after.availableSeats}`,
     '',
-    consistent ? '✅ Nhất quán: không oversell, số ghế khớp số vé bán ra.' : '❌ KHÔNG nhất quán: số ghế không khớp số vé bán ra!',
+    consistent ? '[PASS] Nhất quán: không oversell, số ghế khớp số vé bán ra.' : '[FAIL] KHÔNG nhất quán: số ghế không khớp số vé bán ra!',
   ].join('\n');
 });
 
