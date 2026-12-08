@@ -15,8 +15,10 @@ rectangle "BusBooking System" {
     usecase "Register & verify OTP" as UC_register
     usecase "Reset password" as UC_reset_pw
     usecase "Log in" as UC_login
+    usecase "Refresh token" as UC_refresh
     usecase "Log out" as UC_logout
     usecase "Manage profile & password" as UC_profile
+    usecase "Manage 2FA (TOTP)" as UC_totp
     usecase "Hold seats" as UC_hold
     usecase "View booking history" as UC_history
     usecase "Confirm booking" as UC_confirm
@@ -38,6 +40,7 @@ guest --> UC_login
 user --> UC_locations
 user --> UC_trips
 user --> UC_login
+user --> UC_refresh
 user --> UC_logout
 user --> UC_profile
 user --> UC_hold
@@ -49,8 +52,10 @@ user --> UC_cancel_booking
 admin --> UC_locations
 admin --> UC_trips
 admin --> UC_login
+admin --> UC_refresh
 admin --> UC_logout
 admin --> UC_profile
+admin --> UC_totp
 admin --> UC_confirm
 admin --> UC_booking_detail
 admin --> UC_cancel_booking
@@ -65,6 +70,7 @@ UC_hold ..> UC_login : <<include>>
 UC_confirm ..> UC_login : <<include>>
 UC_cancel_booking ..> UC_login : <<include>>
 UC_manage_trips ..> UC_login : <<include>>
+UC_totp ..> UC_login : <<include>>
 UC_admin_bookings ..> UC_login : <<include>>
 UC_manage_roles ..> UC_login : <<include>>
 @enduml

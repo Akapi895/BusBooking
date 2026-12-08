@@ -1,6 +1,6 @@
 # Đối chiếu tiêu chuẩn
 
-Tài liệu đối chiếu hệ thống BusBooking (nhánh `dev`, sau Phase 2 và các thay đổi auth, giữ ghế V26, hoàn tiền V25, giờ Việt Nam V27) với các chuẩn được chọn. Mỗi dòng ghi trạng thái và nơi kiểm chứng trong mã nguồn hoặc test.
+Tài liệu đối chiếu hệ thống BusBooking (nhánh `dev`, sau Phase 2 và các thay đổi auth, giữ ghế V26, hoàn tiền V25, giờ Việt Nam V27, refresh token V28, 2FA TOTP V29) với các chuẩn được chọn. Mỗi dòng ghi trạng thái và nơi kiểm chứng trong mã nguồn hoặc test.
 
 Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới hạn đã nêu) · **Chưa đạt** (còn việc phải làm, xem mục 7).
 
@@ -18,13 +18,13 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 
 | Đặc tính | Trạng thái | Bằng chứng |
 |---|---|---|
-| Phù hợp chức năng | Đạt | 327 test JUnit chạy mặc định (cộng 3 smoke test `*IT`), gồm test tích hợp trên PostgreSQL thật (`src/test/java/.../integration`, `.../api`), và 19 test frontend (`frontend/app.test.cjs`) |
+| Phù hợp chức năng | Đạt | 332 test JUnit chạy mặc định (cộng 3 smoke test `*IT`), gồm test tích hợp trên PostgreSQL thật (`src/test/java/.../integration`, `.../api`), và 19 test frontend (`frontend/app.test.cjs`) |
 | Hiệu năng | Một phần | SLO và kịch bản tải trong [`acceptance.yaml`](../../load-tests/config/acceptance.yaml), [`ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md); kết quả trước/sau ở [`phase2-before-after.json`](../../load-tests/results/phase2-before-after.json) và soak 1 vs 3 backend ở [`load-tests/results/soak/`](../../load-tests/results/soak/). Chưa có lượt acceptance đầy đủ sau các thay đổi auth |
 | Tương thích | Đạt | REST + JSON, đặc tả OpenAPI qua springdoc ([`openapi.json`](../openapi.json)); chạy bằng Docker Compose |
 | Tương tác (giao diện) | Một phần | Frontend demo tĩnh (`frontend/`); trọng số thấp theo phạm vi đề tài |
 | Độ tin cậy | Đạt | `Idempotency-Key` cho đặt vé (V17), chống trùng lịch xe (V18), outbox gửi OTP (V19), hoàn tiền hủy chuyến (V25), giữ ghế tạm `HELD → CONFIRMED/EXPIRED` (V26), đối soát ghế/tiền 0 lệch sau load test |
 | Bảo mật | Đạt | Xem mục 2–5; đã hoàn tất chống dò tài khoản, access token ngắn hạn + refresh token (V28), giới hạn ghế/user/chuyến, audit log tập trung có retention (Loki/Promtail + file 90 ngày) và 2FA TOTP cho `ADMIN`/`SUPER_ADMIN` (V29) |
-| Khả năng bảo trì | Đạt | Layered + Ports & Adapters (`api` → `business` → `business/port` ← `data`/`security`/`notification`); Flyway V1–V27; bộ biểu đồ ở [`diagrams/`](../diagrams/) |
+| Khả năng bảo trì | Đạt | Layered + Ports & Adapters (`api` → `business` → `business/port` ← `data`/`security`/`notification`); Flyway V1–V29; bộ biểu đồ ở [`diagrams/`](../diagrams/) |
 | Linh hoạt (triển khai) | Đạt | Cấu hình qua biến môi trường (`.env.example`, `.env.docker.example`), rate limit `local`/`redis`, overlay `deploy/`, triển khai cloud `render.yaml`, Actuator chỉ trên cổng loopback |
 
 ## 2. OWASP API Security Top 10 (2023)

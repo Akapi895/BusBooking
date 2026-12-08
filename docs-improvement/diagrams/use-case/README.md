@@ -1,6 +1,6 @@
 # Use Case Diagram
 
-Sơ đồ ca sử dụng của BusBooking mô tả tương tác giữa 4 tác nhân (Guest, USER, ADMIN, SUPER_ADMIN) với các chức năng tương ứng 38 endpoint API theo `SecurityConfig` và [Thiết kế API](../../04-api-design.md).
+Sơ đồ ca sử dụng của BusBooking mô tả tương tác giữa 4 tác nhân (Guest, USER, ADMIN, SUPER_ADMIN) với các chức năng tương ứng 42 endpoint API theo `SecurityConfig` và [Thiết kế API](../../04-api-design.md).
 
 ## Trực quan hóa
 
@@ -17,8 +17,10 @@ flowchart LR
         register(("Register & verify OTP"))
         reset_pw(("Reset password"))
         login(("Log in"))
+        refresh(("Refresh token"))
         logout(("Log out"))
         profile(("Manage profile & password"))
+        totp(("Manage 2FA (TOTP)"))
         hold(("Hold seats"))
         history(("View booking history"))
         confirm(("Confirm booking"))
@@ -40,6 +42,7 @@ flowchart LR
     user --> locations
     user --> trips
     user --> login
+    user --> refresh
     user --> logout
     user --> profile
     user --> hold
@@ -51,8 +54,10 @@ flowchart LR
     admin --> locations
     admin --> trips
     admin --> login
+    admin --> refresh
     admin --> logout
     admin --> profile
+    admin --> totp
     admin --> confirm
     admin --> booking_detail
     admin --> cancel_booking
@@ -68,6 +73,7 @@ flowchart LR
     confirm -.->|includes JWT & ownership/admin| login
     cancel_booking -.->|includes JWT & ownership/admin| login
     manage_trips -.->|includes ADMIN role| login
+    totp -.->|includes ADMIN role| login
     admin_bookings -.->|includes ADMIN role| login
     manage_roles -.->|includes SUPER_ADMIN role| login
 ```

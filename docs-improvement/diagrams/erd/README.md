@@ -1,6 +1,6 @@
 # Entity Relationship Diagram (ERD)
 
-Sơ đồ quan hệ thực thể mô tả 12 bảng PostgreSQL của BusBooking theo Flyway V1–V27: `roles`, `users`, `email_verifications`, `verification_outbox`, `password_resets`, `bus_operators`, `locations`, `vehicles`, `routes`, `trips`, `bookings`, `booking_idempotency`. Chi tiết ràng buộc và index xem [Thiết kế Database](../../02-database-design.md).
+Sơ đồ quan hệ thực thể mô tả 13 bảng PostgreSQL của BusBooking theo Flyway V1–V29: `roles`, `users`, `email_verifications`, `verification_outbox`, `password_resets`, `refresh_tokens`, `bus_operators`, `locations`, `vehicles`, `routes`, `trips`, `bookings`, `booking_idempotency`. Chi tiết ràng buộc và index xem [Thiết kế Database](../../02-database-design.md).
 
 ## Trực quan hóa
 
@@ -10,6 +10,7 @@ erDiagram
     users ||--o| email_verifications : "verifies"
     users ||--o{ verification_outbox : "queues"
     users ||--o| password_resets : "resets"
+    users ||--o{ refresh_tokens : "issues"
     users ||--o{ bookings : "makes"
     users ||--o{ booking_idempotency : "sends"
 
@@ -36,6 +37,9 @@ erDiagram
         varchar status
         boolean email_verified
         int token_version
+        bytea totp_secret_encrypted
+        boolean totp_enabled
+        bigint totp_last_step
         timestamptz created_at
         timestamptz updated_at
     }
@@ -67,6 +71,15 @@ erDiagram
         timestamptz sent_at
         timestamptz expires_at
         int failed_attempts
+    }
+
+    refresh_tokens {
+        varchar token_hash PK
+        bigint user_id FK
+        int token_version
+        timestamptz created_at
+        timestamptz expires_at
+        timestamptz revoked_at
     }
 
     bus_operators {

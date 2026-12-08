@@ -16,8 +16,9 @@ node "Local / Self-Hosted (Docker Compose)" {
         artifact "SMTP :1025 / UI 127.0.0.1:8026" as art_mail
     }
     database "Redis 7 Container\n(deploy/compose.scale.yaml, auth_limits vol)" as c_redis
+    storage "Volume (audit_logs, 90d rolling)" as vol_audit
     node "Observability (--profile metrics)" as c_obs {
-        artifact "Prometheus :9090\npostgres-exporter\nGrafana :3000" as art_obs
+        artifact "Prometheus :9090 | postgres-exporter\nLoki :3100 | Promtail | Grafana :3000" as art_obs
     }
 }
 
@@ -41,8 +42,10 @@ art_be --> c_db : JDBC :5432
 c_db --- vol_db : mount /var/lib/postgresql/data
 art_be --> art_mail : SMTP :1025
 art_be ..> c_redis : shared auth rate limit (internal network)
+art_be --- vol_audit : mount /var/log/busbooking
 art_obs ..> art_be : scrape :8081 /actuator/prometheus
 art_obs ..> c_db : postgres-exporter :9187 -> :5432
+art_obs ..> vol_audit : Promtail -> Loki (30d retention)
 
 art_rweb ..> art_rapi : /api/* rewrite fallback
 art_rapi --> r_db : Direct JDBC TLS
