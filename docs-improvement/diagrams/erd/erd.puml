@@ -1,0 +1,151 @@
+@startuml
+skinparam linetype ortho
+
+entity "roles" as roles {
+    * id : bigint <<PK>>
+    --
+    * name : varchar(30) <<UK>>
+}
+
+entity "users" as users {
+    * id : bigint <<PK>>
+    --
+    * full_name : varchar(100)
+    * email : varchar(100) <<UK>>
+    * password : varchar(255)
+    * phone : varchar(20)
+    * role_id : bigint <<FK>>
+    * status : varchar(20)
+    * email_verified : boolean
+    * token_version : integer
+    * created_at : timestamptz
+    * updated_at : timestamptz
+}
+
+entity "email_verifications" as email_verifications {
+    * user_id : bigint <<PK, FK>>
+    --
+    * code_hash : varchar(64)
+    * expires_at : timestamptz
+    * sent_at : timestamptz
+    * failed_attempts : integer
+}
+
+entity "verification_outbox" as verification_outbox {
+    * id : bigint <<PK>>
+    --
+    * user_id : bigint <<FK>>
+    * code_hash : varchar(64)
+    * expires_at : timestamptz
+    * ciphertext : bytea
+    * attempts : integer
+    * created_at : timestamptz
+    * next_attempt_at : timestamptz
+    lease_until : timestamptz
+    finished_at : timestamptz
+}
+
+entity "password_resets" as password_resets {
+    * user_id : bigint <<PK, FK>>
+    --
+    * code_hash : varchar(64)
+    * sent_at : timestamptz
+    * expires_at : timestamptz
+    * failed_attempts : integer
+}
+
+entity "bus_operators" as bus_operators {
+    * id : bigint <<PK>>
+    --
+    * name : varchar(150) <<UK>>
+    * address : varchar(255)
+    * phone : varchar(20)
+    * email : varchar(100) <<UK>>
+    * status : varchar(20)
+    * created_at : timestamp
+}
+
+entity "locations" as locations {
+    * id : bigint <<PK>>
+    --
+    * name : varchar(100)
+    * province : varchar(100)
+    * address : varchar(255)
+}
+
+entity "vehicles" as vehicles {
+    * id : bigint <<PK>>
+    --
+    * operator_id : bigint <<FK>>
+    * license_plate : varchar(20) <<UK>>
+    * vehicle_type : varchar(50)
+    * seat_capacity : integer
+    * status : varchar(20)
+    * created_at : timestamp
+}
+
+entity "routes" as routes {
+    * id : bigint <<PK>>
+    --
+    * origin_id : bigint <<FK>>
+    * destination_id : bigint <<FK>>
+    * estimated_duration_minutes : integer
+    * status : varchar(20)
+}
+
+entity "trips" as trips {
+    * id : bigint <<PK>>
+    --
+    * route_id : bigint <<FK>>
+    * vehicle_id : bigint <<FK>>
+    * departure_time : timestamp
+    * arrival_time : timestamp
+    * price : numeric(12,2)
+    * available_seats : integer
+    * status : varchar(30)
+    * created_at : timestamp
+}
+
+entity "bookings" as bookings {
+    * id : bigint <<PK>>
+    --
+    * booking_code : varchar(30) <<UK>>
+    * user_id : bigint <<FK>>
+    * trip_id : bigint <<FK>>
+    * passenger_name : varchar(100)
+    * passenger_phone : varchar(20)
+    * quantity : integer
+    * unit_price : numeric(12,2)
+    * total_amount : numeric(22,2)
+    * status : varchar(30)
+    * booked_at : timestamp
+    hold_expires_at : timestamp
+    refunded_at : timestamptz
+    notice_due_at : timestamptz
+    * notice_attempts : integer
+}
+
+entity "booking_idempotency" as booking_idempotency {
+    * user_id : bigint <<PK, FK>>
+    * request_key : varchar(128) <<PK>>
+    --
+    * request_hash : varchar(64)
+    booking_id : bigint <<FK>>
+    * expires_at : timestamptz
+}
+
+roles ||--o{ users : "grants"
+users ||--o| email_verifications : "verifies"
+users ||--o{ verification_outbox : "queues"
+users ||--o| password_resets : "resets"
+users ||--o{ bookings : "makes"
+users ||--o{ booking_idempotency : "sends"
+
+bus_operators ||--o{ vehicles : "owns"
+locations ||--o{ routes : "origin"
+locations ||--o{ routes : "destination"
+routes ||--o{ trips : "contains"
+vehicles ||--o{ trips : "serves"
+trips ||--o{ bookings : "receives"
+bookings |o--o{ booking_idempotency : "replays"
+@enduml

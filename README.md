@@ -106,13 +106,12 @@ Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailp
 | [0 Những gì đã thay đổi](docs-improvement/00-what-changed.md) | Thay đổi so với upstream |
 | [1 Tổng quan và yêu cầu hệ thống](docs-improvement/01-overview-and-requirements.md) | Yêu cầu, actors, nghiệp vụ |
 | [2 Thiết kế database](docs-improvement/02-database-design.md) | ERD, ràng buộc, Flyway migrations |
-| [3 Kiến trúc hệ thống (pha 1)](docs-improvement/03-system-architecture.md) | Thành phần, kiến trúc và hướng phụ thuộc |
+| [3 Kiến trúc hệ thống](docs-improvement/03-system-architecture.md) | Thành phần, kiến trúc và hướng phụ thuộc |
 | [4 Thiết kế API](docs-improvement/04-api-design.md) | Các API, phân quyền và hợp đồng |
 | [5 Tổ chức mã nguồn](docs-improvement/05-source-code-design.md) | Tổ chức packages, services, ports và adapters |
 | [6 Hướng dẫn chạy](docs-improvement/06-running-guide.md) | Cấu hình, khởi chạy, kiểm tra và xử lý lỗi |
-| [7 Kế hoạch tối ưu Phase 2](docs-improvement/07-optimization-team-plan.md) | Kế hoạch ban đầu và phân công nhóm |
-| [8 Kết quả Phase 2](docs-improvement/08-phase2-results.md) | Kết quả kiểm chứng Phase 2 |
-| [9 Đối chiếu tiêu chuẩn](docs-improvement/09-standards-compliance.md) | Trạng thái so với các chuẩn được chọn |
+| [Hồ sơ Phase 2](docs-improvement/phase-2/) | [Kế hoạch](docs-improvement/phase-2/plan.md), [Kết quả & benchmark](docs-improvement/phase-2/results.md), [Đối chiếu tiêu chuẩn](docs-improvement/phase-2/standards-compliance.md) |
+| [Biểu đồ hệ thống](docs-improvement/diagrams/) | Use Case, System Architecture, ERD (Mermaid/PlantUML/DBML), Sequence và Deployment |
 | [Kiểm thử tải (Pha 2 & Pha 1)](load-tests/README.md) | Tổng quan bộ kiểm tải Pha 2, soak và link baseline Pha 1 |
 | [Kế hoạch nghiệm thu tải Pha 2](load-tests/ACCEPTANCE.md) | Quy trình smoke, acceptance, tìm ngưỡng động và đối soát dữ liệu |
 | [Hướng dẫn baseline Pha 1](load-tests/phase1-baseline/scripts/load_testing.md) | Hướng dẫn chạy Locust Pha 1, tạo fixture và phân tích kết quả |
@@ -123,7 +122,7 @@ Bản tài liệu gốc của upstream được giữ nguyên, chỉ đọc, tro
 
 ### Gợi ý cải tiến cho Pha 2
 
-> Danh sách gợi ý ban đầu, giữ để đối chiếu. Phân trang tìm chuyến, `Idempotency-Key` cho booking, metric Prometheus/Grafana, rate limit dùng chung qua Redis, health check backend và CI đã được triển khai (xem [00](docs-improvement/00-what-changed.md), [08](docs-improvement/08-phase2-results.md)); cache Redis cho API đọc và mã liên kết request trong log chưa có.
+> Danh sách gợi ý ban đầu, giữ để đối chiếu. Phân trang tìm chuyến, `Idempotency-Key` cho booking, metric Prometheus/Grafana, rate limit dùng chung qua Redis, health check backend và CI đã được triển khai (xem [00](docs-improvement/00-what-changed.md), [Kết quả Phase 2](docs-improvement/phase-2/results.md)); cache Redis cho API đọc và mã liên kết request trong log chưa có.
 
 - **PostgreSQL và tìm kiếm chuyến xe:** Truy vấn hiện trả về toàn bộ danh sách, còn một số index tăng tốc đã được hoãn ở V16; nên phân tích bằng `EXPLAIN ANALYZE` trên dữ liệu đại diện để chọn index phù hợp và bổ sung phân trang.
 - **Booking đồng thời:** Pha 1 đã có transaction, khóa bi quan và cập nhật ghế có điều kiện; khi tải lớn, cần đo thời gian chờ khóa để tối ưu thời gian giữ khóa, timeout và connection pool. Cân nhắc cơ chế idempotency để tránh tạo booking lặp khi client gửi lại yêu cầu.

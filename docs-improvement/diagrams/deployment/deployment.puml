@@ -1,0 +1,50 @@
+@startuml
+skinparam nodeStyle uml2
+
+actor "User Browser / API Client" as user
+
+node "Local / Self-Hosted (Docker Compose)" {
+    node "Frontend Container" as c_fe {
+        artifact "Nginx 1.27 Alpine + Static UI\n(HTTP :5173; TLS :80/:443 via deploy/compose.tls.yaml)" as art_fe
+    }
+    node "Backend Container (1..N via deploy/compose.scale.yaml)" as c_be {
+        artifact "Spring Boot 4.0.8 / Java 21\nAPI :8085 (127.0.0.1:8086)\nActuator :8081 (127.0.0.1:8087)" as art_be
+    }
+    database "DB Container\n(PostgreSQL 16, 127.0.0.1:5435)" as c_db
+    storage "Volume (busbooking_data)" as vol_db
+    node "Mailpit Container" as c_mail {
+        artifact "SMTP :1025 / UI 127.0.0.1:8026" as art_mail
+    }
+    database "Redis 7 Container\n(deploy/compose.scale.yaml, auth_limits vol)" as c_redis
+    node "Observability (--profile metrics)" as c_obs {
+        artifact "Prometheus :9090\npostgres-exporter\nGrafana :3000" as art_obs
+    }
+}
+
+node "Cloud Platform (render.yaml)" {
+    node "Static Site (busbooking-web)" as r_web {
+        artifact "frontend/ + config.js\n(CSP headers, /api/* fallback)" as art_rweb
+    }
+    node "Docker Web Service (busbooking-api)" as r_api {
+        artifact "Spring Boot Docker Image\n(profile prod, :8085, /api/trips health)" as art_rapi
+    }
+    database "External Managed PostgreSQL 16\n(Direct JDBC, sslmode=require)" as r_db
+    cloud "External SMTP Service\n(STARTTLS :2587)" as r_smtp
+}
+
+user --> art_fe : HTTP :5173 / HTTPS :443
+user --> art_rweb : HTTPS static site
+user --> art_rapi : HTTPS + CORS direct API
+
+art_fe --> art_be : /api proxy (:8085)
+art_be --> c_db : JDBC :5432
+c_db --- vol_db : mount /var/lib/postgresql/data
+art_be --> art_mail : SMTP :1025
+art_be ..> c_redis : shared auth rate limit (internal network)
+art_obs ..> art_be : scrape :8081 /actuator/prometheus
+art_obs ..> c_db : postgres-exporter :9187 -> :5432
+
+art_rweb ..> art_rapi : /api/* rewrite fallback
+art_rapi --> r_db : Direct JDBC TLS
+art_rapi --> r_smtp : SMTP STARTTLS :2587
+@enduml

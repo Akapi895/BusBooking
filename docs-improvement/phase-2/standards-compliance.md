@@ -1,6 +1,6 @@
 # Đối chiếu tiêu chuẩn
 
-Tài liệu đối chiếu hệ thống BusBooking (nhánh `dev`, sau Phase 2 và các thay đổi auth) với các chuẩn được chọn. Mỗi dòng ghi trạng thái và nơi kiểm chứng được trong mã nguồn hoặc test.
+Tài liệu đối chiếu hệ thống BusBooking (nhánh `dev`, sau Phase 2 và các thay đổi auth, giữ ghế V26, hoàn tiền V25, giờ Việt Nam V27) với các chuẩn được chọn. Mỗi dòng ghi trạng thái và nơi kiểm chứng trong mã nguồn hoặc test.
 
 Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới hạn đã nêu) · **Chưa đạt** (còn việc phải làm, xem mục 7).
 
@@ -19,27 +19,27 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 | Đặc tính | Trạng thái | Bằng chứng |
 |---|---|---|
 | Phù hợp chức năng | Đạt | 327 test JUnit chạy mặc định (cộng 3 smoke test `*IT`), gồm test tích hợp trên PostgreSQL thật (`src/test/java/.../integration`, `.../api`), và 19 test frontend (`frontend/app.test.cjs`) |
-| Hiệu năng | Một phần | SLO và kịch bản tải trong `load-tests/config/acceptance.yaml`, `load-tests/ACCEPTANCE.md`; kết quả trước/sau ở `load-tests/results/phase2-before-after.json`. Chưa có lượt acceptance đầy đủ sau các thay đổi auth |
-| Tương thích | Đạt | REST + JSON, mô tả OpenAPI qua springdoc; chạy bằng Docker Compose |
+| Hiệu năng | Một phần | SLO và kịch bản tải trong [`acceptance.yaml`](../../load-tests/config/acceptance.yaml), [`ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md); kết quả trước/sau ở [`phase2-before-after.json`](../../load-tests/results/phase2-before-after.json) và soak 1 vs 3 backend ở [`load-tests/results/soak/`](../../load-tests/results/soak/). Chưa có lượt acceptance đầy đủ sau các thay đổi auth |
+| Tương thích | Đạt | REST + JSON, đặc tả OpenAPI qua springdoc ([`openapi.json`](../openapi.json)); chạy bằng Docker Compose |
 | Tương tác (giao diện) | Một phần | Frontend demo tĩnh (`frontend/`); trọng số thấp theo phạm vi đề tài |
-| Độ tin cậy | Đạt | `Idempotency-Key` cho đặt vé (V17), outbox gửi email (V19), ràng buộc chống trùng lịch xe (V18), đối soát ghế sau load test |
+| Độ tin cậy | Đạt | `Idempotency-Key` cho đặt vé (V17), chống trùng lịch xe (V18), outbox gửi OTP (V19), hoàn tiền hủy chuyến (V25), giữ ghế tạm `HELD → CONFIRMED/EXPIRED` (V26), đối soát ghế/tiền 0 lệch sau load test |
 | Bảo mật | Một phần | Xem mục 2–4; các điểm còn lại ở mục 7 |
-| Khả năng bảo trì | Đạt | Layered + Ports & Adapters (`api` → `business` → `business/port` ← `data`/`security`/`notification`); migration Flyway có phiên bản |
-| Linh hoạt (triển khai) | Đạt | Cấu hình qua biến môi trường (`.env.example`), rate limit chọn `local`/`redis`, Actuator chỉ trên cổng loopback |
+| Khả năng bảo trì | Đạt | Layered + Ports & Adapters (`api` → `business` → `business/port` ← `data`/`security`/`notification`); Flyway V1–V27; bộ biểu đồ ở [`diagrams/`](../diagrams/) |
+| Linh hoạt (triển khai) | Đạt | Cấu hình qua biến môi trường (`.env.example`, `.env.docker.example`), rate limit `local`/`redis`, overlay `deploy/`, triển khai cloud `render.yaml`, Actuator chỉ trên cổng loopback |
 
 ## 2. OWASP API Security Top 10 (2023)
 
 | Mục | Trạng thái | Bằng chứng |
 |---|---|---|
 | API1 Broken Object Level Authorization | Đạt | Booking kiểm tra chủ sở hữu (`BookingService`, `ForbiddenOperationException`); test `TripBookingIntegrationTest` |
-| API2 Broken Authentication | Đạt | JWT HS256 + kiểm tra DB mỗi request (`CurrentUserLoader`); giới hạn theo IP và theo tài khoản; thu hồi token bằng `token_version` |
-| API3 Broken Object Property Level Authorization | Đạt | DTO từ chối trường lạ (`@JsonAnySetter rejectUnknown`); đổi role chỉ qua endpoint SUPER_ADMIN |
-| API4 Unrestricted Resource Consumption | Đạt | `PageQuery` tối đa 100 bản ghi/trang; rate limit cho mọi endpoint auth công khai (`AuthRateLimitFilter`) |
+| API2 Broken Authentication | Đạt | JWT HS256 + kiểm tra DB mỗi request (`CurrentUserLoader`); giới hạn theo IP và theo tài khoản; thu hồi token bằng `token_version` (V23) |
+| API3 Broken Object Property Level Authorization | Đạt | DTO từ chối trường lạ (`@JsonAnySetter rejectUnknown`); đổi role chỉ qua endpoint `SUPER_ADMIN` |
+| API4 Unrestricted Resource Consumption | Đạt | `PageQuery` tối đa 100 bản ghi/trang; rate limit cho mọi endpoint auth công khai (`AuthRateLimitFilter`); `BookingAdmission` giới hạn đặt vé đồng thời |
 | API5 Broken Function Level Authorization | Đạt | Quy tắc theo method + path, mặc định `denyAll` (`SecurityConfig`) |
-| API6 Unrestricted Access to Sensitive Business Flows | Một phần | Có giới hạn đăng nhập/OTP; chưa giới hạn số vé mỗi tài khoản (một tài khoản đặt được cả chuyến) |
+| API6 Unrestricted Access to Sensitive Business Flows | Một phần | Có giới hạn đăng nhập/OTP; chưa giới hạn số vé mỗi tài khoản trên một chuyến |
 | API7 SSRF | Không áp dụng | API không gọi URL do người dùng cung cấp |
 | API8 Security Misconfiguration | Một phần | CORS chỉ nhận origin cụ thể; Swagger tắt mặc định; Actuator loopback, `show-details=never`; Nginx gửi CSP, `X-Content-Type-Options`, `Referrer-Policy` (`deploy/nginx/nginx-app.conf`), HTTPS + HSTS qua `deploy/compose.tls.yaml`; Compose chỉ publish DB, backend, Mailpit trên loopback. Chứng chỉ TLS do người triển khai cung cấp |
-| API9 Improper Inventory Management | Đạt | OpenAPI sinh tự động (springdoc); `docs-improvement/openapi.json` xuất lại từ `/v3/api-docs`, bỏ `/error` nội bộ |
+| API9 Improper Inventory Management | Đạt | OpenAPI sinh tự động (springdoc); [`openapi.json`](../openapi.json) xuất lại từ `/v3/api-docs`, bỏ `/error` nội bộ |
 | API10 Unsafe Consumption of APIs | Không áp dụng | Chỉ dùng SMTP, PostgreSQL, Redis nội bộ |
 
 ## 3. OWASP ASVS — các nhóm liên quan
@@ -50,9 +50,9 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 | Quản lý phiên/token | Đạt | Logout, đổi mật khẩu và đặt lại mật khẩu đều thu hồi mọi token cũ (V23, `JwtAuthIntegrationTest`, `ProfileAndRolesIntegrationTest`, `PasswordResetIntegrationTest`) |
 | Kiểm soát truy cập | Đạt | Như API1/API5 |
 | Kiểm tra đầu vào | Đạt | `AuthFieldValidator`, `AuthInputPolicy`, Bean Validation trên DTO |
-| Xử lý lỗi | Đạt | Body lỗi chung, không lộ SQL/stack (`GlobalExceptionHandler`); lỗi 500 được ghi log phía server (`event=unexpected_error`) |
+| Xử lý lỗi | Đạt | Body lỗi chung, không lộ SQL/stack (`GlobalExceptionHandler`); lỗi 500 ghi log phía server (`event=unexpected_error`) |
 | Ghi log bảo mật | Một phần | Log `security.audit`: `login_succeeded`, `login_failed`, `login_throttled`, `logout`, `password_changed`, `password_reset`, `password_reset_failed`; đổi quyền ghi qua logger `RoleChangeAudit`. Tài khoản ghi bằng id hoặc 12 ký tự đầu SHA-256 của email. Log chỉ ra stdout, chưa có lưu trữ tập trung |
-| Chống dò tài khoản | Một phần | Resend OTP và quên mật khẩu trả cùng phản hồi; riêng đăng ký trả `409` khi email đã tồn tại |
+| Chống dò tài khoản | Một phần | Gửi lại OTP và quên mật khẩu trả cùng phản hồi; riêng đăng ký trả `409` khi email đã tồn tại |
 
 ## 4. NIST SP 800-63B — mật khẩu và OTP
 
@@ -82,20 +82,20 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 
 | Yêu cầu | Trạng thái | Bằng chứng |
 |---|---|---|
-| Phân loại kiểm thử tải theo ISTQB CT-PT | Đạt | Smoke, read/write/mixed, spike, phục hồi, soak trong `load-tests/ACCEPTANCE.md` |
+| Phân loại kiểm thử tải theo ISTQB CT-PT | Đạt | Smoke, read/write/mixed, spike, phục hồi, soak trong [`ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md) |
 | Ngưỡng theo percentile và tỉ lệ lỗi | Đạt | p95 đọc ≤ 300 ms, ghi ≤ 500 ms, lỗi ngoài dự kiến ≤ 0,1% (`acceptance.yaml`) |
-| CI chạy test | Đạt | `.github/workflows/ci.yml` với PostgreSQL và Redis |
+| CI chạy test | Đạt | [`ci.yml`](../../.github/workflows/ci.yml) với PostgreSQL và Redis |
 | Conventional Commits | Đạt | Lịch sử từ Phase 2 dùng `<type>(scope): description` |
 
 ## 7. Việc còn lại
 
+Header bảo mật cho Nginx (`deploy/nginx/nginx-app.conf`, `deploy/compose.tls.yaml`) và cập nhật [`openapi.json`](../openapi.json) đã hoàn tất. Các việc còn lại:
+
 | # | Việc | Chuẩn liên quan | Mức |
-|---|---|---|---|
+|---:|---|---|---|
 | 1 | Đăng ký không lộ email đã tồn tại (trả cùng phản hồi, gửi email báo cho chủ tài khoản) | ASVS, API2 | Trung bình |
 | 2 | Rút ngắn thời hạn access token, thêm refresh token | RFC 8725, ASVS | Trung bình |
-| 3 | ~~Header bảo mật cho Nginx frontend~~ Đã làm: `deploy/nginx/nginx-app.conf`, `deploy/compose.tls.yaml` | API8 | Xong |
+| 3 | Chạy lại acceptance tải sau các thay đổi auth | ISO/IEC 25010 (hiệu năng) | Trung bình |
 | 4 | Giới hạn số vé mỗi tài khoản cho một chuyến | API6 | Cần chốt nghiệp vụ |
 | 5 | Đưa log `security.audit` vào kho log tập trung có thời hạn lưu | ASVS (ghi log) | Thấp |
-| 6 | ~~Cập nhật `openapi.json`~~ Đã làm: xuất lại từ `/v3/api-docs` | API9 | Xong |
-| 7 | Xác thực hai yếu tố cho ADMIN/SUPER_ADMIN | NIST 800-63B (AAL2) | Thấp, ngoài phạm vi hiện tại |
-| 8 | Chạy lại acceptance tải sau các thay đổi auth | ISO 25010 (hiệu năng) | Trung bình |
+| 6 | Xác thực hai yếu tố cho `ADMIN`/`SUPER_ADMIN` | NIST 800-63B (AAL2) | Thấp, ngoài phạm vi hiện tại |

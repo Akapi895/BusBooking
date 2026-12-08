@@ -39,6 +39,8 @@ BusBooking Pha 1 tập trung vào **backend và nghiệp vụ cốt lõi**, chư
 
 ## 1.3. Tác nhân (Actors)
 
+Sơ đồ ca sử dụng nằm trong [`diagrams/use-case/`](diagrams/use-case/) ([`README.md`](diagrams/use-case/README.md), [`use-case.mmd`](diagrams/use-case/use-case.mmd), [`use-case.puml`](diagrams/use-case/use-case.puml)).
+
 | Actor | Phạm vi sử dụng |
 |---|---|
 | **Khách chưa đăng nhập (Guest)** | Xem địa điểm, tìm kiếm/xem chuyến xe, đăng ký, đăng nhập, xác minh hoặc gửi lại OTP, yêu cầu mã và đặt lại mật khẩu. Đây là trạng thái truy cập, không phải role lưu trong database. |

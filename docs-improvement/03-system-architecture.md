@@ -10,7 +10,7 @@ Về tổ chức phần mềm, hệ thống kết hợp:
 - **Kiến trúc phân lớp:** phân chia trách nhiệm thành các lớp tiếp nhận API, xử lý nghiệp vụ và truy cập dữ liệu.
 - **Ports và Adapters:** nghiệp vụ khai báo các *port* (interface) để làm việc với repository, xác thực và gửi thông báo; các lớp hạ tầng cung cấp implementation tương ứng.
 
-Đây là **một ứng dụng backend** được phân tách thành các package. Repo kèm một giao diện web tĩnh (`frontend/`: HTML/JS/CSS, không có bước build) do Nginx phục vụ; UI gọi API theo `window.BUSBOOKING_API` trong `frontend/config.js` (rỗng: cùng origin qua `/api` của Nginx; khi deploy cloud: URL backend, gọi thẳng qua CORS); Postman hoặc client khác vẫn có thể gọi API trực tiếp.
+Đây là **một ứng dụng backend** được phân tách thành các package. Repo kèm một giao diện web tĩnh (`frontend/`: HTML/JS/CSS, không có bước build) do Nginx phục vụ; UI gọi API theo `window.BUSBOOKING_API` trong `frontend/config.js` (rỗng: cùng origin qua `/api` của Nginx; khi deploy cloud: URL backend, gọi thẳng qua CORS); Postman hoặc client khác vẫn có thể gọi API trực tiếp. Bộ biểu đồ nguồn (Mermaid/PlantUML) nằm tại [`diagrams/`](diagrams/) ([kiến trúc](diagrams/system-architecture/), [tuần tự](diagrams/sequence/), [triển khai](diagrams/deployment/)).
 
 ```mermaid
 flowchart TB
