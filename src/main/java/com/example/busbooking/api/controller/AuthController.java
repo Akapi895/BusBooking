@@ -6,6 +6,7 @@ import com.example.busbooking.business.service.AuthInputPolicy;
 import com.example.busbooking.business.service.AuthService;
 import com.example.busbooking.business.service.EmailVerificationService;
 import com.example.busbooking.business.service.PasswordResetService;
+import com.example.busbooking.business.service.TotpService;
 import com.example.busbooking.security.AuthenticatedPrincipal;
 import com.example.busbooking.security.ratelimit.AuthRateLimitProperties;
 import com.example.busbooking.security.ratelimit.AuthRateLimiter;
@@ -44,14 +45,16 @@ public class AuthController {
     private final AuthDtoMapper mapper;
     private final AuthRateLimiter limiter;
     private final PasswordResetService passwordReset;
+    private final TotpService totp;
 
     public AuthController(AuthService auth, EmailVerificationService verification, AuthDtoMapper mapper,
-                          AuthRateLimiter limiter, PasswordResetService passwordReset) {
+                          AuthRateLimiter limiter, PasswordResetService passwordReset, TotpService totp) {
         this.auth = auth;
         this.verification = verification;
         this.mapper = mapper;
         this.limiter = limiter;
         this.passwordReset = passwordReset;
+        this.totp = totp;
     }
 
     @PostMapping("/register")
@@ -149,6 +152,38 @@ public class AuthController {
     public ResponseEntity<CurrentUserResponse> me(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(mapper.currentUser(auth.currentUser(principal.userId())));
+    }
+
+    @PostMapping("/2fa/setup")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Initialize TOTP 2FA secret for an ADMIN or SUPER_ADMIN account")
+    public ResponseEntity<TotpSetupResponse> setupTotp(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
+        var result = totp.setup(principal.userId());
+        AUDIT.info("event=totp_setup userId={}", principal.userId());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(new TotpSetupResponse(result.secret(), result.otpauthUri()));
+    }
+
+    @PostMapping("/2fa/enable")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Verify TOTP code and enable 2FA for an ADMIN or SUPER_ADMIN account")
+    public ResponseEntity<Void> enableTotp(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+                                           @Valid @RequestBody TotpEnableRequest request) {
+        totp.enable(principal.userId(), request.code());
+        AUDIT.info("event=totp_enabled userId={}", principal.userId());
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    @PostMapping("/2fa/disable")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Disable TOTP 2FA for an ADMIN or SUPER_ADMIN account")
+    public ResponseEntity<Void> disableTotp(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+                                            @Valid @RequestBody TotpDisableRequest request) {
+        totp.disable(principal.userId(), request.currentPassword(), request.code());
+        AUDIT.info("event=totp_disabled userId={}", principal.userId());
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     // The per-IP filter cannot stop one account being guessed from many addresses.

@@ -11,7 +11,7 @@ public class AuthDtoMapper {
     public RegisterCommand command(RegisterRequest request) {
         return new RegisterCommand(request.fullName(), request.email(), request.password(), request.phone());
     }
-    public LoginCommand command(LoginRequest request) { return new LoginCommand(request.email(), request.password()); }
+    public LoginCommand command(LoginRequest request) { return new LoginCommand(request.email(), request.password(), request.totpCode()); }
     public VerifyEmailCommand command(VerifyEmailRequest request) { return new VerifyEmailCommand(request.email(), request.code()); }
     public UserResponse user(AuthenticatedUser user) {
         return new UserResponse(user.id(), user.fullName(), user.email(), user.phone(), user.role(), user.emailVerified());
