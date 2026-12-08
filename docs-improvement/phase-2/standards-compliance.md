@@ -38,7 +38,7 @@ Trạng thái: **Đạt** · **Một phần** (đạt cốt lõi, còn giới h�
 | API5 Broken Function Level Authorization | Đạt | Quy tắc theo method + path, mặc định `denyAll` (`SecurityConfig`) |
 | API6 Unrestricted Access to Sensitive Business Flows | Đạt | Có giới hạn đăng nhập/OTP/refresh; giới hạn tối đa 10 ghế (`HELD` + `CONFIRMED`) mỗi tài khoản cho một chuyến (`booking.max-seats-per-user-per-trip` trong `BookingService`) |
 | API7 SSRF | Không áp dụng | API không gọi URL do người dùng cung cấp |
-| API8 Security Misconfiguration | Một phần | CORS chỉ nhận origin cụ thể; Swagger tắt mặc định; Actuator loopback, `show-details=never`; Nginx gửi CSP, `X-Content-Type-Options`, `Referrer-Policy` (`deploy/nginx/nginx-app.conf`), HTTPS + HSTS qua `deploy/compose.tls.yaml`; Compose chỉ publish DB, backend, Mailpit trên loopback. Chứng chỉ TLS do người triển khai cung cấp |
+| API8 Security Misconfiguration | Đạt | CORS chỉ nhận origin cụ thể; Swagger tắt mặc định; Actuator loopback, `show-details=never`; Spring Security + Nginx + Render gửi đủ `Content-Security-Policy`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`; `client_max_body_size 1m`; HTTPS + TLS 1.2/1.3 cipher hardening + HSTS `includeSubDomains` + tự động gia hạn ACME Certbot (`--profile acme`) qua `deploy/compose.tls.yaml`; Compose chỉ publish DB, backend, Mailpit, Loki trên loopback |
 | API9 Improper Inventory Management | Đạt | OpenAPI sinh tự động (springdoc); [`openapi.json`](../openapi.json) xuất lại từ `/v3/api-docs`, bỏ `/error` nội bộ |
 | API10 Unsafe Consumption of APIs | Không áp dụng | Chỉ dùng SMTP, PostgreSQL, Redis nội bộ |
 
