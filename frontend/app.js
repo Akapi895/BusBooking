@@ -75,6 +75,8 @@ function toast(msg, isErr = false) {
   const el = $('#toast');
   el.textContent = msg;
   el.className = isErr ? 'err' : '';
+  el.setAttribute?.('role', isErr ? 'alert' : 'status');
+  el.setAttribute?.('aria-live', isErr ? 'assertive' : 'polite');
   el.hidden = false;
   clearTimeout(toast.t);
   toast.t = setTimeout(() => (el.hidden = true), 4000);
@@ -103,12 +105,18 @@ function onSubmit(form, fn) {
 }
 
 // ---------- Views ----------
-const views = ['search', 'bookings', 'stress', 'auth'];
+const views = ['search', 'bookings', 'account', 'stress', 'auth'];
 function show(view) {
   views.forEach((v) => ($('#view-' + v).hidden = v !== view));
-  document.querySelectorAll('nav [data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  document.querySelectorAll('nav [data-view]').forEach((b) => {
+    const active = b.dataset.view === view;
+    b.classList.toggle('active', active);
+    if (active) b.setAttribute?.('aria-current', 'page');
+    else b.removeAttribute?.('aria-current');
+  });
   if (view === 'search') loadTrips();
   if (view === 'bookings') loadBookings();
+  if (view === 'account') loadProfile();
   window.scrollTo(0, 0);
 }
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
@@ -208,6 +216,8 @@ function tripList(trips) {
 
 async function loadTrips(page = tripPage) {
   const request = ++tripRequest;
+  const listEl = $('#trips');
+  listEl.setAttribute?.('aria-busy', 'true');
   const params = new URLSearchParams(Object.entries(formData($('#search-form'))).filter(([, v]) => v));
   params.set('page', page);
   params.set('size', pageSize);
@@ -217,9 +227,10 @@ async function loadTrips(page = tripPage) {
     tripPage = page;
     updatePage('trip', tripPage, trips.length);
     tripsById = new Map(trips.map((t) => [String(t.id), t]));
-    $('#trips').innerHTML = tripList(trips)
+    listEl.innerHTML = tripList(trips)
       || '<li class="empty">Không có chuyến nào khớp. Thử bỏ bớt điều kiện hoặc chọn ngày khác.</li>';
   } catch (err) { if (request === tripRequest) toast(err.message, true); }
+  finally { if (request === tripRequest) listEl.setAttribute?.('aria-busy', 'false'); }
 }
 onSubmit($('#search-form'), (d) => {
   if (d.originId && d.originId === d.destinationId) throw new Error('Điểm đi và điểm đến phải khác nhau.');
@@ -253,6 +264,8 @@ function openBooking(t) {
   form.quantity.max = t.availableSeats || '';
   $('#book-route').textContent = `${t.origin} → ${t.destination}`;
   $('#book-when').textContent = `${day(t.departureTime)} · ${clock(t.departureTime)} · ${t.operatorName}`;
+  const err = form.querySelector('.form-error');
+  if (err) err.hidden = true;
   bookStep('step');
   updateTotal();
   $('#book-dialog').showModal();
@@ -274,13 +287,15 @@ $('#book-form').addEventListener('submit', async (e) => {
     pendingBooking = { body: serialized, key: newBookingKey() };
   }
   const submit = e.submitter;
+  const err = e.target.querySelector('.form-error');
+  if (err) err.hidden = true;
   submit.disabled = true;
   try {
     const b = await api('/bookings', { method: 'POST', body, idempotencyKey: pendingBooking.key });
     pendingBooking = null;
     startHold(b);
     loadTrips();
-  } catch (err) { toast(err.message, true); }
+  } catch (ex) { formError(e.target, ex.message); }
   finally { submit.disabled = false; }
 });
 $('#go-bookings').addEventListener('click', () => { $('#book-dialog').close(); show('bookings'); });
@@ -390,15 +405,18 @@ function bookingCard(b, t) {
 
 async function loadBookings(page = bookingPage) {
   const request = ++bookingRequest;
+  const listEl = $('#bookings');
+  listEl.setAttribute?.('aria-busy', 'true');
   try {
     const list = await api(`/users/me/bookings?page=${page}&size=${pageSize}`);
     const trips = await Promise.all(list.map((b) => tripFor(b.tripId)));
     if (request !== bookingRequest || !token) return;
     bookingPage = page;
     updatePage('booking', bookingPage, list.length);
-    $('#bookings').innerHTML = list.map((b, i) => bookingCard(b, trips[i])).join('')
+    listEl.innerHTML = list.map((b, i) => bookingCard(b, trips[i])).join('')
       || '<li class="empty">Bạn chưa đặt vé nào. Vào Tìm chuyến để chọn chuyến đầu tiên.</li>';
   } catch (err) { if (request === bookingRequest && token) toast(err.message, true); }
+  finally { if (request === bookingRequest) listEl.setAttribute?.('aria-busy', 'false'); }
 }
 $('#booking-prev').addEventListener('click', () => loadBookings(bookingPage - 1));
 $('#booking-next').addEventListener('click', () => loadBookings(bookingPage + 1));
@@ -470,6 +488,7 @@ document.querySelectorAll('[data-toggle-pw]').forEach((b) => b.addEventListener(
   const reveal = input.type === 'password';
   input.type = reveal ? 'text' : 'password';
   b.textContent = reveal ? 'Ẩn' : 'Hiện';
+  b.setAttribute('aria-pressed', String(reveal));
   b.setAttribute('aria-label', reveal ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
 }));
 
@@ -485,9 +504,41 @@ function cooldown(btn, seconds) {
   tick();
 }
 
+async function loadProfile() {
+  if (!token) return;
+  try {
+    const profile = await api('/users/me');
+    me = { ...me, ...profile };
+    $('#profile-email').value = profile.email ?? '';
+    $('#profile-name').value = profile.fullName ?? '';
+    $('#profile-phone').value = profile.phone ?? '';
+  } catch (err) { toast(err.message, true); }
+}
+
+onSubmit($('#profile-form'), async (d) => {
+  const updated = await api('/users/me', { method: 'PUT', body: { fullName: d.fullName, phone: d.phone } });
+  me = { ...me, ...updated };
+  $('#who').textContent = me.fullName ?? '';
+  toast('Đã cập nhật thông tin cá nhân');
+});
+
+onSubmit($('#password-form'), async (d, form) => {
+  const email = me?.email ?? '';
+  await api('/users/me/password', { method: 'PUT', body: { currentPassword: d.currentPassword, newPassword: d.newPassword } });
+  form.reset();
+  token = null;
+  refreshToken = null;
+  sessionStorage.removeItem('token');
+  sessionStorage.removeItem('refreshToken');
+  await refreshUser();
+  showAuth('login', { email, notice: 'Đã đổi mật khẩu. Vui lòng đăng nhập lại bằng mật khẩu mới.' });
+});
+
 onSubmit($('#login-form'), async (d, form) => {
+  const body = { email: d.email, password: d.password };
+  if (d.totpCode?.trim()) body.totpCode = d.totpCode.trim();
   let res;
-  try { res = await api('/auth/login', { method: 'POST', body: d }); }
+  try { res = await api('/auth/login', { method: 'POST', body }); }
   catch (e) {
     // The API answers the same for a wrong password and an unverified email, on purpose.
     if (e.status === 401) throw new Error('Email hoặc mật khẩu không đúng. Nếu vừa đăng ký, hãy kích hoạt tài khoản bằng mã gửi qua email trước.');
