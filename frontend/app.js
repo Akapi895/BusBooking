@@ -3,7 +3,8 @@ const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (v) => Number(v).toLocaleString('vi-VN') + ' ₫';
 const clock = (v) => (v ? v.slice(11, 16) : '--:--');
-const day = (v) => (v ? new Date(v).toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit' }) : '');
+const shortDate = (v) => (v && v.length >= 10 ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : '');
+const day = (v) => (v ? new Date(v).toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 const dayDiff = (a, b) => Math.round((new Date(b.slice(0, 10)) - new Date(a.slice(0, 10))) / 864e5);
 function duration(t) {
   const mins = t.arrivalTime ? (new Date(t.arrivalTime) - new Date(t.departureTime)) / 6e4 : t.route?.estimatedDurationMinutes;
@@ -159,9 +160,12 @@ let bookingTrip = null;
 let resumeTrip = null; // trip a guest picked before signing in
 
 function updatePage(prefix, page, count) {
+  const hasPrev = page > 0;
+  const hasNext = count >= pageSize;
+  $('#' + prefix + '-pager').hidden = !hasPrev && !hasNext;
   $('#' + prefix + '-page').textContent = `Trang ${page + 1}`;
-  $('#' + prefix + '-prev').disabled = page === 0;
-  $('#' + prefix + '-next').disabled = count < pageSize;
+  $('#' + prefix + '-prev').disabled = !hasPrev;
+  $('#' + prefix + '-next').disabled = !hasNext;
 }
 
 async function loadLocations() {
@@ -192,9 +196,9 @@ function tripCard(t) {
           ${t.status === 'SCHEDULED' ? '' : chip(t.status)}
         </div>
         <div class="timeline">
-          <time>${clock(t.departureTime)}</time><i class="dot"></i><span class="place">${esc(t.origin)}</span>
+          <div class="stamp"><time>${clock(t.departureTime)}</time><span class="date">${shortDate(t.departureTime)}</span></div><i class="dot"></i><span class="place">${esc(t.origin)}</span>
           <span></span><i class="rail"></i><span class="dur">${duration(t)}</span>
-          <time>${clock(t.arrivalTime)}${next > 0 ? `<sup title="Đến ngày hôm sau">+${next}</sup>` : ''}</time><i class="dot end"></i><span class="place">${esc(t.destination)}</span>
+          <div class="stamp"><time>${clock(t.arrivalTime)}</time><span class="date">${shortDate(t.arrivalTime)}${next > 0 ? ` <em>+${next} ngày</em>` : ''}</span></div><i class="dot end"></i><span class="place">${esc(t.destination)}</span>
         </div>
       </div>
       <div class="stub">
@@ -251,7 +255,7 @@ $('#trips').addEventListener('click', (e) => {
   if (!t) return;
   if (!me) {
     resumeTrip = t;
-    return showAuth('login', { notice: `Đăng nhập để đặt vé ${t.origin} → ${t.destination}, ${clock(t.departureTime)} ${day(t.departureTime)}.` });
+    return showAuth('login');
   }
   openBooking(t);
 });

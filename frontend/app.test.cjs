@@ -259,6 +259,8 @@ test('Mailpit demo notes are hidden by default in HTML and shown only on local l
 test('HTML and CSS include WCAG landmarks, skip-link, dialog labels, password toggle aria-pressed, and reduced-motion', () => {
   const html = readFileSync(`${__dirname}/index.html`, 'utf8');
   const css = readFileSync(`${__dirname}/style.css`, 'utf8');
+  assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="favicon\.svg">/);
+  assert.match(readFileSync(`${__dirname}/favicon.svg`, 'utf8'), /<svg\b/);
   assert.match(html, /<a class="skip-link" href="#main">/);
   assert.match(html, /<main id="main" tabindex="-1">/);
   assert.match(html, /<nav aria-label="[^"]+">/);
@@ -282,6 +284,36 @@ test('show updates aria-current on nav buttons and toast switches ARIA alert sem
   p.run("toast('Lỗi mạng', true)");
   assert.equal(p.element('#toast').getAttribute('role'), 'alert');
   assert.equal(p.element('#toast').getAttribute('aria-live'), 'assertive');
+});
+
+test('updatePage hides pager for single-page results and updates prev/next state across pages', async () => {
+  const p = await page();
+  p.run("updatePage('trip', 0, 5)");
+  assert.equal(p.element('#trip-pager').hidden, true);
+
+  p.run("updatePage('trip', 0, 20)");
+  assert.equal(p.element('#trip-pager').hidden, false);
+  assert.equal(p.element('#trip-prev').disabled, true);
+  assert.equal(p.element('#trip-next').disabled, false);
+  assert.equal(p.element('#trip-page').textContent, 'Trang 1');
+
+  p.run("updatePage('trip', 6, 8)");
+  assert.equal(p.element('#trip-pager').hidden, false);
+  assert.equal(p.element('#trip-prev').disabled, false);
+  assert.equal(p.element('#trip-next').disabled, true);
+  assert.equal(p.element('#trip-page').textContent, 'Trang 7');
+});
+
+test('tripCard displays full dd/mm/yyyy dates for departure and arrival', async () => {
+  const p = await page();
+  const html = p.run(`tripCard({
+    id: 9, operatorName: 'Phương Trang', vehicleType: 'Giường nằm', status: 'SCHEDULED',
+    origin: 'TP. Hồ Chí Minh', destination: 'Đà Nẵng',
+    departureTime: '2026-12-08T10:00:00', arrivalTime: '2026-12-09T04:30:00',
+    price: 450000, availableSeats: 12
+  })`);
+  assert.match(html, /10:00<\/time><span class="date">08\/12\/2026<\/span>/);
+  assert.match(html, /04:30<\/time><span class="date">09\/12\/2026 <em>\+1 ngày<\/em><\/span>/);
 });
 
 test('loadTrips sets aria-busy while fetching and clears it afterward', async () => {
