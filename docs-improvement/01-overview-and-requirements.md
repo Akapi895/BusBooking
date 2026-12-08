@@ -39,7 +39,7 @@ BusBooking Pha 1 tập trung vào **backend và nghiệp vụ cốt lõi**, chư
 
 ## 1.3. Tác nhân (Actors)
 
-Sơ đồ ca sử dụng nằm trong [`diagrams/use-case/`](diagrams/use-case/) ([`README.md`](diagrams/use-case/README.md), [`use-case.mmd`](diagrams/use-case/use-case.mmd), [`use-case.puml`](diagrams/use-case/use-case.puml)).
+Sơ đồ ca sử dụng nằm trong [`phase-2/diagrams/use-case/`](phase-2/diagrams/use-case/) ([`README.md`](phase-2/diagrams/use-case/README.md), [`use-case.mmd`](phase-2/diagrams/use-case/use-case.mmd), [`use-case.puml`](phase-2/diagrams/use-case/use-case.puml)).
 
 | Actor | Phạm vi sử dụng |
 |---|---|

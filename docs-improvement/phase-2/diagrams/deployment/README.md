@@ -1,6 +1,6 @@
 # Deployment Diagram
 
-Sơ đồ triển khai cho hai môi trường (chi tiết xem [Hướng dẫn chạy](../../06-running-guide.md)):
+Sơ đồ triển khai cho hai môi trường (chi tiết xem [Hướng dẫn chạy](../../../06-running-guide.md)):
 
 1. Local / Self-Hosted (Docker Compose): `frontend` (Nginx + UI tĩnh), `backend` (Spring Boot / Java 21, mở rộng nhiều replica + `redis` qua `deploy/compose.scale.yaml`, HTTPS qua `deploy/compose.tls.yaml`, ghi audit log ra volume `audit_logs`), `postgres` (PostgreSQL 16 + volume `busbooking_data`), `mailpit`, và cụm quan sát tùy chọn `--profile metrics` (`prometheus`, `postgres-exporter`, `loki`, `promtail`, `grafana`).
 2. Triển khai cloud (`render.yaml`): `busbooking-web` (static site sinh `frontend/config.js` gọi thẳng API qua CORS kèm fallback `/api/*`), `busbooking-api` (Docker image, profile `prod`, health check `/api/trips`), kết nối tới PostgreSQL quản trị bên ngoài (direct endpoint, `sslmode=require`) và SMTP bên ngoài qua STARTTLS cổng `2587`.
