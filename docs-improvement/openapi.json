@@ -1042,7 +1042,7 @@
             }
           },
           "403": {
-            "description": "Email verification required",
+            "description": "Email verification or 2FA code required",
             "content": {
               "*/*": {
                 "schema": {

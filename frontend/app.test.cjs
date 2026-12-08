@@ -296,28 +296,83 @@ test('loadTrips sets aria-busy while fetching and clears it afterward', async ()
   assert.equal(p.element('#trips').getAttribute('aria-busy'), 'false');
 });
 
-test('login omits empty totpCode and includes it when provided', async () => {
+test('login omits 2FA field on step 1 and completes 2-step flow on 403 TOTP_REQUIRED', async () => {
+  const html = readFileSync(`${__dirname}/index.html`, 'utf8');
+  assert.doesNotMatch(html, /id="login-totp"/);
+  assert.match(html, /<form id="totp-form" class="auth-form" hidden>/);
+
   const p = await page();
   const bodies = [];
   p.handleFetch(async (url, opts) => {
     if (url.endsWith('/auth/login')) {
-      bodies.push(JSON.parse(opts.body));
-      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ token: 'jwt-1', refreshToken: 'rt-1' }) };
+      const parsed = JSON.parse(opts.body);
+      bodies.push(parsed);
+      if (!parsed.totpCode) {
+        return {
+          status: 403, ok: false, headers: new Headers({ Date: serverDate }),
+          json: async () => ({ error: 'TOTP_REQUIRED', message: 'Two-factor authentication code is required' }),
+        };
+      }
+      if (parsed.totpCode !== '123456') {
+        return {
+          status: 401, ok: false, headers: new Headers({ Date: serverDate }),
+          json: async () => ({ error: 'UNAUTHORIZED', message: 'Authentication is required' }),
+        };
+      }
+      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ token: 'jwt-2fa', refreshToken: 'rt-2fa' }) };
     }
     if (url.endsWith('/auth/me')) {
-      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ fullName: 'Admin', email: 'a@b.c' }) };
+      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ fullName: 'Admin', email: 'admin@example.com' }) };
     }
     return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
   });
 
-  const form = p.element('#login-form');
-  form.values = { email: 'u@example.com', password: 'secret-password', totpCode: '' };
-  await form.listeners.get('submit')({ preventDefault() {} });
-  assert.deepEqual(bodies[0], { email: 'u@example.com', password: 'secret-password' });
+  const loginForm = p.element('#login-form');
+  let loginReset = false;
+  loginForm.reset = () => { loginReset = true; };
+  loginForm.values = { email: 'admin@example.com', password: 'secret-password' };
+  await loginForm.listeners.get('submit')({ preventDefault() {} });
 
-  form.values = { email: 'admin@example.com', password: 'secret-password', totpCode: '123456' };
-  await form.listeners.get('submit')({ preventDefault() {} });
-  assert.deepEqual(bodies[1], { email: 'admin@example.com', password: 'secret-password', totpCode: '123456' });
+  assert.equal(loginReset, true);
+  assert.deepEqual(bodies[0], { email: 'admin@example.com', password: 'secret-password' });
+  assert.equal(p.element('#totp-form').hidden, false);
+  assert.equal(p.element('#login-form').hidden, true);
+  assert.match(p.element('#totp-form .form-notice').textContent, /admin@example\.com/);
+
+  const totpForm = p.element('#totp-form');
+  totpForm.values = { totpCode: '000000' };
+  await totpForm.listeners.get('submit')({ preventDefault() {} });
+  assert.equal(p.element('#totp-form').hidden, false);
+  assert.equal(p.element('#totp-form .form-error').hidden, false);
+  assert.equal(p.element('#totp-form .form-error').textContent, 'Mã 2FA không đúng hoặc đã hết hạn.');
+
+  totpForm.values = { totpCode: '123456' };
+  await totpForm.listeners.get('submit')({ preventDefault() {} });
+  assert.deepEqual(bodies[2], { email: 'admin@example.com', password: 'secret-password', totpCode: '123456' });
+  assert.equal(p.storage.get('token'), 'jwt-2fa');
+  assert.equal(p.element('#view-search').hidden, false);
+  assert.equal(p.run('pendingTotpLogin'), null);
+});
+
+test('leaving 2FA step clears pending login credentials from memory', async () => {
+  const p = await page();
+  p.handleFetch(async (url) => {
+    if (url.endsWith('/auth/login')) {
+      return {
+        status: 403, ok: false, headers: new Headers({ Date: serverDate }),
+        json: async () => ({ error: 'TOTP_REQUIRED', message: 'Two-factor authentication code is required' }),
+      };
+    }
+    return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+  });
+
+  const loginForm = p.element('#login-form');
+  loginForm.values = { email: 'admin@example.com', password: 'secret-password' };
+  await loginForm.listeners.get('submit')({ preventDefault() {} });
+  assert.notEqual(p.run('pendingTotpLogin'), null);
+
+  p.run("showAuth('login')");
+  assert.equal(p.run('pendingTotpLogin'), null);
 });
 
 test('profile update refreshes displayed name and password change revokes local session', async () => {

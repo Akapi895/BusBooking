@@ -14,6 +14,7 @@ import com.example.busbooking.domain.enums.RoleName;
 import com.example.busbooking.domain.enums.UserStatus;
 import com.example.busbooking.domain.exception.ForbiddenOperationException;
 import com.example.busbooking.domain.exception.InvalidCredentialsException;
+import com.example.busbooking.domain.exception.TotpRequiredException;
 import com.example.busbooking.domain.model.Role;
 import com.example.busbooking.domain.model.User;
 import com.example.busbooking.security.Rfc6238TotpProvider;
@@ -100,7 +101,10 @@ class TotpServiceTest {
         when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(savedSecret.get(), true, step - 1)));
         when(repo.recordUsedStep(2L, step)).thenReturn(true, false);
 
+        String wrongCode = code.equals("000000") ? "111111" : "000000";
         assertThatThrownBy(() -> authService.login(new LoginCommand("admin@example.com", "AdminPass123")))
+                .isInstanceOf(TotpRequiredException.class);
+        assertThatThrownBy(() -> authService.login(new LoginCommand("admin@example.com", "AdminPass123", wrongCode)))
                 .isInstanceOf(InvalidCredentialsException.class);
         assertThat(authService.login(new LoginCommand("admin@example.com", "AdminPass123", code)).token().value())
                 .isEqualTo("access-admin");

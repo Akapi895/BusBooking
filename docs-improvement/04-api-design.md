@@ -71,7 +71,7 @@ Hệ thống có **38 endpoint** REST.
 | API | Đầu vào / ý nghĩa | Thành công |
 |---|---|---|
 | `POST /api/auth/register` | Bắt buộc `fullName`, `email`, `password`, `phone`; đăng ký tài khoản USER, chưa xác minh email | `201`, thông tin người dùng an toàn; **không trả JWT/OTP** |
-| `POST /api/auth/login` | Bắt buộc `email`, `password` (tùy chọn `totpCode` 6 số nếu admin bật 2FA); đúng mật khẩu nhưng chưa xác minh email trả `403 EMAIL_NOT_VERIFIED` | `200`, `LoginResponse` gồm `token`, `tokenType`, `expiresIn` (giây), `refreshToken`, `refreshExpiresIn`, `user` |
+| `POST /api/auth/login` | Bắt buộc `email`, `password` (tùy chọn `totpCode` 6 số nếu admin bật 2FA); đúng mật khẩu nhưng chưa xác minh email trả `403 EMAIL_NOT_VERIFIED`; đúng mật khẩu nhưng thiếu mã 2FA trả `403 TOTP_REQUIRED` | `200`, `LoginResponse` gồm `token`, `tokenType`, `expiresIn` (giây), `refreshToken`, `refreshExpiresIn`, `user` |
 | `GET /api/auth/me` | JWT trong header | `200`, `CurrentUserResponse`: `id`, `fullName`, `email`, `phone`, `role`, `emailVerified` |
 | `POST /api/auth/logout` | JWT trong header | `204`; tăng `token_version`, mọi token cấp trước đó trả `401` |
 | `PUT /api/users/me/password` | JWT; `currentPassword`, `newPassword` | `204`; sai mật khẩu hiện tại trả `400`; tăng `token_version`, mọi token cũ (kể cả token đang dùng) trả `401`; giới hạn theo tài khoản như login |
@@ -299,7 +299,7 @@ Biển số được chuẩn hóa, là duy nhất; sức chứa phải hợp l�
 |---:|---|
 | 400 | `VALIDATION_ERROR` khi request/validation sai (kèm `details`), `INVALID_REQUEST` khi body/enum/thời gian không đọc được; `INVALID_VERIFICATION_CODE` khi OTP/mã đặt lại sai; `BUSINESS_ERROR` khi đặt Trip không `SCHEDULED`, xác nhận/hủy Booking sai trạng thái hoặc không thể hoàn ghế |
 | 401 | `UNAUTHORIZED`: thiếu/không hợp lệ JWT; thông tin đăng nhập không hợp lệ (kèm `WWW-Authenticate: Bearer`) |
-| 403 | `FORBIDDEN`: không đủ vai trò hoặc bị từ chối quyền sở hữu; `EMAIL_NOT_VERIFIED`: đúng mật khẩu nhưng tài khoản chưa xác minh email |
+| 403 | `FORBIDDEN`: không đủ vai trò hoặc bị từ chối quyền sở hữu; `EMAIL_NOT_VERIFIED`: đúng mật khẩu nhưng tài khoản chưa xác minh email; `TOTP_REQUIRED`: đúng mật khẩu nhưng cần mã 2FA 6 số |
 | 404 | `NOT_FOUND`: tài nguyên không tồn tại |
 | 409 | Trùng định danh (`EMAIL_/LOCATION_/OPERATOR_/ROUTE_/VEHICLE_ALREADY_EXISTS`); `OPERATOR_IN_USE`, `ROUTE_IN_USE`, `VEHICLE_IN_USE`, `ROUTE_ENDPOINTS_LOCKED`, `VEHICLE_IDENTITY_LOCKED`, `OPERATOR_INACTIVE`; `TRIP_CONFLICT` khi cập nhật/hủy Trip trái điều kiện; `INSUFFICIENT_SEATS` khi hết ghế; `HOLD_EXPIRED` khi xác nhận Booking đã hết hạn giữ; `IDEMPOTENCY_CONFLICT`; `ACCOUNT_NOT_ELIGIBLE` khi nâng role không đủ điều kiện |
 | 429 | `RATE_LIMITED`: vượt rate limit xác thực hoặc thời gian chờ gửi lại OTP; có `Retry-After` |

@@ -4,7 +4,7 @@ Baseline: `dev` (`919bcef`) → Phase 2 (`e43c7c5`, hiện tại `V1`–`V29`) �
 
 Tóm tắt thay đổi xem tại [what-changed.md](what-changed.md); ma trận đối chiếu tiêu chuẩn xem tại [standards-compliance.md](standards-compliance.md).
 
-CI ([`ci.yml`](../../.github/workflows/ci.yml)) chạy trên PostgreSQL 16 và Redis 7 gồm: 29 Flyway migration (`FlywayUpgradeIntegrationTest` kiểm tra cả DB trống và nâng cấp từ `V16`), 332 JUnit test mặc định (cộng 3 `*IT` smoke test chạy riêng), 26 frontend test (`frontend/app.test.cjs`), 35 load-harness unit test (`load-tests/tests/`), Docker build và Compose validation.
+CI ([`ci.yml`](../../.github/workflows/ci.yml)) chạy trên PostgreSQL 16 và Redis 7 gồm: 29 Flyway migration (`FlywayUpgradeIntegrationTest` kiểm tra cả DB trống và nâng cấp từ `V16`), 332 JUnit test mặc định (cộng 3 `*IT` smoke test chạy riêng), 27 frontend test (`frontend/app.test.cjs`), 35 load-harness unit test (`load-tests/tests/`), Docker build và Compose validation.
 
 ## 1. Kiểm chứng chức năng, dữ liệu và bảo mật
 
