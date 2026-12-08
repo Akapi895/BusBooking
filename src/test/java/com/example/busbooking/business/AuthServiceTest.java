@@ -125,13 +125,19 @@ class AuthServiceTest {
     }
 
     @Test
-    void deniesInactiveOrUnverifiedWithTheSameMessage() {
-        when(passwords.matches(anyString(), anyString())).thenReturn(true);
-        for (User blocked : new User[] { user(UserStatus.INACTIVE, true), user(UserStatus.ACTIVE, false) }) {
-            when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(blocked));
-            assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "BusTrip2026")))
-                    .isInstanceOf(InvalidCredentialsException.class).hasMessage("Invalid email or password");
-        }
+    void deniesInactiveWithInvalidCredentialsAndUnverifiedOnlyAfterPasswordMatch() {
+        when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(user(UserStatus.INACTIVE, true)));
+        when(passwords.matches("BusTrip2026", "hash-fixture")).thenReturn(true);
+        assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "BusTrip2026")))
+                .isInstanceOf(InvalidCredentialsException.class).hasMessage("Invalid email or password");
+
+        when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(user(UserStatus.ACTIVE, false)));
+        when(passwords.matches("wrong", "hash-fixture")).thenReturn(false);
+        assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "wrong")))
+                .isInstanceOf(InvalidCredentialsException.class).hasMessage("Invalid email or password");
+
+        assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "BusTrip2026")))
+                .isInstanceOf(EmailNotVerifiedException.class).hasMessage("Email address is not verified");
         verifyNoInteractions(tokens);
     }
 

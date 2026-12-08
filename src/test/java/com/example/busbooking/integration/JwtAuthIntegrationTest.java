@@ -7,6 +7,7 @@ import com.example.busbooking.business.port.security.TokenProvider;
 import com.example.busbooking.business.service.AuthService;
 import com.example.busbooking.business.service.EmailVerificationService;
 import com.example.busbooking.domain.enums.RoleName;
+import com.example.busbooking.domain.exception.EmailNotVerifiedException;
 import com.example.busbooking.domain.exception.InvalidCredentialsException;
 import com.example.busbooking.security.*;
 import org.junit.jupiter.api.*;
@@ -58,7 +59,7 @@ class JwtAuthIntegrationTest {
     void productionWiringIssuesRealJwtOnlyAfterEmailVerification() {
         var registered = auth.register(registration()).orElseThrow();
         assertThat(registered.emailVerified()).isFalse();
-        assertThatThrownBy(() -> auth.login(login())).isInstanceOf(InvalidCredentialsException.class);
+        assertThatThrownBy(() -> auth.login(login())).isInstanceOf(EmailNotVerifiedException.class);
         verification.verify(new VerifyEmailCommand(EMAIL, otp.get()));
         var result = auth.login(login());
         assertThat(tokenProvider).isSameAs(jwt);

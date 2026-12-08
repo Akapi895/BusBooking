@@ -148,7 +148,8 @@ class ProfileAndRolesIntegrationTest {
     void superAdminMustVerifyOtpBeforeLoginAndCanUseAdminFunctionsAndOwnProfile() throws Exception {
         assertThat(bootstrap.bootstrap(rootCommand(ROOT))).isEqualTo(BootstrapSuperAdminService.Result.CREATED_VERIFICATION_SENT);
         postJson("/api/auth/login", Map.of("email", ROOT, "password", "BusTrip2026"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("EMAIL_NOT_VERIFIED"));
         postJson("/api/auth/verify-email", Map.of("email", ROOT, "code", codes.get(ROOT))).andExpect(status().isNoContent());
         var response = postJson("/api/auth/login", Map.of("email", ROOT, "password", "BusTrip2026"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.user.role").value("SUPER_ADMIN")).andReturn();

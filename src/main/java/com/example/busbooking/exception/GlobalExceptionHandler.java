@@ -89,6 +89,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return reply(request, 401, "UNAUTHORIZED", "Authentication is required", Map.of(), headers);
     }
 
+    @ExceptionHandler(EmailNotVerifiedException.class)
+    public ResponseEntity<Object> emailNotVerified(WebRequest request) {
+        return reply(request, 403, "EMAIL_NOT_VERIFIED", "Email address is not verified", Map.of(), new HttpHeaders());
+    }
+
+    @ExceptionHandler(TotpRequiredException.class)
+    public ResponseEntity<Object> totpRequired(WebRequest request) {
+        return reply(request, 403, "TOTP_REQUIRED", "Two-factor authentication code is required", Map.of(), new HttpHeaders());
+    }
+
     @ExceptionHandler(InvalidVerificationCodeException.class)
     public ResponseEntity<Object> invalidCode(WebRequest request) {
         return reply(request, 400, "INVALID_VERIFICATION_CODE", "Verification code is invalid or expired", Map.of(), new HttpHeaders());

@@ -8,7 +8,7 @@ Tài liệu upstream tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../
 |---|---|---|
 | Commit (không tính merge) | Mốc gốc | +120 commit |
 | Flyway migration / số bảng | `V1`–`V16` (9 bảng) | `V1`–`V29` (13 bảng) |
-| Automated tests | 37 `*Test` | 46 `*Test` (332 JUnit) + 3 `*IT`, 24 frontend (`app.test.cjs`), 35 load-harness (`load-tests/tests/`) |
+| Automated tests | 37 `*Test` | 46 `*Test` (332 JUnit) + 3 `*IT`, 29 frontend (`app.test.cjs`), 35 load-harness (`load-tests/tests/`) |
 | Deployment & Observability | Compose cơ bản | Compose scale (Nginx + Redis), TLS/ACME, Prometheus/Grafana/Loki/Promtail, `render.yaml`, CI |
 
 ## Added
@@ -62,5 +62,5 @@ Chi tiết đối chiếu tiêu chuẩn xem ở [standards-compliance.md](standa
 3. **Breaking API changes:**
    - `POST /api/auth/register` trả `202 Accepted` + `MessageResponse` (thay vì `201 Created` + `UserResponse`).
    - `POST /api/bookings` tạo booking trạng thái `HELD` kèm `holdExpiresAt`; client cần gọi `POST /api/bookings/{bookingId}/confirm` trước khi hết hạn.
-   - `POST /api/auth/login` trả thêm `refreshToken` (nhận tùy chọn `totpCode` 6 số với admin đã bật 2FA); làm mới phiên qua `POST /api/auth/refresh`.
+   - `POST /api/auth/login` trả thêm `refreshToken` (nhận tùy chọn `totpCode` 6 số với admin đã bật 2FA; trả `403 EMAIL_NOT_VERIFIED` / `403 TOTP_REQUIRED` sau khi khớp mật khẩu nếu cần kích hoạt hoặc bước 2FA); làm mới phiên qua `POST /api/auth/refresh`.
    - `GET /api/trips` và `GET /api/users/me/bookings` trả dữ liệu phân trang (mặc định `page=0`, `size=20`).

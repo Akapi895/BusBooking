@@ -13,6 +13,7 @@ import com.example.busbooking.business.result.LoginResult;
 import com.example.busbooking.domain.enums.RoleName;
 import com.example.busbooking.domain.enums.UserStatus;
 import com.example.busbooking.domain.exception.DuplicateEmailException;
+import com.example.busbooking.domain.exception.EmailNotVerifiedException;
 import com.example.busbooking.domain.exception.InvalidAuthInputException;
 import com.example.busbooking.domain.exception.InvalidCredentialsException;
 import com.example.busbooking.domain.model.User;
@@ -105,11 +106,13 @@ public class AuthService {
         catch (InvalidAuthInputException invalid) { throw new InvalidCredentialsException(); }
         var user = users.findByEmail(email);
         boolean matches = passwords.matches(command.password(), user.map(User::getPasswordHash).orElse(dummyHash));
-        if (!matches || user.isEmpty() || user.get().getStatus() != UserStatus.ACTIVE
-                || !user.get().isEmailVerified()) {
+        if (!matches || user.isEmpty() || user.get().getStatus() != UserStatus.ACTIVE) {
             throw new InvalidCredentialsException();
         }
         User authenticated = user.get();
+        if (!authenticated.isEmailVerified()) {
+            throw new EmailNotVerifiedException();
+        }
         if (totp != null && !totp.verifyLogin(authenticated.getId(), command.totpCode())) {
             throw new InvalidCredentialsException();
         }

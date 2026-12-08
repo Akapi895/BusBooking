@@ -78,6 +78,7 @@ async function page(apiOrigin = '', hostname = 'localhost') {
   });
   element('#book-form').quantity = element('#quantity');
   element('#login-form').email = element('#login-email');
+  element('#verify-form').email = element('#verify-email');
   vm.runInContext(source, context);
   await new Promise(setImmediate); // Let the application's boot requests finish.
   vm.runInContext("bookingTrip = { origin: 'Hà Nội', destination: 'Hải Phòng', departureTime: '2026-12-02T10:00:00' }", context);
@@ -258,6 +259,8 @@ test('Mailpit demo notes are hidden by default in HTML and shown only on local l
 test('HTML and CSS include WCAG landmarks, skip-link, dialog labels, password toggle aria-pressed, and reduced-motion', () => {
   const html = readFileSync(`${__dirname}/index.html`, 'utf8');
   const css = readFileSync(`${__dirname}/style.css`, 'utf8');
+  assert.match(html, /<link rel="icon" type="image\/svg\+xml" href="favicon\.svg">/);
+  assert.match(readFileSync(`${__dirname}/favicon.svg`, 'utf8'), /<svg\b/);
   assert.match(html, /<a class="skip-link" href="#main">/);
   assert.match(html, /<main id="main" tabindex="-1">/);
   assert.match(html, /<nav aria-label="[^"]+">/);
@@ -283,6 +286,36 @@ test('show updates aria-current on nav buttons and toast switches ARIA alert sem
   assert.equal(p.element('#toast').getAttribute('aria-live'), 'assertive');
 });
 
+test('updatePage hides pager for single-page results and updates prev/next state across pages', async () => {
+  const p = await page();
+  p.run("updatePage('trip', 0, 5)");
+  assert.equal(p.element('#trip-pager').hidden, true);
+
+  p.run("updatePage('trip', 0, 20)");
+  assert.equal(p.element('#trip-pager').hidden, false);
+  assert.equal(p.element('#trip-prev').disabled, true);
+  assert.equal(p.element('#trip-next').disabled, false);
+  assert.equal(p.element('#trip-page').textContent, 'Trang 1');
+
+  p.run("updatePage('trip', 6, 8)");
+  assert.equal(p.element('#trip-pager').hidden, false);
+  assert.equal(p.element('#trip-prev').disabled, false);
+  assert.equal(p.element('#trip-next').disabled, true);
+  assert.equal(p.element('#trip-page').textContent, 'Trang 7');
+});
+
+test('tripCard displays full dd/mm/yyyy dates for departure and arrival', async () => {
+  const p = await page();
+  const html = p.run(`tripCard({
+    id: 9, operatorName: 'Phương Trang', vehicleType: 'Giường nằm', status: 'SCHEDULED',
+    origin: 'TP. Hồ Chí Minh', destination: 'Đà Nẵng',
+    departureTime: '2026-12-08T10:00:00', arrivalTime: '2026-12-09T04:30:00',
+    price: 450000, availableSeats: 12
+  })`);
+  assert.match(html, /10:00<\/time><span class="date">08\/12\/2026<\/span>/);
+  assert.match(html, /04:30<\/time><span class="date">09\/12\/2026 <em>\+1 ngày<\/em><\/span>/);
+});
+
 test('loadTrips sets aria-busy while fetching and clears it afterward', async () => {
   const p = await page();
   let busyDuringFetch = null;
@@ -295,28 +328,83 @@ test('loadTrips sets aria-busy while fetching and clears it afterward', async ()
   assert.equal(p.element('#trips').getAttribute('aria-busy'), 'false');
 });
 
-test('login omits empty totpCode and includes it when provided', async () => {
+test('login omits 2FA field on step 1 and completes 2-step flow on 403 TOTP_REQUIRED', async () => {
+  const html = readFileSync(`${__dirname}/index.html`, 'utf8');
+  assert.doesNotMatch(html, /id="login-totp"/);
+  assert.match(html, /<form id="totp-form" class="auth-form" hidden>/);
+
   const p = await page();
   const bodies = [];
   p.handleFetch(async (url, opts) => {
     if (url.endsWith('/auth/login')) {
-      bodies.push(JSON.parse(opts.body));
-      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ token: 'jwt-1', refreshToken: 'rt-1' }) };
+      const parsed = JSON.parse(opts.body);
+      bodies.push(parsed);
+      if (!parsed.totpCode) {
+        return {
+          status: 403, ok: false, headers: new Headers({ Date: serverDate }),
+          json: async () => ({ error: 'TOTP_REQUIRED', message: 'Two-factor authentication code is required' }),
+        };
+      }
+      if (parsed.totpCode !== '123456') {
+        return {
+          status: 401, ok: false, headers: new Headers({ Date: serverDate }),
+          json: async () => ({ error: 'UNAUTHORIZED', message: 'Authentication is required' }),
+        };
+      }
+      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ token: 'jwt-2fa', refreshToken: 'rt-2fa' }) };
     }
     if (url.endsWith('/auth/me')) {
-      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ fullName: 'Admin', email: 'a@b.c' }) };
+      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ fullName: 'Admin', email: 'admin@example.com' }) };
     }
     return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
   });
 
-  const form = p.element('#login-form');
-  form.values = { email: 'u@example.com', password: 'secret-password', totpCode: '' };
-  await form.listeners.get('submit')({ preventDefault() {} });
-  assert.deepEqual(bodies[0], { email: 'u@example.com', password: 'secret-password' });
+  const loginForm = p.element('#login-form');
+  let loginReset = false;
+  loginForm.reset = () => { loginReset = true; };
+  loginForm.values = { email: 'admin@example.com', password: 'secret-password' };
+  await loginForm.listeners.get('submit')({ preventDefault() {} });
 
-  form.values = { email: 'admin@example.com', password: 'secret-password', totpCode: '123456' };
-  await form.listeners.get('submit')({ preventDefault() {} });
-  assert.deepEqual(bodies[1], { email: 'admin@example.com', password: 'secret-password', totpCode: '123456' });
+  assert.equal(loginReset, true);
+  assert.deepEqual(bodies[0], { email: 'admin@example.com', password: 'secret-password' });
+  assert.equal(p.element('#totp-form').hidden, false);
+  assert.equal(p.element('#login-form').hidden, true);
+  assert.match(p.element('#totp-form .form-notice').textContent, /admin@example\.com/);
+
+  const totpForm = p.element('#totp-form');
+  totpForm.values = { totpCode: '000000' };
+  await totpForm.listeners.get('submit')({ preventDefault() {} });
+  assert.equal(p.element('#totp-form').hidden, false);
+  assert.equal(p.element('#totp-form .form-error').hidden, false);
+  assert.equal(p.element('#totp-form .form-error').textContent, 'Mã 2FA không đúng hoặc đã hết hạn.');
+
+  totpForm.values = { totpCode: '123456' };
+  await totpForm.listeners.get('submit')({ preventDefault() {} });
+  assert.deepEqual(bodies[2], { email: 'admin@example.com', password: 'secret-password', totpCode: '123456' });
+  assert.equal(p.storage.get('token'), 'jwt-2fa');
+  assert.equal(p.element('#view-search').hidden, false);
+  assert.equal(p.run('pendingTotpLogin'), null);
+});
+
+test('leaving 2FA step clears pending login credentials from memory', async () => {
+  const p = await page();
+  p.handleFetch(async (url) => {
+    if (url.endsWith('/auth/login')) {
+      return {
+        status: 403, ok: false, headers: new Headers({ Date: serverDate }),
+        json: async () => ({ error: 'TOTP_REQUIRED', message: 'Two-factor authentication code is required' }),
+      };
+    }
+    return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+  });
+
+  const loginForm = p.element('#login-form');
+  loginForm.values = { email: 'admin@example.com', password: 'secret-password' };
+  await loginForm.listeners.get('submit')({ preventDefault() {} });
+  assert.notEqual(p.run('pendingTotpLogin'), null);
+
+  p.run("showAuth('login')");
+  assert.equal(p.run('pendingTotpLogin'), null);
 });
 
 test('profile update refreshes displayed name and password change revokes local session', async () => {
@@ -347,4 +435,57 @@ test('profile update refreshes displayed name and password change revokes local 
   assert.equal(p.storage.get('refreshToken'), undefined);
   assert.equal(p.element('#view-auth').hidden, false);
   assert.equal(p.element('#login-form').hidden, false);
+});
+
+test('login screen hides static verify link and redirects to verify form on 403 EMAIL_NOT_VERIFIED', async () => {
+  const html = readFileSync(`${__dirname}/index.html`, 'utf8');
+  assert.doesNotMatch(html, /data-auth="verify"/);
+
+  const p = await page();
+  p.handleFetch(async (url) => {
+    if (url.endsWith('/auth/login')) {
+      return {
+        status: 403, ok: false, headers: new Headers({ Date: serverDate }),
+        json: async () => ({ error: 'EMAIL_NOT_VERIFIED', message: 'Email address is not verified' }),
+      };
+    }
+    return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+  });
+
+  const form = p.element('#login-form');
+  let resetCalled = false;
+  form.reset = () => { resetCalled = true; };
+  form.values = { email: 'pending@example.com', password: 'secret-password', totpCode: '' };
+  await form.listeners.get('submit')({ preventDefault() {} });
+
+  assert.equal(resetCalled, true);
+  assert.equal(p.element('#view-auth').hidden, false);
+  assert.equal(p.element('#verify-form').hidden, false);
+  assert.equal(p.element('#login-form').hidden, true);
+  assert.equal(p.element('#verify-email').value, 'pending@example.com');
+  assert.equal(p.element('#verify-form .form-notice').hidden, false);
+  assert.equal(p.element('#login-form .form-error').hidden, true);
+});
+
+test('login with wrong credentials stays on login form with generic error', async () => {
+  const p = await page();
+  p.run("showAuth('login')");
+  p.handleFetch(async (url) => {
+    if (url.endsWith('/auth/login')) {
+      return {
+        status: 401, ok: false, headers: new Headers({ Date: serverDate }),
+        json: async () => ({ error: 'UNAUTHORIZED', message: 'Authentication is required' }),
+      };
+    }
+    return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+  });
+
+  const form = p.element('#login-form');
+  form.values = { email: 'user@example.com', password: 'wrong-password', totpCode: '' };
+  await form.listeners.get('submit')({ preventDefault() {} });
+
+  assert.equal(p.element('#login-form').hidden, false);
+  assert.equal(p.element('#verify-form').hidden, true);
+  assert.equal(p.element('#login-form .form-error').hidden, false);
+  assert.equal(p.element('#login-form .form-error').textContent, 'Email hoặc mật khẩu không đúng.');
 });

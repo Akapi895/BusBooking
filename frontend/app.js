@@ -3,7 +3,8 @@ const $ = (sel) => document.querySelector(sel);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const money = (v) => Number(v).toLocaleString('vi-VN') + ' ₫';
 const clock = (v) => (v ? v.slice(11, 16) : '--:--');
-const day = (v) => (v ? new Date(v).toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit' }) : '');
+const shortDate = (v) => (v && v.length >= 10 ? `${v.slice(8, 10)}/${v.slice(5, 7)}/${v.slice(0, 4)}` : '');
+const day = (v) => (v ? new Date(v).toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 const dayDiff = (a, b) => Math.round((new Date(b.slice(0, 10)) - new Date(a.slice(0, 10))) / 864e5);
 function duration(t) {
   const mins = t.arrivalTime ? (new Date(t.arrivalTime) - new Date(t.departureTime)) / 6e4 : t.route?.estimatedDurationMinutes;
@@ -66,6 +67,7 @@ async function api(path, { method = 'GET', body, idempotencyKey, _retried = fals
     const details = data?.details ? ' (' + Object.values(data.details).join('; ') + ')' : '';
     const err = new Error((data?.message || res.statusText || 'Request failed') + details);
     err.status = res.status;
+    err.code = data?.error ?? null;
     throw err;
   }
   return data;
@@ -107,6 +109,7 @@ function onSubmit(form, fn) {
 // ---------- Views ----------
 const views = ['search', 'bookings', 'account', 'stress', 'auth'];
 function show(view) {
+  if (view !== 'auth') pendingTotpLogin = null;
   views.forEach((v) => ($('#view-' + v).hidden = v !== view));
   document.querySelectorAll('nav [data-view]').forEach((b) => {
     const active = b.dataset.view === view;
@@ -157,9 +160,12 @@ let bookingTrip = null;
 let resumeTrip = null; // trip a guest picked before signing in
 
 function updatePage(prefix, page, count) {
+  const hasPrev = page > 0;
+  const hasNext = count >= pageSize;
+  $('#' + prefix + '-pager').hidden = !hasPrev && !hasNext;
   $('#' + prefix + '-page').textContent = `Trang ${page + 1}`;
-  $('#' + prefix + '-prev').disabled = page === 0;
-  $('#' + prefix + '-next').disabled = count < pageSize;
+  $('#' + prefix + '-prev').disabled = !hasPrev;
+  $('#' + prefix + '-next').disabled = !hasNext;
 }
 
 async function loadLocations() {
@@ -190,9 +196,9 @@ function tripCard(t) {
           ${t.status === 'SCHEDULED' ? '' : chip(t.status)}
         </div>
         <div class="timeline">
-          <time>${clock(t.departureTime)}</time><i class="dot"></i><span class="place">${esc(t.origin)}</span>
+          <div class="stamp"><time>${clock(t.departureTime)}</time><span class="date">${shortDate(t.departureTime)}</span></div><i class="dot"></i><span class="place">${esc(t.origin)}</span>
           <span></span><i class="rail"></i><span class="dur">${duration(t)}</span>
-          <time>${clock(t.arrivalTime)}${next > 0 ? `<sup title="Đến ngày hôm sau">+${next}</sup>` : ''}</time><i class="dot end"></i><span class="place">${esc(t.destination)}</span>
+          <div class="stamp"><time>${clock(t.arrivalTime)}</time><span class="date">${shortDate(t.arrivalTime)}${next > 0 ? ` <em>+${next} ngày</em>` : ''}</span></div><i class="dot end"></i><span class="place">${esc(t.destination)}</span>
         </div>
       </div>
       <div class="stub">
@@ -249,7 +255,7 @@ $('#trips').addEventListener('click', (e) => {
   if (!t) return;
   if (!me) {
     resumeTrip = t;
-    return showAuth('login', { notice: `Đăng nhập để đặt vé ${t.origin} → ${t.destination}, ${clock(t.departureTime)} ${day(t.departureTime)}.` });
+    return showAuth('login');
   }
   openBooking(t);
 });
@@ -467,19 +473,23 @@ onSubmit($('#stress-form'), async ({ tripId, n }) => {
 });
 
 // ---------- Auth: login → (register → verify) / (forgot → reset) ----------
-const authScreens = ['login', 'register', 'verify', 'forgot', 'reset'];
+const authScreens = ['login', 'totp', 'register', 'verify', 'forgot', 'reset'];
+let pendingTotpLogin = null;
 const visibleAuthForm = () => ($('#view-auth').hidden ? null : authScreens.map((s) => $('#' + s + '-form')).find((f) => !f.hidden));
 
 function showAuth(screen, { email, notice } = {}) {
-  email ??= visibleAuthForm()?.email.value; // carry the typed email between screens
+  if (screen !== 'totp') pendingTotpLogin = null;
+  email ??= visibleAuthForm()?.email?.value;
   authScreens.forEach((s) => ($('#' + s + '-form').hidden = s !== screen));
   const form = $('#' + screen + '-form');
   form.querySelector('.form-error').hidden = true;
-  if (email) form.email.value = email;
+  if (email && form.email) form.email.value = email;
   const n = form.querySelector('.form-notice');
   if (n) { n.textContent = notice ?? ''; n.hidden = !notice; }
   show('auth');
-  (form.email.value ? form.querySelector('input:not([type=hidden]):not([name=email])') : form.email)?.focus();
+  (form.email?.value
+    ? form.querySelector('input:not([type=hidden]):not([name=email])')
+    : (form.email || form.querySelector('input:not([type=hidden])')))?.focus();
 }
 document.querySelectorAll('[data-auth]').forEach((b) => b.addEventListener('click', () => showAuth(b.dataset.auth)));
 
@@ -534,16 +544,7 @@ onSubmit($('#password-form'), async (d, form) => {
   showAuth('login', { email, notice: 'Đã đổi mật khẩu. Vui lòng đăng nhập lại bằng mật khẩu mới.' });
 });
 
-onSubmit($('#login-form'), async (d, form) => {
-  const body = { email: d.email, password: d.password };
-  if (d.totpCode?.trim()) body.totpCode = d.totpCode.trim();
-  let res;
-  try { res = await api('/auth/login', { method: 'POST', body }); }
-  catch (e) {
-    // The API answers the same for a wrong password and an unverified email, on purpose.
-    if (e.status === 401) throw new Error('Email hoặc mật khẩu không đúng. Nếu vừa đăng ký, hãy kích hoạt tài khoản bằng mã gửi qua email trước.');
-    throw e;
-  }
+async function completeLogin(res, form) {
   token = res.token;
   sessionStorage.setItem('token', token);
   if (res.refreshToken) {
@@ -557,6 +558,44 @@ onSubmit($('#login-form'), async (d, form) => {
   resumeTrip = null;
   show('search');
   if (t) openBooking(t);
+}
+
+onSubmit($('#login-form'), async (d, form) => {
+  const body = { email: d.email, password: d.password };
+  let res;
+  try { res = await api('/auth/login', { method: 'POST', body }); }
+  catch (e) {
+    if (e.status === 403 && e.code === 'EMAIL_NOT_VERIFIED') {
+      form.reset();
+      showAuth('verify', { email: d.email, notice: 'Tài khoản chưa được kích hoạt. Nhập mã 6 số đã gửi qua email hoặc bấm Gửi lại mã.' });
+      return;
+    }
+    if (e.status === 403 && e.code === 'TOTP_REQUIRED') {
+      pendingTotpLogin = { email: d.email, password: d.password };
+      form.reset();
+      showAuth('totp', { notice: `Đang đăng nhập với ${d.email}.` });
+      return;
+    }
+    if (e.status === 401) throw new Error('Email hoặc mật khẩu không đúng.');
+    throw e;
+  }
+  await completeLogin(res, form);
+});
+
+onSubmit($('#totp-form'), async (d, form) => {
+  if (!pendingTotpLogin) {
+    showAuth('login');
+    return;
+  }
+  const body = { email: pendingTotpLogin.email, password: pendingTotpLogin.password, totpCode: d.totpCode.trim() };
+  let res;
+  try { res = await api('/auth/login', { method: 'POST', body }); }
+  catch (e) {
+    if (e.status === 401) throw new Error('Mã 2FA không đúng hoặc đã hết hạn.');
+    throw e;
+  }
+  pendingTotpLogin = null;
+  await completeLogin(res, form);
 });
 
 onSubmit($('#register-form'), async (d, form) => {

@@ -74,8 +74,10 @@ class AuthHttpIntegrationTest {
                 .andExpect(jsonPath("$.token").doesNotExist())
                 .andExpect(header().string("Cache-Control", containsString("no-store"))).andReturn();
         assertThat(registered.getRequest().getSession(false)).isNull();
-        postJson("/api/auth/login", loginBody()).andExpect(status().isUnauthorized())
+        postJson("/api/auth/login", Map.of("email", EMAIL, "password", "WrongPassword123")).andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
+        postJson("/api/auth/login", loginBody()).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("EMAIL_NOT_VERIFIED"));
         postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get()))
                 .andExpect(status().isNoContent()).andExpect(content().string(""));
         var login = postJson("/api/auth/login", loginBody()).andExpect(status().isOk())
@@ -188,7 +190,8 @@ class AuthHttpIntegrationTest {
         register().andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error").value("EMAIL_DELIVERY_UNAVAILABLE"));
         assertThat(jdbc.queryForObject("SELECT email_verified FROM users WHERE email = ?", Boolean.class, EMAIL)).isFalse();
-        postJson("/api/auth/login", loginBody()).andExpect(status().isUnauthorized());
+        postJson("/api/auth/login", loginBody()).andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error").value("EMAIL_NOT_VERIFIED"));
         doAnswer(invocation -> { otp.set(invocation.getArgument(1)); return null; })
                 .when(sender).send(anyString(), anyString(), any());
         jdbc.update("UPDATE email_verifications SET sent_at = sent_at - INTERVAL '11 minutes', expires_at = expires_at - INTERVAL '11 minutes' WHERE user_id = (SELECT id FROM users WHERE email = ?)", EMAIL);

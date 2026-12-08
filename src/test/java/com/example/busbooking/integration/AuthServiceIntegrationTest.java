@@ -64,7 +64,7 @@ class AuthServiceIntegrationTest {
         assertThat(stored.getRole().getName()).isEqualTo(RoleName.USER);
         String digest = jdbc.queryForObject("SELECT code_hash FROM email_verifications WHERE user_id = ?", String.class, stored.getId());
         assertThat(digest).matches("[a-f0-9]{64}").isNotEqualTo(deliveries.getFirst().code());
-        assertThatThrownBy(() -> auth.login(login())).isInstanceOf(InvalidCredentialsException.class);
+        assertThatThrownBy(() -> auth.login(login())).isInstanceOf(EmailNotVerifiedException.class);
         assertThat(issued).hasValue(0);
         verifyLatest();
         assertThat(users.findByEmail(EMAIL).orElseThrow().isEmailVerified()).isTrue();
@@ -221,7 +221,7 @@ class AuthServiceIntegrationTest {
         assertThatThrownBy(() -> auth(users, failedDelivery).register(command(EMAIL)))
                 .isInstanceOf(EmailDeliveryException.class);
         assertThat(users.findByEmail(EMAIL)).isPresent();
-        assertThatThrownBy(() -> auth.login(login())).isInstanceOf(InvalidCredentialsException.class);
+        assertThatThrownBy(() -> auth.login(login())).isInstanceOf(EmailNotVerifiedException.class);
         clock.advance(Duration.ofSeconds(60));
         verification.resend(EMAIL);
         verifyLatest();

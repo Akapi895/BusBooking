@@ -10,6 +10,7 @@ import com.example.busbooking.domain.exception.BusinessException;
 import com.example.busbooking.domain.exception.ForbiddenOperationException;
 import com.example.busbooking.domain.exception.InvalidCredentialsException;
 import com.example.busbooking.domain.exception.InvalidVerificationCodeException;
+import com.example.busbooking.domain.exception.TotpRequiredException;
 import com.example.busbooking.domain.model.User;
 
 import java.time.Clock;
@@ -76,6 +77,9 @@ public class TotpService {
         var opt = repository.findByUserId(userId);
         if (opt.isEmpty() || !opt.get().enabled() || opt.get().encryptedSecret() == null) {
             return true;
+        }
+        if (code == null || code.isBlank()) {
+            throw new TotpRequiredException();
         }
         String secret = provider.decryptSecret(userId, opt.get().encryptedSecret());
         var matched = provider.verifyCode(secret, code, clock.instant());

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>BusBooking</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
@@ -56,10 +57,16 @@
     <div class="wrap page">
       <h2>Các chuyến khởi hành</h2>
       <ol id="trips" class="trips"></ol>
-      <div class="pager">
-        <button type="button" id="trip-prev" disabled>Trang trước</button>
-        <span id="trip-page" aria-live="polite">Trang 1</span>
-        <button type="button" id="trip-next" disabled>Trang sau</button>
+      <div class="pager" id="trip-pager" role="navigation" aria-label="Phân trang chuyến xe" hidden>
+        <button type="button" id="trip-prev" class="pager-btn" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          <span>Trước</span>
+        </button>
+        <span id="trip-page" class="pager-page" aria-live="polite">Trang 1</span>
+        <button type="button" id="trip-next" class="pager-btn" disabled>
+          <span>Sau</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
       </div>
     </div>
 
@@ -119,10 +126,16 @@
   <section id="view-bookings" class="wrap page" hidden>
     <h1>Vé của tôi</h1>
     <ol id="bookings" class="bookings"></ol>
-    <div class="pager">
-      <button type="button" id="booking-prev" disabled>Trang trước</button>
-      <span id="booking-page" aria-live="polite">Trang 1</span>
-      <button type="button" id="booking-next" disabled>Trang sau</button>
+    <div class="pager" id="booking-pager" role="navigation" aria-label="Phân trang vé của tôi" hidden>
+      <button type="button" id="booking-prev" class="pager-btn" disabled>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+        <span>Trước</span>
+      </button>
+      <span id="booking-page" class="pager-page" aria-live="polite">Trang 1</span>
+      <button type="button" id="booking-next" class="pager-btn" disabled>
+        <span>Sau</span>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
     </div>
   </section>
 
@@ -179,16 +192,20 @@
           <div class="label-row"><label for="login-password">Mật khẩu</label><button type="button" class="link" data-auth="forgot">Quên mật khẩu?</button></div>
           <span class="pw"><input id="login-password" type="password" name="password" maxlength="128" autocomplete="current-password" required><button type="button" class="pw-toggle" data-toggle-pw aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button></span>
         </div>
-        <div class="field">
-          <label for="login-totp">Mã 2FA (nếu đã bật)</label>
-          <input id="login-totp" class="otp" name="totpCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" aria-describedby="login-totp-hint">
-          <small id="login-totp-hint" class="field-hint">Bỏ trống nếu tài khoản chưa bật xác thực hai yếu tố.</small>
-        </div>
         <button class="primary">Đăng nhập</button>
         <div class="auth-alt">
           <p>Chưa có tài khoản? <button type="button" class="link" data-auth="register">Đăng ký</button></p>
-          <p>Đã đăng ký nhưng chưa kích hoạt? <button type="button" class="link" data-auth="verify">Nhập mã xác minh</button></p>
         </div>
+      </form>
+
+      <form id="totp-form" class="auth-form" hidden>
+        <button type="button" class="back link" data-auth="login">← Quay lại đăng nhập</button>
+        <h1>Xác thực hai yếu tố</h1>
+        <p class="sub">Nhập mã 6 số từ ứng dụng xác thực của bạn để hoàn tất đăng nhập.</p>
+        <p class="form-notice" hidden></p>
+        <p class="form-error" role="alert" hidden></p>
+        <label>Mã xác thực 2FA <input id="totp-code" class="otp" name="totpCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required></label>
+        <button class="primary">Xác nhận</button>
       </form>
 
       <form id="register-form" class="auth-form" hidden>
