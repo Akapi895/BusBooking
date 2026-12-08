@@ -56,7 +56,7 @@ class AuthServiceIntegrationTest {
 
     @Test
     void registrationSendsOtpAndLoginSucceedsOnlyAfterOneTimeVerification() {
-        var registered = auth.register(command(EMAIL));
+        var registered = auth.register(command(EMAIL)).orElseThrow();
         assertThat(registered.emailVerified()).isFalse();
         assertThat(deliveries).hasSize(1);
         User stored = users.findByEmail(EMAIL).orElseThrow();
@@ -260,10 +260,7 @@ class AuthServiceIntegrationTest {
             }
         };
         AuthService concurrent = auth(synchronizedUsers, verification);
-        List<String> outcomes = parallel(() -> {
-            try { concurrent.register(command(EMAIL)); return "created"; }
-            catch (DuplicateEmailException duplicate) { return "duplicate"; }
-        });
+        List<String> outcomes = parallel(() -> concurrent.register(command(EMAIL)).isPresent() ? "created" : "duplicate");
         assertThat(outcomes).containsExactlyInAnyOrder("created", "duplicate");
         assertThat(deliveries).hasSize(1);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = ?", Long.class, EMAIL)).isEqualTo(1L);

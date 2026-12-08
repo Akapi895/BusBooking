@@ -66,10 +66,9 @@ class AuthHttpIntegrationTest {
 
     @Test
     void registersVerifiesLogsInAndReadsOwnProfileWithoutCreatingSession() throws Exception {
-        var registered = register().andExpect(status().isCreated())
-                .andExpect(jsonPath("$.role").value("USER"))
-                .andExpect(jsonPath("$.emailVerified").value(false))
-                .andExpect(jsonPath("$.phone").value("0901234567"))
+        var registered = register().andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.message").isString())
+                .andExpect(jsonPath("$.id").doesNotExist())
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
                 .andExpect(jsonPath("$.token").doesNotExist())
@@ -118,7 +117,7 @@ class AuthHttpIntegrationTest {
     void acceptsTrimmedEmailAndBoundaryUnicodePasswordWithoutTrimmingThePassword() throws Exception {
         var body = changed("email", " HTTP.PHASE3.HOANG@EXAMPLE.COM ");
         body.put("password", "ắ".repeat(24));
-        postJson("/api/auth/register", body).andExpect(status().isCreated());
+        postJson("/api/auth/register", body).andExpect(status().isAccepted());
         postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get())).andExpect(status().isNoContent());
         postJson("/api/auth/login", Map.of("email", EMAIL, "password", "ắ".repeat(24))).andExpect(status().isOk());
     }
@@ -136,9 +135,11 @@ class AuthHttpIntegrationTest {
     }
 
     @Test
-    void duplicateRegistrationReturns409() throws Exception {
-        register().andExpect(status().isCreated());
-        register().andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("EMAIL_ALREADY_EXISTS"));
+    void duplicateRegistrationReturnsSame202AndNotifiesOwner() throws Exception {
+        register().andExpect(status().isAccepted()).andExpect(jsonPath("$.message").isString());
+        register().andExpect(status().isAccepted()).andExpect(jsonPath("$.message").isString());
+        verify(sender, times(1)).send(eq(EMAIL), anyString(), any());
+        verify(sender, times(1)).sendDuplicateNotice(EMAIL);
     }
 
     @Test
@@ -153,10 +154,11 @@ class AuthHttpIntegrationTest {
             var first = executor.submit(operation);
             var second = executor.submit(operation);
             assertThat(List.of(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS)))
-                    .containsExactlyInAnyOrder(201, 409);
+                    .containsExactly(202, 202);
         } finally { executor.shutdownNow(); executor.awaitTermination(5, TimeUnit.SECONDS); }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = ?", Long.class, EMAIL)).isEqualTo(1L);
         verify(sender, times(1)).send(eq(EMAIL), anyString(), any());
+        verify(sender, times(1)).sendDuplicateNotice(EMAIL);
     }
 
     @Test
@@ -285,7 +287,7 @@ class AuthHttpIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/admin/users/{userId}/role'].put.security[0].bearerAuth").isArray())
                 .andExpect(jsonPath("$.paths['/api/admin/users/{userId}/role'].put.responses['409']").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/login'].post.security").doesNotExist())
-                .andExpect(jsonPath("$.paths['/api/auth/register'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['/api/auth/register'].post.responses['202']").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/verify-email'].post.responses['204']").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/resend-verification'].post.responses['202']").exists());
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());

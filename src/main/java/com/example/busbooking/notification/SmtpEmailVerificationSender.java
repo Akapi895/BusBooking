@@ -29,7 +29,21 @@ public final class SmtpEmailVerificationSender implements EmailVerificationSende
                 + "\nNếu bạn không đăng ký, hãy bỏ qua email này.");
         try { sender.send(message); }
         catch (MailException failure) {
-            // Do not propagate SMTP details that may contain addresses, credentials or message body.
+            throw new EmailDeliveryException();
+        }
+    }
+
+    @Override
+    public void sendDuplicateNotice(String email) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setFrom(from);
+        message.setTo(email);
+        message.setSubject("Thông báo đăng ký — Bus Booking");
+        message.setText("Email này đã được đăng ký tài khoản trên Bus Booking."
+                + "\nNếu là bạn, hãy đăng nhập hoặc sử dụng chức năng quên mật khẩu."
+                + "\nNếu không phải bạn thực hiện, hãy bỏ qua email này.");
+        try { sender.send(message); }
+        catch (MailException failure) {
             throw new EmailDeliveryException();
         }
     }

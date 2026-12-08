@@ -14,6 +14,7 @@ import com.example.busbooking.domain.exception.DuplicateEmailException;
 import com.example.busbooking.domain.exception.InvalidAuthInputException;
 import com.example.busbooking.domain.exception.InvalidCredentialsException;
 import com.example.busbooking.domain.model.User;
+import java.util.Optional;
 
 public class AuthService {
     private final UserRepository users;
@@ -33,18 +34,27 @@ public class AuthService {
         this.dummyHash = passwords.hash("dummy-password-comparison-only");
     }
 
-    public AuthenticatedUser register(RegisterCommand command) {
+    public Optional<AuthenticatedUser> register(RegisterCommand command) {
         if (command == null) { throw new InvalidAuthInputException("request", "Registration data is required"); }
         String email = AuthInputPolicy.email(command.email());
         String name = AuthInputPolicy.fullName(command.fullName());
         String phone = AuthInputPolicy.phone(command.phone());
         AuthInputPolicy.registrationPassword(command.password());
-        if (users.existsByEmail(email)) { throw new DuplicateEmailException(); }
+        String passwordHash = passwords.hash(command.password());
+        if (users.existsByEmail(email)) {
+            verification.notifyExistingAccount(email);
+            return Optional.empty();
+        }
         var role = roles.findByName(RoleName.USER)
                 .orElseThrow(() -> new IllegalStateException("Required USER role is missing"));
-        User pending = new User(null, name, email, passwords.hash(command.password()), phone,
+        User pending = new User(null, name, email, passwordHash, phone,
                 role, UserStatus.ACTIVE, false, null, null);
-        return AuthenticatedUser.from(verification.register(pending));
+        try {
+            return Optional.of(AuthenticatedUser.from(verification.register(pending)));
+        } catch (DuplicateEmailException duplicate) {
+            verification.notifyExistingAccount(email);
+            return Optional.empty();
+        }
     }
 
     public AuthenticatedUser currentUser(Long userId) {

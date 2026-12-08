@@ -4,4 +4,7 @@ import java.time.Instant;
 
 public interface EmailVerificationSender {
     void send(String email, String code, Instant expiresAt);
+
+    default void sendDuplicateNotice(String email) {
+    }
 }

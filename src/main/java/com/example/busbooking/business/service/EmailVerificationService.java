@@ -5,6 +5,7 @@ import com.example.busbooking.business.port.notification.EmailVerificationSender
 import com.example.busbooking.business.port.notification.VerificationQueue;
 import com.example.busbooking.business.port.repository.EmailVerificationRepository;
 import com.example.busbooking.business.port.security.VerificationCodeProvider;
+import com.example.busbooking.domain.exception.EmailDeliveryException;
 import com.example.busbooking.domain.exception.InvalidVerificationCodeException;
 import com.example.busbooking.domain.exception.VerificationRateLimitException;
 import com.example.busbooking.domain.model.User;
@@ -45,10 +46,16 @@ public class EmailVerificationService {
         if (queue != null) {
             return queue.register(pendingUser, code, codes.digest(pendingUser.getEmail(), code), now, expiresAt);
         }
-        // Account and challenge commit together. SMTP runs after that transaction completes.
         User saved = repository.createPending(pendingUser, codes.digest(pendingUser.getEmail(), code), now, expiresAt);
         sender.send(saved.getEmail(), code, expiresAt);
         return saved;
+    }
+
+    public void notifyExistingAccount(String email) {
+        try {
+            sender.sendDuplicateNotice(email);
+        } catch (EmailDeliveryException ignored) {
+        }
     }
 
     public void verify(VerifyEmailCommand command) {

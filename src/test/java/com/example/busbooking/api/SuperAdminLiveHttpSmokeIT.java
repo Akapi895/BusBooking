@@ -37,11 +37,12 @@ class SuperAdminLiveHttpSmokeIT {
             String rootToken = login(client, ROOT, "SmokeRootBusTrip2026");
             var registered = post(client, "/api/auth/register", Map.of("fullName", "Employee Smoke", "email", employee,
                     "password", "SmokeEmployee123", "phone", "0901234567"));
-            assertThat(registered.statusCode()).isEqualTo(201);
-            long employeeId = json.readTree(registered.body()).get("id").asLong();
-            assertThat(json.readTree(registered.body()).get("role").asString()).isEqualTo("USER");
+            assertThat(registered.statusCode()).isEqualTo(202);
             verify(client, employee);
             String employeeToken = login(client, employee, "SmokeEmployee123");
+            var employeeMe = json.readTree(get(client, "/api/users/me", employeeToken).body());
+            long employeeId = employeeMe.get("id").asLong();
+            assertThat(employeeMe.get("role").asString()).isEqualTo("USER");
             String rolePath = "/api/admin/users/" + employeeId + "/role";
             assertThat(put(client, rolePath, Map.of("role", "ADMIN"), employeeToken).statusCode()).isEqualTo(403);
             var profile = put(client, "/api/users/me", Map.of("fullName", "Employee Updated", "phone", "+84912345678"), employeeToken);

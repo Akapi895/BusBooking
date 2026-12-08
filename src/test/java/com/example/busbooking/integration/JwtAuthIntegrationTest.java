@@ -56,7 +56,7 @@ class JwtAuthIntegrationTest {
 
     @Test
     void productionWiringIssuesRealJwtOnlyAfterEmailVerification() {
-        var registered = auth.register(registration());
+        var registered = auth.register(registration()).orElseThrow();
         assertThat(registered.emailVerified()).isFalse();
         assertThatThrownBy(() -> auth.login(login())).isInstanceOf(InvalidCredentialsException.class);
         verification.verify(new VerifyEmailCommand(EMAIL, otp.get()));

@@ -111,7 +111,7 @@ class Acceptance:
             time.sleep(0.2)
         raise AssertionError("OTP not delivered for test recipient")
 
-    def registration(self, email, expected=201):
+    def registration(self, email, expected=202):
         return self.request("POST", "/api/auth/register", None,
             {"fullName": "Acceptance User", "email": email, "password": self.fx.password, "phone": "0901234567"}, expected)
 
@@ -119,7 +119,7 @@ class Acceptance:
         email = secrets.token_hex(8) + "@acceptance.example"
         self.registration(email)
         self.request("POST", "/api/auth/login", None, {"email": email, "password": self.fx.password}, 401)
-        self.registration(email, 409)
+        self.registration(email, 202)
         code = self.otp(email)
         self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": code}, 204)
         self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": code}, 400)

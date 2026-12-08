@@ -1,7 +1,6 @@
 package com.example.busbooking.api.controller;
 
 import com.example.busbooking.api.dto.auth.*;
-import com.example.busbooking.api.dto.user.UserResponse;
 import com.example.busbooking.api.mapper.AuthDtoMapper;
 import com.example.busbooking.business.service.AuthInputPolicy;
 import com.example.busbooking.business.service.AuthService;
@@ -56,15 +55,13 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    @ApiResponses({
-            @ApiResponse(responseCode = "409", description = "Email already registered", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "503", description = "Verification request temporarily unavailable", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @ApiResponse(responseCode = "503", description = "Verification request temporarily unavailable", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @Operation(summary = "Register a USER and request an email verification code")
-    public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).cacheControl(CacheControl.noStore())
-                .body(mapper.user(auth.register(mapper.command(request))));
+    public ResponseEntity<MessageResponse> register(@Valid @RequestBody RegisterRequest request) {
+        auth.register(mapper.command(request));
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore())
+                .body(new MessageResponse("If the email is eligible, a verification code has been sent"));
     }
 
     @PostMapping("/login")

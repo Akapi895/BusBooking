@@ -53,7 +53,7 @@ class AuthServiceTest {
             return pending;
         });
         var result = auth.register(new RegisterCommand(" Nguyễn Văn Huy Hoàng ",
-                " Hoang@Example.COM ", " Password!123 ", "+84901234567"));
+                " Hoang@Example.COM ", " Password!123 ", "+84901234567")).orElseThrow();
         assertThat(result.emailVerified()).isFalse();
         assertThat(result.toString()).doesNotContain("hash-fixture", "Password!123");
         verify(passwords).hash(" Password!123 ");
@@ -61,11 +61,13 @@ class AuthServiceTest {
     }
 
     @Test
-    void rejectsDuplicateBeforeHashingOrSending() {
+    void duplicateRegistrationReturnsEmptyAndNotifiesOwnerAfterHashing() {
         when(users.existsByEmail("hoang@example.com")).thenReturn(true);
-        assertThatThrownBy(() -> auth.register(validRegistration())).isInstanceOf(DuplicateEmailException.class);
-        verifyNoInteractions(verification, tokens);
-        verify(passwords, times(1)).hash(anyString()); // Only the constructor dummy hash.
+        assertThat(auth.register(validRegistration())).isEmpty();
+        verify(verification).notifyExistingAccount("hoang@example.com");
+        verify(verification, never()).register(any());
+        verifyNoInteractions(tokens);
+        verify(passwords, times(2)).hash(anyString());
     }
 
     @Test
@@ -95,7 +97,7 @@ class AuthServiceTest {
     void acceptsVietnameseLandlineAndUnicodePassword() {
         when(verification.register(any())).thenAnswer(invocation -> invocation.getArgument(0));
         assertThat(auth.register(new RegisterCommand("Hoang", "hoang@example.com",
-                "ắ".repeat(24), "+842412345678")).phone()).isEqualTo("02412345678");
+                "ắ".repeat(24), "+842412345678")).orElseThrow().phone()).isEqualTo("02412345678");
     }
 
     @Test

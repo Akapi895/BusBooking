@@ -476,7 +476,7 @@ onSubmit($('#login-form'), async (d, form) => {
 onSubmit($('#register-form'), async (d, form) => {
   await api('/auth/register', { method: 'POST', body: d });
   form.reset();
-  showAuth('verify', { email: d.email, notice: `Đã gửi mã kích hoạt tới ${d.email}. Mã có thể mất vài giây để tới.` });
+  showAuth('verify', { email: d.email, notice: `Nếu ${d.email} hợp lệ, mã kích hoạt đã được gửi tới hộp thư. Mã có thể mất vài giây để tới.` });
   cooldown($('#resend'), 60);
 });
 
