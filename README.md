@@ -121,7 +121,7 @@ Bản tài liệu gốc của upstream được giữ nguyên, chỉ đọc, tro
 
 ### Gợi ý cải tiến cho Pha 2
 
-> Danh sách gợi ý ban đầu, giữ để đối chiếu. Phân trang tìm chuyến, `Idempotency-Key` cho booking, metric Prometheus/Grafana, rate limit dùng chung qua Redis, health check backend và CI đã được triển khai (xem [Thay đổi](docs-improvement/phase-2/what-changed.md), [Kết quả Phase 2](docs-improvement/phase-2/verification-report.md)); cache Redis cho API đọc và mã liên kết request trong log chưa có.
+> Danh sách gợi ý ban đầu, giữ để đối chiếu. Phân trang tìm chuyến, `Idempotency-Key` cho booking, metric/alert Prometheus + Grafana + Loki, mã liên kết request (`X-Request-Id`) trong log, rate limit dùng chung qua Redis, health check backend và CI đã được triển khai (xem [Thay đổi](docs-improvement/phase-2/what-changed.md), [Kết quả Phase 2](docs-improvement/phase-2/verification-report.md)); cache Redis cho API đọc chưa có.
 
 - **PostgreSQL và tìm kiếm chuyến xe:** Truy vấn hiện trả về toàn bộ danh sách, còn một số index tăng tốc đã được hoãn ở V16; nên phân tích bằng `EXPLAIN ANALYZE` trên dữ liệu đại diện để chọn index phù hợp và bổ sung phân trang.
 - **Booking đồng thời:** Pha 1 đã có transaction, khóa bi quan và cập nhật ghế có điều kiện; khi tải lớn, cần đo thời gian chờ khóa để tối ưu thời gian giữ khóa, timeout và connection pool. Cân nhắc cơ chế idempotency để tránh tạo booking lặp khi client gửi lại yêu cầu.
