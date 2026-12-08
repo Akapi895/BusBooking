@@ -2,7 +2,7 @@
 
 Tài liệu tổng hợp kết quả kiểm chứng chức năng, bảo mật, hiệu năng trước/sau và mở rộng nhiều backend cho BusBooking Phase 2. Tóm tắt thay đổi so với upstream xem ở [what-changed.md](what-changed.md); trạng thái đạt/chưa đạt theo từng tiêu chuẩn xem ở [standards-compliance.md](standards-compliance.md).
 
-Hệ thống hiện có 29 migration Flyway (`V1`–`V29`, đã có `FlywayUpgradeIntegrationTest` cho cả DB trống và nâng cấp từ `V16`). CI ([`ci.yml`](../../.github/workflows/ci.yml)) chạy trên PostgreSQL 16 và Redis 7 với 332 test JUnit mặc định (cộng 3 smoke test `*IT` chạy riêng), 19 test frontend (`frontend/app.test.cjs`), 35 unit test harness kiểm tải (`load-tests/tests/`), build Docker image và kiểm tra file Compose.
+Hệ thống hiện có 29 migration Flyway (`V1`–`V29`, đã có `FlywayUpgradeIntegrationTest` cho cả DB trống và nâng cấp từ `V16`). CI ([`ci.yml`](../../.github/workflows/ci.yml)) chạy trên PostgreSQL 16 và Redis 7 với 332 test JUnit mặc định (cộng 3 smoke test `*IT` chạy riêng), 24 test frontend (`frontend/app.test.cjs`), 35 unit test harness kiểm tải (`load-tests/tests/`), build Docker image và kiểm tra file Compose.
 
 ## Kiểm chứng chức năng, dữ liệu và bảo mật
 

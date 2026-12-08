@@ -13,46 +13,79 @@ const booking = {
 async function page(apiOrigin = '', hostname = 'localhost') {
   const elements = new Map();
   const demoNotes = [{ hidden: true }, { hidden: true }];
+  const navButtons = ['search', 'bookings', 'account', 'stress'].map((view) => {
+    const attrs = new Map();
+    return {
+      dataset: { view },
+      classList: { toggle() {} },
+      setAttribute(k, v) { attrs.set(k, v); },
+      removeAttribute(k) { attrs.delete(k); },
+      getAttribute(k) { return attrs.get(k); },
+    };
+  });
+  const storage = new Map();
   const intervals = new Map();
   const requests = [];
   let elapsed = 0;
   let wallTime = Date.parse('2030-01-01T00:00:00Z'); // A deliberately wrong client clock.
   let nextId = 0;
   const element = (selector) => {
-    if (!elements.has(selector)) elements.set(selector, {
-      hidden: true, disabled: false, textContent: '', value: '', values: {}, listeners: new Map(),
-      classList: { toggle() {} }, querySelector: (s) => element(`${selector} ${s}`),
-      addEventListener(type, listener) { this.listeners.set(type, listener); },
-      close() { this.open = false; this.listeners.get('close')?.(); },
-    });
+    if (!elements.has(selector)) {
+      const attrs = new Map();
+      elements.set(selector, {
+        hidden: true, disabled: false, textContent: '', value: '', values: {}, listeners: new Map(),
+        classList: { toggle() {} }, querySelector: (s) => element(`${selector} ${s}`),
+        setAttribute(k, v) { attrs.set(k, v); },
+        removeAttribute(k) { attrs.delete(k); },
+        getAttribute(k) { return attrs.get(k); },
+        reset() {},
+        focus() {},
+        addEventListener(type, listener) { this.listeners.set(type, listener); },
+        close() { this.open = false; this.listeners.get('close')?.(); },
+      });
+    }
     return elements.get(selector);
   };
   class ClientDate extends Date { static now() { return wallTime; } }
   const context = vm.createContext({
     Date: ClientDate, performance: { now: () => elapsed }, crypto: require('node:crypto').webcrypto,
-    document: { querySelector: element, querySelectorAll: (s) => (s === '.demo-note' ? demoNotes : []) },
-    sessionStorage: { getItem: () => null }, window: { BUSBOOKING_API: apiOrigin, location: { hostname }, scrollTo() {} },
+    document: {
+      querySelector: element,
+      querySelectorAll: (s) => (s === '.demo-note' ? demoNotes : s === 'nav [data-view]' ? navButtons : []),
+    },
+    sessionStorage: {
+      getItem: (k) => storage.get(k) ?? null,
+      setItem: (k, v) => storage.set(k, String(v)),
+      removeItem: (k) => storage.delete(k),
+    },
+    window: { BUSBOOKING_API: apiOrigin, location: { hostname }, scrollTo() {} },
     FormData: class { constructor(form) { this.form = form; } [Symbol.iterator]() { return Object.entries(this.form.values)[Symbol.iterator](); } },
     URLSearchParams, Uint8Array, setTimeout: () => ++nextId, clearTimeout() {},
     setInterval: (fn) => { intervals.set(++nextId, fn); return nextId; },
     clearInterval: (id) => intervals.delete(id),
     fetch: async (url, options) => {
       requests.push({ url, ...options });
-      if (url === apiOrigin + '/api/bookings' || url.endsWith('/confirm')) return response(url, options);
+      if (url === apiOrigin + '/api/bookings' || url.endsWith('/confirm') || customHandler) {
+        if (customHandler) return customHandler(url, options);
+        return response(url, options);
+      }
       return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
     },
   });
+  let customHandler = null;
   let response = () => ({
     status: 201, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ ...booking }),
   });
   element('#book-form').quantity = element('#quantity');
+  element('#login-form').email = element('#login-email');
   vm.runInContext(source, context);
   await new Promise(setImmediate); // Let the application's boot requests finish.
   vm.runInContext("bookingTrip = { origin: 'Hà Nội', destination: 'Hải Phòng', departureTime: '2026-12-02T10:00:00' }", context);
   element('#book-form').values = { tripId: '1', passengerName: 'Test User', passengerPhone: '0900000000', quantity: '2' };
   return {
-    element, demoNotes, intervals, requests,
+    element, demoNotes, navButtons, storage, intervals, requests,
     respond(fn) { response = fn; },
+    handleFetch(fn) { customHandler = fn; },
     run(code) { return vm.runInContext(code, context); },
     advance(ms) { elapsed += ms; for (const fn of [...intervals.values()]) fn(); },
     changeClock(ms) { wallTime += ms; },
@@ -220,4 +253,98 @@ test('Mailpit demo notes are hidden by default in HTML and shown only on local l
 
   const remoteApiOnLocalhost = await page('https://api.example', 'localhost');
   assert.ok(remoteApiOnLocalhost.demoNotes.every((el) => el.hidden === true));
+});
+
+test('HTML and CSS include WCAG landmarks, skip-link, dialog labels, password toggle aria-pressed, and reduced-motion', () => {
+  const html = readFileSync(`${__dirname}/index.html`, 'utf8');
+  const css = readFileSync(`${__dirname}/style.css`, 'utf8');
+  assert.match(html, /<a class="skip-link" href="#main">/);
+  assert.match(html, /<main id="main" tabindex="-1">/);
+  assert.match(html, /<nav aria-label="[^"]+">/);
+  assert.match(html, /<dialog id="book-dialog" aria-labelledby="book-route" aria-describedby="book-when">/);
+  const toggles = html.match(/<button[^>]*data-toggle-pw[^>]*>/g) ?? [];
+  assert.equal(toggles.length, 5);
+  assert.ok(toggles.every((t) => /aria-pressed="false"/.test(t)));
+  assert.match(css, /prefers-reduced-motion:\s*reduce/);
+});
+
+test('show updates aria-current on nav buttons and toast switches ARIA alert semantics on errors', async () => {
+  const p = await page();
+  p.run("show('bookings')");
+  assert.equal(p.navButtons.find((b) => b.dataset.view === 'bookings').getAttribute('aria-current'), 'page');
+  assert.equal(p.navButtons.find((b) => b.dataset.view === 'search').getAttribute('aria-current'), undefined);
+
+  p.run("toast('Đã lưu', false)");
+  assert.equal(p.element('#toast').getAttribute('role'), 'status');
+  assert.equal(p.element('#toast').getAttribute('aria-live'), 'polite');
+
+  p.run("toast('Lỗi mạng', true)");
+  assert.equal(p.element('#toast').getAttribute('role'), 'alert');
+  assert.equal(p.element('#toast').getAttribute('aria-live'), 'assertive');
+});
+
+test('loadTrips sets aria-busy while fetching and clears it afterward', async () => {
+  const p = await page();
+  let busyDuringFetch = null;
+  p.handleFetch(async () => {
+    busyDuringFetch = p.element('#trips').getAttribute('aria-busy');
+    return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+  });
+  await p.run('loadTrips(0)');
+  assert.equal(busyDuringFetch, 'true');
+  assert.equal(p.element('#trips').getAttribute('aria-busy'), 'false');
+});
+
+test('login omits empty totpCode and includes it when provided', async () => {
+  const p = await page();
+  const bodies = [];
+  p.handleFetch(async (url, opts) => {
+    if (url.endsWith('/auth/login')) {
+      bodies.push(JSON.parse(opts.body));
+      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ token: 'jwt-1', refreshToken: 'rt-1' }) };
+    }
+    if (url.endsWith('/auth/me')) {
+      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ fullName: 'Admin', email: 'a@b.c' }) };
+    }
+    return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+  });
+
+  const form = p.element('#login-form');
+  form.values = { email: 'u@example.com', password: 'secret-password', totpCode: '' };
+  await form.listeners.get('submit')({ preventDefault() {} });
+  assert.deepEqual(bodies[0], { email: 'u@example.com', password: 'secret-password' });
+
+  form.values = { email: 'admin@example.com', password: 'secret-password', totpCode: '123456' };
+  await form.listeners.get('submit')({ preventDefault() {} });
+  assert.deepEqual(bodies[1], { email: 'admin@example.com', password: 'secret-password', totpCode: '123456' });
+});
+
+test('profile update refreshes displayed name and password change revokes local session', async () => {
+  const p = await page();
+  p.run("token = 'jwt-1'; refreshToken = 'rt-1'; me = { email: 'u@example.com', fullName: 'Old Name', phone: '0901111111' }");
+  p.storage.set('token', 'jwt-1');
+  p.storage.set('refreshToken', 'rt-1');
+  p.handleFetch(async (url, opts) => {
+    if (url.endsWith('/users/me') && opts.method === 'PUT') {
+      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ email: 'u@example.com', fullName: 'New Name', phone: '0902222222' }) };
+    }
+    if (url.endsWith('/users/me/password') && opts.method === 'PUT') {
+      return { status: 204, ok: true, headers: new Headers({ Date: serverDate }) };
+    }
+    return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+  });
+
+  const profileForm = p.element('#profile-form');
+  profileForm.values = { fullName: 'New Name', phone: '0902222222' };
+  await profileForm.listeners.get('submit')({ preventDefault() {} });
+  assert.equal(p.element('#who').textContent, 'New Name');
+  assert.equal(p.element('#toast').textContent, 'Đã cập nhật thông tin cá nhân');
+
+  const pwForm = p.element('#password-form');
+  pwForm.values = { currentPassword: 'old-password', newPassword: 'new-password-123' };
+  await pwForm.listeners.get('submit')({ preventDefault() {} });
+  assert.equal(p.storage.get('token'), undefined);
+  assert.equal(p.storage.get('refreshToken'), undefined);
+  assert.equal(p.element('#view-auth').hidden, false);
+  assert.equal(p.element('#login-form').hidden, false);
 });

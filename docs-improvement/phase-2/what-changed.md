@@ -2,7 +2,7 @@
 
 Mốc so sánh: repo gốc [BuiHuy16/Bus-booking-system](https://github.com/BuiHuy16/Bus-booking-system), commit `fd6b5f3`. Tài liệu gốc tại mốc này được giữ nguyên ở [`docs-upstream/`](../../docs-upstream/). Các tài liệu `01`–`06` trong [`docs-improvement/`](../) là bản đã cập nhật theo code hiện tại.
 
-Quy mô: hơn 100 commit (không tính merge), 13 migration mới (V17–V29), 46 lớp test Java (`*Test`, 332 test JUnit chạy mặc định, cộng 3 smoke test `*IT`), 19 test frontend (`frontend/app.test.cjs`) và 35 unit test harness tải (`load-tests/tests/`).
+Quy mô: hơn 100 commit (không tính merge), 13 migration mới (V17–V29), 46 lớp test Java (`*Test`, 332 test JUnit chạy mặc định, cộng 3 smoke test `*IT`), 24 test frontend (`frontend/app.test.cjs`) và 35 unit test harness tải (`load-tests/tests/`).
 
 ## 1. Hiệu năng
 
@@ -66,7 +66,7 @@ Số liệu đo trước/sau ở [results.md](results.md). Tóm tắt:
 
 ## 6. Giao diện
 
-Frontend tĩnh qua Nginx (`frontend/`): tìm chuyến theo ngày, đăng nhập (hỗ trợ refresh token và TOTP), đặt và xác nhận vé. Dữ liệu demo nằm ở một chỗ: danh mục và chuyến (`db/catalogue/R__demo_catalogue.sql`) dùng cho profile `dev` và bản deploy cloud; tài khoản và vé demo (`db/seed/R__dev_seed_data.sql`) chỉ cho `dev`.
+Frontend tĩnh qua Nginx (`frontend/`): tìm chuyến theo ngày, đăng nhập (hỗ trợ refresh token và TOTP), cập nhật hồ sơ và đổi mật khẩu, đặt và xác nhận vé, kèm ngữ nghĩa tiếp cận WCAG 2.1 AA. Dữ liệu demo nằm ở một chỗ: danh mục và chuyến (`db/catalogue/R__demo_catalogue.sql`) dùng cho profile `dev` và bản deploy cloud; tài khoản và vé demo (`db/seed/R__dev_seed_data.sql`) chỉ cho `dev`.
 
 ## Bản đồ tài liệu
 
