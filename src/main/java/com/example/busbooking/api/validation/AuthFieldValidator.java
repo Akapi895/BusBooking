@@ -4,7 +4,6 @@ import com.example.busbooking.business.service.AuthInputPolicy;
 import com.example.busbooking.domain.exception.InvalidAuthInputException;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
-import java.nio.charset.StandardCharsets;
 
 public class AuthFieldValidator implements ConstraintValidator<AuthField, String> {
     private AuthField.Kind kind;

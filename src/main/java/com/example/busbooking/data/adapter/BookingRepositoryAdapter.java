@@ -1,7 +1,6 @@
 package com.example.busbooking.data.adapter;
 
 import com.example.busbooking.business.port.repository.BookingRepository;
-import com.example.busbooking.data.entity.BookingEntity;
 import com.example.busbooking.data.mapper.BookingPersistenceMapper;
 import com.example.busbooking.data.repository.SpringDataBookingRepository;
 import com.example.busbooking.domain.enums.BookingStatus;
