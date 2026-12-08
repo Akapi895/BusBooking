@@ -165,7 +165,7 @@ class AuthHttpIntegrationTest {
 
     @Test
     void otpFailureCountCooldownAndResendAreExposedCorrectly() throws Exception {
-        register().andExpect(status().isCreated());
+        register().andExpect(status().isAccepted());
         String correct = otp.get();
         String wrong = correct.equals("000000") ? "111111" : "000000";
         for (int i = 0; i < 5; i++) {
@@ -328,7 +328,7 @@ class AuthHttpIntegrationTest {
         return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).header("Authorization", "Bearer " + token).content(json.writeValueAsBytes(body)));
     }
     private String verifiedToken() throws Exception {
-        register().andExpect(status().isCreated());
+        register().andExpect(status().isAccepted());
         postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get())).andExpect(status().isNoContent());
         var result = postJson("/api/auth/login", loginBody()).andExpect(status().isOk()).andReturn();
         return json.readTree(result.getResponse().getContentAsString()).get("token").asString();
