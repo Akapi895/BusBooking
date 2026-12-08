@@ -1,5 +1,6 @@
 package com.example.busbooking.config;
 
+import com.example.busbooking.business.port.repository.RefreshTokenRepository;
 import com.example.busbooking.business.port.repository.RoleRepository;
 import com.example.busbooking.business.port.repository.UserRepository;
 import com.example.busbooking.business.port.security.PasswordHasher;
@@ -27,7 +28,9 @@ public class AuthConfig {
 
     @Bean
     public AuthService authService(UserRepository users, RoleRepository roles, PasswordHasher passwords,
-                                   TokenProvider tokens, EmailVerificationService verification) {
-        return new AuthService(users, roles, passwords, tokens, verification);
+                                   TokenProvider tokens, EmailVerificationService verification,
+                                   RefreshTokenRepository refreshTokens, Clock clock, JwtProperties jwtProperties) {
+        return new AuthService(users, roles, passwords, tokens, verification, refreshTokens, clock,
+                jwtProperties.getRefreshExpirationMs() / 1000);
     }
 }

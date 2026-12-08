@@ -80,7 +80,9 @@ class AuthHttpIntegrationTest {
                 .andExpect(status().isNoContent()).andExpect(content().string(""));
         var login = postJson("/api/auth/login", loginBody()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
-                .andExpect(jsonPath("$.expiresIn").value(86400))
+                .andExpect(jsonPath("$.expiresIn").value(900))
+                .andExpect(jsonPath("$.refreshToken").isString())
+                .andExpect(jsonPath("$.refreshExpiresIn").value(604800))
                 .andExpect(jsonPath("$.user.emailVerified").value(true)).andReturn();
         String token = json.readTree(login.getResponse().getContentAsString()).get("token").asString();
         var me = mvc.perform(get("/api/auth/me").param("id", "999999").header("Authorization", "Bearer " + token))

@@ -63,7 +63,7 @@ class JwtAuthIntegrationTest {
         var result = auth.login(login());
         assertThat(tokenProvider).isSameAs(jwt);
         assertThat(jwt.verify(result.token().value()).userId()).isEqualTo(registered.id());
-        assertThat(result.token().expiresInSeconds()).isEqualTo(86400);
+        assertThat(result.token().expiresInSeconds()).isEqualTo(900);
         assertThat(users.findById(registered.id()).orElseThrow().getPasswordHash()).startsWith("$2a$10$");
     }
 

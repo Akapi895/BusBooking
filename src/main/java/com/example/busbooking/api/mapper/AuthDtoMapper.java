@@ -20,6 +20,10 @@ public class AuthDtoMapper {
         return new CurrentUserResponse(user.id(), user.fullName(), user.email(), user.phone(), user.role(), user.emailVerified());
     }
     public LoginResponse login(LoginResult result) {
-        return new LoginResponse(result.token().value(), "Bearer", result.token().expiresInSeconds(), user(result.user()));
+        var refresh = result.refreshToken();
+        return new LoginResponse(result.token().value(), "Bearer", result.token().expiresInSeconds(),
+                refresh == null ? null : refresh.value(),
+                refresh == null ? null : refresh.expiresInSeconds(),
+                user(result.user()));
     }
 }

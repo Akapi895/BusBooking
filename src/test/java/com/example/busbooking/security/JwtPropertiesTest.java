@@ -64,10 +64,11 @@ class JwtPropertiesTest {
     }
 
     @Test
-    void validDefaultsPreserveTheConfiguredDayLongTtl() {
+    void validDefaultsUseShortLivedAccessTokenTtl() {
         runner.withPropertyValues("jwt.secret=" + SECRET).run(context -> {
             assertThat(context).hasNotFailed();
-            assertThat(context.getBean(JwtService.class).issue(1L).expiresInSeconds()).isEqualTo(86400);
+            assertThat(context.getBean(JwtService.class).issue(1L).expiresInSeconds()).isEqualTo(900);
+            assertThat(context.getBean(JwtProperties.class).getRefreshExpirationMs()).isEqualTo(604_800_000L);
         });
     }
 

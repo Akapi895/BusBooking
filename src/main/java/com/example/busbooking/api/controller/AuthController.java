@@ -78,6 +78,19 @@ public class AuthController {
         }
     }
 
+    @PostMapping("/refresh")
+    @Operation(summary = "Exchange a valid refresh token for a new access token and rotated refresh token")
+    public ResponseEntity<LoginResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
+        try {
+            var result = auth.refresh(request.refreshToken());
+            AUDIT.info("event=token_refreshed userId={}", result.user().id());
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(mapper.login(result));
+        } catch (InvalidCredentialsException failed) {
+            AUDIT.warn("event=token_refresh_failed");
+            throw failed;
+        }
+    }
+
     @PostMapping("/verify-email")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Verify a six-digit email code; does not issue a JWT")
