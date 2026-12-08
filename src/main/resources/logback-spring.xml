@@ -1,0 +1,30 @@
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <springProperty scope="context" name="auditLogDir" source="security.audit.log-dir" defaultValue="./logs"/>
+    <springProperty scope="context" name="auditRetentionDays" source="security.audit.retention-days" defaultValue="90"/>
+
+    <appender name="SECURITY_AUDIT" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${auditLogDir}/security-audit.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>${auditLogDir}/security-audit.%d{yyyy-MM-dd}.log.gz</fileNamePattern>
+            <maxHistory>${auditRetentionDays}</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX} level=%-5level logger=%logger{36} %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <logger name="security.audit" level="INFO" additivity="true">
+        <appender-ref ref="SECURITY_AUDIT"/>
+    </logger>
+    <logger name="com.example.busbooking.security.RoleChangeAudit" level="INFO" additivity="true">
+        <appender-ref ref="SECURITY_AUDIT"/>
+    </logger>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+    </root>
+</configuration>

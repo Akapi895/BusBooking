@@ -16,7 +16,8 @@ FROM eclipse-temurin:21-jre
 WORKDIR /app
 
 # Run without root privileges.
-RUN groupadd --system app && useradd --system --gid app --no-create-home app
+RUN groupadd --system app && useradd --system --gid app --no-create-home app \
+    && mkdir -p /var/log/busbooking && chown app:app /var/log/busbooking
 
 COPY --from=build /app/target/*.jar app.jar
 
