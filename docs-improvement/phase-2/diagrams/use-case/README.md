@@ -1,8 +1,6 @@
 # Use Case Diagram
 
-Sơ đồ ca sử dụng của BusBooking mô tả tương tác giữa 4 tác nhân (Guest, USER, ADMIN, SUPER_ADMIN) với các chức năng tương ứng 42 endpoint API theo `SecurityConfig` và [Thiết kế API](../../../04-api-design.md).
-
-## Trực quan hóa
+Use case của 4 actor (`Guest`, `USER`, `ADMIN`, `SUPER_ADMIN`) trên 42 REST endpoint theo `SecurityConfig` và [API Design](../../../04-api-design.md).
 
 ```mermaid
 flowchart LR
@@ -78,7 +76,7 @@ flowchart LR
     manage_roles -.->|includes SUPER_ADMIN role| login
 ```
 
-## Định dạng có sẵn
+## Source
 
-- [Mermaid source](use-case.mmd) (`use-case.mmd`)
-- [PlantUML source](use-case.puml) (`use-case.puml`)
+- [`use-case.mmd`](use-case.mmd) (Mermaid)
+- [`use-case.puml`](use-case.puml) (PlantUML)

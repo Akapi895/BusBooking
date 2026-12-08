@@ -1,8 +1,6 @@
 # System Architecture Diagram
 
-Sơ đồ kiến trúc tổng thể của BusBooking gồm frontend tĩnh, Nginx proxy, backend Java 21 / Spring Boot 4.0.8 (Layered + Ports & Adapters), PostgreSQL 16, Redis tùy chọn cho rate limit dùng chung và SMTP / Mailpit. Chi tiết xem [Kiến trúc hệ thống](../../../03-system-architecture.md).
-
-## Trực quan hóa
+Kiến trúc tổng thể: static frontend, Nginx reverse proxy, backend Java 21 / Spring Boot 4.0.8 (Layered + Ports & Adapters), PostgreSQL 16, Redis 7 (optional shared rate limit) và SMTP / Mailpit. Chi tiết xem [System Architecture](../../../03-system-architecture.md).
 
 ```mermaid
 flowchart LR
@@ -50,7 +48,7 @@ flowchart LR
     class smtp external
 ```
 
-## Định dạng có sẵn
+## Source
 
-- [Mermaid source](system-architecture.mmd) (`system-architecture.mmd`)
-- [PlantUML source](system-architecture.puml) (`system-architecture.puml`)
+- [`system-architecture.mmd`](system-architecture.mmd) (Mermaid)
+- [`system-architecture.puml`](system-architecture.puml) (PlantUML)
