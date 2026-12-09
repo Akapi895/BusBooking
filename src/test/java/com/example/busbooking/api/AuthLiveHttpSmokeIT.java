@@ -30,13 +30,9 @@ class AuthLiveHttpSmokeIT {
                     "email", email, "password", "SmokeBusTrip2026!", "phone", "0901234567"));
             assertThat(register.statusCode()).isEqualTo(202);
             assertThat(json.readTree(register.body()).get("message").asString()).isNotBlank();
-<<<<<<< Updated upstream
-            var denied = post(client, "/api/auth/login", Map.of("email", email, "password", "SmokeBusTrip2026"));
-            assertThat(denied.statusCode()).isEqualTo(403);
-=======
             var denied = post(client, "/api/auth/login", Map.of("email", email, "password", "SmokeBusTrip2026!"));
-            assertThat(denied.statusCode()).isEqualTo(401);
->>>>>>> Stashed changes
+            assertThat(denied.statusCode()).isEqualTo(403);
+            assertThat(json.readTree(denied.body()).get("error").asString()).isEqualTo("EMAIL_NOT_VERIFIED");
 
             var inbox = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:8025/api/v1/messages"))
                     .timeout(Duration.ofSeconds(5)).GET().build(), HttpResponse.BodyHandlers.ofString());

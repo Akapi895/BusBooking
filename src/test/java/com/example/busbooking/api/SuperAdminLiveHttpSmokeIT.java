@@ -32,11 +32,7 @@ class SuperAdminLiveHttpSmokeIT {
     @Test
     void bootstrapsOnlyRootVerifiesBothEmailsUpdatesProfileAndManagesRolesThroughHttp() throws Exception {
         try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
-<<<<<<< Updated upstream
-            assertThat(post(client, "/api/auth/login", Map.of("email", ROOT, "password", "SmokeRootBusTrip2026")).statusCode()).isEqualTo(403);
-=======
-            assertThat(post(client, "/api/auth/login", Map.of("email", ROOT, "password", "SmokeRootBusTrip2026!")).statusCode()).isEqualTo(401);
->>>>>>> Stashed changes
+            assertThat(post(client, "/api/auth/login", Map.of("email", ROOT, "password", "SmokeRootBusTrip2026!")).statusCode()).isEqualTo(403);
             verify(client, ROOT);
             String rootToken = login(client, ROOT, "SmokeRootBusTrip2026!");
             var registered = post(client, "/api/auth/register", Map.of("fullName", "Employee Smoke", "email", employee,

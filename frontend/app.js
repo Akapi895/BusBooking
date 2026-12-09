@@ -164,7 +164,7 @@ function logout() {
   sessionStorage.removeItem('token');
   sessionStorage.removeItem('refreshToken');
   // Revoke server-side too; plain fetch so a 401 here cannot loop back into logout().
-  if (old) fetch(API + '/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + old } }).catch(() => {});
+  if (old) fetch(API + '/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + old } }).catch(() => { });
   refreshUser();
   show('search');
 }
@@ -181,50 +181,70 @@ let tripsById = new Map();
 let bookingTrip = null;
 let resumeTrip = null; // trip a guest picked before signing in
 
-<<<<<<< Updated upstream
-function updatePage(prefix, page, count) {
-  const hasPrev = page > 0;
-  const hasNext = count >= pageSize;
-  $('#' + prefix + '-pager').hidden = !hasPrev && !hasNext;
-  $('#' + prefix + '-page').textContent = `Trang ${page + 1}`;
-  $('#' + prefix + '-prev').disabled = !hasPrev;
-  $('#' + prefix + '-next').disabled = !hasNext;
-=======
+
 const pagination = { trip: null, booking: null };
+
 function pageNumbers(page, totalPages) {
   const current = page + 1;
   const numbers = new Set([1, totalPages]);
   const start = Math.max(2, Math.min(current - 1, totalPages - 3));
-  for (let n = start; n <= Math.min(totalPages - 1, Math.max(current + 1, 4)); n++) numbers.add(n);
+
+  for (let n = start; n <= Math.min(totalPages - 1, Math.max(current + 1, 4)); n++) {
+    numbers.add(n);
+  }
+
   const result = [];
   let previous = 0;
+
   for (const n of [...numbers].filter((n) => n > 0).sort((a, b) => a - b)) {
     if (n - previous === 2) result.push(previous + 1);
     else if (n - previous > 2) result.push('…');
+
     result.push(n);
     previous = n;
   }
+
   return result;
 }
+
 function updatePage(prefix, result) {
   pagination[prefix] = result;
+
   const { page, totalPages, total } = result;
-  $('#' + prefix + '-page').textContent = `Trang ${page + 1} / ${Math.max(1, totalPages)} · ${total} kết quả`;
+
+  $('#' + prefix + '-page').textContent =
+    `Trang ${page + 1} / ${Math.max(1, totalPages)} · ${total} kết quả`;
+
   $('#' + prefix + '-pager').hidden = totalPages <= 1;
   $('#' + prefix + '-prev').disabled = page === 0;
   $('#' + prefix + '-next').disabled = page + 1 >= totalPages;
-  $('#' + prefix + '-pages').innerHTML = pageNumbers(page, totalPages).map((n) => n === '…'
-    ? '<span class="page-ellipsis" aria-hidden="true">…</span>'
-    : `<button type="button" data-page="${n - 1}" aria-label="Trang ${n}" ${n === page + 1 ? 'aria-current="page"' : ''}>${n}</button>`).join('');
+
+  $('#' + prefix + '-pages').innerHTML = pageNumbers(page, totalPages).map((n) =>
+    n === '…'
+      ? '<span class="page-ellipsis" aria-hidden="true">…</span>'
+      : `<button type="button" data-page="${n - 1}" aria-label="Trang ${n}" ${n === page + 1 ? 'aria-current="page"' : ''}>${n}</button>`
+  ).join('');
 }
-for (const [prefix, load] of [['trip', (page) => loadTrips(page)], ['booking', (page) => loadBookings(page)]]) {
+
+for (const [prefix, load] of [
+  ['trip', (page) => loadTrips(page)],
+  ['booking', (page) => loadBookings(page)]
+]) {
   $('#' + prefix + '-pages').addEventListener('click', (event) => {
     const button = event.target.closest('button[data-page]');
     const page = Number(button?.dataset.page);
-    if (button && Number.isInteger(page) && page >= 0 && page < pagination[prefix].totalPages) load(page);
+
+    if (
+      button &&
+      Number.isInteger(page) &&
+      page >= 0 &&
+      page < (pagination[prefix]?.totalPages ?? 0)
+    ) {
+      load(page);
+    }
   });
->>>>>>> Stashed changes
 }
+
 
 async function loadLocations() {
   const locations = await api('/locations').catch(() => []);
@@ -303,17 +323,20 @@ async function loadTrips(page = tripPage) {
   try {
     const result = await apiPage('/trips?' + params);
     if (request !== tripRequest) return;
-<<<<<<< Updated upstream
-    tripPage = page;
-    updatePage('trip', tripPage, trips.length);
-    const summary = $('#trip-summary');
-    if (summary) summary.textContent = trips.length ? `${trips.length} chuyến trên trang này` : '';
-=======
-    if (page > Math.max(0, result.totalPages - 1)) return loadTrips(Math.max(0, result.totalPages - 1));
+    if (page > Math.max(0, result.totalPages - 1)) {
+      return loadTrips(Math.max(0, result.totalPages - 1));
+    }
+
     const trips = result.items;
     tripPage = result.page;
     updatePage('trip', result);
->>>>>>> Stashed changes
+
+    const summary = $('#trip-summary');
+    if (summary) {
+      summary.textContent = trips.length
+        ? `${trips.length} chuyến trên trang này`
+        : '';
+    }
     tripsById = new Map(trips.map((t) => [String(t.id), t]));
     listEl.innerHTML = tripList(trips)
       || '<li class="empty">Không có chuyến nào khớp. Thử bỏ bớt điều kiện hoặc chọn ngày khác.</li>';
@@ -392,21 +415,21 @@ $('#book-form').addEventListener('submit', async (e) => {
 $('#book-close').addEventListener('click', () => { holdViewRequest++; $('#book-dialog').close(); });
 $('#go-bookings').addEventListener('click', () => { $('#book-dialog').close(); show('bookings'); });
 
-<<<<<<< Updated upstream
+
 const bookSteps = ['step', 'hold', 'done'];
 const bookStep = (name) => {
   const idx = bookSteps.indexOf(name);
-  bookSteps.forEach((s) => ($('#book-' + s).hidden = s !== name));
+
+  bookSteps.forEach((s) => {
+    $('#book-' + s).hidden = s !== name;
+  });
+
   document.querySelectorAll('[data-dstep]').forEach((el) => {
     const i = bookSteps.indexOf(el.dataset.dstep);
     el.classList.toggle('active', i === idx);
     el.classList.toggle('done', i < idx);
   });
 };
-=======
-// ---------- Holds: UI dismissal never changes a booking or its absolute deadline ----------
-const bookStep = (name) => ['step', 'hold', 'done'].forEach((s) => ($('#book-' + s).hidden = s !== name));
->>>>>>> Stashed changes
 let heldBooking = null;
 let holdDeadline = 0;
 const activeHolds = new Map();
@@ -648,12 +671,12 @@ const tripFor = (id) => {
 };
 
 function bookingCard(b, t) {
-<<<<<<< Updated upstream
-  const actions = (b.status === 'HELD' ? `<button class="cta" data-confirm="${b.id}">Xác nhận</button>` : '')
-=======
-  const actions = (b.status === 'HELD' ? `<button class="primary" data-hold="${b.id}">Xem giữ chỗ</button>` : '')
->>>>>>> Stashed changes
-    + (b.status === 'CONFIRMED' || b.status === 'HELD' ? `<button class="ghost danger" data-cancel="${b.id}">Huỷ vé</button>` : '');
+  const actions = (b.status === 'HELD'
+    ? `<button class="primary" data-hold="${b.id}">Xem giữ chỗ</button>`
+    : '')
+    + (b.status === 'CONFIRMED' || b.status === 'HELD'
+      ? `<button class="ghost danger" data-cancel="${b.id}">Huỷ vé</button>`
+      : '');
   return `
     <li class="booking">
       <div class="booking-main">

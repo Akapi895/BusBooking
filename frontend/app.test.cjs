@@ -290,20 +290,21 @@ test('show updates aria-current on nav buttons and toast switches ARIA alert sem
 
 test('updatePage hides pager for single-page results and updates prev/next state across pages', async () => {
   const p = await page();
-  p.run("updatePage('trip', 0, 5)");
+
+  p.run("updatePage('trip', { page: 0, size: 20, total: 5, totalPages: 1 })");
   assert.equal(p.element('#trip-pager').hidden, true);
 
-  p.run("updatePage('trip', 0, 20)");
+  p.run("updatePage('trip', { page: 0, size: 20, total: 40, totalPages: 2 })");
   assert.equal(p.element('#trip-pager').hidden, false);
   assert.equal(p.element('#trip-prev').disabled, true);
   assert.equal(p.element('#trip-next').disabled, false);
-  assert.equal(p.element('#trip-page').textContent, 'Trang 1');
+  assert.match(p.element('#trip-page').textContent, /^Trang 1/);
 
-  p.run("updatePage('trip', 6, 8)");
+  p.run("updatePage('trip', { page: 6, size: 20, total: 140, totalPages: 7 })");
   assert.equal(p.element('#trip-pager').hidden, false);
   assert.equal(p.element('#trip-prev').disabled, false);
   assert.equal(p.element('#trip-next').disabled, true);
-  assert.equal(p.element('#trip-page').textContent, 'Trang 7');
+  assert.match(p.element('#trip-page').textContent, /^Trang 7/);
 });
 
 test('tripCard displays full dd/mm/yyyy dates for departure and arrival', async () => {
@@ -442,7 +443,6 @@ test('profile update refreshes displayed name and password change revokes local 
   assert.equal(p.element('#login-form').hidden, false);
 });
 
-<<<<<<< Updated upstream
 test('login screen hides static verify link and redirects to verify form on 403 EMAIL_NOT_VERIFIED', async () => {
   const html = readFileSync(`${__dirname}/index.html`, 'utf8');
   assert.doesNotMatch(html, /data-auth="verify"/);
@@ -494,7 +494,8 @@ test('login with wrong credentials stays on login form with generic error', asyn
   assert.equal(p.element('#verify-form').hidden, true);
   assert.equal(p.element('#login-form .form-error').hidden, false);
   assert.equal(p.element('#login-form .form-error').textContent, 'Email hoặc mật khẩu không đúng.');
-=======
+});
+
 test('X only closes the dialog; the hold and timer survive dismissal', async () => {
   const p = await page();
   p.hold();
@@ -708,5 +709,4 @@ test('admin login does not poll the USER-only hold history endpoint', async () =
   }) : pagedResponse([]));
   assert.equal(p.requests.filter((r) => r.url.includes('/users/me/bookings')).length, 0);
   assert.equal(p.element('#active-holds').hidden, true);
->>>>>>> Stashed changes
 });
