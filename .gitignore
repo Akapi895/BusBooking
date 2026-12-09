@@ -43,3 +43,4 @@ deploy/certs/
 logs/
 .claude/
 .codex/
+.DS_Store
