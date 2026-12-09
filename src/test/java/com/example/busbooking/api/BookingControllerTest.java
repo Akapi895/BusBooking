@@ -110,14 +110,16 @@ class BookingControllerTest {
         Booking booking2 = mock(Booking.class);
         BookingHistoryResponse response1 = mock(BookingHistoryResponse.class);
         BookingHistoryResponse response2 = mock(BookingHistoryResponse.class);
-        when(bookingService.history(7L, 0, 20)).thenReturn(List.of(booking1, booking2));
+        when(bookingService.historyPage(7L, null, 0, 20)).thenReturn(
+                new com.example.busbooking.business.result.PageResult<>(List.of(booking1, booking2), 0, 20, 2));
         when(mapper.toHistoryResponse(booking1)).thenReturn(response1);
         when(mapper.toHistoryResponse(booking2)).thenReturn(response2);
 
-        List<BookingHistoryResponse> result = bookingController.history(authentication("7", "ROLE_USER"), 0, 20);
+        var result = bookingController.history(authentication("7", "ROLE_USER"), null, 0, 20);
 
-        assertEquals(List.of(response1, response2), result);
-        verify(bookingService).history(7L, 0, 20);
+        assertEquals(List.of(response1, response2), result.getBody());
+        assertEquals("1", result.getHeaders().getFirst("X-Total-Pages"));
+        verify(bookingService).historyPage(7L, null, 0, 20);
     }
 
     @Test

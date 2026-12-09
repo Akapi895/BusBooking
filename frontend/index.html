@@ -40,6 +40,15 @@
 <div id="toast" role="status" aria-live="polite" hidden></div>
 
 <main id="main" tabindex="-1">
+<<<<<<< Updated upstream
+=======
+  <aside id="active-holds" class="wrap active-holds" aria-label="Các chỗ đang giữ" hidden>
+    <p class="section-label">Chỗ đang giữ của bạn</p>
+    <p class="hint">Bạn có thể tiếp tục tìm chuyến. Đóng cửa sổ không hủy giữ chỗ.</p>
+    <div id="hold-list" class="hold-list"></div>
+  </aside>
+  <!-- Search -->
+>>>>>>> Stashed changes
   <section id="view-search">
     <div class="search-band">
       <div class="wrap">
@@ -79,6 +88,7 @@
         <span id="trip-summary" class="results-count" aria-live="polite"></span>
       </div>
       <ol id="trips" class="trips"></ol>
+<<<<<<< Updated upstream
       <div class="pager" id="trip-pager" role="navigation" aria-label="Phân trang chuyến xe" hidden>
         <button type="button" id="trip-prev" class="pager-btn" disabled>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
@@ -89,17 +99,31 @@
           <span>Sau</span>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
         </button>
+=======
+      <div class="pager" id="trip-pager" role="navigation" aria-label="Trang kết quả tìm chuyến" hidden>
+        <button type="button" id="trip-prev" aria-label="Trang trước" disabled>‹ <span class="pager-direction">Trước</span></button>
+        <span id="trip-pages" class="page-numbers"></span>
+        <span id="trip-page" class="sr-only" aria-live="polite">Trang 1</span>
+        <button type="button" id="trip-next" aria-label="Trang sau" disabled><span class="pager-direction">Sau</span> ›</button>
+>>>>>>> Stashed changes
       </div>
     </div>
+
+  </section>
 
     <dialog id="book-dialog" aria-labelledby="book-route" aria-describedby="book-when">
       <form id="book-form" method="dialog">
         <div class="dialog-head">
+<<<<<<< Updated upstream
           <div class="dialog-steps" aria-hidden="true">
             <span class="dstep" data-dstep="step">1. Hành khách</span>
             <span class="dstep" data-dstep="hold">2. Giữ chỗ</span>
             <span class="dstep" data-dstep="done">3. Hoàn tất</span>
           </div>
+=======
+          <button type="button" id="book-close" class="dialog-close" aria-label="Đóng cửa sổ đặt vé" title="Đóng cửa sổ, không hủy giữ chỗ">×</button>
+          <p class="eyebrow">Đặt vé</p>
+>>>>>>> Stashed changes
           <h3 id="book-route"></h3>
           <p id="book-when"></p>
         </div>
@@ -111,7 +135,11 @@
             <label>Số điện thoại <input id="passenger-phone" name="passengerPhone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" required></label>
             <label>Số ghế <input id="quantity" type="number" name="quantity" inputmode="numeric" min="1" value="1" required></label>
             <div class="total"><span>Tạm tính</span><output id="book-total"></output></div>
+<<<<<<< Updated upstream
             <p class="hint">Ghế được giữ trong 10 phút để bạn kiểm tra và xác nhận ở bước kế tiếp.</p>
+=======
+            <p class="hint">Sau khi giữ chỗ, hãy xác nhận trước hạn được hiển thị ở bước tiếp theo.</p>
+>>>>>>> Stashed changes
           </div>
           <div class="actions">
             <button value="cancel" class="ghost" formnovalidate>Huỷ</button>
@@ -120,8 +148,13 @@
         </div>
         <div id="book-hold" hidden>
           <div class="dialog-body hold">
+<<<<<<< Updated upstream
             <p class="section-label">Thời gian giữ chỗ còn lại</p>
             <p id="hold-countdown" class="hold-countdown" aria-live="off">10:00</p>
+=======
+            <p class="section-label">Đang giữ chỗ cho bạn</p>
+            <p id="hold-countdown" class="hold-countdown" aria-live="off">--:--</p>
+>>>>>>> Stashed changes
             <p id="hold-note" class="hint">Xác nhận trước khi hết giờ, nếu không ghế sẽ được trả lại cho chuyến.</p>
             <div class="total"><span>Tổng thanh toán</span><output id="hold-total"></output></div>
           </div>
@@ -147,7 +180,6 @@
         </div>
       </form>
     </dialog>
-  </section>
 
   <section id="view-bookings" class="wrap page" hidden>
     <div class="page-head">
@@ -155,6 +187,7 @@
       <p class="intro">Quản lý vé đang giữ chỗ, vé đã xác nhận và trạng thái hoàn tiền.</p>
     </div>
     <ol id="bookings" class="bookings"></ol>
+<<<<<<< Updated upstream
     <div class="pager" id="booking-pager" role="navigation" aria-label="Phân trang vé của tôi" hidden>
       <button type="button" id="booking-prev" class="pager-btn" disabled>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
@@ -165,6 +198,13 @@
         <span>Sau</span>
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
       </button>
+=======
+    <div class="pager" id="booking-pager" role="navigation" aria-label="Trang vé của tôi" hidden>
+      <button type="button" id="booking-prev" aria-label="Trang trước" disabled>‹ <span class="pager-direction">Trước</span></button>
+      <span id="booking-pages" class="page-numbers"></span>
+      <span id="booking-page" class="sr-only" aria-live="polite">Trang 1</span>
+      <button type="button" id="booking-next" aria-label="Trang sau" disabled><span class="pager-direction">Sau</span> ›</button>
+>>>>>>> Stashed changes
     </div>
   </section>
 
@@ -192,7 +232,11 @@
         <div class="field">
           <label for="new-password">Mật khẩu mới</label>
           <span class="pw"><input id="new-password" type="password" name="newPassword" minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="new-password-hint" required><button type="button" class="pw-toggle" data-toggle-pw aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button></span>
-          <small id="new-password-hint" class="field-hint">Tối thiểu 8 ký tự. Đổi mật khẩu sẽ đăng xuất mọi phiên hiện tại.</small>
+          <ul id="new-password-hint" class="password-rules">
+            <li data-rule="length">Từ 8 đến 128 ký tự</li>
+            <li data-rule="uppercase">Ít nhất 1 chữ hoa (A–Z)</li>
+            <li data-rule="special">Ít nhất 1 ký tự đặc biệt, ví dụ !@#$%^&amp;*</li>
+          </ul><small class="field-hint">Đổi mật khẩu sẽ đăng xuất mọi phiên hiện tại.</small>
         </div>
         <button class="primary">Đổi mật khẩu</button>
       </form>
@@ -252,7 +296,11 @@
         <div class="field">
           <label for="reg-password">Mật khẩu</label>
           <span class="pw"><input id="reg-password" type="password" name="password" minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="reg-password-hint" required><button type="button" class="pw-toggle" data-toggle-pw aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button></span>
-          <small id="reg-password-hint" class="field-hint">Tối thiểu 8 ký tự.</small>
+          <ul id="reg-password-hint" class="password-rules">
+            <li data-rule="length">Từ 8 đến 128 ký tự</li>
+            <li data-rule="uppercase">Ít nhất 1 chữ hoa (A–Z)</li>
+            <li data-rule="special">Ít nhất 1 ký tự đặc biệt, ví dụ !@#$%^&amp;*</li>
+          </ul>
         </div>
         <button class="primary">Tạo tài khoản</button>
         <div class="auth-alt"><p>Đã có tài khoản? <button type="button" class="link" data-auth="login">Đăng nhập</button></p></div>
@@ -301,7 +349,11 @@
         <div class="field">
           <label for="reset-password">Mật khẩu mới</label>
           <span class="pw"><input id="reset-password" type="password" name="newPassword" minlength="8" maxlength="128" autocomplete="new-password" aria-describedby="reset-password-hint" required><button type="button" class="pw-toggle" data-toggle-pw aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button></span>
-          <small id="reset-password-hint" class="field-hint">Tối thiểu 8 ký tự. Mọi phiên đăng nhập cũ sẽ bị đăng xuất.</small>
+          <ul id="reset-password-hint" class="password-rules">
+            <li data-rule="length">Từ 8 đến 128 ký tự</li>
+            <li data-rule="uppercase">Ít nhất 1 chữ hoa (A–Z)</li>
+            <li data-rule="special">Ít nhất 1 ký tự đặc biệt, ví dụ !@#$%^&amp;*</li>
+          </ul><small class="field-hint">Mọi phiên đăng nhập cũ sẽ bị đăng xuất.</small>
         </div>
         <button class="primary">Đổi mật khẩu</button>
         <div class="auth-alt demo-note" hidden><p>Bản demo: xem mã trong Mailpit tại <a href="http://localhost:8026" target="_blank" rel="noopener">localhost:8026</a>.</p></div>

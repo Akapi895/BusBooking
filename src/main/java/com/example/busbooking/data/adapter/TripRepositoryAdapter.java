@@ -89,6 +89,14 @@ public class TripRepositoryAdapter implements TripRepository {
     }
 
     @Override
+    public long countSearch(Long originId, Long destinationId, LocalDate departureDate, LocalDateTime now) {
+        return springDataTripRepository.countFiltered(originId, destinationId,
+                departureDate == null ? now : departureDate.atStartOfDay(),
+                departureDate == null ? now : departureDate.plusDays(1).atStartOfDay(),
+                originId == null, destinationId == null, departureDate == null, now);
+    }
+
+    @Override
     public Optional<Trip> findByIdForUpdate(Long tripId) {
         return springDataTripRepository.findByIdForUpdate(tripId)
                 .map(tripPersistenceMapper::toDomain);

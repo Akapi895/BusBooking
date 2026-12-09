@@ -60,13 +60,13 @@ class PasswordResetIntegrationTest {
         String code = resetCodes.get(EMAIL);
         String wrong = code.equals("000000") ? "111111" : "000000";
 
-        assertThatThrownBy(() -> reset.reset(EMAIL, wrong, "NewPassword456")).isInstanceOf(InvalidVerificationCodeException.class);
-        reset.reset(EMAIL, code, "NewPassword456");
+        assertThatThrownBy(() -> reset.reset(EMAIL, wrong, "NewPassword456!")).isInstanceOf(InvalidVerificationCodeException.class);
+        reset.reset(EMAIL, code, "NewPassword456!");
 
-        assertThatThrownBy(() -> reset.reset(EMAIL, code, "Another789xyz")).isInstanceOf(InvalidVerificationCodeException.class);
-        assertThatThrownBy(() -> auth.login(new LoginCommand(EMAIL, "BusTrip2026"))).isInstanceOf(InvalidCredentialsException.class);
+        assertThatThrownBy(() -> reset.reset(EMAIL, code, "Another789xyz!")).isInstanceOf(InvalidVerificationCodeException.class);
+        assertThatThrownBy(() -> auth.login(new LoginCommand(EMAIL, "BusTrip2026!"))).isInstanceOf(InvalidCredentialsException.class);
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + oldToken)).andExpect(status().isUnauthorized());
-        String fresh = auth.login(new LoginCommand(EMAIL, "NewPassword456")).token().value();
+        String fresh = auth.login(new LoginCommand(EMAIL, "NewPassword456!")).token().value();
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + fresh)).andExpect(status().isOk());
     }
 
@@ -77,28 +77,28 @@ class PasswordResetIntegrationTest {
         String code = resetCodes.get(EMAIL);
         String wrong = code.equals("000000") ? "111111" : "000000";
         for (int i = 0; i < 5; i++) {
-            assertThatThrownBy(() -> reset.reset(EMAIL, wrong, "NewPassword456")).isInstanceOf(InvalidVerificationCodeException.class);
+            assertThatThrownBy(() -> reset.reset(EMAIL, wrong, "NewPassword456!")).isInstanceOf(InvalidVerificationCodeException.class);
         }
-        assertThatThrownBy(() -> reset.reset(EMAIL, code, "NewPassword456")).isInstanceOf(InvalidVerificationCodeException.class);
+        assertThatThrownBy(() -> reset.reset(EMAIL, code, "NewPassword456!")).isInstanceOf(InvalidVerificationCodeException.class);
         assertThatThrownBy(() -> reset.request(EMAIL)).isInstanceOf(VerificationRateLimitException.class);
     }
 
     @Test
     void ineligibleAccountsGetTheSameAcceptedResponseAndNoEmail() throws Exception {
-        auth.register(new RegisterCommand("Hoang", "reset.phase2.pending@example.com", "BusTrip2026", "0901234567"));
+        auth.register(new RegisterCommand("Hoang", "reset.phase2.pending@example.com", "BusTrip2026!", "0901234567"));
         for (String email : new String[] {"reset.phase2.pending@example.com", "reset.phase2.nobody@example.com"}) {
             mvc.perform(post("/api/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
                     .content("{\"email\":\"" + email + "\"}")).andExpect(status().isAccepted());
         }
         verifyNoInteractions(resetSender);
         mvc.perform(post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"reset.phase2.nobody@example.com\",\"code\":\"123456\",\"newPassword\":\"NewPassword456\"}"))
+                .content("{\"email\":\"reset.phase2.nobody@example.com\",\"code\":\"123456\",\"newPassword\":\"NewPassword456!\"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERIFICATION_CODE"));
     }
 
     private String verifiedLogin() {
-        auth.register(new RegisterCommand("Hoang", EMAIL, "BusTrip2026", "0901234567"));
+        auth.register(new RegisterCommand("Hoang", EMAIL, "BusTrip2026!", "0901234567"));
         verification.verify(new VerifyEmailCommand(EMAIL, verifyCodes.get(EMAIL)));
-        return auth.login(new LoginCommand(EMAIL, "BusTrip2026")).token().value();
+        return auth.login(new LoginCommand(EMAIL, "BusTrip2026!")).token().value();
     }
 }

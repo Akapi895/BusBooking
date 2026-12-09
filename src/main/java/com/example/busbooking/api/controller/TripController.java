@@ -37,13 +37,18 @@ public class TripController {
             @RequestParam(defaultValue = "20") int size) {
 
         var pagination = new PageQuery(page, size);
-        List<TripResponse> responses = tripService
-                .searchTrips(originId, destinationId, departureDate, pagination.page(), pagination.size())
-                .stream()
+        var result = tripService.searchTripsPage(originId, destinationId, departureDate,
+                pagination.page(), pagination.size());
+        List<TripResponse> responses = result.items().stream()
                 .map(tripDtoMapper::toResponse)
                 .toList();
 
-        return ResponseEntity.ok(responses);
+        return ResponseEntity.ok()
+                .header("X-Page", String.valueOf(result.page()))
+                .header("X-Page-Size", String.valueOf(result.size()))
+                .header("X-Total-Count", String.valueOf(result.totalElements()))
+                .header("X-Total-Pages", String.valueOf(result.totalPages()))
+                .body(responses);
     }
 
     @GetMapping("/{tripId}")

@@ -17,6 +17,9 @@ public interface BookingRepository {
     Optional<Booking> findByIdForUpdate(Long bookingId);
     List<Booking> findByUserId(Long userId);
     List<Booking> findByUserId(Long userId, int page, int size);
+    List<Booking> findByUserId(Long userId, com.example.busbooking.domain.enums.BookingStatus status,
+                               int page, int size);
+    long countByUserId(Long userId, com.example.busbooking.domain.enums.BookingStatus status);
     Booking updateStatus(Long bookingId, com.example.busbooking.domain.enums.BookingStatus status);
     /** Moves every confirmed booking of the trip to REFUND_PENDING and queues its cancellation email. */
     int markTripRefundPending(Long tripId, java.time.Instant noticeDue);

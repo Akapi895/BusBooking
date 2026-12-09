@@ -121,6 +121,15 @@ public class BookingService {
         return bookingRepository.findByUserId(userId, page, size);
     }
 
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public com.example.busbooking.business.result.PageResult<Booking> historyPage(
+            Long userId, BookingStatus status, int page, int size) {
+        new com.example.busbooking.business.command.PageQuery(page, size);
+        return new com.example.busbooking.business.result.PageResult<>(
+                bookingRepository.findByUserId(userId, status, page, size), page, size,
+                bookingRepository.countByUserId(userId, status));
+    }
+
     @Transactional(readOnly = true)
     public List<Booking> listForAdmin(Long userId, Long tripId, BookingStatus status) {
         return bookingRepository.findForAdmin(userId, tripId, status);

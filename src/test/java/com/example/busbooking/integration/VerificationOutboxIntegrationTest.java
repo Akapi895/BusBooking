@@ -47,7 +47,7 @@ class VerificationOutboxIntegrationTest {
 
     @Test
     void failedResendLeavesPreviouslyDeliveredCodeUsable() {
-        var account = auth.register(new RegisterCommand("Outbox Test", email, "ExamplePass123", "0901234567")).orElseThrow();
+        var account = auth.register(new RegisterCommand("Outbox Test", email, "ExamplePass123!", "0901234567")).orElseThrow();
         var code = new AtomicReference<String>();
         doAnswer(call -> { code.set(call.getArgument(1)); return null; })
                 .when(sender).send(eq(email), anyString(), any());
@@ -68,7 +68,7 @@ class VerificationOutboxIntegrationTest {
 
     @Test
     void workCanBeClaimedAgainAfterItsLeaseExpires() {
-        var account = auth.register(new RegisterCommand("Outbox Test", email, "ExamplePass123", "0901234567")).orElseThrow();
+        var account = auth.register(new RegisterCommand("Outbox Test", email, "ExamplePass123!", "0901234567")).orElseThrow();
         var now = Instant.now();
         var first = outbox.claim(now).orElseThrow();
         assertThat(first.userId()).isEqualTo(account.id());

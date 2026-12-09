@@ -137,11 +137,20 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
 .chip.err { color: var(--err); }
 .chip.info { color: var(--info); }
 
+<<<<<<< Updated upstream
 .pager { display: inline-flex; align-items: center; gap: 2px; margin: 8px auto 0; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; }
 .pager-btn { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 5px 13px; border: 0; border-radius: 999px; background: transparent; color: var(--ink); font-size: 13px; font-weight: 600; }
 .pager-btn:hover:not(:disabled) { background: var(--primary-soft); color: var(--primary); }
 .pager-btn:disabled { opacity: .36; color: var(--muted); }
 .pager-page { padding: 3px 13px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); font-family: var(--mono); font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; }
+=======
+.pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--muted); }
+.page-numbers { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px; }
+.page-numbers button { min-width: 36px; padding: 8px; font-variant-numeric: tabular-nums; }
+.page-numbers [aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.page-ellipsis { padding-inline: 4px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+>>>>>>> Stashed changes
 
 .bookings { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .booking { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; padding: 18px 22px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); }
@@ -173,9 +182,19 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-w
 .label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .label-row .link { font-size: 13px; }
 .pw { position: relative; display: flex; }
+<<<<<<< Updated upstream
 .pw input { flex: 1; padding-right: 64px; }
 button.pw-toggle { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); min-height: 32px; padding: 4px 10px; border: 0; background: none; color: var(--muted); font-size: 13px; }
 button.pw-toggle:hover:not(:disabled) { color: var(--ink); background: none; }
+=======
+.pw input { flex: 1; min-width: 0; width: 100%; padding-right: 64px; -webkit-user-select: text; user-select: text; }
+.password-rules { margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); font-weight: 400; }
+.password-rules li::before { content: "○"; display: inline-block; width: 18px; }
+.password-rules li.met { color: var(--ok); }
+.password-rules li.met::before { content: "✓"; }
+button.pw-toggle { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); padding: 6px 10px; border: 0; background: none; color: var(--muted); font-size: 13px; }
+button.pw-toggle:hover:not(:disabled) { color: var(--ink); }
+>>>>>>> Stashed changes
 .field-hint { font-size: 12px; color: var(--muted); }
 input.otp { font: 700 22px var(--mono); letter-spacing: .42em; text-align: center; }
 .auth-alt { display: flex; flex-direction: column; gap: 6px; padding-top: 16px; border-top: 1px solid var(--line); text-align: center; font-size: 14px; color: var(--muted); }
@@ -190,6 +209,7 @@ button.back:hover:not(:disabled) { color: var(--ink); }
 .console { margin: 0; padding: 18px 20px; font: 13px/1.7 var(--mono); white-space: pre-wrap; background: #0f172a; color: #e2e8f0; border-radius: var(--r); }
 .console:empty { display: none; }
 
+<<<<<<< Updated upstream
 dialog { width: min(460px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: var(--r-lg); background: var(--surface); color: var(--ink); box-shadow: 0 24px 60px -16px rgb(15 23 42 / .45); overscroll-behavior: contain; overflow: hidden; }
 dialog::backdrop { background: rgb(15 23 42 / .52); }
 .dialog-head { display: flex; flex-direction: column; gap: 6px; padding: 20px 24px; background: var(--primary); color: var(--band-ink); }
@@ -200,6 +220,31 @@ dialog::backdrop { background: rgb(15 23 42 / .52); }
 .dialog-head p { margin: 0; color: var(--band-muted); font-size: 13.5px; }
 .dialog-head h3 { font-size: 19px; color: #ffffff; }
 .dialog-body { display: flex; flex-direction: column; gap: 14px; padding: 22px 24px; }
+=======
+/* Booking dialog */
+dialog { width: min(440px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 24px 60px -20px rgb(0 0 0 / .5); }
+dialog::backdrop { background: rgb(8 20 24 / .35); }
+.dialog-head { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 20px 62px 20px 24px; background: var(--band); color: var(--band-ink); }
+.dialog-close { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; font-size: 28px; line-height: 1; border-color: transparent; background: transparent; color: var(--band-ink); }
+.dialog-close:hover:not(:disabled) { background: rgb(255 255 255 / .12); border-color: var(--band-muted); }
+.dialog-close:focus-visible { outline-color: var(--band-ink); }
+.active-holds { margin-block: 16px; padding-block: 16px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.hold-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.hold-list button { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; max-width: 100%; overflow-wrap: anywhere; }
+.hold-list time { font-variant-numeric: tabular-nums; color: var(--warn); }
+@media (max-width: 480px) {
+  .pager-direction { display: none; }
+  .pager > button, .page-numbers button { min-width: 28px; padding: 6px; }
+  .page-numbers { gap: 2px; }
+  .active-holds { margin-inline: 16px; }
+  .hold .total { flex-direction: column; align-items: center; gap: 4px; }
+  .hold .total output { font-size: 20px; text-align: center; }
+}
+.dialog-head p { margin: 0; color: var(--band-muted); font-size: 14px; }
+.dialog-head .eyebrow { font: 500 12px var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+.dialog-head h3 { font-size: 20px; }
+.dialog-body { display: flex; flex-direction: column; gap: 14px; padding: 20px 24px; }
+>>>>>>> Stashed changes
 .total { display: flex; justify-content: space-between; align-items: baseline; padding-top: 14px; border-top: 1px dashed var(--line); font-weight: 600; color: var(--muted); }
 .total output { font-size: 21px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .actions { display: flex; justify-content: flex-end; gap: 10px; padding: 0 24px 22px; }

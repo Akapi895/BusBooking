@@ -120,10 +120,10 @@ class AuthHttpIntegrationTest {
     @Test
     void acceptsTrimmedEmailAndBoundaryUnicodePasswordWithoutTrimmingThePassword() throws Exception {
         var body = changed("email", " HTTP.PHASE3.HOANG@EXAMPLE.COM ");
-        body.put("password", "ắ".repeat(24));
+        body.put("password", ("ắ".repeat(24) + "A!"));
         postJson("/api/auth/register", body).andExpect(status().isAccepted());
         postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get())).andExpect(status().isNoContent());
-        postJson("/api/auth/login", Map.of("email", EMAIL, "password", "ắ".repeat(24))).andExpect(status().isOk());
+        postJson("/api/auth/login", Map.of("email", EMAIL, "password", ("ắ".repeat(24) + "A!"))).andExpect(status().isOk());
     }
 
     @Test
@@ -167,7 +167,7 @@ class AuthHttpIntegrationTest {
 
     @Test
     void otpFailureCountCooldownAndResendAreExposedCorrectly() throws Exception {
-        register().andExpect(status().isCreated());
+        register().andExpect(status().isAccepted());
         String correct = otp.get();
         String wrong = correct.equals("000000") ? "111111" : "000000";
         for (int i = 0; i < 5; i++) {
@@ -331,18 +331,18 @@ class AuthHttpIntegrationTest {
         return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).header("Authorization", "Bearer " + token).content(json.writeValueAsBytes(body)));
     }
     private String verifiedToken() throws Exception {
-        register().andExpect(status().isCreated());
+        register().andExpect(status().isAccepted());
         postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get())).andExpect(status().isNoContent());
         var result = postJson("/api/auth/login", loginBody()).andExpect(status().isOk()).andReturn();
         return json.readTree(result.getResponse().getContentAsString()).get("token").asString();
     }
     private Map<String, Object> registrationBody() {
-        return Map.of("fullName", "Nguyễn Văn Huy Hoàng", "email", EMAIL, "password", "BusTrip2026", "phone", "+84901234567");
+        return Map.of("fullName", "Nguyễn Văn Huy Hoàng", "email", EMAIL, "password", "BusTrip2026!", "phone", "+84901234567");
     }
     private Map<String, Object> changed(String key, Object value) {
         var body = new HashMap<>(registrationBody()); body.put(key, value); return body;
     }
-    private Map<String, Object> loginBody() { return Map.of("email", EMAIL, "password", "BusTrip2026"); }
+    private Map<String, Object> loginBody() { return Map.of("email", EMAIL, "password", "BusTrip2026!"); }
 
     @RestController
     static class FixtureController {

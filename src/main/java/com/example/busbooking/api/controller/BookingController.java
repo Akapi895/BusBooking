@@ -78,12 +78,19 @@ public class BookingController {
     }
 
     @GetMapping("/users/me/bookings")
-    public List<BookingHistoryResponse> history(Authentication authentication,
+    public ResponseEntity<List<BookingHistoryResponse>> history(Authentication authentication,
+                                                @RequestParam(required = false) com.example.busbooking.domain.enums.BookingStatus status,
                                                 @RequestParam(defaultValue = "0") int page,
                                                 @RequestParam(defaultValue = "20") int size) {
         var pagination = new PageQuery(page, size);
-        return bookingService.history(userId(authentication), pagination.page(), pagination.size()).stream()
-                .map(mapper::toHistoryResponse).toList();
+        var result = bookingService.historyPage(userId(authentication), status,
+                pagination.page(), pagination.size());
+        return ResponseEntity.ok()
+                .header("X-Page", String.valueOf(result.page()))
+                .header("X-Page-Size", String.valueOf(result.size()))
+                .header("X-Total-Count", String.valueOf(result.totalElements()))
+                .header("X-Total-Pages", String.valueOf(result.totalPages()))
+                .body(result.items().stream().map(mapper::toHistoryResponse).toList());
     }
 
     private Long userId(Authentication authentication) {

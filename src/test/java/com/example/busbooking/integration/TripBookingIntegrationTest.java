@@ -365,4 +365,61 @@ class TripBookingIntegrationTest {
         mvc.perform(post("/api/bookings/" + hold.getId() + "/confirm").header("Authorization", "Bearer " + jwt.issue(userId).value()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("HOLD_EXPIRED"));
     }
+
+    @Test
+    void paginationTotalsMatchFiltersAndExactlyFullLastPage() throws Exception {
+        Long later = insertTrip(day.atTime(12, 0), 3, "SCHEDULED");
+        insertTrip(day.atTime(15, 0), 0, "SCHEDULED");
+        insertTrip(day.atTime(18, 0), 3, "CANCELLED");
+        insertTrip(day.plusDays(1).atTime(8, 0), 3, "SCHEDULED");
+        for (int page = 0; page < 2; page++) {
+            mvc.perform(get("/api/trips").param("originId", originId.toString())
+                            .param("departureDate", day.toString()).param("size", "1")
+                            .param("page", String.valueOf(page)))
+                    .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "2"))
+                    .andExpect(header().string("X-Total-Pages", "2"))
+                    .andExpect(header().string("X-Page", String.valueOf(page)))
+                    .andExpect(header().string("X-Page-Size", "1"))
+                    .andExpect(jsonPath("$[0].id").value(page == 0 ? tripId : later));
+        }
+        mvc.perform(get("/api/trips").param("originId", originId.toString())
+                        .param("departureDate", day.toString()).param("page", "2").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0))
+                .andExpect(header().string("X-Total-Pages", "2"));
+        mvc.perform(get("/api/trips").param("originId", destinationId.toString()))
+                .andExpect(status().isOk()).andExpect(header().string("X-Total-Pages", "0"))
+                .andExpect(header().string("X-Total-Count", "0"));
+    }
+
+    @Test
+    void restoringOwnedHoldsIsReadOnlyAndExpiryReturnsSeatsExactlyOnce() throws Exception {
+        var held = bookingService.create(userId, tripId, "Held Passenger", "0901234567", 1, null);
+        var confirmed = bookingService.create(userId, tripId, "Confirmed Passenger", "0901234567", 1, null);
+        bookingService.confirm(userId, false, confirmed.getId());
+        bookingService.create(otherUserId, tripId, "Another User", "0901234567", 1, null);
+        String bearer = "Bearer " + jwt.issue(userId).value();
+        for (int reload = 0; reload < 2; reload++) {
+            mvc.perform(get("/api/users/me/bookings").header("Authorization", bearer)
+                            .param("status", "HELD").param("page", "0").param("size", "100"))
+                    .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "1"))
+                    .andExpect(header().string("X-Total-Pages", "1"))
+                    .andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].id").value(held.getId()));
+            mvc.perform(get("/api/bookings/" + held.getId()).header("Authorization", bearer))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("HELD"));
+        }
+        assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM bookings WHERE trip_id = ?", Long.class, tripId)).isEqualTo(3);
+        mvc.perform(get("/api/users/me/bookings").header("Authorization", bearer).param("size", "1").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(header().string("X-Total-Pages", "2"))
+                .andExpect(header().string("X-Total-Count", "2"));
+        jdbc.update("UPDATE bookings SET hold_expires_at = hold_expires_at - interval '1 hour' WHERE id = ?", held.getId());
+        bookingService.expireHolds();
+        bookingService.expireHolds();
+        assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId)).isEqualTo(2);
+        mvc.perform(get("/api/users/me/bookings").header("Authorization", bearer).param("status", "HELD"))
+                .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "0"));
+        mvc.perform(get("/api/bookings/" + held.getId()).header("Authorization", bearer))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("EXPIRED"));
+    }
 }

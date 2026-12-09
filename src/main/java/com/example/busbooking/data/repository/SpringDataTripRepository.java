@@ -63,6 +63,20 @@ public interface SpringDataTripRepository
     );
 
     @Query("""
+        SELECT COUNT(t) FROM TripEntity t JOIN t.route r
+        WHERE (:skipOrigin = true OR r.origin.id = :originId)
+          AND (:skipDestination = true OR r.destination.id = :destinationId)
+          AND (:skipDate = true OR t.departureTime >= :departureDate)
+          AND (:skipDate = true OR t.departureTime < :departureDateEnd)
+          AND t.departureTime > :now
+          AND t.status = com.example.busbooking.domain.enums.TripStatus.SCHEDULED
+          AND t.availableSeats > 0
+        """)
+    long countFiltered(Long originId, Long destinationId, LocalDateTime departureDate,
+                       LocalDateTime departureDateEnd, boolean skipOrigin,
+                       boolean skipDestination, boolean skipDate, LocalDateTime now);
+
+    @Query("""
         SELECT CASE WHEN COUNT(t) > 0 THEN TRUE ELSE FALSE END FROM TripEntity t
         WHERE t.vehicleId = :vehicleId AND (:exclude = false OR t.id <> :excludedId)
           AND t.status <> com.example.busbooking.domain.enums.TripStatus.CANCELLED

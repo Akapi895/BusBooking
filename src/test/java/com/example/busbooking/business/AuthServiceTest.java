@@ -84,13 +84,13 @@ class AuthServiceTest {
     @Test
     void rejectsInvalidRegistrationFieldsBeforePersistence() {
         for (RegisterCommand invalid : new RegisterCommand[] {
-                new RegisterCommand(" ", "hoang@example.com", "BusTrip2026", "0901234567"),
-                new RegisterCommand("Hoang", "bad-email", "BusTrip2026", "0901234567"),
+                new RegisterCommand(" ", "hoang@example.com", "BusTrip2026!", "0901234567"),
+                new RegisterCommand("Hoang", "bad-email", "BusTrip2026!", "0901234567"),
                 new RegisterCommand("Hoang", "hoang@example.com", "short", "0901234567"),
                 new RegisterCommand("Hoang", "hoang@example.com", "a".repeat(129), "0901234567"),
-                new RegisterCommand("Hoang", "hoang@example.com", "BusTrip2026", "+14155552671"),
-                new RegisterCommand("Hoang", "hoang@example.com", "BusTrip2026", "0123456789"),
-                new RegisterCommand("Hoang", "hoang@example.com", "BusTrip2026", null) }) {
+                new RegisterCommand("Hoang", "hoang@example.com", "BusTrip2026!", "+14155552671"),
+                new RegisterCommand("Hoang", "hoang@example.com", "BusTrip2026!", "0123456789"),
+                new RegisterCommand("Hoang", "hoang@example.com", "BusTrip2026!", null) }) {
             assertThatThrownBy(() -> auth.register(invalid)).isInstanceOf(InvalidAuthInputException.class);
         }
         assertThatThrownBy(() -> auth.register(null)).isInstanceOf(InvalidAuthInputException.class);
@@ -101,15 +101,15 @@ class AuthServiceTest {
     void acceptsVietnameseLandlineAndUnicodePassword() {
         when(verification.register(any())).thenAnswer(invocation -> invocation.getArgument(0));
         assertThat(auth.register(new RegisterCommand("Hoang", "hoang@example.com",
-                "ắ".repeat(24), "+842412345678")).orElseThrow().phone()).isEqualTo("02412345678");
+                ("ắ".repeat(24) + "A!"), "+842412345678")).orElseThrow().phone()).isEqualTo("02412345678");
     }
 
     @Test
     void logsInOnlyVerifiedActiveUserAndUsesSeconds() {
         when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(user(UserStatus.ACTIVE, true)));
-        when(passwords.matches("BusTrip2026", "hash-fixture")).thenReturn(true);
+        when(passwords.matches("BusTrip2026!", "hash-fixture")).thenReturn(true);
         when(tokens.issue(10L, 0)).thenReturn(new IssuedToken("test-only-token", 3600));
-        var result = auth.login(new LoginCommand(" HOANG@EXAMPLE.COM ", "BusTrip2026"));
+        var result = auth.login(new LoginCommand(" HOANG@EXAMPLE.COM ", "BusTrip2026!"));
         assertThat(result.token().expiresInSeconds()).isEqualTo(3600);
         assertThat(result.user().id()).isEqualTo(10L);
         assertThat(result.toString()).doesNotContain("test-only-token", "hash-fixture");
@@ -125,6 +125,7 @@ class AuthServiceTest {
     }
 
     @Test
+<<<<<<< Updated upstream
     void deniesInactiveWithInvalidCredentialsAndUnverifiedOnlyAfterPasswordMatch() {
         when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(user(UserStatus.INACTIVE, true)));
         when(passwords.matches("BusTrip2026", "hash-fixture")).thenReturn(true);
@@ -138,15 +139,24 @@ class AuthServiceTest {
 
         assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "BusTrip2026")))
                 .isInstanceOf(EmailNotVerifiedException.class).hasMessage("Email address is not verified");
+=======
+    void deniesInactiveOrUnverifiedWithTheSameMessage() {
+        when(passwords.matches(anyString(), anyString())).thenReturn(true);
+        for (User blocked : new User[] { user(UserStatus.INACTIVE, true), user(UserStatus.ACTIVE, false) }) {
+            when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(blocked));
+            assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "BusTrip2026!")))
+                    .isInstanceOf(InvalidCredentialsException.class).hasMessage("Invalid email or password");
+        }
+>>>>>>> Stashed changes
         verifyNoInteractions(tokens);
     }
 
     @Test
     void comparesAgainstCachedDummyHashForUnknownEmail() {
         when(users.findByEmail("missing@example.com")).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> auth.login(new LoginCommand("missing@example.com", "BusTrip2026")))
+        assertThatThrownBy(() -> auth.login(new LoginCommand("missing@example.com", "BusTrip2026!")))
                 .isInstanceOf(InvalidCredentialsException.class);
-        verify(passwords).matches("BusTrip2026", "hash-fixture");
+        verify(passwords).matches("BusTrip2026!", "hash-fixture");
         verify(passwords, times(1)).hash(anyString());
         verifyNoInteractions(tokens);
     }
@@ -154,7 +164,7 @@ class AuthServiceTest {
     @Test
     void doesNotDisguiseDatabaseOrTokenProviderOutagesAsInvalidCredentials() {
         when(users.findByEmail("hoang@example.com")).thenThrow(new IllegalStateException("database unavailable"));
-        assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "BusTrip2026")))
+        assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "BusTrip2026!")))
                 .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(tokens);
     }
@@ -162,24 +172,24 @@ class AuthServiceTest {
     @Test
     void tokenProviderFailureRemainsASystemError() {
         when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(user(UserStatus.ACTIVE, true)));
-        when(passwords.matches("BusTrip2026", "hash-fixture")).thenReturn(true);
+        when(passwords.matches("BusTrip2026!", "hash-fixture")).thenReturn(true);
         when(tokens.issue(10L, 0)).thenThrow(new IllegalStateException("token provider unavailable"));
-        assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "BusTrip2026")))
+        assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "BusTrip2026!")))
                 .isInstanceOf(IllegalStateException.class).hasMessage("token provider unavailable");
     }
 
     @Test
     void rejectsMissingOrMalformedLoginWithoutIssuingTokens() {
         assertThatThrownBy(() -> auth.login(null)).isInstanceOf(InvalidCredentialsException.class);
-        assertThatThrownBy(() -> auth.login(new LoginCommand("invalid", "BusTrip2026")))
+        assertThatThrownBy(() -> auth.login(new LoginCommand("invalid", "BusTrip2026!")))
                 .isInstanceOf(InvalidCredentialsException.class);
         verifyNoInteractions(tokens);
     }
 
     @Test
     void sensitiveCommandsAndTokenResultsAreRedacted() {
-        assertThat(validRegistration().toString()).doesNotContain("BusTrip2026");
-        assertThat(new LoginCommand("hoang@example.com", "BusTrip2026").toString()).doesNotContain("BusTrip2026");
+        assertThat(validRegistration().toString()).doesNotContain("BusTrip2026!");
+        assertThat(new LoginCommand("hoang@example.com", "BusTrip2026!").toString()).doesNotContain("BusTrip2026!");
         assertThat(new com.example.busbooking.business.command.VerifyEmailCommand("hoang@example.com", "123456").toString())
                 .doesNotContain("123456");
         assertThat(new IssuedToken("secret-token", 60).toString()).doesNotContain("secret-token");
@@ -193,10 +203,10 @@ class AuthServiceTest {
         var active = user(UserStatus.ACTIVE, true);
         when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(active));
         when(users.findById(10L)).thenReturn(Optional.of(active));
-        when(passwords.matches("BusTrip2026", "hash-fixture")).thenReturn(true);
+        when(passwords.matches("BusTrip2026!", "hash-fixture")).thenReturn(true);
         when(tokens.issue(10L, 0)).thenReturn(new IssuedToken("access-1", 900), new IssuedToken("access-2", 900));
 
-        var login = sessionAuth.login(new LoginCommand("hoang@example.com", "BusTrip2026"));
+        var login = sessionAuth.login(new LoginCommand("hoang@example.com", "BusTrip2026!"));
         assertThat(login.refreshToken()).isNotNull();
         assertThat(login.refreshToken().expiresInSeconds()).isEqualTo(604_800L);
         verify(refreshRepo).save(anyString(), eq(10L), eq(0), eq(fixedClock.instant()),
@@ -219,7 +229,7 @@ class AuthServiceTest {
     }
 
     private RegisterCommand validRegistration() {
-        return new RegisterCommand("Hoang", "hoang@example.com", "BusTrip2026", "0901234567");
+        return new RegisterCommand("Hoang", "hoang@example.com", "BusTrip2026!", "0901234567");
     }
 
     private User user(UserStatus status, boolean verified) {

@@ -110,7 +110,7 @@ Content-Type: application/json
 - Đăng ký tạo tài khoản `USER`/`ACTIVE`, `emailVerified=false`; sau xác minh mới có thể đăng nhập. Tài khoản đăng ký không được tự chọn role, trạng thái hoặc `emailVerified`. Email được trim/lowercase, tối đa 100 ký tự (phần trước `@` tối đa 64); họ tên sau trim phải có 1–100 ký tự, không chứa ký tự điều khiển; điện thoại Việt Nam được chuẩn hóa `+84` thành `0`.
 - OTP dài 6 chữ số, dùng một lần, hiệu lực 10 phút kể từ lúc tiếp nhận yêu cầu, tối đa 5 lần nhập sai mỗi mã. Hệ thống lưu HMAC digest để xác minh và mã hóa nội dung chờ gửi trong outbox.
 - Đăng ký và yêu cầu gửi lại ghi vào outbox. Worker gửi và thử lại khi SMTP tạm lỗi. Mã đang còn hiệu lực có thể tiếp tục dùng cho đến khi SMTP chấp nhận mã mới. Gửi lại cách ít nhất 60 giây và trả phản hồi chung để hạn chế dò tìm tài khoản.
-- Mật khẩu lưu dưới dạng hash BCrypt; không trả hash trong JSON. Đăng ký yêu cầu mật khẩu không trắng, tối thiểu 8 ký tự và tối đa 72 byte UTF-8; login yêu cầu mật khẩu không rỗng, tối đa 72 byte UTF-8. JWT chỉ được cấp khi đăng nhập thành công.
+- Mật khẩu không được trả trong JSON. Đăng ký, đổi và đặt lại mật khẩu cùng dùng `AuthInputPolicy`: 8–128 Unicode code points, ít nhất một chữ hoa ASCII `A–Z` và một ký tự thuộc nhóm Unicode punctuation/symbol (ví dụ `!@#$%^&*`); vẫn từ chối mật khẩu phổ biến. Login tiếp tục chấp nhận mật khẩu cũ (không rỗng, tối đa 128 code points), không áp dụng lại quy tắc tạo mật khẩu cho tài khoản hiện có. JWT chỉ được cấp khi đăng nhập thành công.
 - JWT được xác minh ở security filter; quyền và tình trạng tài khoản được kiểm tra theo dữ liệu hiện hành. Mặc định TTL được mô tả là 24 giờ; giá trị triển khai lấy theo cấu hình.
 - Các endpoint auth áp dụng quota theo IP và endpoint, mặc định register 5, login 10, verify 20 và resend 5 yêu cầu trong 60 giây; `forgot-password` dùng quota resend, `reset-password` dùng quota verify. Login còn giới hạn 5 lần mỗi tài khoản trong cùng cửa sổ. Redis chia sẻ bộ đếm giữa các instance khi bật (`AUTH_RATE_LIMIT_BACKEND=redis`). Vượt quota trả `429 RATE_LIMITED`. Khi Redis không khả dụng, các yêu cầu được giới hạn trả `503 SERVICE_UNAVAILABLE`. Cả hai phản hồi có `Retry-After`.
 
@@ -122,6 +122,8 @@ Content-Type: application/json
 | `GET /api/users/me/bookings` | Lịch sử Booking cá nhân | Chỉ USER được đọc danh sách Booking của mình; ADMIN/SUPER_ADMIN bị từ chối |
 
 Lịch sử cá nhân và danh sách booking quản trị nhận `page` (mặc định 0), `size` (mặc định 20, tối đa 100) và trả mảng JSON, sắp xếp theo thời điểm đặt mới nhất rồi theo ID giảm dần.
+
+`GET /api/trips` và `GET /api/users/me/bookings` giữ nguyên response body dạng mảng và bổ sung các header `X-Page` (zero-based), `X-Page-Size`, `X-Total-Count`, `X-Total-Pages`. Tổng số trang bằng `ceil(total / size)`, bằng 0 khi không có kết quả; count và dữ liệu được đọc trong cùng snapshot. CORS expose các header này cho client khác origin. Lịch sử cá nhân hỗ trợ thêm `status` tùy chọn, ví dụ `status=HELD&page=0&size=100` để khôi phục các giữ chỗ của chính tài khoản sau F5. Client chỉ gọi GET khi khôi phục/mở lại giữ chỗ, dùng `holdExpiresAt` và HTTP `Date` để tính thời gian còn lại; backend vẫn quyết định trạng thái và trả ghế qua job hết hạn hiện có.
 
 ```json
 {

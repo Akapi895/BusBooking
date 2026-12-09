@@ -1,0 +1,23 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/trips?page=1&size=1'
+queryParams:
+  page: '1'
+  size: '1'
+order: 2000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('HTTP 200', () => pm.response.to.have.status(200));
+      const rows = pm.response.json();
+      const count = Number(pm.response.headers.get('X-Total-Count'));
+      pm.test('Array body and requested page', () => {
+        pm.expect(rows).to.be.an('array');
+        pm.expect(pm.response.headers.get('X-Page')).to.eql('1');
+        pm.expect(pm.response.headers.get('X-Page-Size')).to.eql('1');
+      });
+      pm.test('Totals and page content agree', () => {
+        pm.expect(pm.response.headers.get('X-Total-Count')).to.match(/^\d+$/);
+        pm.expect(Number(pm.response.headers.get('X-Total-Pages'))).to.eql(count);
+        pm.expect(rows.length).to.eql(Math.min(1, Math.max(0, count - 1)));
+      });

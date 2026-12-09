@@ -167,8 +167,8 @@ class JwtAuthIntegrationTest {
     }
 
     private RegisterCommand registration() {
-        return new RegisterCommand("Nguyễn Văn Huy Hoàng", EMAIL, "BusTrip2026", "0901234567");
+        return new RegisterCommand("Nguyễn Văn Huy Hoàng", EMAIL, "BusTrip2026!", "0901234567");
     }
 
-    private LoginCommand login() { return new LoginCommand(EMAIL, "BusTrip2026"); }
+    private LoginCommand login() { return new LoginCommand(EMAIL, "BusTrip2026!"); }
 }

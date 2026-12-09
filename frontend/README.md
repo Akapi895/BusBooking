@@ -33,6 +33,22 @@ Run `node --test frontend/app.test.cjs` from the repository root (Node.js 22 or 
 These tests exercise booking retries, hold expiry, replayed booking states and confirmation errors without a backend or extra packages; CI runs them too.
 The countdown reads `holdExpiresAt` as Vietnam time and uses HTTP `Date` to avoid client clock skew. If that header is unavailable, it falls back to the client clock. The backend always decides whether a hold can still be confirmed.
 
+The X button and Escape dismiss the booking dialog without cancellation. Active holds remain in the banner and can be reopened from there or from "Vé của tôi". Login/F5 restores them using `GET /users/me/bookings?status=HELD`; reopening uses `GET /bookings/{id}`. Polling and returning to the tab reconcile terminal states with the server; only the existing backend expiry job releases expired seats. Numbered pagers read `X-Page`, `X-Page-Size`, `X-Total-Count`, and `X-Total-Pages`, with the same array response bodies as before. Deploy the backend changes together with this UI.
+
+Registration, password change and password reset share a live checklist (8–128 characters, an ASCII uppercase letter and a punctuation/symbol character). Login still accepts existing passwords. Password fields use native browser selection; no keydown/keyup handlers intercept standard shortcuts.
+
+Optional real-browser tests use Playwright with isolated API fixtures, never the development database. Install the tool outside the repository, then run:
+
+```bash
+npm install --prefix /tmp/busbooking-browser-tools playwright
+npx --prefix /tmp/busbooking-browser-tools playwright install chromium
+PLAYWRIGHT_MODULE=/tmp/busbooking-browser-tools/node_modules/playwright node --test frontend/browser.test.cjs
+```
+
+Alternatively set `CHROME_PATH` to an installed Chrome executable (on macOS, `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome`) instead of installing Chromium. The tests exercise hold dismissal/reopening/F5/expiry, confirmation, numbered pagination, native select-all/partial deletion/reveal, console errors and layouts at 320/390/768/1280px. The shortcut test uses Cmd+A on macOS and Ctrl+A on other hosts. Set `BROWSER_SCREENSHOT_DIR` to an existing directory to save responsive screenshots.
+
+Backend unit/HTTP/integration tests run with `./mvnw test` using the separate PostgreSQL test database described in the running guide. `postman collection run postman/collections/ui-regression --no-report-events` verifies the running Nginx/API pagination contract and rejects invalid registration passwords (no accounts are created). Those requests consume three registration rate-limit attempts; wait for the quota window before repeating them.
+
 ## Notes
 
 - JWT is kept in `sessionStorage`; fine for a demo, not for production.

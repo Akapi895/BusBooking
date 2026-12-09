@@ -160,4 +160,14 @@ public class TripService {
                         )
                 );
     }
+
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public com.example.busbooking.business.result.PageResult<Trip> searchTripsPage(
+            Long originId, Long destinationId, LocalDate date, int page, int size) {
+        new com.example.busbooking.business.command.PageQuery(page, size);
+        var now = TravelTime.now(clock);
+        return new com.example.busbooking.business.result.PageResult<>(
+                tripRepository.search(originId, destinationId, date, now, page, size), page, size,
+                tripRepository.countSearch(originId, destinationId, date, now));
+    }
 }

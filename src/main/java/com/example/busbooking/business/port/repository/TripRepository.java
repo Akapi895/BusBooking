@@ -19,6 +19,8 @@ public interface TripRepository {
             LocalDate departureDate, LocalDateTime now, int page, int size
     );
 
+    long countSearch(Long originId, Long destinationId, LocalDate departureDate, LocalDateTime now);
+
     Optional<Trip> findById(Long tripId);
 
     Optional<Trip> findByIdForUpdate(Long tripId);

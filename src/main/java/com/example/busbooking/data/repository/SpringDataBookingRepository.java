@@ -55,6 +55,10 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
                                      boolean skipUser, boolean skipTrip, boolean skipStatus, Pageable page);
     Optional<BookingEntity> findByIdAndUserId(Long id, Long userId);
     List<BookingEntity> findAllByUserIdOrderByBookedAtDescIdDesc(Long userId, Pageable page);
+    List<BookingEntity> findAllByUserIdAndStatusOrderByBookedAtDescIdDesc(
+            Long userId, BookingStatus status, Pageable page);
+    long countByUserId(Long userId);
+    long countByUserIdAndStatus(Long userId, BookingStatus status);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM BookingEntity b WHERE b.id = :id")

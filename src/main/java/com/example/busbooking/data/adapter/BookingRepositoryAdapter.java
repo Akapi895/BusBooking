@@ -69,6 +69,16 @@ public class BookingRepositoryAdapter implements BookingRepository {
         repository.updateStatus(id, status);
         return repository.findById(id).map(mapper::toDomain).orElseThrow();
     }
+    public List<Booking> findByUserId(Long userId, BookingStatus status, int page, int size) {
+        if (status == null) return findByUserId(userId, page, size);
+        return repository.findAllByUserIdAndStatusOrderByBookedAtDescIdDesc(
+                        userId, status, PageRequest.of(page, size)).stream()
+                .map(mapper::toDomain).toList();
+    }
+    public long countByUserId(Long userId, BookingStatus status) {
+        return status == null ? repository.countByUserId(userId)
+                : repository.countByUserIdAndStatus(userId, status);
+    }
     public int markTripRefundPending(Long tripId, java.time.Instant noticeDue) {
         return repository.markTripRefundPending(tripId, noticeDue);
     }
