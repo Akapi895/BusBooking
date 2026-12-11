@@ -46,10 +46,13 @@ Dựng cụm (thêm `--scale backend=1` hoặc `3`), rồi chạy Locust phân t
 
 ```bash
 docker compose -f compose.yaml -f deploy/compose.scale.yaml --profile metrics up -d --scale backend=3
+docker compose -f compose.yaml -f deploy/compose.scale.yaml restart frontend
 cd load-tests/scripts
 python run_soak.py --dsn postgresql://busbooking_user:PW@127.0.0.1:5435/busbooking_dev_fresh --jwt-secret "$JWT_SECRET" \
     --label 3-backend --minutes 30 --users 300 --spawn-rate 30 --think-min 0.2 --think-max 0.6 --out ../results/soak/3-backend
 ```
+
+Profile `metrics` chỉ bật Prometheus và postgres-exporter, đủ cho `run_soak.py`. Thay bằng `--profile dashboard` nếu muốn thêm Grafana. Sau khi đo, dừng riêng monitoring bằng `docker compose -f compose.yaml -f deploy/compose.scale.yaml --profile dashboard stop grafana prometheus postgres-exporter`; backend vẫn chạy. Xem [hướng dẫn monitoring](../deploy/observability/README.md).
 
 Kịch bản: 300 khách ảo, nghỉ 0,2–0,6 s giữa các thao tác, 4 tiến trình Locust. Mỗi khách:
 

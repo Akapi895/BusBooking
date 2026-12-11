@@ -53,7 +53,7 @@ docker compose version
 
 ## 6.4. Cách 1: Chạy bằng Docker Compose (khuyến nghị)
 
-**Bước 1.** Kiểm tra Compose hợp lệ và xem tên service thực tế: `compose.yaml` (tên project cố định `busbooking`, nên volume/network luôn là `busbooking_*`) có `postgres`, `backend`, `frontend`, `mailpit`; PostgreSQL publish `127.0.0.1:5435:5432`, backend `127.0.0.1:8086:8085` và Actuator `127.0.0.1:8087:8081`, Mailpit UI `127.0.0.1:8026:8025` (chỉ máy host truy cập được); riêng frontend Nginx publish `5173:80` trên mọi interface, máy khác vào qua cổng này. SMTP 1025 chỉ dùng trong Docker network. `prometheus`, `grafana`, `postgres-exporter` chỉ chạy với `--profile metrics` (mục 6.6). Mặc định chạy profile `dev` (dữ liệu demo, Swagger); trên máy người khác truy cập được, đặt `SPRING_PROFILES_ACTIVE=prod` trong `.env`.
+**Bước 1.** Kiểm tra Compose hợp lệ và xem tên service thực tế: `compose.yaml` (tên project cố định `busbooking`, nên volume/network luôn là `busbooking_*`) có `postgres`, `backend`, `frontend`, `mailpit`; PostgreSQL publish `127.0.0.1:5435:5432`, backend `127.0.0.1:8086:8085` và Actuator `127.0.0.1:8087:8081`, Mailpit UI `127.0.0.1:8026:8025` (chỉ máy host truy cập được); riêng frontend Nginx publish `5173:80` trên mọi interface, máy khác vào qua cổng này. SMTP 1025 chỉ dùng trong Docker network. `--profile metrics` bật `prometheus` và `postgres-exporter` khi kiểm tải; `--profile dashboard` bật thêm `grafana` (mục 6.6). Mặc định chạy profile `dev` (dữ liệu demo, Swagger); trên máy người khác truy cập được, đặt `SPRING_PROFILES_ACTIVE=prod` trong `.env`.
 
 ```powershell
 docker compose config --quiet
@@ -202,13 +202,27 @@ Với backend local cổng 8085 hoặc Compose publish 8086, khi tài liệu API
 
 Actuator chạy trên cổng quản trị riêng (`MANAGEMENT_PORT`, mặc định 8081) và chỉ nghe `127.0.0.1` (`MANAGEMENT_ADDRESS`); cổng API 8085/8086 không phục vụ `/actuator`. Chỉ mở `health`, `metrics` và `prometheus` (bản scrape cho Prometheus); health không hiện chi tiết và không tính SMTP. Khi dùng Redis cho rate limit, đặt `MANAGEMENT_HEALTH_REDIS=true` để health phản ánh Redis.
 
-**Prometheus và Grafana.** Bật profile `metrics` để thu metric của mọi backend (tìm theo DNS tên dịch vụ `backend`) và PostgreSQL qua `postgres_exporter` (gồm số lock đang chờ). PostgreSQL luôn bật `log_lock_waits`:
+**Monitoring tùy chọn cho kiểm tải.** Chạy mặc định giữ Actuator health/metrics, console log và audit log xoay vòng; không khởi động collector hay dashboard. Bật profile `metrics` khi cần thu metric của mọi backend (tìm theo DNS tên dịch vụ `backend`) và PostgreSQL qua `postgres_exporter` (gồm số lock đang chờ). PostgreSQL luôn bật `log_lock_waits`:
 
 ```powershell
 docker compose --profile metrics up -d
 ```
 
-Prometheus ở http://127.0.0.1:9090, Grafana ở http://127.0.0.1:3000 (dashboard `BusBooking`, xem không cần đăng nhập, chỉ nghe loopback): request/s và mã phản hồi, p95/p99 theo endpoint, request/s theo instance, kết nối Hikari đang chờ/đang dùng, lock PostgreSQL đang chờ, heap JVM.
+Prometheus ở http://127.0.0.1:9090, thu mỗi 5 giây. `run_soak.py` chỉ cần profile `metrics`. Muốn xem biểu đồ, bật profile `dashboard` (tự khởi động cả Prometheus và postgres-exporter):
+
+```powershell
+docker compose --profile dashboard up -d
+```
+
+Grafana ở http://127.0.0.1:3000 (dashboard `BusBooking`, xem không cần đăng nhập, chỉ nghe loopback): request/s và mã phản hồi, p95/p99 theo endpoint, request/s theo instance, kết nối Hikari đang chờ/đang dùng, lock PostgreSQL đang chờ, heap JVM. Loki/Promtail không còn thuộc stack local; audit log vẫn lưu trong volume `audit_logs`.
+
+Sau khi đo, dừng riêng monitoring; lệnh `up` mặc định không tự tắt các dịch vụ tùy chọn đã chạy:
+
+```powershell
+docker compose --profile dashboard stop grafana prometheus postgres-exporter
+```
+
+Xem cấu hình, log và cách dùng cùng overlay tại [`deploy/observability/README.md`](../deploy/observability/README.md). Stack có rule cảnh báo trong Prometheus nhưng chưa cấu hình gửi thông báo.
 
 **Chạy nhiều backend sau Nginx.** `deploy/compose.scale.yaml` bỏ tên container và cổng publish của backend để chạy nhiều replica, thêm Redis để rate limit auth dùng chung; frontend Nginx chia request cho mọi replica:
 

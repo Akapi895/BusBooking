@@ -14,7 +14,7 @@ flowchart TB
         local_mail["mailpit container<br/>SMTP :1025 | UI 127.0.0.1:8026"]
         local_redis[("redis container (deploy/compose.scale.yaml)<br/>Redis 7 + auth_limits volume")]
         local_audit[("audit_logs volume<br/>rolling 90d security audit")]
-        local_obs["Observability (--profile metrics)<br/>Prometheus :9090, postgres-exporter,<br/>Loki :3100, Promtail, Grafana :3000"]
+        local_obs["Load-test metrics (--profile metrics)<br/>Prometheus :9090, postgres-exporter<br/>Optional Grafana :3000 (--profile dashboard)"]
 
         local_fe -->|"/api proxy (:8085)"| local_be
         local_be -->|"JDBC :5432"| local_db
@@ -24,7 +24,6 @@ flowchart TB
         local_be --- local_audit
         local_obs -.->|"scrape :8081 /actuator/prometheus"| local_be
         local_obs -.->|"postgres-exporter :9187 -> :5432"| local_db
-        local_obs -.->|"Promtail -> Loki (30d retention)"| local_audit
     end
 
     subgraph cloud["Cloud Deployment (render.yaml)"]

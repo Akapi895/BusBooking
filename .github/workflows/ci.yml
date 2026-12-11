@@ -65,7 +65,16 @@ jobs:
           persist-credentials: false
       # Catches a broken Dockerfile or compose file that the Maven tests would not.
       - run: docker build -t busbooking:ci .
-      - run: docker compose -f compose.yaml -f deploy/compose.scale.yaml -f deploy/compose.tls.yaml --profile metrics config --quiet
+      - name: Validate default, metrics and dashboard Compose configurations
+        run: |
+          for profile in default metrics dashboard; do
+            args=()
+            if [ "$profile" != default ]; then
+              args=(--profile "$profile")
+            fi
+            docker compose "${args[@]}" config --quiet
+            docker compose -f compose.yaml -f deploy/compose.scale.yaml -f deploy/compose.tls.yaml "${args[@]}" config --quiet
+          done
         env:
           DB_PASSWORD: ci
           JWT_SECRET: ci
