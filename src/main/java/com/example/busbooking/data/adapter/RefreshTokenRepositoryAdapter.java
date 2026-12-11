@@ -3,10 +3,12 @@ package com.example.busbooking.data.adapter;
 import com.example.busbooking.business.port.repository.RefreshTokenRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Optional;
 
 @Repository
 public class RefreshTokenRepositoryAdapter implements RefreshTokenRepository {
@@ -26,26 +28,31 @@ public class RefreshTokenRepositoryAdapter implements RefreshTokenRepository {
     }
 
     @Override
-    @Transactional
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<Long> lockOwner(String tokenHash) {
+        return jdbc.query("""
+                SELECT u.id FROM refresh_tokens t JOIN users u ON u.id = t.user_id
+                WHERE t.token_hash = ? FOR NO KEY UPDATE OF u
+                """, (row, idx) -> row.getLong(1), tokenHash).stream().findFirst();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public ConsumeResult consume(String tokenHash, Instant now) {
         Timestamp ts = Timestamp.from(now);
         var valid = jdbc.query("""
                 UPDATE refresh_tokens SET revoked_at = ?
                 WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?
-                RETURNING user_id, token_version
-                """, (row, idx) -> ConsumeResult.valid(row.getLong(1), row.getInt(2)), ts, tokenHash, ts);
-        if (!valid.isEmpty()) {
-            return valid.getFirst();
-        }
-        var reused = jdbc.query("""
-                SELECT user_id FROM refresh_tokens WHERE token_hash = ? AND revoked_at IS NOT NULL
-                """, (row, idx) -> row.getLong(1), tokenHash);
-        if (!reused.isEmpty()) {
-            Long userId = reused.getFirst();
-            revokeAllForUser(userId, now);
-            return ConsumeResult.reused(userId);
-        }
-        return ConsumeResult.invalid();
+                RETURNING token_version, expires_at
+                """, (row, idx) -> ConsumeResult.valid(row.getInt(1), row.getTimestamp(2).toInstant()),
+                ts, tokenHash, ts);
+        if (!valid.isEmpty()) return valid.getFirst();
+
+        return jdbc.query("""
+                SELECT token_version FROM refresh_tokens
+                WHERE token_hash = ? AND revoked_at IS NOT NULL AND expires_at > ?
+                """, (row, idx) -> ConsumeResult.reused(row.getInt(1)), tokenHash, ts)
+                .stream().findFirst().orElseGet(ConsumeResult::invalid);
     }
 
     @Override
@@ -60,6 +67,11 @@ public class RefreshTokenRepositoryAdapter implements RefreshTokenRepository {
     @Override
     @Transactional
     public void deleteExpired(Instant cutoff) {
-        jdbc.update("DELETE FROM refresh_tokens WHERE expires_at < ?", Timestamp.from(cutoff));
+        jdbc.update("""
+                DELETE FROM refresh_tokens WHERE token_hash IN (
+                    SELECT token_hash FROM refresh_tokens WHERE expires_at <= ?
+                    ORDER BY expires_at, token_hash LIMIT 1000 FOR UPDATE SKIP LOCKED
+                )
+                """, Timestamp.from(cutoff));
     }
 }

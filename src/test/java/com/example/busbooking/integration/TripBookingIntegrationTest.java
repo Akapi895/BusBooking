@@ -14,6 +14,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -38,6 +40,7 @@ class TripBookingIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwt;
     @Autowired BookingService bookingService;
+    @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
 
     private final String fixture = "it_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
@@ -199,6 +202,32 @@ class TripBookingIntegrationTest {
             second.get(20, TimeUnit.SECONDS);
         }
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId)).isEqualTo(4);
+    }
+
+    @Test
+    void expirySkipsAnOccupiedTripThenRestoresItsSeatsOnce() throws Exception {
+        var booking = bookingService.create(userId, tripId, "Expiry Retry", "0901234567", 2, null);
+        jdbc.update("UPDATE bookings SET hold_expires_at = LOCALTIMESTAMP - INTERVAL '1 hour' WHERE id = ?",
+                booking.getId());
+
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            new TransactionTemplate(transactions).executeWithoutResult(transaction -> {
+                jdbc.queryForObject("SELECT id FROM trips WHERE id = ? FOR UPDATE", Long.class, tripId);
+                try {
+                    worker.submit(bookingService::expireHolds).get(5, TimeUnit.SECONDS);
+                } catch (Exception exception) {
+                    throw new AssertionError("Expiry should skip a locked trip", exception);
+                }
+                assertThat(jdbc.queryForObject("SELECT status FROM bookings WHERE id = ?", String.class, booking.getId()))
+                        .isEqualTo("HELD");
+            });
+        }
+        bookingService.expireHolds();
+        bookingService.expireHolds();
+        assertThat(jdbc.queryForObject("SELECT status FROM bookings WHERE id = ?", String.class, booking.getId()))
+                .isEqualTo("EXPIRED");
+        assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId))
+                .isEqualTo(4);
     }
 
     @Test

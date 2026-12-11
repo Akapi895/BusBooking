@@ -21,7 +21,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
@@ -116,52 +119,67 @@ public class AuthService {
         if (totp != null && !totp.verifyLogin(authenticated.getId(), command.totpCode())) {
             throw new InvalidCredentialsException();
         }
-        return issueSession(authenticated);
+        Instant now = clock.instant();
+        return issueSession(authenticated, now, now.plusSeconds(refreshTtlSeconds));
     }
 
+    // A replay revokes the account's sessions even though the request returns 401.
+    @Transactional(noRollbackFor = RefreshTokenReusedException.class)
     public LoginResult refresh(String rawRefreshToken) {
         if (refreshTokens == null || rawRefreshToken == null || rawRefreshToken.isBlank() || rawRefreshToken.length() > 512) {
             throw new InvalidCredentialsException();
         }
+        String hash = sha256(rawRefreshToken.strip());
+        Long ownerId = refreshTokens.lockOwner(hash).orElseThrow(InvalidCredentialsException::new);
         Instant now = clock.instant();
-        var consumed = refreshTokens.consume(sha256(rawRefreshToken.strip()), now);
-        if (consumed.status() == RefreshTokenRepository.Status.REUSED) {
-            users.revokeTokens(consumed.userId());
-            throw new InvalidCredentialsException();
-        }
-        if (consumed.status() != RefreshTokenRepository.Status.VALID) {
-            throw new InvalidCredentialsException();
-        }
-        User user = users.findById(consumed.userId()).orElseThrow(InvalidCredentialsException::new);
+        var consumed = refreshTokens.consume(hash, now);
+        if (consumed.status() == RefreshTokenRepository.Status.INVALID) throw new InvalidCredentialsException();
+
+        User user = users.findById(ownerId).orElseThrow(InvalidCredentialsException::new);
         if (user.getStatus() != UserStatus.ACTIVE || !user.isEmailVerified()
                 || user.getRole() == null || user.getRole().getName() == null
                 || user.getTokenVersion() != consumed.tokenVersion()) {
             throw new InvalidCredentialsException();
         }
-        return issueSession(user);
+        if (consumed.status() == RefreshTokenRepository.Status.REUSED) {
+            revokeSessions(ownerId, now);
+            throw new RefreshTokenReusedException();
+        }
+        return issueSession(user, now, consumed.expiresAt());
     }
 
+    @Transactional
     public void logout(Long userId) {
         if (userId == null || userId <= 0) { throw new InvalidCredentialsException(); }
-        users.revokeTokens(userId);
-        if (refreshTokens != null) {
-            refreshTokens.revokeAllForUser(userId, clock.instant());
-        }
+        revokeSessions(userId, clock.instant());
     }
 
-    private LoginResult issueSession(User user) {
+    private void revokeSessions(Long userId, Instant now) {
+        users.revokeTokens(userId);
+        if (refreshTokens != null) refreshTokens.revokeAllForUser(userId, now);
+    }
+
+    @Scheduled(fixedDelayString = "${auth.refresh-cleanup-interval-ms:60000}")
+    public void expireRefreshTokens() {
+        if (refreshTokens != null) refreshTokens.deleteExpired(clock.instant());
+    }
+
+    private LoginResult issueSession(User user, Instant now, Instant expiresAt) {
         IssuedToken access = tokens.issue(user.getId(), user.getTokenVersion());
         IssuedToken refresh = null;
         if (refreshTokens != null) {
             byte[] raw = new byte[32];
             RANDOM.nextBytes(raw);
             String opaque = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
-            Instant now = clock.instant();
-            refreshTokens.save(sha256(opaque), user.getId(), user.getTokenVersion(), now, now.plusSeconds(refreshTtlSeconds));
-            refresh = new IssuedToken(opaque, refreshTtlSeconds);
+            refreshTokens.save(sha256(opaque), user.getId(), user.getTokenVersion(), now, expiresAt);
+            var remaining = Duration.between(now, expiresAt);
+            long seconds = remaining.getSeconds() + (remaining.getNano() == 0 ? 0 : 1);
+            refresh = new IssuedToken(opaque, seconds);
         }
         return new LoginResult(access, refresh, AuthenticatedUser.from(user));
     }
+
+    private static final class RefreshTokenReusedException extends InvalidCredentialsException { }
 
     private static String sha256(String value) {
         try {

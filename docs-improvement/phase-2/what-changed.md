@@ -1,13 +1,13 @@
 # Changelog
 
-Baseline: [`BuiHuy16/Bus-booking-system@fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system) · Branch: `dev` · Schema: Flyway `V1`–`V16` (9 bảng) → `V1`–`V29` (13 bảng) · Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+Baseline: [`BuiHuy16/Bus-booking-system@fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system) · Branch: `dev` · Schema: Flyway `V1`–`V16` (9 bảng) → `V1`–`V30` (13 bảng) · Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
 
 Tài liệu upstream tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../docs-upstream/). Tài liệu hệ thống `01`–`06` tại [`docs-improvement/`](../) đã được cập nhật theo mã nguồn hiện tại.
 
 | Hạng mục | Upstream (`fd6b5f3`) | Hiện tại (`dev`) |
 |---|---|---|
 | Commit (không tính merge) | Mốc gốc | +120 commit |
-| Flyway migration / số bảng | `V1`–`V16` (9 bảng) | `V1`–`V29` (13 bảng) |
+| Flyway migration / số bảng | `V1`–`V16` (9 bảng) | `V1`–`V30` (13 bảng) |
 | Automated tests | 37 `*Test` | 46 `*Test` (332 JUnit) + 3 `*IT`, 29 frontend (`app.test.cjs`), 35 load-harness (`load-tests/tests/`) |
 | Deployment & Observability | Compose cơ bản | Compose scale (Nginx + Redis), TLS/ACME, metrics kiểm tải Prometheus + postgres-exporter, Grafana tùy chọn, `render.yaml`, CI |
 
@@ -41,8 +41,8 @@ Tài liệu upstream tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../
 Chi tiết đối chiếu tiêu chuẩn xem ở [standards-compliance.md](standards-compliance.md).
 
 - Thu hồi JWT tức thì qua `users.token_version` (claim `ver`) khi logout, đổi hoặc đặt lại mật khẩu (`V23`).
-- Refresh token opaque 7 ngày (`refresh_tokens`, `V28`, `POST /api/auth/refresh`) với single-use rotation và thu hồi toàn bộ phiên nếu phát hiện reuse.
-- TOTP 2FA theo RFC 6238 (6 chữ số, bước 30 giây, secret mã hóa AES-256-GCM, chống replay qua `totp_last_step`) cho `ADMIN`/`SUPER_ADMIN` tại `/api/auth/2fa/{setup,enable,disable}` (`V29`, `TotpService`, `Rfc6238TotpProvider`).
+- Refresh token hết hạn sau 7 ngày kể từ lúc đăng nhập theo cấu hình mặc định. Mỗi lần làm mới giữ nguyên hạn đó. Việc đổi token và lưu token mới nằm trong một giao dịch. Hệ thống thu hồi phiên khi phát hiện dùng lại token còn hạn thuộc phiên bản tài khoản hiện tại, và dọn token hết hạn định kỳ theo lô. Token đã cấp trước bản sửa giữ nguyên hạn đã lưu trong DB. Nếu giao dịch đã commit nhưng client mất phản hồi, dùng lại token cũ sẽ kích hoạt cơ chế thu hồi và yêu cầu đăng nhập lại.
+- TOTP 2FA theo RFC 6238 (6 chữ số, bước 30 giây, secret mã hóa AES-256-GCM, chống replay qua `totp_last_step`) cho `ADMIN`/`SUPER_ADMIN` tại `/api/auth/2fa/{setup,enable,disable}` (`V29`–`V30`, `TotpService`, `Rfc6238TotpProvider`). Lần thiết lập đầu có thể bỏ body. Khi thay thiết bị, gửi `currentPassword` và `code` của thiết bị hiện tại. Thiết bị cũ vẫn hoạt động cho đến khi xác minh mã của thiết bị mới trong 10 phút. Migration V30 giữ 2FA đã bật. Phiên thiết lập dang dở từ V29 cần bắt đầu lại.
 - Shared rate limiting qua Redis khi chạy nhiều backend (`AUTH_RATE_LIMIT_BACKEND=redis`), chỉ tin `X-Forwarded-For` từ trusted proxy.
 - Throttling theo tài khoản cho login/đổi mật khẩu và blocklist mật khẩu phổ biến (`AuthInputPolicy`).
 - Security headers (`CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS `includeSubDomains`), Nginx `client_max_body_size 1m` và bind loopback (`127.0.0.1`) cho PostgreSQL, backend, Mailpit, Actuator và các cổng monitoring tùy chọn.
@@ -55,7 +55,7 @@ Chi tiết đối chiếu tiêu chuẩn xem ở [standards-compliance.md](standa
 - Chặn đặt/hủy vé cho chuyến đã khởi hành và đảm bảo hủy lặp lại cùng booking chỉ hoàn ghế 1 lần (`BookingService`).
 - Mở rộng `bookings.total_amount` lên `NUMERIC(22,2)` tránh overflow (`V21`).
 
-## Upgrade Notes (`V16` → `V29`)
+## Upgrade Notes (`V16` → `V30`)
 
 1. **Database:** trước khi chạy `V18`, kiểm tra không có chuyến chưa hủy trùng giờ trên cùng xe và cấp quyền tạo extension `btree_gist` (truy vấn kiểm tra ở [`02-database-design.md`](../02-database-design.md#26-migration-phase-2)). `V27` cộng 7 giờ vào các cột `TIMESTAMP` cũ để chuẩn hóa về `Asia/Ho_Chi_Minh`.
 2. **Environment:** bắt buộc cấu hình `OTP_OUTBOX_SECRET` (Base64 giải mã đúng 32 byte, dùng chung giữa các instance chia sẻ DB). Khi scale nhiều backend, đặt `AUTH_RATE_LIMIT_BACKEND=redis` và cấu hình `SPRING_DATA_REDIS_*`.

@@ -26,12 +26,19 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
             nativeQuery = true)
     int cancelTripHolds(@Param("tripId") Long tripId);
 
-    // Rows another instance already expired fail the status re-check, so seats are returned once.
+    // Claim trips before updating any bookings, just like confirmation and cancellation.
     // Not @Modifying: the statement ends in a SELECT, which executeUpdate would reject.
     @Query(value = """
-        WITH lapsed AS (
+        WITH locked_trips AS MATERIALIZED (
+            SELECT t.id FROM trips t
+             WHERE t.id IN (
+                 SELECT trip_id FROM bookings WHERE status = 'HELD' AND hold_expires_at <= :now
+             )
+             ORDER BY t.id FOR NO KEY UPDATE SKIP LOCKED
+        ), lapsed AS (
             UPDATE bookings SET status = 'EXPIRED', hold_expires_at = NULL
              WHERE status = 'HELD' AND hold_expires_at <= :now
+               AND trip_id IN (SELECT id FROM locked_trips)
             RETURNING trip_id, quantity
         ), seats AS (
             SELECT trip_id, sum(quantity) AS quantity FROM lapsed GROUP BY trip_id
@@ -55,6 +62,14 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
                                      boolean skipUser, boolean skipTrip, boolean skipStatus, Pageable page);
     Optional<BookingEntity> findByIdAndUserId(Long id, Long userId);
     List<BookingEntity> findAllByUserIdOrderByBookedAtDescIdDesc(Long userId, Pageable page);
+
+    interface BookingOwnership {
+        Long getTripId();
+        Long getUserId();
+    }
+
+    @Query("SELECT b.tripId AS tripId, b.userId AS userId FROM BookingEntity b WHERE b.id = :id")
+    Optional<BookingOwnership> findOwnership(@Param("id") Long id);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM BookingEntity b WHERE b.id = :id")

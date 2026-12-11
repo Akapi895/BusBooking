@@ -91,7 +91,8 @@ public class AuthController {
     }
 
     @PostMapping("/refresh")
-    @Operation(summary = "Exchange a valid refresh token for a new access token and rotated refresh token")
+    @Operation(summary = "Exchange a valid refresh token for a new access token and rotated refresh token",
+            description = "Rotation preserves the existing session deadline. refreshExpiresIn is the remaining time in seconds.")
     public ResponseEntity<LoginResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
         try {
             var result = auth.refresh(request.refreshToken());
@@ -165,9 +166,13 @@ public class AuthController {
 
     @PostMapping("/2fa/setup")
     @SecurityRequirement(name = "bearerAuth")
-    @Operation(summary = "Initialize TOTP 2FA secret for an ADMIN or SUPER_ADMIN account")
-    public ResponseEntity<TotpSetupResponse> setupTotp(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
-        var result = totp.setup(principal.userId());
+    @Operation(summary = "Start TOTP enrollment for an administrator",
+            description = "Initial setup can omit the body. Replacing an active factor requires the current password "
+                    + "and TOTP code. The new factor takes effect only after confirmation within 10 minutes.")
+    public ResponseEntity<TotpSetupResponse> setupTotp(@AuthenticationPrincipal AuthenticatedPrincipal principal,
+                                                      @Valid @RequestBody(required = false) TotpDisableRequest proof) {
+        var result = totp.setup(principal.userId(), proof == null ? null : proof.currentPassword(),
+                proof == null ? null : proof.code());
         AUDIT.info("event=totp_setup userId={}", principal.userId());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new TotpSetupResponse(result.secret(), result.otpauthUri()));

@@ -107,7 +107,7 @@ public class BookingService {
     public Booking get(Long userId, boolean admin, Long bookingId) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
-        verifyAccess(userId, admin, booking);
+        verifyAccess(userId, admin, booking.getUserId());
         return booking;
     }
 
@@ -133,10 +133,8 @@ public class BookingService {
 
     @Transactional
     public Booking confirm(Long userId, boolean admin, Long bookingId) {
-        // Locking the booking makes a concurrent hold expiry or trip cancellation wait for this decision.
-        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
-        verifyAccess(userId, admin, booking);
+        Trip trip = lockTripForBooking(userId, admin, bookingId);
+        Booking booking = lockedBooking(bookingId);
         if (booking.getStatus() == BookingStatus.CONFIRMED) return booking;
         if (booking.getStatus() == BookingStatus.EXPIRED) throw new HoldExpiredException();
         if (booking.getStatus() != BookingStatus.HELD) {
@@ -145,8 +143,6 @@ public class BookingService {
         LocalDateTime now = TravelTime.now(clock);
         // The expiry job runs every few seconds; a lapsed hold is refused even before it runs.
         if (!now.isBefore(booking.getHoldExpiresAt())) throw new HoldExpiredException();
-        Trip trip = tripRepository.findById(booking.getTripId())
-                .orElseThrow(() -> new ResourceNotFoundException("Trip not found with id: " + booking.getTripId()));
         if (trip.getStatus() != TripStatus.SCHEDULED || !trip.getDepartureTime().isAfter(now)) {
             throw new BusinessException("Trip is not available for booking");
         }
@@ -155,9 +151,8 @@ public class BookingService {
 
     @Transactional
     public Booking cancel(Long userId, boolean admin, Long bookingId) {
-        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
-        verifyAccess(userId, admin, booking);
+        Trip trip = lockTripForBooking(userId, admin, bookingId);
+        Booking booking = lockedBooking(bookingId);
         if (booking.getStatus() == BookingStatus.CANCELLED) {
             return booking;
         }
@@ -167,9 +162,6 @@ public class BookingService {
         if (booking.getStatus() != BookingStatus.CONFIRMED && booking.getStatus() != BookingStatus.HELD) {
             throw new BusinessException("The trip was cancelled; this booking is being refunded");
         }
-        Trip trip = tripRepository.findByIdForUpdate(booking.getTripId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Trip not found with id: " + booking.getTripId()));
         if (!admin && !TravelTime.now(clock).isBefore(trip.getDepartureTime().minusMinutes(30))) {
             throw new BusinessException("The cancellation window has closed");
         }
@@ -190,16 +182,29 @@ public class BookingService {
     /** Records that an admin has paid back a booking of a cancelled trip outside the system. */
     @Transactional
     public Booking markRefunded(Long bookingId) {
-        Booking booking = bookingRepository.findByIdForUpdate(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
+        Booking booking = lockedBooking(bookingId);
         if (booking.getStatus() != BookingStatus.REFUND_PENDING) {
             throw new BusinessException("Only bookings awaiting a refund can be marked refunded");
         }
         return bookingRepository.markRefunded(bookingId, clock.instant());
     }
 
-    private void verifyAccess(Long userId, boolean admin, Booking booking) {
-        if (!admin && !booking.getUserId().equals(userId)) {
+    private Trip lockTripForBooking(Long userId, boolean admin, Long bookingId) {
+        // Read immutable IDs without loading a Booking entity into the persistence context.
+        var owner = bookingRepository.findOwnership(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
+        verifyAccess(userId, admin, owner.userId());
+        return tripRepository.findByIdForUpdate(owner.tripId())
+                .orElseThrow(() -> new ResourceNotFoundException("Trip not found with id: " + owner.tripId()));
+    }
+
+    private Booking lockedBooking(Long bookingId) {
+        return bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
+    }
+
+    private void verifyAccess(Long userId, boolean admin, Long ownerId) {
+        if (!admin && !ownerId.equals(userId)) {
             throw new ForbiddenOperationException("You do not have access to this booking");
         }
     }

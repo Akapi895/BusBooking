@@ -53,6 +53,10 @@ public class BookingRepositoryAdapter implements BookingRepository {
     public Optional<Booking> findById(Long id) {
         return repository.findById(id).map(mapper::toDomain);
     }
+    public Optional<Ownership> findOwnership(Long id) {
+        return repository.findOwnership(id).map(row -> new Ownership(row.getTripId(), row.getUserId()));
+    }
+
     public Optional<Booking> findByIdForUpdate(Long id) {
         return repository.findByIdForUpdate(id).map(mapper::toDomain);
     }

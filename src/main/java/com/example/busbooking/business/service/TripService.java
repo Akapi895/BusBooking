@@ -88,10 +88,7 @@ public class TripService {
         if (current.getStatus() == TripStatus.CANCELLED) return current;
         requireScheduled(current);
         // Confirmed bookings become refunds owed; each customer is emailed through the notice outbox.
-        // shortcut: locks trip then bookings, the reverse of booking cancellation; a rare deadlock
-        // surfaces as a retryable 503. Lock the trip first in booking cancellation if it shows up.
         long takenSeats = bookingRepository.countTakenSeats(tripId);
-        // Holds go first: a confirmation racing this cancellation then lands before the refund update and is refunded.
         bookingRepository.cancelTripHolds(tripId);
         if (takenSeats > 0) bookingRepository.markTripRefundPending(tripId, clock.instant());
         return tripRepository.save(new Trip(tripId, current.getRouteId(), current.getVehicleId(),

@@ -14,8 +14,11 @@ import com.example.busbooking.domain.exception.TotpRequiredException;
 import com.example.busbooking.domain.model.User;
 
 import java.time.Clock;
+import java.time.Duration;
 
 public class TotpService {
+    private static final Duration SETUP_WINDOW = Duration.ofMinutes(10);
+
     public record SetupResult(String secret, String otpauthUri) {
         @Override
         public String toString() { return "SetupResult[REDACTED]"; }
@@ -36,54 +39,65 @@ public class TotpService {
         this.clock = clock;
     }
 
-    public SetupResult setup(Long userId) {
+    public SetupResult setup(Long userId, String currentPassword, String currentCode) {
         User admin = requireAdmin(userId);
+        var state = repository.findByUserId(userId).orElseThrow(InvalidCredentialsException::new);
+        byte[] active = state.activeSecret();
+        Long authorizedStep = null;
+        if (active != null) {
+            requirePassword(admin, currentPassword);
+            authorizedStep = currentStep(userId, active, currentCode);
+        }
         String secret = provider.generateSecret();
-        repository.savePendingSecret(admin.getId(), provider.encryptSecret(admin.getId(), secret));
+        if (!repository.savePendingSecret(userId, active, authorizedStep, provider.encryptSecret(userId, secret),
+                clock.instant().plus(SETUP_WINDOW))) {
+            throw new InvalidVerificationCodeException();
+        }
         return new SetupResult(secret, provider.provisioningUri(admin.getEmail(), secret));
     }
 
     public void enable(Long userId, String code) {
-        User admin = requireAdmin(userId);
-        var state = repository.findByUserId(admin.getId())
-                .filter(s -> s.encryptedSecret() != null)
-                .orElseThrow(() -> new BusinessException("2FA setup has not been initiated"));
-        String secret = provider.decryptSecret(admin.getId(), state.encryptedSecret());
-        long matchedStep = provider.verifyCode(secret, code, clock.instant())
+        requireAdmin(userId);
+        var now = clock.instant();
+        var state = repository.findByUserId(userId)
+                .filter(s -> s.pendingSecret() != null && now.isBefore(s.pendingExpiresAt()))
+                .orElseThrow(() -> new BusinessException("2FA setup is missing or has expired"));
+        String secret = provider.decryptSecret(userId, state.pendingSecret());
+        long matchedStep = provider.verifyCode(secret, code, now)
                 .orElseThrow(InvalidVerificationCodeException::new);
-        if (!repository.enable(admin.getId(), matchedStep)) {
-            throw new BusinessException("Unable to enable 2FA");
+        if (!repository.enable(userId, state.pendingSecret(), matchedStep, clock.instant())) {
+            throw new InvalidVerificationCodeException();
         }
     }
 
     public void disable(Long userId, String currentPassword, String code) {
         User admin = requireAdmin(userId);
-        if (currentPassword == null || !passwords.matches(currentPassword, admin.getPasswordHash())) {
-            throw new InvalidCredentialsException();
-        }
-        var state = repository.findByUserId(admin.getId())
-                .filter(s -> s.enabled() && s.encryptedSecret() != null)
+        requirePassword(admin, currentPassword);
+        byte[] active = repository.findByUserId(userId).map(TotpRepository.TotpState::activeSecret)
                 .orElseThrow(() -> new BusinessException("2FA is not enabled"));
-        String secret = provider.decryptSecret(admin.getId(), state.encryptedSecret());
-        long matchedStep = provider.verifyCode(secret, code, clock.instant())
-                .orElseThrow(InvalidVerificationCodeException::new);
-        if (!repository.recordUsedStep(admin.getId(), matchedStep)) {
+        if (!repository.disable(userId, active, currentStep(userId, active, code))) {
             throw new InvalidVerificationCodeException();
         }
-        repository.disable(admin.getId());
     }
 
     public boolean verifyLogin(Long userId, String code) {
-        var opt = repository.findByUserId(userId);
-        if (opt.isEmpty() || !opt.get().enabled() || opt.get().encryptedSecret() == null) {
-            return true;
-        }
-        if (code == null || code.isBlank()) {
-            throw new TotpRequiredException();
-        }
-        String secret = provider.decryptSecret(userId, opt.get().encryptedSecret());
+        var active = repository.findByUserId(userId).map(TotpRepository.TotpState::activeSecret);
+        if (active.isEmpty()) return true;
+        if (code == null || code.isBlank()) throw new TotpRequiredException();
+        String secret = provider.decryptSecret(userId, active.get());
         var matched = provider.verifyCode(secret, code, clock.instant());
-        return matched.isPresent() && repository.recordUsedStep(userId, matched.getAsLong());
+        return matched.isPresent() && repository.recordUsedStep(userId, active.get(), matched.getAsLong());
+    }
+
+    private void requirePassword(User user, String currentPassword) {
+        if (currentPassword == null || !passwords.matches(currentPassword, user.getPasswordHash())) {
+            throw new InvalidCredentialsException();
+        }
+    }
+
+    private long currentStep(Long userId, byte[] active, String code) {
+        return provider.verifyCode(provider.decryptSecret(userId, active), code, clock.instant())
+                .orElseThrow(InvalidVerificationCodeException::new);
     }
 
     private User requireAdmin(Long userId) {

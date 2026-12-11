@@ -244,7 +244,7 @@ Ví dụ ở mức thành phần, không thay thế đặc tả API:
 7. Kết quả được ánh xạ thành `BookingResponse` và trả về client (`201`).
 8. Client gọi `POST /api/bookings/{id}/confirm` trước khi hết hạn giữ chỗ để chuyển booking sang `CONFIRMED`; hold quá hạn bị job `expireHolds` chuyển sang `EXPIRED` và trả ghế.
 
-Đối với các yêu cầu đồng thời, code kết hợp transaction, khóa bi quan và cập nhật ghế có điều kiện. Hủy Booking khóa Booking rồi Trip, kiểm tra capacity, hoàn ghế rồi cập nhật trạng thái trong cùng giao dịch. `TripBookingIntegrationTest` có test cạnh tranh ghế cuối và rollback; kết quả pass hiện tại chưa xác minh.
+Đối với các yêu cầu đồng thời, code kết hợp transaction, khóa bi quan và cập nhật ghế có điều kiện. Xác nhận và hủy booking khóa Trip trước khi khóa Booking. Hủy chuyến và job hết hạn giữ ghế cũng khóa Trip trước khi cập nhật booking. Job bỏ qua chuyến đang bị khóa để xử lý ở lượt sau. `TripBookingIntegrationTest` có test cạnh tranh ghế cuối và rollback; kết quả pass hiện tại chưa xác minh.
 
 ## 5.10. Quy tắc phụ thuộc và tổ chức kiểm thử
 

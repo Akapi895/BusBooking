@@ -3,8 +3,9 @@ package com.example.busbooking.data.adapter;
 import com.example.busbooking.business.port.repository.TotpRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
-import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Optional;
 
 @Repository
@@ -18,47 +19,53 @@ public class TotpRepositoryAdapter implements TotpRepository {
     @Override
     public Optional<TotpState> findByUserId(Long userId) {
         return jdbc.query("""
-                SELECT totp_secret_encrypted, totp_enabled, totp_last_step
+                SELECT CASE WHEN totp_enabled THEN totp_secret_encrypted END,
+                       totp_pending_secret_encrypted, totp_pending_expires_at
                 FROM users WHERE id = ?
                 """, (row, idx) -> {
-            long step = row.getLong(3);
-            return new TotpState(row.getBytes(1), row.getBoolean(2), row.wasNull() ? null : step);
+            Timestamp expiry = row.getTimestamp(3);
+            return new TotpState(row.getBytes(1), row.getBytes(2), expiry == null ? null : expiry.toInstant());
         }, userId).stream().findFirst();
     }
 
     @Override
-    @Transactional
-    public void savePendingSecret(Long userId, byte[] encryptedSecret) {
-        jdbc.update("""
-                UPDATE users SET totp_secret_encrypted = ?, totp_enabled = FALSE, totp_last_step = NULL
-                WHERE id = ?
-                """, encryptedSecret, userId);
-    }
-
-    @Override
-    @Transactional
-    public boolean enable(Long userId, long matchedStep) {
+    public boolean savePendingSecret(Long userId, byte[] activeSecret, Long authorizedStep,
+                                     byte[] pendingSecret, Instant expiresAt) {
         return jdbc.update("""
-                UPDATE users SET totp_enabled = TRUE, totp_last_step = ?
-                WHERE id = ? AND totp_secret_encrypted IS NOT NULL
-                """, matchedStep, userId) == 1;
+                UPDATE users SET totp_pending_secret_encrypted = ?, totp_pending_expires_at = ?,
+                                 totp_last_step = COALESCE(CAST(? AS bigint), totp_last_step)
+                WHERE id = ? AND CASE WHEN totp_enabled THEN totp_secret_encrypted END
+                                    IS NOT DISTINCT FROM CAST(? AS bytea)
+                  AND (CAST(? AS bigint) IS NULL OR totp_last_step IS NULL OR totp_last_step < ?)
+                """, pendingSecret, Timestamp.from(expiresAt), authorizedStep, userId, activeSecret,
+                authorizedStep, authorizedStep) == 1;
     }
 
     @Override
-    @Transactional
-    public boolean recordUsedStep(Long userId, long step) {
+    public boolean enable(Long userId, byte[] pendingSecret, long matchedStep, Instant now) {
+        return jdbc.update("""
+                UPDATE users SET totp_secret_encrypted = totp_pending_secret_encrypted, totp_enabled = TRUE,
+                                 totp_last_step = ?, totp_pending_secret_encrypted = NULL, totp_pending_expires_at = NULL
+                WHERE id = ? AND totp_pending_secret_encrypted = ? AND totp_pending_expires_at > ?
+                """, matchedStep, userId, pendingSecret, Timestamp.from(now)) == 1;
+    }
+
+    @Override
+    public boolean recordUsedStep(Long userId, byte[] activeSecret, long step) {
         return jdbc.update("""
                 UPDATE users SET totp_last_step = ?
-                WHERE id = ? AND totp_enabled = TRUE AND (totp_last_step IS NULL OR totp_last_step < ?)
-                """, step, userId, step) == 1;
+                WHERE id = ? AND totp_enabled AND totp_secret_encrypted = ?
+                  AND (totp_last_step IS NULL OR totp_last_step < ?)
+                """, step, userId, activeSecret, step) == 1;
     }
 
     @Override
-    @Transactional
-    public void disable(Long userId) {
-        jdbc.update("""
-                UPDATE users SET totp_secret_encrypted = NULL, totp_enabled = FALSE, totp_last_step = NULL
-                WHERE id = ?
-                """, userId);
+    public boolean disable(Long userId, byte[] activeSecret, long step) {
+        return jdbc.update("""
+                UPDATE users SET totp_secret_encrypted = NULL, totp_enabled = FALSE, totp_last_step = NULL,
+                                 totp_pending_secret_encrypted = NULL, totp_pending_expires_at = NULL
+                WHERE id = ? AND totp_enabled AND totp_secret_encrypted = ?
+                  AND (totp_last_step IS NULL OR totp_last_step < ?)
+                """, userId, activeSecret, step) == 1;
     }
 }
