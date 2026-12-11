@@ -9,12 +9,14 @@ import org.springframework.boot.security.autoconfigure.actuate.web.servlet.Endpo
 import org.springframework.context.annotation.*;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpHeaders;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.context.NullSecurityContextRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.cors.*;
 import org.springframework.web.filter.CorsFilter;
 import java.time.Clock;
@@ -34,7 +36,7 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain apiSecurity(HttpSecurity http, JwtService jwt, CurrentUserLoader users,
-            ApiErrorWriter errors, AuthRateLimiter limiter,
+            ApiErrorWriter errors, AuthRateLimiter limiter, AuthSessionCookies sessionCookies,
             @Value("${springdoc.api-docs.enabled:false}") boolean docsEnabled,
             @Value("${auth.cors.allowed-origins:}") List<String> allowedOrigins) throws Exception {
         var entryPoint = new JsonAuthenticationEntryPoint(errors);
@@ -60,7 +62,14 @@ public class SecurityConfig {
         var corsFilter = new CorsFilter(corsSource);
         corsFilter.setCorsProcessor(new JsonCorsProcessor(errors));
 
-        http.csrf(csrf -> csrf.disable())
+        var paths = PathPatternRequestMatcher.withDefaults();
+        var refresh = paths.matcher(HttpMethod.POST, "/api/auth/refresh");
+        var logoutRequest = paths.matcher(HttpMethod.POST, "/api/auth/logout");
+        // A standalone Authorization header is explicit. Browsers must prove cookie requests with CSRF.
+        http.csrf(csrf -> csrf.csrfTokenRepository(sessionCookies.csrfRepository())
+                        .requireCsrfProtectionMatcher(request -> refresh.matches(request) || (logoutRequest.matches(request)
+                                && (sessionCookies.refreshToken(request) != null
+                                || request.getHeader(HttpHeaders.AUTHORIZATION) == null))))
                 .cors(corsConfig -> corsConfig.disable())
                 .httpBasic(basic -> basic.disable())
                 .formLogin(form -> form.disable())
@@ -80,10 +89,10 @@ public class SecurityConfig {
                     // Actuator only listens on the loopback management port; the API port never serves it.
                     access.requestMatchers(EndpointRequest.toAnyEndpoint()).permitAll();
                     access.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
-                            "/api/auth/refresh", "/api/auth/verify-email", "/api/auth/resend-verification",
+                            "/api/auth/refresh", "/api/auth/logout", "/api/auth/verify-email", "/api/auth/resend-verification",
                             "/api/auth/forgot-password", "/api/auth/reset-password").permitAll();
+                    access.requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll();
                     access.requestMatchers(HttpMethod.GET, "/api/auth/me").hasAnyRole("USER", "ADMIN", "SUPER_ADMIN");
-                    access.requestMatchers(HttpMethod.POST, "/api/auth/logout").hasAnyRole("USER", "ADMIN", "SUPER_ADMIN");
                     access.requestMatchers(HttpMethod.POST, "/api/auth/2fa/setup", "/api/auth/2fa/enable",
                             "/api/auth/2fa/disable").hasAnyRole("ADMIN", "SUPER_ADMIN");
                     access.requestMatchers(HttpMethod.GET, "/api/trips", "/api/trips/{id}").permitAll();

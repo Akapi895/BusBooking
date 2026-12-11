@@ -22,7 +22,6 @@ public class AuthDtoMapper {
     public LoginResponse login(LoginResult result) {
         var refresh = result.refreshToken();
         return new LoginResponse(result.token().value(), "Bearer", result.token().expiresInSeconds(),
-                refresh == null ? null : refresh.value(),
                 refresh == null ? null : refresh.expiresInSeconds(),
                 user(result.user()));
     }

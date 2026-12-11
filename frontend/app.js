@@ -17,57 +17,91 @@ const STATUS = {
 };
 const chip = (s) => `<span class="chip ${STATUS[s]?.[1] ?? ''}">${esc(STATUS[s]?.[0] ?? s)}</span>`;
 
-// Demo only: token in sessionStorage is readable by any script on the page.
+// Only the access token is available to JavaScript.
+if (sessionStorage.getItem('refreshToken')) sessionStorage.removeItem('token');
+sessionStorage.removeItem('refreshToken');
 let token = sessionStorage.getItem('token');
-let refreshToken = sessionStorage.getItem('refreshToken');
 let refreshInFlight = null;
+let logoutInFlight = null;
 let me = null;
 let serverTime = null;
 const API = (window.BUSBOOKING_API || '') + '/api';
 
-async function tryRefresh() {
-  if (!refreshToken) return false;
+function withSessionLock(action) {
+  const locks = globalThis.navigator?.locks;
+  return locks ? locks.request('busbooking-session', action) : Promise.resolve().then(action);
+}
+
+async function sessionRequest(action) {
+  const csrf = await fetch(API + '/auth/csrf', { credentials: 'same-origin', cache: 'no-store' });
+  if (!csrf.ok) throw requestError(csrf, await csrf.json().catch(() => null));
+  const { token: csrfToken } = await csrf.json();
+  return fetch(API + '/auth/' + action, {
+    method: 'POST', credentials: 'same-origin', headers: { 'X-XSRF-TOKEN': csrfToken },
+  });
+}
+
+function accessSubject(jwt) {
+  try {
+    const payload = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(payload)).sub ?? null;
+  } catch { return null; }
+}
+
+function tryRefresh(previousToken) {
+  if (!token || logoutInFlight) return false;
+  const subject = accessSubject(previousToken);
+  if (previousToken !== token) return subject !== null && subject === accessSubject(token);
   if (!refreshInFlight) {
-    const rt = refreshToken;
-    refreshInFlight = fetch(API + '/auth/refresh', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: rt }),
-    }).then(async (r) => {
-      if (!r.ok) return false;
-      const d = await r.json().catch(() => null);
-      if (!d?.token) return false;
-      token = d.token;
-      sessionStorage.setItem('token', token);
-      if (d.refreshToken) {
-        refreshToken = d.refreshToken;
-        sessionStorage.setItem('refreshToken', refreshToken);
+    refreshInFlight = withSessionLock(async () => {
+      if (token !== previousToken || logoutInFlight) return false;
+      const response = await sessionRequest('refresh');
+      const data = await response.json().catch(() => null);
+      if (token !== previousToken || logoutInFlight) return false;
+      // Another tab can log into a different account while this tab still holds its original access token.
+      if (response.status === 401 || (response.ok && data?.token && subject !== accessSubject(data.token))) {
+        clearSession();
+        return false;
       }
+      if (!response.ok || !data?.token) throw requestError(response, data);
+      token = data.token;
+      sessionStorage.setItem('token', token);
       return true;
-    }).catch(() => false).finally(() => { refreshInFlight = null; });
+    }).finally(() => { refreshInFlight = null; });
   }
   return refreshInFlight;
 }
 
+function requestError(response, data) {
+  const details = data?.details ? ' (' + Object.values(data.details).join('; ') + ')' : '';
+  const error = new Error((data?.message || response.statusText || 'Request failed') + details);
+  error.status = response.status;
+  error.code = data?.error ?? null;
+  return error;
+}
+
 async function api(path, { method = 'GET', body, idempotencyKey, _retried = false } = {}) {
+  const login = path === '/auth/login';
+  const guestAuth = login || ['/auth/register', '/auth/verify-email', '/auth/resend-verification',
+    '/auth/forgot-password', '/auth/reset-password'].includes(path);
+  const sentToken = guestAuth ? null : token;
   const headers = {};
   if (body) headers['Content-Type'] = 'application/json';
-  if (token) headers.Authorization = 'Bearer ' + token;
+  if (sentToken) headers.Authorization = 'Bearer ' + sentToken;
   if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
-  const res = await fetch(API + path, { method, headers, body: body && JSON.stringify(body) });
+  const send = () => fetch(API + path, {
+    method, headers, body: body && JSON.stringify(body), credentials: login ? 'same-origin' : 'omit',
+  });
+  const res = await (login ? withSessionLock(send) : send());
   const date = Date.parse(res.headers.get('Date'));
   if (Number.isFinite(date)) serverTime = { date, receivedAt: performance.now() };
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
-    if (res.status === 401 && token && !_retried && path !== '/auth/refresh' && await tryRefresh()) {
+    if (res.status === 401 && sentToken && !_retried && await tryRefresh(sentToken)) {
       return api(path, { method, body, idempotencyKey, _retried: true });
     }
-    if (res.status === 401 && token) logout();
-    const details = data?.details ? ' (' + Object.values(data.details).join('; ') + ')' : '';
-    const err = new Error((data?.message || res.statusText || 'Request failed') + details);
-    err.status = res.status;
-    err.code = data?.error ?? null;
-    throw err;
+    if (res.status === 401 && _retried && token === sentToken) clearSession();
+    throw requestError(res, data);
   }
   return data;
 }
@@ -124,25 +158,44 @@ document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('clic
 
 async function refreshUser() {
   me = token ? await api('/auth/me').catch(() => null) : null;
-  document.querySelectorAll('.auth-only').forEach((el) => (el.hidden = !me));
-  document.querySelectorAll('.guest-only').forEach((el) => (el.hidden = !!me));
-  $('#who').textContent = me ? me.fullName : '';
+  renderSession();
   return me;
 }
 
-function logout() {
-  const old = token;
+function renderSession() {
+  document.querySelectorAll('.auth-only').forEach((el) => (el.hidden = !me));
+  document.querySelectorAll('.guest-only').forEach((el) => (el.hidden = !!me));
+  $('#who').textContent = me ? me.fullName : '';
+}
+
+function clearSession() {
   token = null;
-  refreshToken = null;
+  me = null;
   pendingBooking = null;
   resumeTrip = null;
   bookingPage = 0;
   sessionStorage.removeItem('token');
-  sessionStorage.removeItem('refreshToken');
-  // Revoke server-side too; plain fetch so a 401 here cannot loop back into logout().
-  if (old) fetch(API + '/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + old } }).catch(() => {});
-  refreshUser();
-  show('search');
+  renderSession();
+}
+
+function logout() {
+  if (!logoutInFlight) {
+    const button = $('#logout');
+    button.disabled = true;
+    logoutInFlight = (async () => {
+      await refreshInFlight?.catch(() => {});
+      await withSessionLock(async () => {
+        const response = await sessionRequest('logout');
+        if (!response.ok) throw requestError(response, await response.json().catch(() => null));
+        clearSession();
+        show('search');
+      });
+    })().catch(() => toast('Không thể đăng xuất. Vui lòng thử lại.', true)).finally(() => {
+      logoutInFlight = null;
+      button.disabled = false;
+    });
+  }
+  return logoutInFlight;
 }
 $('#logout').addEventListener('click', logout);
 
@@ -559,21 +612,13 @@ onSubmit($('#password-form'), async (d, form) => {
   const email = me?.email ?? '';
   await api('/users/me/password', { method: 'PUT', body: { currentPassword: d.currentPassword, newPassword: d.newPassword } });
   form.reset();
-  token = null;
-  refreshToken = null;
-  sessionStorage.removeItem('token');
-  sessionStorage.removeItem('refreshToken');
-  await refreshUser();
+  clearSession();
   showAuth('login', { email, notice: 'Đã đổi mật khẩu. Vui lòng đăng nhập lại bằng mật khẩu mới.' });
 });
 
 async function completeLogin(res, form) {
   token = res.token;
   sessionStorage.setItem('token', token);
-  if (res.refreshToken) {
-    refreshToken = res.refreshToken;
-    sessionStorage.setItem('refreshToken', refreshToken);
-  }
   form.reset();
   await refreshUser();
   toast(`Xin chào, ${me?.fullName ?? ''}`);

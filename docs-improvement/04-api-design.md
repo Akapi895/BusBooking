@@ -30,7 +30,7 @@ Hệ thống có **38 endpoint** REST.
 | 4 | POST | `/api/auth/resend-verification` | Authentication | Public | Gửi lại OTP xác minh |
 | 5 | POST | `/api/auth/forgot-password` | Authentication | Public | Gửi mã đặt lại mật khẩu |
 | 6 | POST | `/api/auth/reset-password` | Authentication | Public | Đặt lại mật khẩu bằng mã |
-| 7 | POST | `/api/auth/logout` | Authentication | Đăng nhập | Thu hồi mọi JWT đã cấp |
+| 7 | POST | `/api/auth/logout` | Authentication | Cookie + CSRF hoặc Bearer | Thu hồi phiên của tài khoản |
 | 8 | GET | `/api/auth/me` | Authentication | Đăng nhập | Thông tin tài khoản hiện tại |
 | 9 | GET | `/api/users/me` | User Profile | Đăng nhập | Xem profile |
 | 10 | PUT | `/api/users/me` | User Profile | Đăng nhập | Sửa họ tên, điện thoại |
@@ -71,9 +71,11 @@ Hệ thống có **38 endpoint** REST.
 | API | Đầu vào / ý nghĩa | Thành công |
 |---|---|---|
 | `POST /api/auth/register` | Bắt buộc `fullName`, `email`, `password`, `phone`; đăng ký tài khoản USER, chưa xác minh email | `201`, thông tin người dùng an toàn; **không trả JWT/OTP** |
-| `POST /api/auth/login` | Bắt buộc `email`, `password` (tùy chọn `totpCode` 6 số nếu admin bật 2FA); đúng mật khẩu nhưng chưa xác minh email trả `403 EMAIL_NOT_VERIFIED`; đúng mật khẩu nhưng thiếu mã 2FA trả `403 TOTP_REQUIRED` | `200`, `LoginResponse` gồm `token`, `tokenType`, `expiresIn` (giây), `refreshToken`, `refreshExpiresIn`, `user` |
+| `POST /api/auth/login` | JSON gồm `email`, `password` và `totpCode` 6 số nếu admin bật 2FA. Thiếu kích hoạt email hoặc mã 2FA trả `403 EMAIL_NOT_VERIFIED` hoặc `403 TOTP_REQUIRED` tương ứng | `200`, JSON gồm `token`, `tokenType`, `expiresIn` (giây), `refreshExpiresIn`, `user`. Refresh token nằm trong `Set-Cookie` với `HttpOnly` và `SameSite=Strict`. Production bật `Secure` |
+| `GET /api/auth/csrf` | Gọi từ cùng origin và lưu cookie CSRF do máy chủ cấp | `200`, JSON `{ "token": "…" }` dành cho header `X-XSRF-TOKEN`. Phản hồi có `Cache-Control: no-store` |
+| `POST /api/auth/refresh` | Refresh cookie, CSRF cookie và header `X-XSRF-TOKEN`. Body rỗng | `200`, trả access JWT mới và xoay refresh cookie theo hạn phiên ban đầu. Trả `403` nếu CSRF thiếu hoặc sai, `401` nếu refresh token đã mất hiệu lực |
 | `GET /api/auth/me` | JWT trong header | `200`, `CurrentUserResponse`: `id`, `fullName`, `email`, `phone`, `role`, `emailVerified` |
-| `POST /api/auth/logout` | JWT trong header | `204`; tăng `token_version`, mọi token cấp trước đó trả `401` |
+| `POST /api/auth/logout` | Trình duyệt gửi refresh cookie, CSRF cookie và `X-XSRF-TOKEN`. API client có thể gửi Bearer JWT nếu không dùng cookie | `204`, xóa refresh cookie và thu hồi các access token lẫn refresh token của tài khoản. CSRF thiếu hoặc sai với luồng cookie trả `403` |
 | `PUT /api/users/me/password` | JWT; `currentPassword`, `newPassword` | `204`; sai mật khẩu hiện tại trả `400`; tăng `token_version`, mọi token cũ (kể cả token đang dùng) trả `401`; giới hạn theo tài khoản như login |
 | `POST /api/auth/forgot-password` | Public; `email` | `202` với cùng thông điệp cho mọi email; chỉ tài khoản ACTIVE đã xác minh nhận mã 6 số (hạn 10 phút, chờ 60 giây giữa hai lần gửi) |
 | `POST /api/auth/reset-password` | Public; `email`, `code`, `newPassword` | `204`; mã sai/hết hạn/quá 5 lần trả `400 INVALID_VERIFICATION_CODE`; mã dùng một lần, tăng `token_version` |

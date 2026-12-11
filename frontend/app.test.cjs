@@ -10,7 +10,7 @@ const booking = {
   status: 'HELD', bookedAt: '2026-12-01T10:00:00', holdExpiresAt: '2026-12-01T10:10:00',
 };
 
-async function page(apiOrigin = '', hostname = 'localhost') {
+async function page(apiOrigin = '', hostname = 'localhost', stored = []) {
   const elements = new Map();
   const demoNotes = [{ hidden: true }, { hidden: true }];
   const navButtons = ['search', 'bookings', 'account', 'stress'].map((view) => {
@@ -23,7 +23,7 @@ async function page(apiOrigin = '', hostname = 'localhost') {
       getAttribute(k) { return attrs.get(k); },
     };
   });
-  const storage = new Map();
+  const storage = new Map(stored);
   const intervals = new Map();
   const requests = [];
   let elapsed = 0;
@@ -48,7 +48,7 @@ async function page(apiOrigin = '', hostname = 'localhost') {
   };
   class ClientDate extends Date { static now() { return wallTime; } }
   const context = vm.createContext({
-    Date: ClientDate, performance: { now: () => elapsed }, crypto: require('node:crypto').webcrypto,
+    Date: ClientDate, atob, performance: { now: () => elapsed }, crypto: require('node:crypto').webcrypto,
     document: {
       querySelector: element,
       querySelectorAll: (s) => (s === '.demo-note' ? demoNotes : s === 'nav [data-view]' ? navButtons : []),
@@ -352,7 +352,7 @@ test('login omits 2FA field on step 1 and completes 2-step flow on 403 TOTP_REQU
           json: async () => ({ error: 'UNAUTHORIZED', message: 'Authentication is required' }),
         };
       }
-      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ token: 'jwt-2fa', refreshToken: 'rt-2fa' }) };
+      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ token: 'jwt-2fa' }) };
     }
     if (url.endsWith('/auth/me')) {
       return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ fullName: 'Admin', email: 'admin@example.com' }) };
@@ -410,9 +410,8 @@ test('leaving 2FA step clears pending login credentials from memory', async () =
 
 test('profile update refreshes displayed name and password change revokes local session', async () => {
   const p = await page();
-  p.run("token = 'jwt-1'; refreshToken = 'rt-1'; me = { email: 'u@example.com', fullName: 'Old Name', phone: '0901111111' }");
+  p.run("token = 'jwt-1'; me = { email: 'u@example.com', fullName: 'Old Name', phone: '0901111111' }");
   p.storage.set('token', 'jwt-1');
-  p.storage.set('refreshToken', 'rt-1');
   p.handleFetch(async (url, opts) => {
     if (url.endsWith('/users/me') && opts.method === 'PUT') {
       return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ email: 'u@example.com', fullName: 'New Name', phone: '0902222222' }) };
@@ -433,9 +432,75 @@ test('profile update refreshes displayed name and password change revokes local 
   pwForm.values = { currentPassword: 'old-password', newPassword: 'new-password-123' };
   await pwForm.listeners.get('submit')({ preventDefault() {} });
   assert.equal(p.storage.get('token'), undefined);
-  assert.equal(p.storage.get('refreshToken'), undefined);
   assert.equal(p.element('#view-auth').hidden, false);
   assert.equal(p.element('#login-form').hidden, false);
+});
+
+const accessFixture = (subject, signature) => `e30.${Buffer.from(JSON.stringify({ sub: subject })).toString('base64url')}.${signature}`;
+const sessionResponse = (status, data) => ({
+  status, ok: status < 400, headers: new Headers({ Date: serverDate }), json: async () => data,
+});
+
+test('clears credentials stored by the old browser implementation', async () => {
+  const p = await page('', 'localhost', [['token', 'old-access'], ['refreshToken', 'old-refresh']]);
+  assert.equal(p.storage.has('refreshToken'), false);
+  assert.equal(p.storage.has('token'), false);
+  assert.equal(p.requests.some(({ url }) => url.endsWith('/auth/refresh')), false);
+});
+
+test('concurrent 401s share one cookie and CSRF refresh before retrying', async () => {
+  const expired = accessFixture('42', 'expired');
+  const next = accessFixture('42', 'new');
+  const p = await page();
+  p.run(`token = ${JSON.stringify(expired)}`);
+  p.handleFetch(async (url, options) => {
+    if (url.endsWith('/auth/csrf')) return sessionResponse(200, { token: 'csrf-proof' });
+    if (url.endsWith('/auth/refresh')) return sessionResponse(200, { token: next });
+    return options.headers.Authorization === 'Bearer ' + next ? sessionResponse(200, { id: 42 }) : sessionResponse(401);
+  });
+
+  const replies = await p.run("Promise.all([api('/auth/me'), api('/users/me')])");
+  assert.deepEqual([...replies].map((reply) => reply.id), [42, 42]);
+  const refreshes = p.requests.filter(({ url }) => url.endsWith('/auth/refresh'));
+  assert.equal(refreshes.length, 1);
+  assert.equal(refreshes[0].credentials, 'same-origin');
+  assert.deepEqual({ ...refreshes[0].headers }, { 'X-XSRF-TOKEN': 'csrf-proof' });
+  assert.equal(refreshes[0].body, undefined);
+  assert.equal(p.storage.get('token'), next);
+});
+
+test('never retries an action with access credentials from another account', async () => {
+  const p = await page();
+  p.run(`token = ${JSON.stringify(accessFixture('42', 'expired'))}`);
+  p.handleFetch(async (url) => {
+    if (url.endsWith('/auth/csrf')) return sessionResponse(200, { token: 'csrf-proof' });
+    if (url.endsWith('/auth/refresh')) return sessionResponse(200, { token: accessFixture('31', 'new') });
+    return sessionResponse(401, { message: 'Expired' });
+  });
+  await assert.rejects(p.run("api('/users/me')"), { status: 401 });
+  assert.equal(p.requests.filter(({ url }) => url.endsWith('/users/me')).length, 1);
+  assert.equal(p.run('token'), null);
+});
+
+test('logout retains local login on failure and clears it after cookie logout succeeds', async () => {
+  const p = await page();
+  p.run("token = 'expired-access'; sessionStorage.setItem('token', token)");
+  let logoutStatus = 403;
+  p.handleFetch(async (url) => {
+    if (url.endsWith('/auth/csrf')) return sessionResponse(200, { token: 'csrf-proof' });
+    if (url.endsWith('/auth/logout')) return sessionResponse(logoutStatus);
+    return sessionResponse(200, []);
+  });
+
+  await p.run('logout()');
+  assert.equal(p.storage.get('token'), 'expired-access');
+  assert.match(p.element('#toast').textContent, /thử lại/);
+  logoutStatus = 204;
+  await p.run('logout()');
+  assert.equal(p.storage.has('token'), false);
+  const request = p.requests.filter(({ url }) => url.endsWith('/auth/logout')).at(-1);
+  assert.equal(request.credentials, 'same-origin');
+  assert.deepEqual({ ...request.headers }, { 'X-XSRF-TOKEN': 'csrf-proof' });
 });
 
 test('login screen hides static verify link and redirects to verify form on 403 EMAIL_NOT_VERIFIED', async () => {
