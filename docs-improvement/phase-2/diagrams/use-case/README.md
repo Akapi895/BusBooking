@@ -1,13 +1,12 @@
 # Use Case Diagram
 
-Use case của 4 actor (`Guest`, `USER`, `ADMIN`, `SUPER_ADMIN`) trên 42 REST endpoint theo `SecurityConfig` và [API Design](../../../04-api-design.md).
+Use case của 3 actor (`Guest`, `USER`, `ADMIN`) trên 42 REST endpoint theo `SecurityConfig` và [API Design](../../../04-api-design.md).
 
 ```mermaid
 flowchart LR
     guest["Guest"]
     user["USER (Passenger)"]
     admin["ADMIN"]
-    super_admin["SUPER_ADMIN"]
 
     subgraph system["BusBooking System"]
         locations(("Browse locations"))
@@ -28,7 +27,7 @@ flowchart LR
         manage_routes(("Manage locations & routes"))
         manage_trips(("Manage & cancel trips"))
         admin_bookings(("Inspect bookings & refund"))
-        manage_roles(("Manage user roles"))
+        dashboard(("Admin Dashboard"))
     end
 
     guest --> locations
@@ -63,9 +62,8 @@ flowchart LR
     admin --> manage_routes
     admin --> manage_trips
     admin --> admin_bookings
+    admin --> dashboard
 
-    super_admin -.->|inherits ADMIN| admin
-    super_admin --> manage_roles
 
     hold -.->|includes JWT & USER role| login
     confirm -.->|includes JWT & ownership/admin| login
@@ -73,10 +71,11 @@ flowchart LR
     manage_trips -.->|includes ADMIN role| login
     totp -.->|includes ADMIN role| login
     admin_bookings -.->|includes ADMIN role| login
-    manage_roles -.->|includes SUPER_ADMIN role| login
 ```
 
 ## Source
 
 - [`use-case.mmd`](use-case.mmd) (Mermaid)
 - [`use-case.puml`](use-case.puml) (PlantUML)
+
+Không có use case cấp quyền qua HTTP. ADMIN provisioning là thao tác operator opt-in ngoài frontend; không phải role thứ ba.

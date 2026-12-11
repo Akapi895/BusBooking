@@ -1,3 +1,13 @@
+# Current V30 — ADMIN / USER và Admin Frontend
+
+Ngày cập nhật: 11/12/2026. Runtime chỉ còn ADMIN và USER; V30 chuyển legacy accounts và thu hồi session tương ứng. Role-granting API đã gỡ, provisioning ADMIN là operator opt-in. Hai UI dùng shared auth/API client, một Nginx. Specification hiện có 42 business operations và 13 application tables.
+
+Kết quả kiểm thử và giới hạn hiện tại: [admin-console-verification.md](admin-console-verification.md). Hướng dẫn local/provisioning: [06-running-guide.md](../06-running-guide.md).
+
+**Phần bên dưới được giữ nguyên như báo cáo lịch sử trước V30.** Các role names, counts, compliance labels và benchmark results trong phần đó chỉ áp dụng snapshot cũ; không phải claims runtime/certification hoặc kết quả đo mới. Không dùng benchmark cũ để khẳng định current performance. Current refresh expiry là sliding, TOTP optional và tokens còn ở sessionStorage; provisioning không có HTTP role grant.
+
+---
+
 # Báo cáo kiểm chứng Phase 2
 
 Baseline: `dev` (`919bcef`) → Phase 2 (`e43c7c5`, hiện tại `V1`–`V29`) · Stack: Java 21, PostgreSQL 16, Redis 7, Nginx, Mailpit · Tiêu chí & raw data: [`ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md), [`phase2-before-after.json`](../../load-tests/results/phase2-before-after.json), [`soak/`](../../load-tests/results/soak/)

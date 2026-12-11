@@ -3,7 +3,7 @@ const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const vm = require('node:vm');
 
-const source = readFileSync(`${__dirname}/app.js`, 'utf8');
+const source = ['shared/ui.js', 'shared/api.js', 'app.js'].map((file) => readFileSync(`${__dirname}/${file}`, 'utf8')).join('\n');
 const serverDate = 'Tue, 01 Dec 2026 03:05:00 GMT';
 const booking = {
   id: 7, bookingCode: 'BK-7', tripId: 1, quantity: 2, totalAmount: 200000,
@@ -60,7 +60,7 @@ async function page(apiOrigin = '', hostname = 'localhost', initialStorage = {},
       setItem: (k, v) => storage.set(k, String(v)),
       removeItem: (k) => storage.delete(k),
     },
-    window: { BUSBOOKING_API: apiOrigin, location: { hostname }, scrollTo() {} },
+    window: { BUSBOOKING_API: apiOrigin, location: { hostname, replace(url) { this.href = url; } }, scrollTo() {} },
     FormData: class { constructor(form) { this.form = form; } [Symbol.iterator]() { return Object.entries(this.form.values)[Symbol.iterator](); } },
     URLSearchParams, Uint8Array, setTimeout: () => ++nextId, clearTimeout() {},
     setInterval: (fn) => { intervals.set(++nextId, fn); return nextId; },
@@ -413,7 +413,7 @@ test('leaving 2FA step clears pending login credentials from memory', async () =
 
 test('profile update refreshes displayed name and password change revokes local session', async () => {
   const p = await page();
-  p.run("token = 'jwt-1'; refreshToken = 'rt-1'; me = { email: 'u@example.com', fullName: 'Old Name', phone: '0901111111' }");
+  p.run("session.token = 'jwt-1'; refreshToken = 'rt-1'; me = { email: 'u@example.com', fullName: 'Old Name', phone: '0901111111' }");
   p.storage.set('token', 'jwt-1');
   p.storage.set('refreshToken', 'rt-1');
   p.handleFetch(async (url, opts) => {
@@ -513,7 +513,7 @@ test('X only closes the dialog; the hold and timer survive dismissal', async () 
 
 test('reopening reads the existing booking and absolute deadline without posting a hold', async () => {
   const p = await page();
-  p.run("token = 'jwt-1'");
+  p.run("session.token = 'jwt-1'");
   p.hold();
   p.element('#book-close').listeners.get('click')();
   p.advance(60000);
@@ -554,7 +554,7 @@ test('F5 restores active holds from backend, keeps history consistent and never 
 
 test('backend expiry removes the active hold and refreshes trip and booking views', async () => {
   const p = await page();
-  p.run("token = 'jwt';");
+  p.run("session.token = 'jwt';");
   p.hold();
   p.advance(300000);
   assert.equal(p.element('#hold-confirm').disabled, true);
@@ -656,7 +656,7 @@ for (const [formId, inputId, field] of [['register', 'reg-password', 'password']
 
 test('a stale restoration response cannot erase a newly created hold', async () => {
   const p = await page();
-  p.run("token = 'jwt'");
+  p.run("session.token = 'jwt'");
   let release;
   p.handleFetch(async () => new Promise((resolve) => { release = () => resolve(pagedResponse([])); }));
   const restoring = p.run('refreshHolds()');
@@ -670,7 +670,7 @@ test('a stale restoration response cannot erase a newly created hold', async () 
 
 test('closing while a hold GET is pending does not reopen the modal', async () => {
   const p = await page();
-  p.run("token = 'jwt'");
+  p.run("session.token = 'jwt'");
   p.hold();
   let release;
   p.handleFetch(async (url) => {

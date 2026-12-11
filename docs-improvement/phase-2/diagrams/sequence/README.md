@@ -75,7 +75,7 @@ sequenceDiagram
 
     Passenger->>FE: Confirm booking before holdExpiresAt
     FE->>Sec: POST /api/bookings/{bookingId}/confirm<br/>Bearer JWT
-    Sec-->>API: Authenticated principal (USER / ADMIN / SUPER_ADMIN)
+    Sec-->>API: Authenticated principal (USER / ADMIN)
     API->>Service: confirm(userId, isAdmin, bookingId)
     Service->>Repo: findByIdForUpdate(bookingId) & verifyAccess
     Repo->>DB: SELECT booking FOR UPDATE
@@ -105,3 +105,40 @@ sequenceDiagram
 
 - [`api-sequence.mmd`](api-sequence.mmd) (Mermaid)
 - [`api-sequence.puml`](api-sequence.puml) (PlantUML)
+
+## Authentication / authorization hiện hành
+
+Sources: [auth-sequence.mmd](auth-sequence.mmd), [auth-sequence.puml](auth-sequence.puml). Refresh operations hiện chưa có một encompassing service transaction; diagram mô tả thứ tự, không khẳng định atomicity xuyên các adapters.
+
+```mermaid
+sequenceDiagram
+    actor Person
+    participant UI as Shared Login / USER / ADMIN UI
+    participant Auth as AuthController + AuthService
+    participant DB as PostgreSQL roles / users / refresh_tokens
+    Person->>UI: Email / password, TOTP if enabled
+    UI->>Auth: POST /api/auth/login
+    Auth->>DB: Active / verified account, password, ADMIN TOTP state
+    alt ADMIN factor enabled but code missing
+        Auth-->>UI: 403 TOTP_REQUIRED
+        UI-->>Person: Request authenticator code
+    else Valid credentials and required factor
+        Auth->>DB: Save hashed refresh token
+        Auth-->>UI: Access JWT + refresh token + current user
+        UI->>Auth: GET /api/auth/me
+        Auth->>DB: Current role / status / verified / token_version
+        Auth-->>UI: Current principal
+        alt ADMIN
+            UI-->>Person: admin.html Dashboard
+        else USER
+            UI-->>Person: Search and booking
+        end
+    end
+    Note over UI,DB: Direct Admin URL is gated; backend authorizes every protected request
+    UI->>Auth: POST /api/auth/refresh after access expiry
+    Auth->>DB: Consume hashed token; check version; save rotated successor
+    Auth-->>UI: Rotated session or 401
+    UI->>Auth: POST /api/auth/logout
+    Auth->>DB: Increment token version and revoke refresh tokens
+    UI-->>Person: Clear session, return shared login
+```

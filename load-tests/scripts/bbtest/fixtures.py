@@ -19,7 +19,7 @@ class Fixtures:
         with self.rt.connect() as conn:
             roles = dict(conn.execute("SELECT name,id FROM roles").fetchall())
             principals = {}
-            for role in ("SUPER_ADMIN", "ADMIN", "USER"):
+            for role in ("ADMIN", "USER"):
                 email = role.lower() + "@acceptance.example"
                 uid = conn.execute("INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified) "
                     "VALUES(%s,%s,%s,'0901234567',%s,'ACTIVE',true) RETURNING id",

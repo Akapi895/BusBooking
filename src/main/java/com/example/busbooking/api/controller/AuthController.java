@@ -92,6 +92,7 @@ public class AuthController {
 
     @PostMapping("/refresh")
     @Operation(summary = "Exchange a valid refresh token for a new access token and rotated refresh token")
+    @ApiResponse(responseCode = "200", description = "Success", content = @Content(schema = @Schema(implementation = LoginResponse.class)))
     public ResponseEntity<LoginResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
         try {
             var result = auth.refresh(request.refreshToken());
@@ -158,15 +159,27 @@ public class AuthController {
     @GetMapping("/me")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Read the current authenticated account")
+    @ApiResponse(responseCode = "200", description = "Success", content = @Content(schema = @Schema(implementation = CurrentUserResponse.class)))
     public ResponseEntity<CurrentUserResponse> me(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(mapper.currentUser(auth.currentUser(principal.userId())));
     }
 
+    @GetMapping("/2fa")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Read the current ADMIN authenticator status")
+    @ApiResponse(responseCode = "200", description = "Success", content = @Content(schema = @Schema(implementation = TotpService.Status.class)))
+    public ResponseEntity<com.example.busbooking.business.service.TotpService.Status> totpStatus(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(totp.status(principal.userId()));
+    }
+
     @PostMapping("/2fa/setup")
     @SecurityRequirement(name = "bearerAuth")
-    @Operation(summary = "Initialize TOTP 2FA secret for an ADMIN or SUPER_ADMIN account")
+    @Operation(summary = "Initialize TOTP 2FA secret for an ADMIN account")
+    @ApiResponse(responseCode = "200", description = "Success", content = @Content(schema = @Schema(implementation = TotpSetupResponse.class)))
     public ResponseEntity<TotpSetupResponse> setupTotp(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
+        throttleTotp(principal.userId());
         var result = totp.setup(principal.userId());
         AUDIT.info("event=totp_setup userId={}", principal.userId());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -176,9 +189,10 @@ public class AuthController {
     @PostMapping("/2fa/enable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @SecurityRequirement(name = "bearerAuth")
-    @Operation(summary = "Verify TOTP code and enable 2FA for an ADMIN or SUPER_ADMIN account")
+    @Operation(summary = "Verify TOTP code and enable 2FA for an ADMIN account")
     public ResponseEntity<Void> enableTotp(@AuthenticationPrincipal AuthenticatedPrincipal principal,
                                            @Valid @RequestBody TotpEnableRequest request) {
+        throttleTotp(principal.userId());
         totp.enable(principal.userId(), request.code());
         AUDIT.info("event=totp_enabled userId={}", principal.userId());
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
@@ -187,12 +201,18 @@ public class AuthController {
     @PostMapping("/2fa/disable")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @SecurityRequirement(name = "bearerAuth")
-    @Operation(summary = "Disable TOTP 2FA for an ADMIN or SUPER_ADMIN account")
+    @Operation(summary = "Disable TOTP 2FA for an ADMIN account")
     public ResponseEntity<Void> disableTotp(@AuthenticationPrincipal AuthenticatedPrincipal principal,
                                             @Valid @RequestBody TotpDisableRequest request) {
+        throttleTotp(principal.userId());
         totp.disable(principal.userId(), request.currentPassword(), request.code());
         AUDIT.info("event=totp_disabled userId={}", principal.userId());
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    private void throttleTotp(Long userId) {
+        var decision = limiter.consume("totp:" + userId, AuthRateLimitProperties.LOGIN_ACCOUNT);
+        if (!decision.allowed()) { throw new LoginThrottledException(decision.retryAfterSeconds()); }
     }
 
     // The per-IP filter cannot stop one account being guessed from many addresses.

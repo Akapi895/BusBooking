@@ -149,7 +149,7 @@ def build(root):
               and s["stats"].get("completed_rps") is not None]
     max_vu = max([s["vu"] for s in usable] + [1])
     max_rps = max([s["stats"]["completed_rps"] for s in usable] + [1])
-    colors = {"read": "#2563eb", "write": "#dc2626", "mixed": "#059669", "hotspot": "#9333ea"}
+    colors = {"read": "#2563eb", "write": "#dc2626", "mixed": "#059669", "hotspot": "#9333ea", "open-write": "#d97706"}
     for stage in usable:
         x = 60 + stage["vu"] / max_vu * 830
         y = 430 - stage["stats"]["completed_rps"] / max_rps * 360

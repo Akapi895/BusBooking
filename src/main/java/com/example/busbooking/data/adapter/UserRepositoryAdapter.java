@@ -5,9 +5,7 @@ import com.example.busbooking.data.entity.UserEntity;
 import com.example.busbooking.data.mapper.UserPersistenceMapper;
 import com.example.busbooking.data.repository.SpringDataUserRepository;
 import com.example.busbooking.domain.model.User;
-import com.example.busbooking.domain.enums.RoleName;
 import com.example.busbooking.domain.enums.UserStatus;
-import com.example.busbooking.domain.exception.SuperAdminAlreadyExistsException;
 import com.example.busbooking.domain.exception.DuplicateEmailException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -64,11 +62,6 @@ public class UserRepositoryAdapter implements UserRepository {
     }
 
     @Override
-    public Optional<User> findSuperAdmin() {
-        return repository.findByRole_Name(RoleName.SUPER_ADMIN).map(mapper::toDomain);
-    }
-
-    @Override
     @Transactional
     public Optional<User> updateProfile(Long userId, String fullName, String phone) {
         if (repository.updateProfile(userId, fullName, phone, UserStatus.ACTIVE) == 0) {
@@ -92,11 +85,7 @@ public class UserRepositoryAdapter implements UserRepository {
                         && "uk_users_email".equals(constraint.getConstraintName())) {
                     throw new DuplicateEmailException();
                 }
-                if (cause instanceof ConstraintViolationException constraint
-                        && "23505".equals(constraint.getSQLState())
-                        && "uk_users_single_super_admin".equals(constraint.getConstraintName())) {
-                    throw new SuperAdminAlreadyExistsException();
-                }
+
             }
             throw exception;
         }

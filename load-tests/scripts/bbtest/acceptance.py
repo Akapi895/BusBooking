@@ -118,12 +118,13 @@ class Acceptance:
     def auth(self):
         email = secrets.token_hex(8) + "@acceptance.example"
         self.registration(email)
-        self.request("POST", "/api/auth/login", None, {"email": email, "password": self.fx.password}, 401)
+        self.request("POST", "/api/auth/login", None, {"email": email, "password": self.fx.password}, 403)
         self.registration(email, 202)
         code = self.otp(email)
         self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": code}, 204)
         self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": code}, 400)
         _, login = self.request("POST", "/api/auth/login", None, {"email": email, "password": self.fx.password}, 200)
+        _, login = self.request("POST", "/api/auth/refresh", None, {"refreshToken": login["refreshToken"]}, 200)
         me = requests.get(self.rt.url + "/api/auth/me", headers={"Authorization": "Bearer " + login["token"]}, timeout=10)
         assert me.status_code == 200 and me.json()["email"] == email
         self.request("POST", "/api/auth/resend-verification", None, {"email": email}, 202)
@@ -229,20 +230,33 @@ class Acceptance:
             self.request("GET", "/api/trips?" + query, None, expected=400)
         self.book(t["id"], quantity=0, expected=400)
         self.book(t["id"], who="ADMIN", expected=403)
-        self.book(t["id"], who="SUPER_ADMIN", expected=403)
         self.request("GET", "/api/users/me/bookings", "ADMIN", expected=403)
         for method, path in sorted(ENDPOINTS):
             if path.startswith("/api/admin/"):
                 path = path.replace("{id}", "1")
                 self.request(method, path, None, {} if method != "GET" else None, 401)
                 self.request(method, path, "USER", {} if method != "GET" else None, 403)
+        self.request("GET", "/api/auth/2fa", "USER", expected=403)
+        self.request("GET", "/api/auth/2fa", "ADMIN", expected=200)
+        _, setup = self.request("POST", "/api/auth/2fa/setup", "ADMIN", expected=200)
+        import base64, hashlib, hmac, struct
+        key = base64.b32decode(setup["secret"] + "=" * (-len(setup["secret"]) % 8))
+        step = int(time.time()) // 30
+        def totp(counter):
+            digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+            offset = digest[-1] & 15
+            return f"{(struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7fffffff) % 1000000:06d}"
+        self.request("POST", "/api/auth/2fa/enable", "ADMIN", {"code": totp(step)}, 204)
+        self.request("POST", "/api/auth/2fa/disable", "ADMIN", {"currentPassword": self.fx.password, "code": totp(step + 1)}, 204)
         uid = self.fx.data["users"][1]
         unchanged_token = self.token(uid)
+        for actor in ("ADMIN", "USER"):
+            self.request("PUT", f"/api/admin/users/{uid}/role", actor, {"role": "ADMIN"}, 403)
+        # Operator-side fixture changes, never an HTTP privilege-granting API.
         for role, expected in (("ADMIN", 200), ("USER", 403)):
-            self.request("PUT", f"/api/admin/users/{uid}/role", "SUPER_ADMIN", {"role": role}, 200)
+            with self.rt.connect() as conn:
+                conn.execute("UPDATE users SET role_id=(SELECT id FROM roles WHERE name=%s) WHERE id=%s", (role, uid))
             self.request("GET", "/api/admin/locations", uid, expected=expected, raw_token=unchanged_token)
-        self.request("PUT", f"/api/admin/users/{uid}/role", "ADMIN", {"role": "ADMIN"}, 403)
-        self.request("PUT", f"/api/admin/users/{uid}/role", "SUPER_ADMIN", {"role": "SUPER_ADMIN"}, 400)
         with self.rt.connect() as conn:
             conn.execute("UPDATE users SET status='INACTIVE' WHERE id=%s", (uid,))
         self.request("GET", "/api/auth/me", uid, expected=401, raw_token=unchanged_token)
@@ -255,7 +269,7 @@ class Acceptance:
             status, _ = self.request("POST", "/api/auth/login", None,
                 {"email": "unknown@acceptance.example", "password": self.fx.password}, (401, 429))
             counts[status] += 1
-        assert counts == {401: 10, 429: 1}, "Default per-IP login rate limiter differs"
+        assert counts == {401: 5, 429: 6}, "Default per-IP/per-account login rate limiter differs"
         return dict(counts)
 
     def concurrency(self):
@@ -374,8 +388,8 @@ class Acceptance:
     def otp_races(self):
         self.rt.restart_app()
         email = secrets.token_hex(7) + "@acceptance.example"
-        values, _ = self.burst([lambda: self.registration(email, (201, 409)) for _ in range(2)])
-        assert sorted(v[0] for v in values) == [201, 409]
+        values, _ = self.burst([lambda: self.registration(email, 202) for _ in range(2)])
+        assert sorted(v[0] for v in values) == [202, 202]
         code = self.otp(email)
         values, _ = self.burst([lambda: self.request("POST", "/api/auth/verify-email", None,
             {"email": email, "code": code}) for _ in range(2)])

@@ -1,0 +1,21 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/admin/bookings?page=0&size=20'
+headers:
+  Authorization: 'Bearer {{admin_token}}'
+queryParams:
+  page: '0'
+  size: '20'
+order: 3000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('ADMIN can read bookings', () => pm.response.to.have.status(200));
+      pm.test('Pagination metadata and body agree', () => {
+        const total = Number(pm.response.headers.get('X-Total-Count'));
+        pm.expect(pm.response.headers.get('X-Page')).to.eql('0');
+        pm.expect(pm.response.headers.get('X-Page-Size')).to.eql('20');
+        pm.expect(Number(pm.response.headers.get('X-Total-Pages'))).to.eql(Math.ceil(total / 20));
+        pm.expect(pm.response.json()).to.be.an('array');
+        pm.expect(pm.response.json().length).to.eql(Math.min(total, 20));
+      });

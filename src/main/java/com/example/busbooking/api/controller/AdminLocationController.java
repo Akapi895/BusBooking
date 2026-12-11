@@ -31,6 +31,7 @@ public class AdminLocationController {
     }
 
     @PostMapping
+    @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @Operation(summary = "Create a location")
     public ResponseEntity<LocationResponse> create(@Valid @RequestBody LocationRequest request) {
         LocationResponse response = mapper.toResponse(service.create(request.toCommand()));

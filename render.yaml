@@ -99,6 +99,12 @@ services:
       - type: rewrite
         source: /api/*
         destination: https://busbooking-api-dyfr.onrender.com/api/*
+      - type: rewrite
+        source: /admin
+        destination: /admin.html
+      - type: rewrite
+        source: /admin/
+        destination: /admin.html
       # SPA fallback; rules do not apply to files that exist.
       - type: rewrite
         source: /*

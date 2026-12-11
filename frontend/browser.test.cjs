@@ -11,9 +11,9 @@ async function browserPage(t, { loggedIn = true } = {}) {
   const server = createServer(async (req, res) => {
     try {
       const name = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
-      if (!['index.html', 'app.js', 'config.js', 'style.css'].includes(name)) { res.writeHead(404).end(); return; }
+      if (!['index.html', 'app.js', 'config.js', 'style.css', 'favicon.svg', 'shared/ui.js', 'shared/api.js'].includes(name)) { res.writeHead(404).end(); return; }
       const body = await readFile(join(__dirname, name));
-      res.setHeader('Content-Type', name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html');
+      res.setHeader('Content-Type', name.endsWith('.svg') ? 'image/svg+xml' : name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : 'text/html');
       res.end(body);
     } catch { res.writeHead(500).end(); }
   });
@@ -34,7 +34,7 @@ async function browserPage(t, { loggedIn = true } = {}) {
   await page.route('**/favicon.ico', (route) => route.fulfill({ status: 204 }));
   const state = { now: Date.now(), bookings: [], creates: 0, deletes: 0, confirms: 0, seats: 10, requests: [] };
   const trip = (id) => ({ id, origin: 'Hà Nội', destination: 'Hải Phòng', operatorName: 'Nhà xe kiểm thử', price: 100000, availableSeats: id === 1 ? state.seats : 10, status: 'SCHEDULED', departureTime: '2026-12-20T08:00:00', arrivalTime: '2026-12-20T10:00:00' });
-  const profile = { id: 1, fullName: 'Người dùng kiểm thử', email: 'test@example.com', phone: '0901234567' };
+  const profile = { role: 'USER', id: 1, fullName: 'Người dùng kiểm thử', email: 'test@example.com', phone: '0901234567' };
   const expire = () => {
     for (const b of state.bookings) if (b.status === 'HELD' && Date.parse(b.holdExpiresAt) <= state.now) {
       b.status = 'EXPIRED'; state.seats += b.quantity; b.holdExpiresAt = null;
@@ -184,6 +184,9 @@ test('real browser: validation feedback and responsive views have no horizontal 
     await p.page.locator('#trips [data-book]').first().click();
     await p.page.locator('#book-close').waitFor({ state: 'visible' });
     assert.equal(await p.page.locator('#book-close').isVisible(), true);
+    assert.equal(await p.page.locator('#book-dialog').evaluate((dialog) =>
+      dialog.scrollHeight <= dialog.clientHeight || ['auto', 'scroll'].includes(getComputedStyle(dialog).overflowY)),
+    true, `dialog content must remain scrollable at ${width}x${height}`);
     if (!p.state.creates) {
       await p.page.getByRole('button', { name: 'Giữ chỗ', exact: true }).click();
       await p.page.locator('#book-hold').waitFor({ state: 'visible' });

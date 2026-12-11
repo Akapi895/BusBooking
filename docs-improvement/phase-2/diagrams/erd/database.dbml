@@ -1,11 +1,11 @@
 Project busbooking {
   database_type: 'PostgreSQL'
-  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V29 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
+  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V30 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
 }
 
 Table roles {
   id bigint [pk, increment]
-  name varchar(30) [not null, unique, check: `name IN ('USER', 'ADMIN', 'SUPER_ADMIN')`]
+  name varchar(30) [not null, unique, check: `name IN ('USER', 'ADMIN')`]
 }
 
 Table users {
@@ -14,11 +14,11 @@ Table users {
   email varchar(100) [not null, unique, check: `email = lower(btrim(email)) AND email <> ''`]
   password varchar(255) [not null, check: `btrim(password) <> ''`]
   phone varchar(20) [not null, check: `btrim(phone) <> ''`]
-  role_id bigint [not null, note: 'Partial unique index uk_users_single_super_admin giới hạn tối đa 1 SUPER_ADMIN']
+  role_id bigint [not null, note: 'ADMIN or USER; multiple ADMIN accounts allowed']
   status varchar(20) [not null, default: 'ACTIVE', check: `status IN ('ACTIVE', 'INACTIVE')`]
   email_verified boolean [not null, default: false]
   token_version integer [not null, default: 0, check: `token_version >= 0`, note: 'Tăng khi đăng xuất, đổi hoặc đặt lại mật khẩu để thu hồi JWT cũ']
-  totp_secret_encrypted bytea [note: 'Khóa bí mật TOTP mã hóa AES-256-GCM cho ADMIN/SUPER_ADMIN (V29)']
+  totp_secret_encrypted bytea [note: 'Khóa bí mật TOTP mã hóa AES-256-GCM cho ADMIN (V29)']
   totp_enabled boolean [not null, default: false]
   totp_last_step bigint [note: 'Time-step TOTP gần nhất đã dùng để chống replay (V29)']
   created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]

@@ -33,6 +33,7 @@ public class AdminRouteController {
     }
 
     @PostMapping
+    @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @Operation(summary = "Create an active transport route")
     public ResponseEntity<RouteResponse> create(@Valid @RequestBody CreateRouteRequest request) {
         RouteResponse response = mapper.toResponse(service.create(request.toCommand()));

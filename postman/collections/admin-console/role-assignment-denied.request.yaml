@@ -1,0 +1,14 @@
+$kind: http-request
+method: PUT
+url: '{{base_url}}/api/admin/users/1/role'
+headers:
+  Authorization: 'Bearer {{admin_token}}'
+  Content-Type: application/json
+body:
+  type: json
+  content: '{"role":"ADMIN"}'
+order: 5000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('ADMIN has no HTTP privilege-granting API', () => pm.response.to.have.status(403));

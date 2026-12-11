@@ -7,9 +7,9 @@ public interface TotpRepository {
 
     Optional<TotpState> findByUserId(Long userId);
 
-    void savePendingSecret(Long userId, byte[] encryptedSecret);
+    boolean savePendingSecret(Long userId, byte[] encryptedSecret);
 
-    boolean enable(Long userId, long matchedStep);
+    boolean enable(Long userId, byte[] expectedSecret, long matchedStep);
 
     boolean recordUsedStep(Long userId, long step);
 

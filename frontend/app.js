@@ -17,73 +17,15 @@ const STATUS = {
 };
 const chip = (s) => `<span class="chip ${STATUS[s]?.[1] ?? ''}">${esc(STATUS[s]?.[0] ?? s)}</span>`;
 
-// Demo only: token in sessionStorage is readable by any script on the page.
-let token = sessionStorage.getItem('token');
-let refreshToken = sessionStorage.getItem('refreshToken');
-let refreshInFlight = null;
+// Shared across USER and ADMIN entry points.
+const client = window.BusBooking;
+const session = client.session;
+const api = client.api;
+const apiPage = client.apiPage;
 let me = null;
 let serverTime = null;
-const API = (window.BUSBOOKING_API || '') + '/api';
-
-async function tryRefresh() {
-  if (!refreshToken) return false;
-  if (!refreshInFlight) {
-    const rt = refreshToken;
-    refreshInFlight = fetch(API + '/auth/refresh', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: rt }),
-    }).then(async (r) => {
-      if (!r.ok) return false;
-      const d = await r.json().catch(() => null);
-      if (!d?.token) return false;
-      token = d.token;
-      sessionStorage.setItem('token', token);
-      if (d.refreshToken) {
-        refreshToken = d.refreshToken;
-        sessionStorage.setItem('refreshToken', refreshToken);
-      }
-      return true;
-    }).catch(() => false).finally(() => { refreshInFlight = null; });
-  }
-  return refreshInFlight;
-}
-
-async function api(path, { method = 'GET', body, idempotencyKey, pageInfo = false, _retried = false } = {}) {
-  const headers = {};
-  if (body) headers['Content-Type'] = 'application/json';
-  if (token) headers.Authorization = 'Bearer ' + token;
-  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
-  const res = await fetch(API + path, { method, headers, body: body && JSON.stringify(body) });
-  const date = Date.parse(res.headers.get('Date'));
-  if (Number.isFinite(date)) serverTime = { date, receivedAt: performance.now() };
-  const data = res.status === 204 ? null : await res.json().catch(() => null);
-  if (!res.ok) {
-    if (res.status === 401 && token && !_retried && path !== '/auth/refresh' && await tryRefresh()) {
-      return api(path, { method, body, idempotencyKey, pageInfo, _retried: true });
-    }
-    if (res.status === 401 && token) logout();
-    const details = data?.details ? ' (' + Object.values(data.details).join('; ') + ')' : '';
-    const err = new Error((data?.message || res.statusText || 'Request failed') + details);
-    err.status = res.status;
-    err.code = data?.error ?? null;
-    throw err;
-  }
-  if (pageInfo) {
-    const values = ['X-Page', 'X-Page-Size', 'X-Total-Count', 'X-Total-Pages'].map((name) => res.headers.get(name));
-    if (values.some((value) => value === null || !/^\d+$/.test(value))) {
-      throw new Error('Không đọc được thông tin phân trang. Vui lòng tải lại sau khi máy chủ cập nhật.');
-    }
-    const [page, size, total, totalPages] = values.map(Number);
-    if (![page, size, total, totalPages].every(Number.isSafeInteger) || size < 1 || size > 100 || Math.ceil(total / size) !== totalPages) {
-      throw new Error('Thông tin phân trang từ máy chủ không hợp lệ.');
-    }
-    return { items: data, page, size, total, totalPages };
-  }
-  return data;
-}
-
-const apiPage = (path) => api(path, { pageInfo: true });
+client.onServerTime = (value) => { serverTime = value; };
+client.onExpired = () => logout(false);
 
 function toast(msg, isErr = false) {
   const el = $('#toast');
@@ -143,28 +85,24 @@ function show(view) {
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
 
 async function refreshUser() {
-  me = token ? await api('/auth/me').catch(() => null) : null;
+  me = session.token ? await api('/auth/me').catch(() => null) : null;
   document.querySelectorAll('.auth-only').forEach((el) => (el.hidden = !me));
   document.querySelectorAll('.guest-only').forEach((el) => (el.hidden = !!me));
   $('#who').textContent = me ? me.fullName : '';
+  if (me?.role === 'ADMIN') { window.location.replace('admin.html'); return me; }
   if (me) await refreshHolds();
   else clearHolds();
   return me;
 }
 
-function logout() {
-  const old = token;
-  token = null;
-  refreshToken = null;
+function logout(revoke = true) {
+  if (revoke) void client.logout();
+  else client.setSession(null);
   pendingBooking = null;
   resumeTrip = null;
   bookingPage = 0;
   clearHolds();
   $('#book-dialog').close();
-  sessionStorage.removeItem('token');
-  sessionStorage.removeItem('refreshToken');
-  // Revoke server-side too; plain fetch so a 401 here cannot loop back into logout().
-  if (old) fetch(API + '/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + old } }).catch(() => { });
   refreshUser();
   show('search');
 }
@@ -463,7 +401,7 @@ function clearHolds() {
 }
 function scheduleHoldSync(delay = 15000) {
   clearTimeout(holdPoll);
-  if (!token) return;
+  if (!session.token) return;
   holdPoll = setTimeout(() => { holdPoll = null; void refreshHolds(); }, delay);
 }
 function renderHolds() {
@@ -488,7 +426,7 @@ function runHoldClock() {
   tickHolds();
 }
 async function refreshHolds() {
-  if (!token) return;
+  if (!session.token) return;
   if (me?.role && me.role !== 'USER') { clearHolds(); return; }
   if (holdsInFlight) return holdsInFlight;
   const generation = holdGeneration;
@@ -499,7 +437,7 @@ async function refreshHolds() {
       const records = [];
       for (let page = 0, totalPages = 1; page < totalPages; page++) {
         const result = await apiPage(`/users/me/bookings?status=HELD&page=${page}&size=100`);
-        if (generation !== holdGeneration || !token) return;
+        if (generation !== holdGeneration || !session.token) return;
         totalPages = result.totalPages;
         records.push(...result.items);
       }
@@ -511,7 +449,7 @@ async function refreshHolds() {
       const changed = [...previous].some((id) => !activeHolds.has(id));
       if (heldBooking && previous.has(String(heldBooking.id)) && !activeHolds.has(String(heldBooking.id))) {
         const current = await api('/bookings/' + heldBooking.id);
-        if (generation !== holdGeneration || !token) return;
+        if (generation !== holdGeneration || !session.token) return;
         heldBooking = current;
         if (current.status === 'EXPIRED') holdLapsed();
         else if ($('#book-dialog').open && !$('#book-hold').hidden) {
@@ -528,7 +466,7 @@ async function refreshHolds() {
       failed = true;
       if (err.status === 403) { clearHolds(); return; }
       // Keep known holds on transient errors; retry without inventing a new reservation.
-      if (generation === holdGeneration && token) toast('Chưa cập nhật được giữ chỗ. Hệ thống sẽ thử lại.', true);
+      if (generation === holdGeneration && session.token) toast('Chưa cập nhật được giữ chỗ. Hệ thống sẽ thử lại.', true);
     } finally {
       if (generation === holdGeneration) {
         holdsInFlight = null;
@@ -577,7 +515,7 @@ async function openHold(id) {
     const generation = holdGeneration;
     const b = await api('/bookings/' + id);
     const t = await tripFor(b.tripId);
-    if (generation !== holdGeneration || request !== holdViewRequest || !token) return;
+    if (generation !== holdGeneration || request !== holdViewRequest || !session.token) return;
     bookingTrip = t;
     $('#book-route').textContent = t ? `${t.origin} → ${t.destination}` : `Chuyến #${b.tripId}`;
     $('#book-when').textContent = t ? `${day(t.departureTime)} · ${clock(t.departureTime)} · ${t.operatorName}` : '';
@@ -658,8 +596,8 @@ $('#hold-release').addEventListener('click', async (e) => {
 });
 // Native Escape and X only dismiss the dialog. Neither stops the clock nor calls an API.
 $('#book-dialog').addEventListener('cancel', () => { holdViewRequest++; });
-window.addEventListener?.('focus', () => { if (token) void refreshHolds(); });
-document.addEventListener?.('visibilitychange', () => { if (!document.hidden && token) void refreshHolds(); });
+window.addEventListener?.('focus', () => { if (session.token) void refreshHolds(); });
+document.addEventListener?.('visibilitychange', () => { if (!document.hidden && session.token) void refreshHolds(); });
 
 // ---------- My bookings ----------
 // shortcut: booking history carries only tripId, so each trip is fetched once and cached;
@@ -698,16 +636,16 @@ async function loadBookings(page = bookingPage) {
   listEl.setAttribute?.('aria-busy', 'true');
   try {
     const result = await apiPage(`/users/me/bookings?page=${page}&size=${pageSize}`);
-    if (request !== bookingRequest || !token) return;
+    if (request !== bookingRequest || !session.token) return;
     if (page > Math.max(0, result.totalPages - 1)) return loadBookings(Math.max(0, result.totalPages - 1));
     const list = result.items;
     const trips = await Promise.all(list.map((b) => tripFor(b.tripId)));
-    if (request !== bookingRequest || !token) return;
+    if (request !== bookingRequest || !session.token) return;
     bookingPage = result.page;
     updatePage('booking', result);
     listEl.innerHTML = list.map((b, i) => bookingCard(b, trips[i])).join('')
       || '<li class="empty">Bạn chưa đặt vé nào. Vào Tìm chuyến để chọn chuyến đầu tiên.</li>';
-  } catch (err) { if (request === bookingRequest && token) toast(err.message, true); }
+  } catch (err) { if (request === bookingRequest && session.token) toast(err.message, true); }
   finally { if (request === bookingRequest) listEl.setAttribute?.('aria-busy', 'false'); }
 }
 $('#booking-prev').addEventListener('click', () => loadBookings(bookingPage - 1));
@@ -794,13 +732,7 @@ document.querySelectorAll('[data-toggle-pw]').forEach((b) => b.addEventListener(
   input.setSelectionRange?.(selection.start, selection.end, selection.direction);
 }));
 
-const passwordHelp = 'Mật khẩu cần 8–128 ký tự, ít nhất 1 chữ hoa (A–Z) và 1 ký tự đặc biệt (ví dụ !@#$%^&*).';
-const passwordChecks = (value = '') => ({
-  length: [...value].length >= 8 && [...value].length <= 128,
-  uppercase: /[A-Z]/.test(value),
-  special: /[\p{P}\p{S}]/u.test(value),
-});
-const passwordValid = (value) => Object.values(passwordChecks(value)).every(Boolean);
+const { passwordHelp, passwordChecks, passwordValid } = window.BusBookingUI;
 const passwordForms = new Map();
 function updatePasswordRules(form) {
   const { input } = passwordForms.get(form);
@@ -838,7 +770,7 @@ function cooldown(btn, seconds) {
 }
 
 async function loadProfile() {
-  if (!token) return;
+  if (!session.token) return;
   try {
     const profile = await api('/users/me');
     me = { ...me, ...profile };
@@ -859,23 +791,16 @@ onSubmit($('#password-form'), async (d, form) => {
   const email = me?.email ?? '';
   await api('/users/me/password', { method: 'PUT', body: { currentPassword: d.currentPassword, newPassword: d.newPassword } });
   form.reset();
-  token = null;
-  refreshToken = null;
-  sessionStorage.removeItem('token');
-  sessionStorage.removeItem('refreshToken');
+  client.setSession(null);
   await refreshUser();
   showAuth('login', { email, notice: 'Đã đổi mật khẩu. Vui lòng đăng nhập lại bằng mật khẩu mới.' });
 });
 
 async function completeLogin(res, form) {
-  token = res.token;
-  sessionStorage.setItem('token', token);
-  if (res.refreshToken) {
-    refreshToken = res.refreshToken;
-    sessionStorage.setItem('refreshToken', refreshToken);
-  }
+  client.setSession(res);
   form.reset();
   await refreshUser();
+  if (me?.role === 'ADMIN') return;
   toast(`Xin chào, ${me?.fullName ?? ''}`);
   const t = resumeTrip;
   resumeTrip = null;
@@ -961,4 +886,9 @@ onSubmit($('#reset-form'), async (d, form) => {
 const isLocalDemo = !window.BUSBOOKING_API && ['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location?.hostname);
 document.querySelectorAll('.demo-note').forEach((el) => (el.hidden = !isLocalDemo));
 loadLocations();
-refreshUser().then(() => show('search'));
+refreshUser().then(() => {
+  if (me?.role !== 'ADMIN') {
+    if (window.location.search?.includes('login=1')) showAuth('login');
+    else show('search');
+  }
+});

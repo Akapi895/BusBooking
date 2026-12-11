@@ -196,7 +196,7 @@ button.back:hover:not(:disabled) { color: var(--ink); }
 .console:empty { display: none; }
 
 /* Booking dialog */
-dialog { width: min(460px, calc(100vw - 32px)); padding: 0; border: 0; border-radius: var(--r-lg); background: var(--surface); color: var(--ink); box-shadow: 0 24px 60px -16px rgb(15 23 42 / .45); overscroll-behavior: contain; overflow: hidden; }
+dialog { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: var(--r-lg); background: var(--surface); color: var(--ink); box-shadow: 0 24px 60px -16px rgb(15 23 42 / .45); overscroll-behavior: contain; overflow-x: hidden; overflow-y: auto; }
 dialog::backdrop { background: rgb(15 23 42 / .52); }
 .dialog-head { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 20px 62px 20px 24px; background: var(--primary); color: var(--band-ink); }
 .dialog-close { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; font-size: 28px; line-height: 1; border-color: transparent; background: transparent; color: var(--band-ink); }

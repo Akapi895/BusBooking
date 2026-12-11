@@ -58,7 +58,7 @@
         <div class="wrap">
           <div class="hero-copy">
             <h1>Đặt vé xe khách liên tỉnh</h1>
-            <p class="lede">Tra cứu lịch trình theo tuyến, giữ chỗ trực tiếp trong 10 phút.</p>
+            <p class="lede">Tra cứu lịch trình theo tuyến và theo dõi thời gian giữ chỗ trực tiếp.</p>
           </div>
           <form id="search-form" class="search">
             <label class="search-cell">
@@ -112,7 +112,6 @@
               class="pager-direction">Sau</span> ›</button>
         </div>
       </div>
-      </div>
 
     </section>
 
@@ -141,7 +140,7 @@
             <label>Số ghế <input id="quantity" type="number" name="quantity" inputmode="numeric" min="1" value="1"
                 required></label>
             <div class="total"><span>Tạm tính</span><output id="book-total"></output></div>
-            <p class="hint">Ghế được giữ trong 10 phút để bạn kiểm tra và xác nhận ở bước kế tiếp.</p>
+            <p class="hint">Sau khi giữ chỗ, hãy xác nhận trước hạn được hiển thị ở bước kế tiếp.</p>
           </div>
           <div class="actions">
             <button value="cancel" class="ghost" formnovalidate>Huỷ</button>
@@ -151,7 +150,7 @@
         <div id="book-hold" hidden>
           <div class="dialog-body hold">
             <p class="section-label">Thời gian giữ chỗ còn lại</p>
-            <p id="hold-countdown" class="hold-countdown" aria-live="off">10:00</p>
+            <p id="hold-countdown" class="hold-countdown" aria-live="off">--:--</p>
             <p id="hold-note" class="hint">Xác nhận trước khi hết giờ, nếu không ghế sẽ được trả lại cho chuyến.</p>
             <div class="total"><span>Tổng thanh toán</span><output id="hold-total"></output></div>
           </div>
@@ -396,6 +395,8 @@
   </main>
 
   <script src="config.js"></script>
+  <script src="shared/ui.js"></script>
+  <script src="shared/api.js"></script>
   <script src="app.js"></script>
 </body>
 

@@ -142,10 +142,6 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return reply(request, 404, "NOT_FOUND", error.getMessage(), Map.of(), new HttpHeaders());
     }
 
-    @ExceptionHandler(AccountNotEligibleException.class)
-    public ResponseEntity<Object> ineligible(WebRequest request) {
-        return reply(request, 409, "ACCOUNT_NOT_ELIGIBLE", "Target account must be active and email-verified before promotion", Map.of(), new HttpHeaders());
-    }
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Object> business(BusinessException error, WebRequest request) {

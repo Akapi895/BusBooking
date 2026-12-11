@@ -37,7 +37,7 @@ class AdminManagementIntegrationTest {
     @Autowired com.example.busbooking.data.adapter.TripCancellationNotices notices;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired jakarta.persistence.EntityManager entityManager;
-    Long user, otherUser, admin, superAdmin, origin, destination, route, operator, vehicle;
+    Long user, otherUser, admin, secondAdmin, origin, destination, route, operator, vehicle;
     String suffix;
 
     @BeforeEach void seed() {
@@ -46,7 +46,7 @@ class AdminManagementIntegrationTest {
         user = insertUser("USER", "user");
         otherUser = insertUser("USER", "other");
         admin = insertUser("ADMIN", "admin");
-        superAdmin = insertUser("SUPER_ADMIN", "super");
+        secondAdmin = insertUser("ADMIN", "super");
         origin = jdbc.queryForObject("INSERT INTO locations(name,province,address) VALUES (?, 'Test', 'Test') RETURNING id", Long.class, "Origin " + suffix);
         destination = jdbc.queryForObject("INSERT INTO locations(name,province,address) VALUES (?, 'Test', 'Test') RETURNING id", Long.class, "Destination " + suffix);
         route = jdbc.queryForObject("INSERT INTO routes(origin_id,destination_id,estimated_duration_minutes,status) VALUES (?, ?, 120, 'ACTIVE') RETURNING id", Long.class, origin, destination);
@@ -61,7 +61,7 @@ class AdminManagementIntegrationTest {
         jdbc.update("DELETE FROM bus_operators WHERE id = ?", operator);
         jdbc.update("DELETE FROM routes WHERE id = ?", route);
         jdbc.update("DELETE FROM locations WHERE id IN (?, ?)", origin, destination);
-        jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?, ?)", user, otherUser, admin, superAdmin);
+        jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?, ?)", user, otherUser, admin, secondAdmin);
     }
 
     Long insertUser(String role, String name) {
@@ -101,7 +101,7 @@ class AdminManagementIntegrationTest {
         Long id = createTrip();
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, id)).isEqualTo(10);
         assertThat(jdbc.queryForObject("SELECT status FROM trips WHERE id = ?", String.class, id)).isEqualTo("SCHEDULED");
-        mvc.perform(get("/api/admin/trips").header("Authorization", token(superAdmin)).param("routeId", route.toString()))
+        mvc.perform(get("/api/admin/trips").header("Authorization", token(secondAdmin)).param("routeId", route.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id))
                 .andExpect(jsonPath("$[0].route.origin").value("Origin " + suffix))
                 .andExpect(jsonPath("$[0].vehicle.seatCapacity").value(10));
@@ -161,7 +161,7 @@ class AdminManagementIntegrationTest {
             mvc.perform(request.header("Authorization", token(user))).andExpect(status().isForbidden());
         }
         mvc.perform(get("/api/admin/trips").header("Authorization", "Bearer invalid")).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/admin/trips").header("Authorization", token(superAdmin))
+        mvc.perform(post("/api/admin/trips").header("Authorization", token(secondAdmin))
                 .contentType(APPLICATION_JSON).content(body(vehicle))).andExpect(status().isCreated());
     }
 
@@ -196,7 +196,7 @@ class AdminManagementIntegrationTest {
         var cancelled = bookings.create(otherUser, id, "Other", "0901234567", 2);
         bookings.cancel(otherUser, false, cancelled.getId());
         Long replacement = insertVehicle(5);
-        mvc.perform(put("/api/admin/trips/" + id).header("Authorization", token(superAdmin))
+        mvc.perform(put("/api/admin/trips/" + id).header("Authorization", token(secondAdmin))
                 .contentType(APPLICATION_JSON).content(body(replacement).replace("150000", "200000")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.availableSeats").value(2))
                 .andExpect(jsonPath("$.vehicleId").value(replacement))
@@ -338,7 +338,7 @@ class AdminManagementIntegrationTest {
         Long id = createTrip();
         var cancelledBooking = bookings.create(user, id, "Passenger", "0901234567", 2);
         bookings.cancel(user, false, cancelledBooking.getId());
-        for (Long actor : List.of(admin, superAdmin)) {
+        for (Long actor : List.of(admin, secondAdmin)) {
             mvc.perform(delete("/api/admin/trips/" + id).header("Authorization", token(actor)))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id))
                     .andExpect(jsonPath("$.status").value("CANCELLED"));
@@ -419,7 +419,7 @@ class AdminManagementIntegrationTest {
         var first = bookings.confirm(user, false, bookings.create(user, id, "First", "0901234567", 2).getId());
         var second = bookings.create(otherUser, id, "Second", "0901234567", 1);
         bookings.cancel(otherUser, false, second.getId());
-        for (Long actor : List.of(admin, superAdmin)) {
+        for (Long actor : List.of(admin, secondAdmin)) {
             mvc.perform(get("/api/admin/bookings").header("Authorization", token(actor)).param("tripId", id.toString()))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
                     .andExpect(jsonPath("$[0].password").doesNotExist())
@@ -434,7 +434,7 @@ class AdminManagementIntegrationTest {
                 .param("userId", otherUser.toString())).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(second.getId()));
         mvc.perform(get("/api/admin/bookings").header("Authorization", token(admin)).param("userId", user.toString())
                 .param("status", "CANCELLED")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
-        mvc.perform(get("/api/admin/bookings").header("Authorization", token(superAdmin))).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/bookings").header("Authorization", token(secondAdmin))).andExpect(status().isOk());
     }
 
     @Test void bookingListRequiresAdminAndRejectsInvalidFilters() throws Exception {
@@ -449,7 +449,7 @@ class AdminManagementIntegrationTest {
 
     @Test void bothAdminRolesUseExistingBookingDetailAndCancellationWhileUserOwnershipRemainsEnforced() throws Exception {
         Long id = createTrip();
-        for (Long actor : List.of(admin, superAdmin)) {
+        for (Long actor : List.of(admin, secondAdmin)) {
             var booking = bookings.create(user, id, "Passenger", "0901234567", 1);
             mvc.perform(get("/api/bookings/" + booking.getId()).header("Authorization", token(otherUser)))
                     .andExpect(status().isForbidden());

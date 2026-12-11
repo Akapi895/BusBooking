@@ -28,20 +28,20 @@ public class TotpRepositoryAdapter implements TotpRepository {
 
     @Override
     @Transactional
-    public void savePendingSecret(Long userId, byte[] encryptedSecret) {
-        jdbc.update("""
+    public boolean savePendingSecret(Long userId, byte[] encryptedSecret) {
+        return jdbc.update("""
                 UPDATE users SET totp_secret_encrypted = ?, totp_enabled = FALSE, totp_last_step = NULL
-                WHERE id = ?
-                """, encryptedSecret, userId);
+                WHERE id = ? AND totp_enabled = FALSE
+                """, encryptedSecret, userId) == 1;
     }
 
     @Override
     @Transactional
-    public boolean enable(Long userId, long matchedStep) {
+    public boolean enable(Long userId, byte[] expectedSecret, long matchedStep) {
         return jdbc.update("""
                 UPDATE users SET totp_enabled = TRUE, totp_last_step = ?
-                WHERE id = ? AND totp_secret_encrypted IS NOT NULL
-                """, matchedStep, userId) == 1;
+                WHERE id = ? AND totp_enabled = FALSE AND totp_secret_encrypted = ?
+                """, matchedStep, userId, expectedSecret) == 1;
     }
 
     @Override

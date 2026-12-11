@@ -1,0 +1,17 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/auth/2fa'
+headers:
+  Authorization: 'Bearer {{admin_token}}'
+order: 4000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('ADMIN reads TOTP status without secret', () => {
+        pm.response.to.have.status(200);
+        const value = pm.response.json();
+        pm.expect(value.enabled).to.be.a('boolean');
+        pm.expect(value.setupPending).to.be.a('boolean');
+        pm.expect(value).not.to.have.property('secret');
+        pm.expect(pm.response.headers.get('Cache-Control')).to.include('no-store');
+      });

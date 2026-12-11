@@ -252,7 +252,6 @@ class AuthServiceIntegrationTest {
             public Optional<User> findByEmail(String email) { return users.findByEmail(email); }
             public User save(User user) { return users.save(user); }
             public Optional<User> updateProfile(Long id, String name, String phone) { return users.updateProfile(id, name, phone); }
-            public Optional<User> findSuperAdmin() { return users.findSuperAdmin(); }
             public boolean existsByEmail(String email) {
                 boolean result = users.existsByEmail(email);
                 await(bothChecked);

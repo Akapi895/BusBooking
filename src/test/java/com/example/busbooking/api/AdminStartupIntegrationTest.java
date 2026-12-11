@@ -22,14 +22,14 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest(properties = {
-        "auth.bootstrap-super-admin.enabled=true",
-        "auth.bootstrap-super-admin.email=startup.phase4.root@example.com",
-        "auth.bootstrap-super-admin.password=StartupBusTrip2026!",
-        "auth.bootstrap-super-admin.full-name=Root",
-        "auth.bootstrap-super-admin.phone=0901234567"})
+        "auth.bootstrap-admin.enabled=true",
+        "auth.bootstrap-admin.email=startup.phase4.root@example.com",
+        "auth.bootstrap-admin.password=StartupBusTrip2026!",
+        "auth.bootstrap-admin.full-name=Root",
+        "auth.bootstrap-admin.phone=0901234567"})
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
-class SuperAdminStartupIntegrationTest {
+class AdminStartupIntegrationTest {
     @Autowired UserRepository users;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -40,10 +40,10 @@ class SuperAdminStartupIntegrationTest {
     void cleanup() { jdbc.update("DELETE FROM users WHERE email = 'startup.phase4.root@example.com'"); }
 
     @Test
-    void explicitStartupCreatesTheOnlyRootAndStillRequiresTheEmailOtp() throws Exception {
-        var root = users.findSuperAdmin().orElseThrow();
+    void explicitStartupCreatesAdminAndStillRequiresTheEmailOtp() throws Exception {
+        var root = users.findByEmail("startup.phase4.root@example.com").orElseThrow();
         assertThat(root.getEmail()).isEqualTo("startup.phase4.root@example.com");
-        assertThat(root.getRole().getName()).isEqualTo(RoleName.SUPER_ADMIN);
+        assertThat(root.getRole().getName()).isEqualTo(RoleName.ADMIN);
         assertThat(root.isEmailVerified()).isFalse();
         var code = ArgumentCaptor.forClass(String.class);
         verify(sender).send(eq(root.getEmail()), code.capture(), any());
@@ -55,9 +55,9 @@ class SuperAdminStartupIntegrationTest {
                         .content(json.writeValueAsBytes(Map.of("email", root.getEmail(), "code", code.getValue()))))
                 .andExpect(status().isNoContent());
         var response = mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(login))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.user.role").value("SUPER_ADMIN")).andReturn();
+                .andExpect(status().isOk()).andExpect(jsonPath("$.user.role").value("ADMIN")).andReturn();
         String token = json.readTree(response.getResponse().getContentAsString()).get("token").asString();
         mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("SUPER_ADMIN"));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
     }
 }

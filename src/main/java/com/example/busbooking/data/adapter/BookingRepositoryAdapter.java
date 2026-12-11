@@ -47,6 +47,9 @@ public class BookingRepositoryAdapter implements BookingRepository {
     public List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status, int page, int size) {
         return findForAdmin(userId, tripId, status, PageRequest.of(page, size));
     }
+    public long countForAdmin(Long userId, Long tripId, BookingStatus status) {
+        return repository.countForAdmin(userId, tripId, status, userId == null, tripId == null, status == null);
+    }
     private List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status, Pageable page) {
         return repository.findForAdmin(userId, tripId, status, userId == null, tripId == null, status == null, page)
                 .stream().map(mapper::toDomain).toList();

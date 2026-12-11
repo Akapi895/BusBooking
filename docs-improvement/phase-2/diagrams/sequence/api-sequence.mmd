@@ -70,7 +70,7 @@ sequenceDiagram
 
     Passenger->>FE: Confirm booking before holdExpiresAt
     FE->>Sec: POST /api/bookings/{bookingId}/confirm<br/>Bearer JWT
-    Sec-->>API: Authenticated principal (USER / ADMIN / SUPER_ADMIN)
+    Sec-->>API: Authenticated principal (USER / ADMIN)
     API->>Service: confirm(userId, isAdmin, bookingId)
     Service->>Repo: findByIdForUpdate(bookingId) & verifyAccess
     Repo->>DB: SELECT booking FOR UPDATE

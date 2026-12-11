@@ -1,0 +1,10 @@
+$kind: http-request
+method: GET
+url: '{{base_url}}/api/admin/trips'
+headers:
+  Authorization: 'Bearer {{user_token}}'
+order: 2000
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('USER cannot use ADMIN API', () => pm.response.to.have.status(403));

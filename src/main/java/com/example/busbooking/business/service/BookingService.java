@@ -140,6 +140,18 @@ public class BookingService {
         return bookingRepository.findForAdmin(userId, tripId, status, page, size);
     }
 
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public com.example.busbooking.business.result.PageResult<Booking> adminPage(
+            Long userId, Long tripId, BookingStatus status, int page, int size) {
+        new com.example.busbooking.business.command.PageQuery(page, size);
+        if ((userId != null && userId <= 0) || (tripId != null && tripId <= 0)) {
+            throw new BusinessException("User and trip IDs must be positive");
+        }
+        return new com.example.busbooking.business.result.PageResult<>(
+                bookingRepository.findForAdmin(userId, tripId, status, page, size), page, size,
+                bookingRepository.countForAdmin(userId, tripId, status));
+    }
+
     @Transactional
     public Booking confirm(Long userId, boolean admin, Long bookingId) {
         // Locking the booking makes a concurrent hold expiry or trip cancellation wait for this decision.

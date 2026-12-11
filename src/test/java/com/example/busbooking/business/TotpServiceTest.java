@@ -46,7 +46,7 @@ class TotpServiceTest {
     }
 
     @Test
-    void restrictsSetupToAdminAndSuperAdmin() {
+    void restrictsSetupToAdmin() {
         var users = mock(UserRepository.class);
         var repo = mock(TotpRepository.class);
         var passwords = mock(PasswordHasher.class);
@@ -84,7 +84,7 @@ class TotpServiceTest {
         when(tokens.issue(2L, 0)).thenReturn(new IssuedToken("access-admin", 900));
 
         var savedSecret = new AtomicReference<byte[]>();
-        doAnswer(call -> { savedSecret.set(call.getArgument(1)); return null; })
+        doAnswer(call -> { savedSecret.set(call.getArgument(1)); return true; })
                 .when(repo).savePendingSecret(eq(2L), any());
 
         var setup = totpService.setup(2L);
@@ -94,9 +94,9 @@ class TotpServiceTest {
         String code = Rfc6238TotpProvider.generateCode(Rfc6238TotpProvider.decodeBase32(setup.secret()), step);
 
         when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(savedSecret.get(), false, null)));
-        when(repo.enable(2L, step)).thenReturn(true);
+        when(repo.enable(eq(2L), any(byte[].class), eq(step))).thenReturn(true);
         totpService.enable(2L, code);
-        verify(repo).enable(2L, step);
+        verify(repo).enable(eq(2L), any(byte[].class), eq(step));
 
         when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(savedSecret.get(), true, step - 1)));
         when(repo.recordUsedStep(2L, step)).thenReturn(true, false);

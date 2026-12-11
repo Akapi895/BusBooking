@@ -11,32 +11,29 @@ import org.springframework.context.annotation.*;
 import org.springframework.core.env.Environment;
 
 @Configuration
-@EnableConfigurationProperties(BootstrapSuperAdminProperties.class)
+@EnableConfigurationProperties(BootstrapAdminProperties.class)
 public class UserConfig {
     @Bean public UserService userService(UserRepository users, PasswordHasher passwords) {
         return new UserService(users, passwords);
     }
-    @Bean public RoleManagementService roleManagementService(UserRepository users, RoleManagementRepository roles) {
-        return new RoleManagementService(users, roles);
-    }
-    @Bean public BootstrapSuperAdminService bootstrapSuperAdminService(UserRepository users, RoleRepository roles,
+    @Bean public BootstrapAdminService bootstrapAdminService(UserRepository users, RoleRepository roles,
             PasswordHasher passwords, EmailVerificationService verification) {
-        return new BootstrapSuperAdminService(users, roles, passwords, verification);
+        return new BootstrapAdminService(users, roles, passwords, verification);
     }
 
     @Bean
-    public ApplicationRunner superAdminBootstrapRunner(BootstrapSuperAdminProperties properties,
-            Environment environment, BootstrapSuperAdminService service) {
+    public ApplicationRunner adminBootstrapRunner(BootstrapAdminProperties properties,
+            Environment environment, BootstrapAdminService service) {
         return arguments -> {
             if (!properties.isEnabled()) { return; }
             properties.requireAllowedProfiles(environment.getActiveProfiles());
             var result = service.bootstrap(new RegisterCommand(properties.getFullName(), properties.getEmail(),
                     properties.getPassword(), properties.getPhone()));
             var logger = LoggerFactory.getLogger(UserConfig.class);
-            if (result == BootstrapSuperAdminService.Result.CREATED_EMAIL_PENDING) {
-                logger.warn("Super admin is pending email verification; request another code after the resend cooldown");
+            if (result == BootstrapAdminService.Result.CREATED_EMAIL_PENDING) {
+                logger.warn("Admin is pending email verification; request another code after the resend cooldown");
             } else {
-                logger.info("Super admin bootstrap completed: {}. Email verification is required before login", result);
+                logger.info("Admin provisioning completed: {}. Email verification is required before login", result);
             }
         };
     }

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, vyndm/dev]
   pull_request:
     branches: [main, dev]
 
@@ -26,6 +26,11 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      mailpit:
+        image: axllent/mailpit:v1.21
+        ports:
+          - 1025:1025
+          - 8025:8025
       redis:
         image: redis:7
         ports:
@@ -50,12 +55,18 @@ jobs:
           java-version: '21'
           cache: maven
       - run: mvn -B verify
+      - run: mvn -B -Dtest=AuthLiveHttpSmokeIT,AdminLiveHttpSmokeIT,SmtpMailpitSmokeIT test
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
           package-manager-cache: false
-      - run: node --check frontend/app.js
-      - run: node --test frontend/app.test.cjs
+      - run: |
+          for script in frontend/app.js frontend/shared/*.js frontend/admin/*.js; do node --check "$script"; done
+      - run: npm install --prefix "$RUNNER_TEMP/busbooking-browser" --no-save playwright@1.65.2
+      - run: '"$RUNNER_TEMP/busbooking-browser/node_modules/.bin/playwright" install --with-deps chromium'
+      - run: node --test frontend/app.test.cjs frontend/browser.test.cjs frontend/admin.browser.test.cjs
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/busbooking-browser/node_modules/playwright
 
   docker-image:
     runs-on: ubuntu-latest

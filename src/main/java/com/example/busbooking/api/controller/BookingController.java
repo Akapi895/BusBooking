@@ -65,6 +65,7 @@ public class BookingController {
             description = "Confirming an already confirmed booking returns it unchanged.")
     @ApiResponse(responseCode = "409", description = "HOLD_EXPIRED: the hold lapsed before confirmation",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "200", description = "Confirmed booking", content = @Content(schema = @Schema(implementation = BookingResponse.class)))
     public BookingResponse confirm(@PathVariable Long bookingId, Authentication authentication) {
         return mapper.toResponse(bookingService.confirm(userId(authentication), isAdmin(authentication), bookingId));
     }
@@ -106,7 +107,6 @@ public class BookingController {
 
     private boolean isAdmin(Authentication authentication) {
         return authentication.getAuthorities().stream()
-                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ADMIN".equals(a.getAuthority())
-                        || "ROLE_SUPER_ADMIN".equals(a.getAuthority()) || "SUPER_ADMIN".equals(a.getAuthority()));
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()) || "ADMIN".equals(a.getAuthority()));
     }
 }

@@ -71,7 +71,7 @@ def backend(jar, dsn, key, log_path):
         JWT_SECRET=key,
         EMAIL_OTP_SECRET=base64.b64encode(secrets.token_bytes(32)).decode(),
         OTP_OUTBOX_SECRET=base64.b64encode(secrets.token_bytes(32)).decode(),
-        BOOTSTRAP_SUPER_ADMIN_ENABLED="false",
+        BOOTSTRAP_ADMIN_ENABLED="false",
     )
     with log_path.open("wb") as log:
         process = subprocess.Popen(

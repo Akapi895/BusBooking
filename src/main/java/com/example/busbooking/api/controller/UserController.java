@@ -38,12 +38,14 @@ public class UserController {
 
     @GetMapping
     @Operation(summary = "Read your own profile")
+    @ApiResponse(responseCode = "200", description = "Success", content = @Content(schema = @Schema(implementation = UserResponse.class)))
     public ResponseEntity<UserResponse> profile(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(mapper.user(users.getProfile(principal.userId())));
     }
 
     @PutMapping
     @Operation(summary = "Replace your full name and Vietnamese contact phone")
+    @ApiResponse(responseCode = "200", description = "Success", content = @Content(schema = @Schema(implementation = UserResponse.class)))
     public ResponseEntity<UserResponse> update(@AuthenticationPrincipal AuthenticatedPrincipal principal,
                                                @Valid @RequestBody UpdateProfileRequest request) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())

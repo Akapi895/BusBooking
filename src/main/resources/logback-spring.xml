@@ -20,9 +20,6 @@
     <logger name="security.audit" level="INFO" additivity="true">
         <appender-ref ref="SECURITY_AUDIT"/>
     </logger>
-    <logger name="com.example.busbooking.security.RoleChangeAudit" level="INFO" additivity="true">
-        <appender-ref ref="SECURITY_AUDIT"/>
-    </logger>
 
     <root level="INFO">
         <appender-ref ref="CONSOLE"/>

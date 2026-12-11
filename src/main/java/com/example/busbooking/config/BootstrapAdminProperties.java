@@ -3,8 +3,8 @@ package com.example.busbooking.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.util.Set;
 
-@ConfigurationProperties(prefix = "auth.bootstrap-super-admin")
-public class BootstrapSuperAdminProperties {
+@ConfigurationProperties(prefix = "auth.bootstrap-admin")
+public class BootstrapAdminProperties {
     private boolean enabled;
     private String email;
     private String password;
@@ -24,13 +24,13 @@ public class BootstrapSuperAdminProperties {
 
     public void requireAllowedProfiles(String[] profiles) {
         if (!enabled) { return; }
-        if (profiles.length == 0) { throw new IllegalStateException("Super admin bootstrap is restricted to dev/test profiles"); }
+        if (profiles.length == 0) { throw new IllegalStateException("Admin provisioning is restricted to dev/test profiles"); }
         for (String profile : profiles) {
             if (!Set.of("dev", "test").contains(profile)) {
-                throw new IllegalStateException("Super admin bootstrap is restricted to dev/test profiles");
+                throw new IllegalStateException("Admin provisioning is restricted to dev/test profiles");
             }
         }
     }
 
-    @Override public String toString() { return "BootstrapSuperAdminProperties[REDACTED]"; }
+    @Override public String toString() { return "BootstrapAdminProperties[REDACTED]"; }
 }

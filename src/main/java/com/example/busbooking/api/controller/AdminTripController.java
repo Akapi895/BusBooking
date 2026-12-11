@@ -51,8 +51,8 @@ public class AdminTripController {
     }
 
     @DeleteMapping("/{tripId}")
-    @Operation(summary = "Soft cancel a trip", description = "Phase 1: confirmed bookings cause 409. "
-            + "No refunds or booking cancellation. Repeated cancellation returns the cancelled trip.")
+    @Operation(summary = "Cancel a scheduled trip", description = "Cancels holds and moves confirmed bookings to REFUND_PENDING. "
+            + "Refunds are paid outside the system. Repeated cancellation returns the cancelled trip.")
     public TripResponse cancel(@PathVariable Long tripId) {
         return mapper.toResponse(service.cancel(tripId));
     }

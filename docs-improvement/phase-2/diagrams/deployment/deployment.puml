@@ -24,7 +24,7 @@ node "Local / Self-Hosted (Docker Compose)" {
 
 node "Cloud Platform (render.yaml)" {
     node "Static Site (busbooking-web)" as r_web {
-        artifact "frontend/ + config.js\n(CSP headers, /api/* fallback)" as art_rweb
+        artifact "frontend/ USER + ADMIN + config.js\n(CSP headers, /api/* fallback)" as art_rweb
     }
     node "Docker Web Service (busbooking-api)" as r_api {
         artifact "Spring Boot Docker Image\n(profile prod, :8085, /api/trips health)" as art_rapi

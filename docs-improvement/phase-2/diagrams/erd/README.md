@@ -1,6 +1,6 @@
 # Entity Relationship Diagram (ERD)
 
-ERD cho 13 bảng PostgreSQL theo Flyway `V1`–`V29`. Chi tiết ràng buộc và index xem [Database Design](../../../02-database-design.md).
+ERD cho 13 bảng PostgreSQL theo Flyway `V1`–`V30`. Roles chỉ ADMIN/USER; không còn single-admin unique index. Chi tiết ràng buộc và index xem [Database Design](../../../02-database-design.md).
 
 ```mermaid
 erDiagram

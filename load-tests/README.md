@@ -47,7 +47,7 @@ Dựng cụm (thêm `--scale backend=1` hoặc `3`), rồi chạy Locust phân t
 ```bash
 docker compose -f compose.yaml -f deploy/compose.scale.yaml --profile metrics up -d --scale backend=3
 cd load-tests/scripts
-python run_soak.py --dsn postgresql://busbooking_user:PW@127.0.0.1:5435/busbooking_dev_fresh --jwt-secret "$JWT_SECRET" \
+python run_soak.py --dsn postgresql://busbooking_user:PW@127.0.0.1:5435/busbooking_load_disposable --jwt-secret "$JWT_SECRET" \
     --label 3-backend --minutes 30 --users 300 --spawn-rate 30 --think-min 0.2 --think-max 0.6 --out ../results/soak/3-backend
 ```
 
@@ -92,3 +92,7 @@ Giới hạn của lượt đo:
 - Tải ghi chỉ kéo dài khoảng 15 phút. Dữ liệu seed hết ghế: khi lượt 1 backend kết thúc, 2.295 trên 2.459 chuyến trong 14 ngày đã bán hết. Nửa sau là tải đọc cộng với các lượt 409 nên không phải soak ghi 30 phút.
 - Máy phát tải, PostgreSQL và các backend chạy chung một máy, nên 1 và 3 backend được so trên cùng một CPU.
 - Mỗi cấu hình chỉ chạy một lần.
+
+## Current V30 contract note (11/12/2026)
+
+Runtime roles chỉ ADMIN/USER. Fixtures không tạo legacy privileged principal. Không có role-granting API; denial checks được giữ, role-reload tests dùng operator-side SQL fixture. Inventory gồm 42 operations, có refresh và TOTP status/setup/enable/disable. Registration dùng 202; unverified correct-password login dùng 403; login rate limit có IP và account quota. Historical results/phase1 artifacts giữ nguyên. Full adaptive acceptance chưa được tuyên bố chạy lại sau V30; xem `docs-improvement/phase-2/admin-console-verification.md`.

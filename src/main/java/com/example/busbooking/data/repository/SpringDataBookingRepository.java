@@ -54,6 +54,14 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
     List<BookingEntity> findForAdmin(Long userId, Long tripId, BookingStatus status,
                                      boolean skipUser, boolean skipTrip, boolean skipStatus, Pageable page);
     Optional<BookingEntity> findByIdAndUserId(Long id, Long userId);
+    @Query("""
+        SELECT count(b) FROM BookingEntity b
+        WHERE (:skipUser = true OR b.userId = :userId)
+          AND (:skipTrip = true OR b.tripId = :tripId)
+          AND (:skipStatus = true OR b.status = :status)
+        """)
+    long countForAdmin(Long userId, Long tripId, BookingStatus status,
+                       boolean skipUser, boolean skipTrip, boolean skipStatus);
     List<BookingEntity> findAllByUserIdOrderByBookedAtDescIdDesc(Long userId, Pageable page);
     List<BookingEntity> findAllByUserIdAndStatusOrderByBookedAtDescIdDesc(
             Long userId, BookingStatus status, Pageable page);

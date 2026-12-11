@@ -12,6 +12,7 @@ public interface BookingRepository {
     List<Booking> findForAdmin(Long userId, Long tripId, com.example.busbooking.domain.enums.BookingStatus status);
     List<Booking> findForAdmin(Long userId, Long tripId, com.example.busbooking.domain.enums.BookingStatus status,
                                int page, int size);
+    long countForAdmin(Long userId, Long tripId, com.example.busbooking.domain.enums.BookingStatus status);
     Booking save(Booking booking);
     Optional<Booking> findById(Long bookingId);
     Optional<Booking> findByIdForUpdate(Long bookingId);

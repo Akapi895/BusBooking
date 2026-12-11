@@ -15,11 +15,11 @@ import static org.assertj.core.api.Assertions.*;
 
 // Opt-in. PostgreSQL test + Mailpit are required; credentials below are disposable test fixtures.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "server.address=127.0.0.1", "spring.mail.host=127.0.0.1", "auth.bootstrap-super-admin.enabled=true",
-        "auth.bootstrap-super-admin.password=SmokeRootBusTrip2026!",
-        "auth.bootstrap-super-admin.full-name=Root Smoke", "auth.bootstrap-super-admin.phone=0901234567"})
+        "server.address=127.0.0.1", "spring.mail.host=127.0.0.1", "auth.bootstrap-admin.enabled=true",
+        "auth.bootstrap-admin.password=SmokeRootBusTrip2026!",
+        "auth.bootstrap-admin.full-name=Root Smoke", "auth.bootstrap-admin.phone=0901234567"})
 @ActiveProfiles("test")
-class SuperAdminLiveHttpSmokeIT {
+class AdminLiveHttpSmokeIT {
     private static final String ROOT = "live.phase4.root." + UUID.randomUUID() + "@example.com";
     private final String employee = "live.phase4.employee." + UUID.randomUUID() + "@example.com";
     @Value("${local.server.port}") int port;
@@ -27,19 +27,19 @@ class SuperAdminLiveHttpSmokeIT {
     @Autowired JdbcTemplate jdbc;
 
     @DynamicPropertySource
-    static void rootEmail(DynamicPropertyRegistry registry) { registry.add("auth.bootstrap-super-admin.email", () -> ROOT); }
+    static void rootEmail(DynamicPropertyRegistry registry) { registry.add("auth.bootstrap-admin.email", () -> ROOT); }
 
     @Test
-    void bootstrapsOnlyRootVerifiesBothEmailsUpdatesProfileAndManagesRolesThroughHttp() throws Exception {
+    void provisionsAdminVerifiesEmailsAndRejectsRoleAssignmentThroughHttp() throws Exception {
         try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
             assertThat(post(client, "/api/auth/login", Map.of("email", ROOT, "password", "SmokeRootBusTrip2026!")).statusCode()).isEqualTo(403);
             verify(client, ROOT);
             String rootToken = login(client, ROOT, "SmokeRootBusTrip2026!");
             var registered = post(client, "/api/auth/register", Map.of("fullName", "Employee Smoke", "email", employee,
-                    "password", "SmokeEmployee123", "phone", "0901234567"));
+                    "password", "SmokeEmployee123!", "phone", "0901234567"));
             assertThat(registered.statusCode()).isEqualTo(202);
             verify(client, employee);
-            String employeeToken = login(client, employee, "SmokeEmployee123");
+            String employeeToken = login(client, employee, "SmokeEmployee123!");
             var employeeMe = json.readTree(get(client, "/api/users/me", employeeToken).body());
             long employeeId = employeeMe.get("id").asLong();
             assertThat(employeeMe.get("role").asString()).isEqualTo("USER");
@@ -48,12 +48,9 @@ class SuperAdminLiveHttpSmokeIT {
             var profile = put(client, "/api/users/me", Map.of("fullName", "Employee Updated", "phone", "+84912345678"), employeeToken);
             assertThat(profile.statusCode()).isEqualTo(200);
             assertThat(json.readTree(profile.body()).get("phone").asString()).isEqualTo("0912345678");
-            assertThat(put(client, rolePath, Map.of("role", "ADMIN"), rootToken).statusCode()).isEqualTo(200);
-            assertThat(json.readTree(get(client, "/api/users/me", employeeToken).body()).get("role").asString()).isEqualTo("ADMIN");
-            assertThat(put(client, rolePath, Map.of("role", "USER"), employeeToken).statusCode()).isEqualTo(403);
-            assertThat(put(client, rolePath, Map.of("role", "USER"), rootToken).statusCode()).isEqualTo(200);
+            assertThat(put(client, rolePath, Map.of("role", "ADMIN"), rootToken).statusCode()).isEqualTo(403);
             assertThat(json.readTree(get(client, "/api/users/me", employeeToken).body()).get("role").asString()).isEqualTo("USER");
-            assertThat(json.readTree(get(client, "/api/users/me", rootToken).body()).get("role").asString()).isEqualTo("SUPER_ADMIN");
+            assertThat(json.readTree(get(client, "/api/users/me", rootToken).body()).get("role").asString()).isEqualTo("ADMIN");
         } finally {
             jdbc.update("DELETE FROM users WHERE email IN (?, ?)", ROOT, employee);
         }

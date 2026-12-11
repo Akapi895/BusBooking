@@ -39,11 +39,11 @@ class AuthPersistenceIntegrationTest {
     }
 
     @Test
-    void seedsTheThreeSupportedRoles() {
+    void seedsOnlyTheTwoSupportedRoles() {
         assertThat(roles.findByName(RoleName.USER)).isPresent();
         assertThat(roles.findByName(RoleName.ADMIN)).isPresent();
-        assertThat(roles.findByName(RoleName.SUPER_ADMIN)).isPresent();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM roles", Long.class)).isEqualTo(3L);
+        assertThat(RoleName.values()).containsExactlyInAnyOrder(RoleName.ADMIN, RoleName.USER);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM roles", Long.class)).isEqualTo(2L);
     }
 
     @Test

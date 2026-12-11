@@ -66,6 +66,37 @@ class FlywayUpgradeIntegrationTest {
         });
     }
 
+    @Test
+    void upgradesV29AdminAccountWithoutLosingOwnershipAndRevokesOldSessions() throws SQLException {
+        withNewDatabase(source -> {
+            Flyway.configure().dataSource(source).target("16").load().migrate();
+            new ResourceDatabasePopulator(new ClassPathResource("fixtures/v16-migration.sql")).execute(source);
+            Flyway.configure().dataSource(source).target("29").load().migrate();
+            var sql = new JdbcTemplate(source);
+            Long id = sql.queryForObject("SELECT id FROM users WHERE email = 'upgrade-test@example.com'", Long.class);
+            sql.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'SUPER_ADMIN'), token_version = 7, totp_enabled = TRUE, totp_secret_encrypted = ? WHERE id = ?", new byte[]{1,2,3}, id);
+            sql.update("INSERT INTO refresh_tokens(token_hash, user_id, token_version, created_at, expires_at) VALUES (?, ?, 7, now(), now() + interval '7 days')", "a".repeat(64), id);
+            var before = sql.queryForMap("SELECT password, email_verified, created_at FROM users WHERE id = ?", id);
+            var latest = Flyway.configure().dataSource(source).load();
+            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
+            latest.validate();
+            assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("30");
+            assertThat(sql.queryForList("SELECT name FROM roles", String.class)).containsExactlyInAnyOrder("ADMIN", "USER");
+            assertThat(sql.queryForObject("SELECT r.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?", String.class, id)).isEqualTo("ADMIN");
+            assertThat(sql.queryForObject("SELECT token_version FROM users WHERE id = ?", Integer.class, id)).isEqualTo(8);
+            assertThat(sql.queryForObject("SELECT revoked_at IS NOT NULL FROM refresh_tokens WHERE user_id = ?", Boolean.class, id)).isTrue();
+            assertThat(sql.queryForMap("SELECT password, email_verified, created_at FROM users WHERE id = ?", id)).isEqualTo(before);
+            assertThat(sql.queryForObject("SELECT totp_enabled FROM users WHERE id = ?", Boolean.class, id)).isTrue();
+            assertThat(sql.queryForObject("SELECT totp_secret_encrypted FROM users WHERE id = ?", byte[].class, id)).containsExactly(1,2,3);
+            assertThat(sql.queryForObject("SELECT user_id FROM bookings WHERE booking_code = 'V16-FIXTURE'", Long.class)).isEqualTo(id);
+            assertThat(sql.queryForObject("SELECT total_amount FROM bookings WHERE booking_code = 'V16-FIXTURE'", BigDecimal.class)).isEqualByComparingTo("300000.00");
+            assertThat(sql.queryForObject("SELECT count(*) FROM pg_indexes WHERE indexname = 'uk_users_single_super_admin'", Long.class)).isZero();
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> sql.update("INSERT INTO roles(name) VALUES ('SUPER_ADMIN')"))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+            assertThat(latest.migrate().migrationsExecuted).isZero();
+        });
+    }
+
     private void withNewDatabase(Consumer<DataSource> operation) throws SQLException {
         // Some legacy migrations refer to public explicitly, so a sibling schema is not isolated.
         String name = "bb_migration_" + UUID.randomUUID().toString().replace("-", "");

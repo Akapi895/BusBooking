@@ -171,7 +171,7 @@ class Runtime:
                    DB_USERNAME=self.role, DB_PASSWORD=self.password,
                    JWT_SECRET=self.secret, EMAIL_OTP_SECRET=self.otp_secret,
                    OTP_OUTBOX_SECRET=self.outbox_secret,
-                   SMTP_HOST="127.0.0.1", SMTP_PORT="1025", BOOTSTRAP_SUPER_ADMIN_ENABLED="false")
+                   SMTP_HOST="127.0.0.1", SMTP_PORT="1025", BOOTSTRAP_ADMIN_ENABLED="false")
         return env
 
     def start_app(self):
