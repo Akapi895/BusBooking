@@ -949,7 +949,8 @@
         "tags": [
           "Authentication"
         ],
-        "summary": "Revoke every access token issued to the current account",
+        "summary": "Revoke the current account's sessions and clear its refresh cookie",
+        "description": "Send the cookie and X-XSRF-TOKEN, or use a Bearer token without a cookie.",
         "operationId": "logout",
         "responses": {
           "400": {
@@ -994,6 +995,16 @@
           },
           "204": {
             "description": "No Content"
+          },
+          "403": {
+            "description": "Missing or invalid CSRF token for cookie logout",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1008,7 +1019,7 @@
         "tags": [
           "Authentication"
         ],
-        "summary": "Login after email verification and receive an access JWT",
+        "summary": "Login and receive an access JWT and an HttpOnly refresh cookie",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -2047,24 +2058,40 @@
         ]
       }
     },
+    "/api/auth/csrf": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Get a CSRF token for refresh and logout using the session cookie",
+        "operationId": "csrf",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/refresh": {
       "post": {
         "tags": [
           "Authentication"
         ],
-        "summary": "Exchange a valid refresh token for a new access token and rotated refresh token",
-        "description": "Rotation preserves the existing session deadline. refreshExpiresIn is the remaining time in seconds.",
+        "summary": "Refresh the access JWT and rotate the HttpOnly session cookie",
+        "description": "Send the session cookie and the X-XSRF-TOKEN header from GET /api/auth/csrf. Rotation preserves the existing session deadline. refreshExpiresIn is the remaining time in seconds.",
         "operationId": "refresh",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RefreshTokenRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "OK",
@@ -2108,6 +2135,16 @@
           },
           "500": {
             "description": "Internal error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing or invalid CSRF token",
             "content": {
               "*/*": {
                 "schema": {
@@ -3110,9 +3147,6 @@
             "type": "integer",
             "format": "int64"
           },
-          "refreshToken": {
-            "type": "string"
-          },
           "refreshExpiresIn": {
             "type": "integer",
             "format": "int64"
@@ -3121,22 +3155,6 @@
             "$ref": "#/components/schemas/UserResponse"
           }
         }
-      },
-      "RefreshTokenRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "refreshToken": {
-            "type": "string",
-            "format": "password",
-            "maxLength": 512,
-            "minLength": 1,
-            "writeOnly": true
-          }
-        },
-        "required": [
-          "refreshToken"
-        ]
       },
       "TotpSetupResponse": {
         "type": "object",

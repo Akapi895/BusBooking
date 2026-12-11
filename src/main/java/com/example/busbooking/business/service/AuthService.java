@@ -126,7 +126,7 @@ public class AuthService {
     // A replay revokes the account's sessions even though the request returns 401.
     @Transactional(noRollbackFor = RefreshTokenReusedException.class)
     public LoginResult refresh(String rawRefreshToken) {
-        if (refreshTokens == null || rawRefreshToken == null || rawRefreshToken.isBlank() || rawRefreshToken.length() > 512) {
+        if (!canUseRefreshToken(rawRefreshToken)) {
             throw new InvalidCredentialsException();
         }
         String hash = sha256(rawRefreshToken.strip());
@@ -152,6 +152,29 @@ public class AuthService {
     public void logout(Long userId) {
         if (userId == null || userId <= 0) { throw new InvalidCredentialsException(); }
         revokeSessions(userId, clock.instant());
+    }
+
+    @Transactional
+    public Optional<Long> logoutWithRefreshToken(String rawRefreshToken) {
+        if (!canUseRefreshToken(rawRefreshToken)) return Optional.empty();
+        String hash = sha256(rawRefreshToken.strip());
+        var owner = refreshTokens.lockOwner(hash);
+        if (owner.isEmpty()) return Optional.empty();
+
+        Long userId = owner.get();
+        Instant now = clock.instant();
+        var consumed = refreshTokens.consume(hash, now);
+        if (consumed.status() == RefreshTokenRepository.Status.INVALID) return Optional.empty();
+        User user = users.findById(userId).orElse(null);
+        if (user == null || user.getTokenVersion() != consumed.tokenVersion()) return Optional.empty();
+
+        // A concurrent refresh may have rotated this token before logout acquired the lock.
+        revokeSessions(userId, now);
+        return owner;
+    }
+
+    private boolean canUseRefreshToken(String token) {
+        return refreshTokens != null && token != null && !token.isBlank() && token.length() <= 512;
     }
 
     private void revokeSessions(Long userId, Instant now) {

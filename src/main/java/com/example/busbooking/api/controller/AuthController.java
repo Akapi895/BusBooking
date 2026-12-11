@@ -7,7 +7,9 @@ import com.example.busbooking.business.service.AuthService;
 import com.example.busbooking.business.service.EmailVerificationService;
 import com.example.busbooking.business.service.PasswordResetService;
 import com.example.busbooking.business.service.TotpService;
+import com.example.busbooking.business.result.LoginResult;
 import com.example.busbooking.security.AuthenticatedPrincipal;
+import com.example.busbooking.security.AuthSessionCookies;
 import com.example.busbooking.security.ratelimit.AuthRateLimitProperties;
 import com.example.busbooking.security.ratelimit.AuthRateLimiter;
 import com.example.busbooking.security.ratelimit.LoginThrottledException;
@@ -22,13 +24,17 @@ import com.example.busbooking.domain.exception.InvalidAuthInputException;
 import com.example.busbooking.domain.exception.InvalidVerificationCodeException;
 import com.example.busbooking.domain.exception.InvalidCredentialsException;
 import com.example.busbooking.domain.exception.TotpRequiredException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Map;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -48,15 +54,18 @@ public class AuthController {
     private final AuthRateLimiter limiter;
     private final PasswordResetService passwordReset;
     private final TotpService totp;
+    private final AuthSessionCookies sessionCookies;
 
     public AuthController(AuthService auth, EmailVerificationService verification, AuthDtoMapper mapper,
-                          AuthRateLimiter limiter, PasswordResetService passwordReset, TotpService totp) {
+                          AuthRateLimiter limiter, PasswordResetService passwordReset, TotpService totp,
+                          AuthSessionCookies sessionCookies) {
         this.auth = auth;
         this.verification = verification;
         this.mapper = mapper;
         this.limiter = limiter;
         this.passwordReset = passwordReset;
         this.totp = totp;
+        this.sessionCookies = sessionCookies;
     }
 
     @PostMapping("/register")
@@ -69,15 +78,15 @@ public class AuthController {
                 .body(new MessageResponse("If the email is eligible, a verification code has been sent"));
     }
 
-    @PostMapping("/login")
+    @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
     @ApiResponse(responseCode = "403", description = "Email verification or 2FA code required", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    @Operation(summary = "Login after email verification and receive an access JWT")
+    @Operation(summary = "Login and receive an access JWT and an HttpOnly refresh cookie")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         String account = throttleAccount(request.email());
         try {
             var result = auth.login(mapper.command(request));
             AUDIT.info("event=login_succeeded userId={}", result.user().id());
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(mapper.login(result));
+            return sessionResponse(result);
         } catch (EmailNotVerifiedException unverified) {
             AUDIT.warn("event=login_unverified account={}", account);
             throw unverified;
@@ -90,18 +99,33 @@ public class AuthController {
         }
     }
 
+    @GetMapping("/csrf")
+    @Operation(summary = "Get a CSRF token for refresh and logout using the session cookie")
+    public ResponseEntity<Map<String, String>> csrf(CsrfToken csrf) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("token", csrf.getToken()));
+    }
+
     @PostMapping("/refresh")
-    @Operation(summary = "Exchange a valid refresh token for a new access token and rotated refresh token",
-            description = "Rotation preserves the existing session deadline. refreshExpiresIn is the remaining time in seconds.")
-    public ResponseEntity<LoginResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
+    @ApiResponse(responseCode = "403", description = "Missing or invalid CSRF token", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @Operation(summary = "Refresh the access JWT and rotate the HttpOnly session cookie",
+            description = "Send the session cookie and the X-XSRF-TOKEN header from GET /api/auth/csrf. "
+                    + "Rotation preserves the existing session deadline. refreshExpiresIn is the remaining time in seconds.")
+    public ResponseEntity<LoginResponse> refresh(HttpServletRequest request, HttpServletResponse response) {
         try {
-            var result = auth.refresh(request.refreshToken());
+            var result = auth.refresh(sessionCookies.refreshToken(request));
             AUDIT.info("event=token_refreshed userId={}", result.user().id());
-            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(mapper.login(result));
+            return sessionResponse(result);
         } catch (InvalidCredentialsException failed) {
+            response.addHeader(HttpHeaders.SET_COOKIE, sessionCookies.clearRefresh().toString());
             AUDIT.warn("event=token_refresh_failed");
             throw failed;
         }
+    }
+
+    private ResponseEntity<LoginResponse> sessionResponse(LoginResult result) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.SET_COOKIE, sessionCookies.issueRefresh(result.refreshToken()).toString())
+                .body(mapper.login(result));
     }
 
     @PostMapping("/verify-email")
@@ -149,11 +173,19 @@ public class AuthController {
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @SecurityRequirement(name = "bearerAuth")
-    @Operation(summary = "Revoke every access token issued to the current account")
-    public ResponseEntity<Void> logout(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
-        auth.logout(principal.userId());
-        AUDIT.info("event=logout userId={}", principal.userId());
-        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    @ApiResponse(responseCode = "403", description = "Missing or invalid CSRF token for cookie logout", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @Operation(summary = "Revoke the current account's sessions and clear its refresh cookie",
+            description = "Send the cookie and X-XSRF-TOKEN, or use a Bearer token without a cookie.")
+    public ResponseEntity<Void> logout(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletRequest request) {
+        String refreshToken = sessionCookies.refreshToken(request);
+        if (refreshToken == null && principal != null) {
+            auth.logout(principal.userId());
+            AUDIT.info("event=logout userId={}", principal.userId());
+        } else {
+            auth.logoutWithRefreshToken(refreshToken).ifPresent(userId -> AUDIT.info("event=logout userId={}", userId));
+        }
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore())
+                .header(HttpHeaders.SET_COOKIE, sessionCookies.clearRefresh().toString()).build();
     }
 
     @GetMapping("/me")
