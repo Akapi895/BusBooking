@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface BookingRepository {
+    record Ownership(Long tripId, Long userId) { }
+
     /** Seats a trip has given out: confirmed bookings plus unexpired holds. */
     long countTakenSeats(Long tripId);
     default long countUserTakenSeats(Long userId, Long tripId) { return 0; }
@@ -14,6 +16,7 @@ public interface BookingRepository {
                                int page, int size);
     Booking save(Booking booking);
     Optional<Booking> findById(Long bookingId);
+    Optional<Ownership> findOwnership(Long bookingId);
     Optional<Booking> findByIdForUpdate(Long bookingId);
     List<Booking> findByUserId(Long userId);
     List<Booking> findByUserId(Long userId, int page, int size);

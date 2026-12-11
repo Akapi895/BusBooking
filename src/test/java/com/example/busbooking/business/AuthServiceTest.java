@@ -202,20 +202,25 @@ class AuthServiceTest {
         verify(refreshRepo).save(anyString(), eq(10L), eq(0), eq(fixedClock.instant()),
                 eq(fixedClock.instant().plusSeconds(604_800L)));
 
+        when(refreshRepo.lockOwner(anyString())).thenReturn(Optional.of(10L));
+        var expiresAt = fixedClock.instant().plusSeconds(60);
         when(refreshRepo.consume(anyString(), eq(fixedClock.instant())))
-                .thenReturn(RefreshTokenRepository.ConsumeResult.valid(10L, 0));
+                .thenReturn(RefreshTokenRepository.ConsumeResult.valid(0, expiresAt));
         var refreshed = sessionAuth.refresh(login.refreshToken().value());
         assertThat(refreshed.token().value()).isEqualTo("access-2");
         assertThat(refreshed.refreshToken().value()).isNotEqualTo(login.refreshToken().value());
 
+        assertThat(refreshed.refreshToken().expiresInSeconds()).isEqualTo(60);
+        verify(refreshRepo).save(anyString(), eq(10L), eq(0), eq(fixedClock.instant()), eq(expiresAt));
+
         when(refreshRepo.consume(anyString(), eq(fixedClock.instant())))
-                .thenReturn(RefreshTokenRepository.ConsumeResult.reused(10L));
+                .thenReturn(RefreshTokenRepository.ConsumeResult.reused(0));
         assertThatThrownBy(() -> sessionAuth.refresh(login.refreshToken().value()))
                 .isInstanceOf(InvalidCredentialsException.class);
         verify(users).revokeTokens(10L);
 
         sessionAuth.logout(10L);
-        verify(refreshRepo).revokeAllForUser(10L, fixedClock.instant());
+        verify(refreshRepo, times(2)).revokeAllForUser(10L, fixedClock.instant());
     }
 
     private RegisterCommand validRegistration() {

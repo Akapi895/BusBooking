@@ -1,6 +1,6 @@
 # Phase 2 Documentation
 
-Baseline: [`BuiHuy16/Bus-booking-system@fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system) · Branch: `dev` · Schema: Flyway `V1`–`V29` (13 tables)
+Baseline: [`BuiHuy16/Bus-booking-system@fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system) · Branch: `dev` · Schema: Flyway `V1`–`V30` (13 tables)
 
 Original upstream documentation (`fd6b5f3`) is preserved in [`docs-upstream/`](../../docs-upstream/). Updated system documentation (`01`–`06`) and `openapi.json` are in [`docs-improvement/`](../).
 
@@ -8,7 +8,7 @@ Original upstream documentation (`fd6b5f3`) is preserved in [`docs-upstream/`](.
 
 | File | Scope |
 |---|---|
-| [`what-changed.md`](what-changed.md) | Changelog from upstream `fd6b5f3` (`V17`–`V29`) and upgrade notes |
+| [`what-changed.md`](what-changed.md) | Changelog from upstream `fd6b5f3` (`V17`–`V30`) and upgrade notes |
 | [`verification-report.md`](verification-report.md) | Functional/security verification, before/after benchmarks, `V22` query plans, and soak tests |
 | [`standards-compliance.md`](standards-compliance.md) | Compliance matrix (ISO/IEC 25010, OWASP API Top 10 & ASVS, NIST SP 800-63B, RFCs, ISTQB) |
 | [`diagrams/`](diagrams/) | Use Case, System Architecture, ERD, API Sequence, and Deployment diagrams |

@@ -57,7 +57,7 @@ class TotpServiceTest {
                 new Role(1L, RoleName.USER), UserStatus.ACTIVE, true, null, null);
         when(users.findById(5L)).thenReturn(Optional.of(regularUser));
 
-        assertThatThrownBy(() -> service.setup(5L)).isInstanceOf(ForbiddenOperationException.class);
+        assertThatThrownBy(() -> service.setup(5L, null, null)).isInstanceOf(ForbiddenOperationException.class);
         verifyNoInteractions(repo);
     }
 
@@ -84,22 +84,23 @@ class TotpServiceTest {
         when(tokens.issue(2L, 0)).thenReturn(new IssuedToken("access-admin", 900));
 
         var savedSecret = new AtomicReference<byte[]>();
-        doAnswer(call -> { savedSecret.set(call.getArgument(1)); return null; })
-                .when(repo).savePendingSecret(eq(2L), any());
+        when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(null, null, null)));
+        when(repo.savePendingSecret(eq(2L), isNull(), isNull(), any(), any()))
+                .thenAnswer(call -> { savedSecret.set(call.getArgument(3)); return true; });
 
-        var setup = totpService.setup(2L);
+        var setup = totpService.setup(2L, null, null);
         assertThat(setup.otpauthUri()).startsWith("otpauth://totp/busbooking:admin%40example.com?secret=" + setup.secret());
 
         long step = Math.floorDiv(now.getEpochSecond(), 30L);
         String code = Rfc6238TotpProvider.generateCode(Rfc6238TotpProvider.decodeBase32(setup.secret()), step);
 
-        when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(savedSecret.get(), false, null)));
-        when(repo.enable(2L, step)).thenReturn(true);
+        when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(null, savedSecret.get(), now.plusSeconds(600))));
+        when(repo.enable(2L, savedSecret.get(), step, now)).thenReturn(true);
         totpService.enable(2L, code);
-        verify(repo).enable(2L, step);
+        verify(repo).enable(2L, savedSecret.get(), step, now);
 
-        when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(savedSecret.get(), true, step - 1)));
-        when(repo.recordUsedStep(2L, step)).thenReturn(true, false);
+        when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(savedSecret.get(), null, null)));
+        when(repo.recordUsedStep(2L, savedSecret.get(), step)).thenReturn(true, false);
 
         String wrongCode = code.equals("000000") ? "111111" : "000000";
         assertThatThrownBy(() -> authService.login(new LoginCommand("admin@example.com", "AdminPass123")))

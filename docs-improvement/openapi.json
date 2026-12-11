@@ -2053,6 +2053,7 @@
           "Authentication"
         ],
         "summary": "Exchange a valid refresh token for a new access token and rotated refresh token",
+        "description": "Rotation preserves the existing session deadline. refreshExpiresIn is the remaining time in seconds.",
         "operationId": "refresh",
         "requestBody": {
           "content": {
@@ -2123,8 +2124,18 @@
         "tags": [
           "Authentication"
         ],
-        "summary": "Initialize TOTP 2FA secret for an ADMIN or SUPER_ADMIN account",
+        "summary": "Start TOTP enrollment for an administrator",
+        "description": "Initial setup can omit the body. Replacing an active factor requires the current password and TOTP code. The new factor takes effect only after confirmation within 10 minutes.",
         "operationId": "setupTotp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpDisableRequest"
+              }
+            }
+          }
+        },
         "security": [
           {
             "bearerAuth": []
