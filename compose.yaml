@@ -1,7 +1,10 @@
 # Local stack: PostgreSQL, backend, frontend Nginx (http://localhost:5173), Mailpit.
 #   docker compose up -d --build
-# Prometheus (http://127.0.0.1:9090) + Grafana (http://127.0.0.1:3000, dashboard "BusBooking"):
+# Load-test metrics only (Prometheus + postgres-exporter; no dashboard):
 #   docker compose --profile metrics up -d
+# Optional Grafana dashboard (also starts the load-test metrics services):
+#   docker compose --profile dashboard up -d
+# Health checks, console logs and rolling audit logs are always available.
 # Several backends with a shared Redis rate limit: deploy/compose.scale.yaml. HTTPS: deploy/compose.tls.yaml.
 # Overlay paths are relative to this file: docker compose -f compose.yaml -f deploy/<overlay>.yaml ...
 
@@ -126,9 +129,9 @@ services:
       # Loopback only: the inbox shows every OTP and password reset code.
       - "127.0.0.1:8026:8025"
 
-  # ---------- Metrics, only with --profile metrics ----------
+  # ---------- Load-test metrics; dashboard also enables their dependencies ----------
   prometheus:
-    profiles: [metrics]
+    profiles: [metrics, dashboard]
     image: prom/prometheus:v2.54.1
     container_name: busbooking-prometheus
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
@@ -143,7 +146,7 @@ services:
       - postgres-exporter
 
   postgres-exporter:
-    profiles: [metrics]
+    profiles: [metrics, dashboard]
     image: prometheuscommunity/postgres-exporter:v0.15.0
     container_name: busbooking-postgres-exporter
     environment:
@@ -158,7 +161,7 @@ services:
         condition: service_healthy
 
   grafana:
-    profiles: [metrics]
+    profiles: [dashboard]
     image: grafana/grafana:11.2.0
     container_name: busbooking-grafana
     environment:
@@ -174,35 +177,11 @@ services:
       - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
-      - loki
-
-  loki:
-    profiles: [metrics]
-    image: grafana/loki:3.2.1
-    container_name: busbooking-loki
-    command: ["-config.file=/etc/loki/local-config.yaml"]
-    volumes:
-      - ./deploy/observability/loki-config.yaml:/etc/loki/local-config.yaml:ro
-      - loki_data:/loki
-    ports:
-      - "127.0.0.1:3100:3100"
-
-  promtail:
-    profiles: [metrics]
-    image: grafana/promtail:3.2.1
-    container_name: busbooking-promtail
-    command: ["-config.file=/etc/promtail/config.yml"]
-    volumes:
-      - ./deploy/observability/promtail-config.yaml:/etc/promtail/config.yml:ro
-      - audit_logs:/var/log/busbooking:ro
-    depends_on:
-      - loki
 
 volumes:
   busbooking_data:
   audit_logs:
   prometheus_data:
-  loki_data:
   grafana_data:
 
 networks:

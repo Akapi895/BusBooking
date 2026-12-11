@@ -9,7 +9,7 @@ Tài liệu upstream tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../
 | Commit (không tính merge) | Mốc gốc | +120 commit |
 | Flyway migration / số bảng | `V1`–`V16` (9 bảng) | `V1`–`V29` (13 bảng) |
 | Automated tests | 37 `*Test` | 46 `*Test` (332 JUnit) + 3 `*IT`, 29 frontend (`app.test.cjs`), 35 load-harness (`load-tests/tests/`) |
-| Deployment & Observability | Compose cơ bản | Compose scale (Nginx + Redis), TLS/ACME, Prometheus/Grafana/Loki/Promtail, `render.yaml`, CI |
+| Deployment & Observability | Compose cơ bản | Compose scale (Nginx + Redis), TLS/ACME, metrics kiểm tải Prometheus + postgres-exporter, Grafana tùy chọn, `render.yaml`, CI |
 
 ## Added
 
@@ -21,7 +21,7 @@ Tài liệu upstream tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../
 - Giới hạn tối đa 10 ghế hoạt động (`HELD` + `CONFIRMED`) mỗi user trên một chuyến (`booking.max-seats-per-user-per-trip`).
 - Partial index cho tìm kiếm chuyến còn ghế (`V20`), index vòng đời chuyến/booking (`V22`) và load shedding qua `BookingAdmission` (trả `503` + `Retry-After` khi chạm ngưỡng đồng thời).
 - Static frontend (`frontend/`, không cần build step) hỗ trợ tìm chuyến, seat hold đồng bộ countdown theo header `Date`, lịch sử vé, auth + TOTP 2FA, cập nhật profile, đổi mật khẩu và WCAG 2.1 AA accessibility.
-- Observability stack (`--profile metrics` trong `compose.yaml`: Prometheus, Grafana dashboard `BusBooking`, `postgres-exporter`, Loki, Promtail; cấu hình tại `deploy/observability/`).
+- Monitoring tùy chọn: `--profile metrics` bật Prometheus + `postgres-exporter` cho kiểm tải; `--profile dashboard` thêm Grafana dashboard `BusBooking`. Mặc định giữ health check, console và audit log. Cách bật/tắt tại [`deploy/observability/README.md`](../../deploy/observability/README.md).
 - Deployment overlays: scale nhiều backend với Nginx + Redis (`deploy/compose.scale.yaml`), TLS 1.2/1.3 AEAD + Certbot ACME (`deploy/compose.tls.yaml`, `deploy/nginx/`), `render.yaml` và Spring Boot Actuator tách port loopback `:8081`.
 - CI pipeline [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), load-test suite [`load-tests/`](../../load-tests/README.md) và 5 sơ đồ hệ thống (Mermaid, PlantUML, DBML) tại [`diagrams/`](diagrams/).
 
@@ -45,8 +45,8 @@ Chi tiết đối chiếu tiêu chuẩn xem ở [standards-compliance.md](standa
 - TOTP 2FA theo RFC 6238 (6 chữ số, bước 30 giây, secret mã hóa AES-256-GCM, chống replay qua `totp_last_step`) cho `ADMIN`/`SUPER_ADMIN` tại `/api/auth/2fa/{setup,enable,disable}` (`V29`, `TotpService`, `Rfc6238TotpProvider`).
 - Shared rate limiting qua Redis khi chạy nhiều backend (`AUTH_RATE_LIMIT_BACKEND=redis`), chỉ tin `X-Forwarded-For` từ trusted proxy.
 - Throttling theo tài khoản cho login/đổi mật khẩu và blocklist mật khẩu phổ biến (`AuthInputPolicy`).
-- Security headers (`CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS `includeSubDomains`), Nginx `client_max_body_size 1m` và bind loopback (`127.0.0.1`) cho PostgreSQL, backend, Mailpit, Actuator, Loki.
-- Audit log bảo mật (`security.audit`, `RoleChangeAudit`) xoay vòng 90 ngày (`logback-spring.xml`) và thu thập về Loki qua Promtail (retention 30 ngày).
+- Security headers (`CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS `includeSubDomains`), Nginx `client_max_body_size 1m` và bind loopback (`127.0.0.1`) cho PostgreSQL, backend, Mailpit, Actuator và các cổng monitoring tùy chọn.
+- Audit log bảo mật (`security.audit`, `RoleChangeAudit`) xoay vòng 90 ngày (`logback-spring.xml`) trong volume `audit_logs`, đồng thời ghi console. Loki/Promtail đã bỏ khỏi stack local; không xóa dữ liệu volume cũ.
 
 ## Fixed
 

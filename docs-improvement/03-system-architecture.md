@@ -323,10 +323,10 @@ flowchart LR
     APP -.->|"Quota xác thực khi dùng deploy/compose.scale.yaml"| CACHE[("Redis")]
     PROM["Prometheus<br/>(--profile metrics)"] -.->|"/actuator/prometheus :8081"| APP
     PROM -.-> EXP["postgres-exporter"] -.-> PG
-    GRAF["Grafana"] -.-> PROM
+    GRAF["Grafana<br/>(--profile dashboard)"] -.-> PROM
 ```
 
-- **`compose.yaml`:** `postgres` (chỉ mở `127.0.0.1:5435`), `backend` (API `127.0.0.1:8086`, Actuator `127.0.0.1:8087`), `frontend` Nginx trên cổng `5173`, `mailpit` (hộp thư `127.0.0.1:8026`). `--profile metrics` thêm Prometheus (`127.0.0.1:9090`), Grafana (`127.0.0.1:3000`, dashboard "BusBooking") và postgres-exporter; cấu hình nằm ở `deploy/observability/`.
+- **`compose.yaml`:** `postgres` (chỉ mở `127.0.0.1:5435`), `backend` (API `127.0.0.1:8086`, Actuator `127.0.0.1:8087`), `frontend` Nginx trên cổng `5173`, `mailpit` (hộp thư `127.0.0.1:8026`). Mặc định giữ health check, console và audit log. `--profile metrics` thêm Prometheus (`127.0.0.1:9090`) và postgres-exporter để kiểm tải; `--profile dashboard` thêm Grafana (`127.0.0.1:3000`, dashboard "BusBooking") cùng hai dịch vụ metrics. Không chạy Loki/Promtail trong stack local. Cách bật/tắt tại [`deploy/observability/README.md`](../deploy/observability/README.md).
 - **Nginx (`deploy/nginx/`):** `nginx-app.conf` phục vụ UI tĩnh, proxy `/api/` tới `backend:8085` cùng origin (không cần CORS) và thêm security header (CSP, `X-Content-Type-Options`, `Referrer-Policy`); `nginx.conf` là server HTTP, `nginx-tls.conf` là server HTTPS.
 - **Overlay:** `deploy/compose.scale.yaml` chạy nhiều backend (`--scale backend=N`) sau Nginx và chuyển giới hạn tần suất xác thực sang Redis dùng chung; `deploy/compose.tls.yaml` bật HTTPS tại Nginx (80 chuyển hướng sang 443, có HSTS) với chứng chỉ trong `deploy/certs/`.
 - **Actuator:** chạy trên cổng quản trị riêng `8081`, mặc định chỉ lắng nghe loopback (`management.server.address=127.0.0.1`); Compose mở trong container để healthcheck/Prometheus dùng nhưng chỉ publish ra loopback của host. Endpoint mở: `health`, `metrics`, `prometheus`.
