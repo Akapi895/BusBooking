@@ -30,6 +30,6 @@ node --test frontend/app.test.cjs
 PLAYWRIGHT_MODULE=/path/to/playwright node --test frontend/browser.test.cjs frontend/admin.browser.test.cjs
 ```
 
-Optional CHROME_PATH chỉ định Chrome executable. Browser suites dùng isolated API fixtures. `local.e2e.cjs` dùng backend thật, cần explicit BB_E2E_DISPOSABLE=1, localhost URL, Mailpit và ADMIN credentials cho database disposable không nạp dữ liệu demo (test tìm chuyến vừa tạo ở trang đầu); không chạy vào development database. Xem [running guide](../docs-improvement/06-running-guide.md) và [kết quả lịch sử trước khi gộp](../docs-improvement/phase-2/admin-console-verification.md).
+Optional CHROME_PATH chỉ định Chrome executable. Browser suites dùng isolated API fixtures. `local.e2e.cjs` dùng backend thật, cần explicit BB_E2E_DISPOSABLE=1, localhost URL, Mailpit và thông tin đăng nhập của ADMIN đã xác minh email trong database disposable không nạp dữ liệu demo (test tìm chuyến vừa tạo ở trang đầu); không chạy vào development database. Dùng ADMIN chưa bật 2FA để kiểm tra cả bước thiết lập, hoặc đặt `BB_E2E_ADMIN_TOTP_SECRET` cho ADMIN đã bật. Xem [running guide](../docs-improvement/06-running-guide.md) và [kết quả lịch sử trước khi gộp](../docs-improvement/phase-2/admin-console-verification.md).
 
 CI cài Playwright riêng trong runner temporary directory, không thêm runtime dependency cho ứng dụng. Full manual accessibility/device testing và post-V30 load acceptance chưa được suy ra PASS từ các suites trên.

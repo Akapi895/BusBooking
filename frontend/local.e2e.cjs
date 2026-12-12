@@ -27,20 +27,17 @@ test('local backend E2E: ADMIN CRUD, USER holds/reload/cancel, trip cancellation
     throw new Error('OTP not delivered to the disposable Mailpit inbox');
   }
   const adminEmail=process.env.BB_E2E_ADMIN_EMAIL,adminPassword=process.env.BB_E2E_ADMIN_PASSWORD;
-  const probe=await request('/auth/login',{email:adminEmail,password:adminPassword});
-  if(probe.status===403&&probe.body.error==='EMAIL_NOT_VERIFIED')assert.equal((await request('/auth/verify-email',{email:adminEmail,code:await otp(adminEmail)})).status,204);
-  else if (probe.body?.error === 'TOTP_REQUIRED') {
-    assert.ok(process.env.BB_E2E_ADMIN_TOTP_SECRET, 'Set BB_E2E_ADMIN_TOTP_SECRET or use a fresh disposable admin');
-  } else assert.equal(probe.status,200);
   let adminSecret = process.env.BB_E2E_ADMIN_TOTP_SECRET;
   let lastCounter = -1;
 
-  function authenticatorCode() {
+  async function authenticatorCode() {
+    const wait = (lastCounter + 1) * 30000 + 300 - Date.now();
+    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
     // Match the server's six-digit RFC 6238 codes from the disposable account's setup key.
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
     const bits = Array.from(adminSecret, ch => alphabet.indexOf(ch).toString(2).padStart(5, '0')).join('');
     const key = Buffer.from((bits.match(/.{8}/g) || []).map(byte => parseInt(byte, 2)));
-    lastCounter = Math.max(lastCounter + 1, Math.floor(Date.now() / 30000));
+    lastCounter = Math.floor(Date.now() / 30000);
     const input = Buffer.alloc(8);
     input.writeBigUInt64BE(BigInt(lastCounter));
     const hash = createHmac('sha1', key).update(input).digest();
@@ -57,10 +54,7 @@ test('local backend E2E: ADMIN CRUD, USER holds/reload/cancel, trip cancellation
     await page.locator('#login-form [name="password"]').fill(password);
     await page.locator('#login-form button.primary').click();
     if (email === adminEmail && adminSecret) {
-      const code = authenticatorCode();
-      const wait = (lastCounter - 1) * 30000 - Date.now();
-      if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
-      await page.locator('#totp-code').fill(code);
+      await page.locator('#totp-code').fill(await authenticatorCode());
       await page.locator('#totp-form button.primary').click();
     }
   }
@@ -73,7 +67,7 @@ test('local backend E2E: ADMIN CRUD, USER holds/reload/cancel, trip cancellation
     await page.locator('#totp-setup').click();
     await page.locator('#totp-secret').waitFor({state:'visible'});
     adminSecret = await page.locator('#totp-secret-value').inputValue();
-    await page.locator('#totp-enable-form [name="code"]').fill(authenticatorCode());
+    await page.locator('#totp-enable-form [name="code"]').fill(await authenticatorCode());
     await page.locator('#totp-enable-form button.primary').click();
     await page.waitForURL('**/?login=1&totp=enabled');
     await login(adminEmail,adminPassword);
