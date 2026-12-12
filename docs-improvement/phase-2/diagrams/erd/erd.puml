@@ -21,6 +21,8 @@ entity "users" as users {
     totp_secret_encrypted : bytea
     * totp_enabled : boolean
     totp_last_step : bigint
+    totp_pending_secret_encrypted : bytea
+    totp_pending_expires_at : timestamptz
     * created_at : timestamptz
     * updated_at : timestamptz
 }
@@ -34,7 +36,7 @@ entity "email_verifications" as email_verifications {
     * failed_attempts : integer
 }
 
-entity "verification_outbox" as verification_outbox {
+entity "verification_outbox\n(legacy, unused)" as verification_outbox {
     * id : bigint <<PK>>
     --
     * user_id : bigint <<FK>>
@@ -114,6 +116,7 @@ entity "trips" as trips {
     * departure_time : timestamp
     * arrival_time : timestamp
     * price : numeric(12,2)
+    * seat_capacity : integer
     * available_seats : integer
     * status : varchar(30)
     * created_at : timestamp
@@ -134,8 +137,8 @@ entity "bookings" as bookings {
     * booked_at : timestamp
     hold_expires_at : timestamp
     refunded_at : timestamptz
-    notice_due_at : timestamptz
-    * notice_attempts : integer
+    notice_due_at : timestamptz <<legacy>>
+    * notice_attempts : integer <<legacy>>
 }
 
 entity "booking_idempotency" as booking_idempotency {
@@ -147,9 +150,40 @@ entity "booking_idempotency" as booking_idempotency {
     * expires_at : timestamptz
 }
 
+entity "notification_jobs" as notification_jobs {
+    * id : bigint <<PK>>
+    --
+    * kind : varchar(40)
+    supersede_key : varchar(100)
+    * payload : bytea
+    * attempts : integer
+    * created_at : timestamptz
+    * next_attempt_at : timestamptz
+    lease_until : timestamptz
+    expires_at : timestamptz
+    finished_at : timestamptz
+}
+
+entity "audit_events" as audit_events {
+    * id : bigint <<PK>>
+    --
+    * event_id : uuid <<UK>>
+    * occurred_at : timestamptz
+    * action : varchar(60)
+    * outcome : varchar(20)
+    actor_id : bigint
+    subject_type : varchar(40)
+    subject_id : varchar(64)
+    request_id : varchar(64)
+    * metadata : text
+    * attempts : integer
+    * next_attempt_at : timestamptz
+    lease_until : timestamptz
+}
+
 roles ||--o{ users : "grants"
 users ||--o| email_verifications : "verifies"
-users ||--o{ verification_outbox : "queues"
+users ||--o{ verification_outbox : "legacy"
 users ||--o| password_resets : "resets"
 users ||--o{ refresh_tokens : "issues"
 users ||--o{ bookings : "makes"

@@ -12,11 +12,13 @@ node "Local / Self-Hosted (Docker Compose)" {
     }
     database "DB Container\n(PostgreSQL 16, 127.0.0.1:5435)" as c_db
     storage "Volume (busbooking_data)" as vol_db
+    database "audit-db Container\n(PostgreSQL 16, audit_log append-only, no host port)" as c_auditdb
+    storage "Volume (busbooking_audit_data)" as vol_auditdb
     node "Mailpit Container" as c_mail {
         artifact "SMTP :1025 / UI 127.0.0.1:8026" as art_mail
     }
     database "Redis 7 Container\n(deploy/compose.scale.yaml, auth_limits vol)" as c_redis
-    storage "Volume (audit_logs, 90d rolling)" as vol_audit
+    storage "Volume (audit_logs, 90d rolling security.audit log)" as vol_audit
     node "Load-test metrics (optional)" as c_obs {
         artifact "Prometheus :9090 | postgres-exporter (--profile metrics)\nGrafana :3000 (--profile dashboard, includes metrics)" as art_obs
     }
@@ -30,6 +32,7 @@ node "Cloud Platform (render.yaml)" {
         artifact "Spring Boot Docker Image\n(profile prod, :8085, /api/trips health)" as art_rapi
     }
     database "External Managed PostgreSQL 16\n(Direct JDBC, sslmode=require)" as r_db
+    database "Second External PostgreSQL\n(audit database)" as r_auditdb
     cloud "External SMTP Service\n(STARTTLS :2587)" as r_smtp
 }
 
@@ -40,6 +43,8 @@ user --> art_rapi : HTTPS + CORS direct API
 art_fe --> art_be : /api proxy (:8085)
 art_be --> c_db : JDBC :5432
 c_db --- vol_db : mount /var/lib/postgresql/data
+art_be --> c_auditdb : JDBC :5432 (INSERT/SELECT-only writer)
+c_auditdb --- vol_auditdb
 art_be --> art_mail : SMTP :1025
 art_be ..> c_redis : shared auth rate limit (internal network)
 art_be --- vol_audit : mount /var/log/busbooking
@@ -48,5 +53,6 @@ art_obs ..> c_db : postgres-exporter :9187 -> :5432
 
 art_rweb ..> art_rapi : /api/* rewrite fallback
 art_rapi --> r_db : Direct JDBC TLS
+art_rapi --> r_auditdb : AUDIT_DB_URL
 art_rapi --> r_smtp : SMTP STARTTLS :2587
 @enduml

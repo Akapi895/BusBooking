@@ -9,18 +9,22 @@ package "Client / Presentation Layer" {
     component "Frontend Nginx\n(Local / TLS / Scale proxy)" as nginx
 }
 
-package "Backend Service (Java 21 + Spring Boot 4.0.8)" {
-    component "Spring Security & HTTP Filters\n(CORS, Rate Limit, JWT, Boundary)" as security
-    component "API Layer\n(Controllers, DTOs, BookingAdmission)" as api
-    component "Business & Domain Layer\n(Services, Rules, Models, Schedulers)" as business
-    interface "Outbound Ports\n(Repository, Security, Notification)" as ports
-    component "Data & Security Adapters\n(Spring Data JPA, JdbcTemplate,\nFlyway V1-V29, JWT, SHA256+BCrypt, HMAC, TOTP, AES-GCM)" as data_adp
-    component "Notification Adapters & Workers\n(VerificationOutboxWorker,\nTripCancellationNoticeWorker, SMTP Senders)" as notif_adp
+package "Backend: modular monolith (Java 21 + Spring Boot 4)" {
+    component "Spring Security & HTTP Filters\n(identity: CORS, Rate Limit, JWT, CSRF)" as security
+    component "workflows\n(admin trip create / update / cancel)" as workflows
+    component "discovery\n(public trip search & detail)" as discovery
+    component "core\n(trips, seat counter, bookings,\nidempotency, scheduled jobs)" as core
+    component "catalogue\n(locations, routes, operators, vehicles,\nin-memory snapshot)" as catalogue
+    component "identity\n(accounts, sessions, OTP, TOTP)" as identity
+    component "notification\n(notification_jobs + SMTP worker)" as notification
+    component "audit\n(audit_events staging + delivery worker)" as audit
+    component "platform\n(errors, time, paging, cipher)" as platform
     component "OpenAPI / Swagger\n(:8085 /v3/api-docs, dev)" as swagger
     component "Spring Boot Actuator\n(:8081 loopback /actuator)" as actuator
 }
 
-database "PostgreSQL 16" as postgres
+database "PostgreSQL 16\n(Flyway V1-V34)" as postgres
+database "Audit PostgreSQL 16\n(audit_log, append-only)" as auditdb
 database "Redis 7\n(Optional shared auth rate limit)" as redis
 cloud "SMTP Server / Mailpit\n(OTP, password reset, trip notices)" as smtp
 
@@ -30,16 +34,31 @@ nginx --> security : proxy /api -> :8085
 frontend --> security : direct HTTPS + CORS (cloud)
 browser --> security : direct API (local / Postman)
 
-security --> api
+security --> workflows
+security --> discovery
+security --> core
+security --> catalogue
+security --> identity
 security ..> redis : AUTH_RATE_LIMIT_BACKEND=redis
-api --> business
-business --> ports
-api --> swagger
-actuator ..> business : health, metrics, Prometheus
+workflows --> core
+workflows --> catalogue
+workflows --> identity
+workflows --> notification
+workflows --> audit
+discovery --> core
+discovery --> catalogue
+identity --> notification
+identity --> audit
+core --> audit
+catalogue --> audit
+swagger ..> security
+actuator ..> core : health, metrics, Prometheus
 
-data_adp ..|> ports : implements
-notif_adp ..|> ports : implements
-data_adp --> postgres
-notif_adp --> postgres : SKIP LOCKED outbox / notices
-notif_adp --> smtp
+core --> postgres
+catalogue --> postgres
+identity --> postgres
+notification --> postgres : SKIP LOCKED + lease
+audit --> postgres : staging
+audit --> auditdb : separate pool, after commit
+notification --> smtp
 @enduml
