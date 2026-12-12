@@ -1,22 +1,28 @@
 package com.example.busbooking.business;
 
-import com.example.busbooking.business.command.LoginCommand;
-import com.example.busbooking.business.command.RegisterCommand;
-import com.example.busbooking.business.port.repository.RefreshTokenRepository;
-import com.example.busbooking.business.port.repository.RoleRepository;
-import com.example.busbooking.business.port.repository.UserRepository;
-import com.example.busbooking.business.port.security.PasswordHasher;
-import com.example.busbooking.business.port.security.TokenProvider;
-import com.example.busbooking.business.result.IssuedToken;
-import com.example.busbooking.business.service.AuthService;
-import com.example.busbooking.business.service.EmailVerificationService;
-import com.example.busbooking.domain.enums.RoleName;
-import com.example.busbooking.domain.enums.UserStatus;
-import com.example.busbooking.domain.exception.*;
-import com.example.busbooking.domain.model.Role;
-import com.example.busbooking.domain.model.User;
+import com.example.busbooking.audit.api.AuditRecorder;
+import com.example.busbooking.identity.internal.application.AuthService;
+import com.example.busbooking.identity.internal.application.TotpService;
+import com.example.busbooking.identity.internal.domain.EmailNotVerifiedException;
+import com.example.busbooking.identity.internal.application.EmailVerificationService;
+import com.example.busbooking.identity.internal.domain.InvalidAuthInputException;
+import com.example.busbooking.identity.internal.domain.InvalidCredentialsException;
+import com.example.busbooking.identity.internal.application.IssuedToken;
+import com.example.busbooking.identity.internal.application.LoginCommand;
+import com.example.busbooking.identity.internal.port.PasswordHasher;
+import com.example.busbooking.identity.internal.port.RefreshTokenRepository;
+import com.example.busbooking.identity.internal.application.RegisterCommand;
+import com.example.busbooking.identity.internal.domain.Role;
+import com.example.busbooking.identity.internal.domain.RoleName;
+import com.example.busbooking.identity.internal.port.RoleRepository;
+import com.example.busbooking.identity.internal.port.TokenProvider;
+import com.example.busbooking.identity.internal.domain.User;
+import com.example.busbooking.identity.internal.port.UserRepository;
+import com.example.busbooking.identity.internal.domain.UserStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -33,14 +39,20 @@ class AuthServiceTest {
     private final PasswordHasher passwords = mock(PasswordHasher.class);
     private final TokenProvider tokens = mock(TokenProvider.class);
     private final EmailVerificationService verification = mock(EmailVerificationService.class);
+    private final RefreshTokenRepository refreshTokens = mock(RefreshTokenRepository.class);
+    private final TotpService totp = mock(TotpService.class);
+    private final AuditRecorder audit = mock(AuditRecorder.class);
     private AuthService auth;
     private final Role role = new Role(1L, RoleName.USER);
 
     @BeforeEach
     void setUp() {
         when(passwords.hash(anyString())).thenReturn("hash-fixture");
-        auth = new AuthService(users, roles, passwords, tokens, verification);
+        auth = auth(refreshTokens, Clock.systemUTC());
+        when(totp.verifyLogin(eq(10L), any())).thenReturn(true);
         when(roles.findByName(RoleName.USER)).thenReturn(Optional.of(role));
+        // Unless a test says otherwise, the account row is unchanged when login locks it in its second phase.
+        when(users.lockForUpdate(10L)).thenAnswer(call -> users.findByEmail("hoang@example.com"));
     }
 
     @Test
@@ -117,6 +129,26 @@ class AuthServiceTest {
     }
 
     @Test
+    void refusesLoginWhenTheSecurityStateChangedAfterThePasswordCheck() {
+        when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(user(UserStatus.ACTIVE, true)));
+        when(passwords.matches("BusTrip2026", "hash-fixture")).thenReturn(true);
+        User passwordChanged = new User(10L, "Hoang", "hoang@example.com", "other-hash", "0901234567",
+                role, UserStatus.ACTIVE, true, null, null);
+        User revoked = new User(10L, "Hoang", "hoang@example.com", "hash-fixture", "0901234567",
+                role, UserStatus.ACTIVE, true, null, null, 1);
+        for (var changed : java.util.List.of(Optional.<User>empty(), Optional.of(passwordChanged), Optional.of(revoked),
+                Optional.of(user(UserStatus.INACTIVE, true)), Optional.of(user(UserStatus.ACTIVE, false)))) {
+            doReturn(changed).when(users).lockForUpdate(10L);
+            assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "BusTrip2026")))
+                    .isInstanceOf(InvalidCredentialsException.class).hasMessage("Invalid email or password");
+        }
+        verifyNoInteractions(tokens, refreshTokens);
+        verify(audit, never()).record(any());
+        verify(audit, times(5)).recordOutcome(argThat(event ->
+                "security_state_changed".equals(event.metadata().get("reason"))));
+    }
+
+    @Test
     void deniesWrongPasswordAndDoesNotIssueToken() {
         when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(user(UserStatus.ACTIVE, true)));
         assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "wrong")))
@@ -180,7 +212,7 @@ class AuthServiceTest {
     void sensitiveCommandsAndTokenResultsAreRedacted() {
         assertThat(validRegistration().toString()).doesNotContain("BusTrip2026");
         assertThat(new LoginCommand("hoang@example.com", "BusTrip2026").toString()).doesNotContain("BusTrip2026");
-        assertThat(new com.example.busbooking.business.command.VerifyEmailCommand("hoang@example.com", "123456").toString())
+        assertThat(new com.example.busbooking.identity.internal.application.VerifyEmailCommand("hoang@example.com", "123456").toString())
                 .doesNotContain("123456");
         assertThat(new IssuedToken("secret-token", 60).toString()).doesNotContain("secret-token");
     }
@@ -189,7 +221,7 @@ class AuthServiceTest {
     void loginIssuesRefreshTokenAndRefreshRotatesAndDetectsReuse() {
         var refreshRepo = mock(RefreshTokenRepository.class);
         var fixedClock = Clock.fixed(Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC);
-        var sessionAuth = new AuthService(users, roles, passwords, tokens, verification, refreshRepo, fixedClock, 604_800L);
+        var sessionAuth = auth(refreshRepo, fixedClock);
         var active = user(UserStatus.ACTIVE, true);
         when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(active));
         when(users.findById(10L)).thenReturn(Optional.of(active));
@@ -221,6 +253,11 @@ class AuthServiceTest {
 
         sessionAuth.logout(10L);
         verify(refreshRepo, times(2)).revokeAllForUser(10L, fixedClock.instant());
+    }
+
+    private AuthService auth(RefreshTokenRepository sessions, Clock clock) {
+        return new AuthService(users, roles, passwords, tokens, verification, sessions, totp, clock, 604_800L,
+                audit, TransactionOperations.withoutTransaction());
     }
 
     private RegisterCommand validRegistration() {

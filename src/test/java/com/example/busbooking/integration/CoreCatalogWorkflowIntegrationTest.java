@@ -1,6 +1,6 @@
 package com.example.busbooking.integration;
 
-import com.example.busbooking.security.JwtService;
+import com.example.busbooking.identity.internal.security.JwtService;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -99,9 +99,10 @@ class CoreCatalogWorkflowIntegrationTest {
 
         assertDuplicateRequestsReturn409();
         tripId = jdbc.queryForObject("""
-                INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,available_seats,status)
-                VALUES (?, ?, now(), now() + interval '2 hour', 100000, 40, 'SCHEDULED') RETURNING id
-                """, Long.class, routeId, vehicleId);
+                INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,available_seats,seat_capacity,status)
+                VALUES (?, ?, now(), now() + interval '2 hour', 100000, 40,
+                        (SELECT seat_capacity FROM vehicles WHERE id = ?), 'SCHEDULED') RETURNING id
+                """, Long.class, routeId, vehicleId, vehicleId);
         assertOperationalDependenciesReturn409();
 
         mvc.perform(put("/api/admin/locations/" + originId).header("Authorization", token(adminId))

@@ -13,7 +13,7 @@ ENDPOINTS = {
       for method, suffix in (("GET", ""), ("POST", ""), ("PUT", "/{id}"))),
     *((method, "/api/admin/trips" + suffix)
       for method, suffix in (("GET", ""), ("POST", ""), ("PUT", "/{id}"), ("DELETE", "/{id}"))),
-    ("GET", "/api/admin/bookings"), ("POST", "/api/admin/bookings/{id}/refund"), ("PUT", "/api/admin/users/{id}/role"),
+    ("GET", "/api/admin/bookings"), ("POST", "/api/admin/bookings/{id}/refund"),
 }
 
 REQUIRED_CASES = {

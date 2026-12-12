@@ -18,12 +18,12 @@ BusBooking Pha 1 tập trung vào **backend và nghiệp vụ cốt lõi**, chư
 
 ### 1.2.1. Trong phạm vi
 
-- **Tài khoản và bảo mật:** đăng ký, xác minh/gửi lại OTP email, đăng nhập, đăng xuất (thu hồi mọi JWT đã cấp), quên/đặt lại mật khẩu bằng mã email, đổi mật khẩu, lấy thông tin người dùng, cập nhật hồ sơ, phân quyền `USER` / `ADMIN` / `SUPER_ADMIN`.
+- **Tài khoản và bảo mật:** đăng ký, xác minh/gửi lại OTP email, đăng nhập, đăng xuất (thu hồi mọi JWT đã cấp), quên/đặt lại mật khẩu bằng mã email, đổi mật khẩu, lấy thông tin người dùng, cập nhật hồ sơ, phiên đăng nhập có refresh token, xác thực hai lớp (TOTP) tùy chọn cho `ADMIN`, phân quyền `USER` / `ADMIN`.
 - **Tra cứu công khai:** lấy danh sách địa điểm, tìm kiếm chuyến xe và xem chi tiết chuyến xe.
 - **Đặt vé:** tạo booking ở trạng thái giữ chỗ (`HELD`), xác nhận booking, xem booking của mình, xem chi tiết booking, hủy booking và hoàn ghế khi hủy hợp lệ; giữ chỗ quá hạn tự hết hạn và trả ghế.
 - **Quản trị danh mục:** xem danh sách, tạo và cập nhật nhà xe, địa điểm, phương tiện, tuyến đường; kiểm soát trạng thái và ràng buộc liên quan.
 - **Quản trị vận hành:** xem danh sách, tạo, cập nhật, hủy chuyến xe (đổi trạng thái, không xóa bản ghi), tra cứu booking toàn hệ thống và đánh dấu booking `REFUND_PENDING` là `REFUNDED` sau khi hoàn tiền ngoài hệ thống.
-- **Quản lý vai trò:** chỉ `SUPER_ADMIN` được nâng/hạ vai trò giữa `USER` và `ADMIN` theo điều kiện hệ thống.
+- **Nhật ký kiểm toán:** ghi lại các thao tác nhạy cảm về tài khoản và quản trị vào một kho chỉ ghi thêm.
 - **Tài liệu và kiểm thử:** Swagger/OpenAPI, kiểm thử chức năng và bộ baseline kiểm thử tải Pha 1.
 
 ### 1.2.2. Ngoài phạm vi
@@ -34,7 +34,7 @@ BusBooking Pha 1 tập trung vào **backend và nghiệp vụ cốt lõi**, chư
 - Ứng dụng mobile riêng; frontend hoàn chỉnh không phải phạm vi của backend này.
 - Đánh giá nhà xe, khuyến mãi, trò chuyện và thông báo thời gian thực.
 - Xóa vật lý dữ liệu nền tảng như nhà xe, phương tiện, địa điểm, tuyến đường đã có quan hệ nghiệp vụ.
-- API liệt kê toàn bộ người dùng hoặc đổi trạng thái `ACTIVE/INACTIVE` của người dùng bằng chức năng Admin.
+- API liệt kê toàn bộ người dùng, đổi trạng thái `ACTIVE/INACTIVE` hoặc đổi vai trò của người dùng bằng chức năng Admin.
 - Các cơ chế vận hành quy mô lớn như phân tán tải, message queue và auto-scaling.
 
 ## 1.3. Tác nhân (Actors)
@@ -45,10 +45,9 @@ Sơ đồ ca sử dụng nằm trong [`phase-2/diagrams/use-case/`](phase-2/diag
 |---|---|
 | **Khách chưa đăng nhập (Guest)** | Xem địa điểm, tìm kiếm/xem chuyến xe, đăng ký, đăng nhập, xác minh hoặc gửi lại OTP, yêu cầu mã và đặt lại mật khẩu. Đây là trạng thái truy cập, không phải role lưu trong database. |
 | **USER** | Các chức năng công khai; xem/cập nhật hồ sơ, đổi mật khẩu, đăng xuất, tạo và xác nhận booking, xem lịch sử/chi tiết và hủy booking của chính mình. |
-| **ADMIN** | Các chức năng quản trị nhà xe, địa điểm, phương tiện, tuyến đường, chuyến xe, xem booking, thao tác booking trong phạm vi được phân quyền và đánh dấu đã hoàn tiền. Không có quyền thay đổi role. |
-| **SUPER_ADMIN** | Có các quyền quản trị của `ADMIN` và quyền nâng/hạ `USER` ↔ `ADMIN` theo điều kiện hệ thống. |
+| **ADMIN** | Các chức năng quản trị nhà xe, địa điểm, phương tiện, tuyến đường, chuyến xe, xem booking, thao tác booking trong phạm vi được phân quyền và đánh dấu đã hoàn tiền. Có thể bật xác thực hai lớp TOTP. |
 
-**Lưu ý:** Hệ thống lưu ba vai trò `USER`, `ADMIN`, `SUPER_ADMIN`. Đăng ký công khai chỉ tạo tài khoản `USER`. Database chỉ cho phép tối đa **một** tài khoản `SUPER_ADMIN`; tài khoản này được khởi tạo qua cơ chế bootstrap có kiểm soát (chỉ chạy ở profile `dev`/`test`), không có endpoint công khai để tự cấp vai trò này.
+**Lưu ý:** Hệ thống chỉ lưu hai vai trò `USER` và `ADMIN`. Đăng ký công khai chỉ tạo tài khoản `USER`. Tài khoản `ADMIN` được cấp ngoài hệ thống (thao tác SQL của người vận hành); không có API để tự cấp hoặc đổi vai trò.
 
 ## 1.4. Yêu cầu chức năng
 
@@ -60,11 +59,11 @@ Các mã **FR** mô tả khả năng nghiệp vụ, **không tương ứng một
 
 **FR-02 - Xác minh email bằng OTP.** Sau đăng ký, hệ thống gửi mã OTP qua email. Người dùng xác minh bằng email và mã OTP hợp lệ trước khi được đăng nhập. OTP không được trả về trong phản hồi API.
 
-**FR-03 - Gửi lại OTP.** Người dùng chưa xác minh email có thể yêu cầu gửi mã mới. Yêu cầu vào hàng đợi và chịu giới hạn tần suất. Mã mới thay thế mã cũ sau khi SMTP chấp nhận email và worker ghi nhận phát thành công.
+**FR-03 - Gửi lại OTP.** Người dùng chưa xác minh email có thể yêu cầu gửi mã mới. Yêu cầu vào hàng đợi và chịu giới hạn tần suất. Mã mới có hiệu lực ngay và làm mã cũ hết hiệu lực; email được gửi bất đồng bộ qua hàng đợi.
 
-**FR-04 - Đăng nhập và cấp JWT.** Người dùng đăng nhập bằng email và mật khẩu. Chỉ tài khoản `ACTIVE`, đã xác minh email mới được cấp JWT để truy cập endpoint được bảo vệ. Số lần đăng nhập bị giới hạn theo địa chỉ IP và theo từng tài khoản; vượt giới hạn trả `429`.
+**FR-04 - Đăng nhập và cấp JWT.** Người dùng đăng nhập bằng email và mật khẩu. Chỉ tài khoản `ACTIVE`, đã xác minh email mới được cấp JWT (access token ngắn hạn) và refresh token (cookie HttpOnly, xoay vòng mỗi lần làm mới) để duy trì phiên. `ADMIN` đã bật 2FA phải nhập thêm mã TOTP. Số lần đăng nhập bị giới hạn theo địa chỉ IP và theo từng tài khoản; vượt giới hạn trả `429`.
 
-**FR-05 - Đăng xuất.** Người dùng đã đăng nhập có thể đăng xuất; hệ thống tăng phiên bản token của tài khoản nên **mọi** JWT đã cấp trước đó cho tài khoản đều bị từ chối.
+**FR-05 - Đăng xuất.** Người dùng đã đăng nhập có thể đăng xuất; hệ thống tăng phiên bản token của tài khoản và thu hồi mọi refresh token, nên **mọi** JWT và phiên đã cấp trước đó cho tài khoản đều bị từ chối.
 
 **FR-06 - Quên và đặt lại mật khẩu.** Người dùng yêu cầu mã đặt lại mật khẩu bằng email; phản hồi giống nhau dù email có tồn tại/đủ điều kiện hay không. Người dùng đặt mật khẩu mới bằng email, mã 6 chữ số và mật khẩu mới; khi thành công, mọi JWT cũ bị thu hồi.
 
@@ -74,7 +73,7 @@ Các mã **FR** mô tả khả năng nghiệp vụ, **không tương ứng một
 
 **FR-09 - Kiểm soát truy cập.** Các endpoint yêu cầu đăng nhập phải kiểm tra JWT (gồm phiên bản token) và vai trò tương ứng. Các tài nguyên gắn với người dùng, đặc biệt booking, phải được kiểm tra quyền sở hữu ở tầng nghiệp vụ.
 
-**FR-10 - Quản lý vai trò.** Chỉ `SUPER_ADMIN` có thể chuyển vai trò `USER` ↔ `ADMIN` theo các điều kiện hợp lệ; không cấp hoặc thay thế `SUPER_ADMIN` qua HTTP API.
+**FR-10 - Xác thực hai lớp cho quản trị viên.** `ADMIN` có thể thiết lập, bật và tắt TOTP (RFC 6238). Thay hoặc tắt yếu tố đang dùng yêu cầu mật khẩu hiện tại và mã TOTP hợp lệ; mỗi mã chỉ dùng được một lần.
 
 ### 1.4.2. Địa điểm và tra cứu chuyến xe
 
@@ -92,23 +91,23 @@ Các mã **FR** mô tả khả năng nghiệp vụ, **không tương ứng một
 
 **FR-16 - Xác nhận booking.** Chủ booking (hoặc quản trị viên) xác nhận booking `HELD` trước `holdExpiresAt` để chuyển sang `CONFIRMED`; chuyến phải còn `SCHEDULED` và chưa khởi hành. Xác nhận lại booking đã `CONFIRMED` trả nguyên booking; giữ chỗ đã hết hạn trả `409 HOLD_EXPIRED`. Job nền định kỳ chuyển giữ chỗ quá hạn sang `EXPIRED` và trả ghế cho chuyến.
 
-**FR-17 - Xem booking.** `USER` xem danh sách booking của mình và thông tin chi tiết booking được phép truy cập. `ADMIN`/`SUPER_ADMIN` được xem booking theo phạm vi quản trị.
+**FR-17 - Xem booking.** `USER` xem danh sách booking của mình và thông tin chi tiết booking được phép truy cập. `ADMIN` được xem booking theo phạm vi quản trị.
 
-**FR-18 - Hủy booking.** Booking `HELD` hoặc `CONFIRMED` có thể hủy. Chủ booking được hủy khi còn hơn 30 phút trước giờ đi. `ADMIN`/`SUPER_ADMIN` có thể hủy sau mốc này nhưng vẫn phải trước giờ đi và khi chuyến còn `SCHEDULED`. Hệ thống cập nhật trạng thái `CANCELLED` và hoàn ghế trong cùng transaction, với điều kiện số ghế hoàn nằm trong sức chứa.
+**FR-18 - Hủy booking.** Booking `HELD` hoặc `CONFIRMED` có thể hủy. Chủ booking được hủy khi còn hơn 30 phút trước giờ đi. `ADMIN` có thể hủy sau mốc này nhưng vẫn phải trước giờ đi và khi chuyến còn `SCHEDULED`. Hệ thống cập nhật trạng thái `CANCELLED` và hoàn ghế trong cùng transaction, với điều kiện số ghế hoàn nằm trong sức chứa.
 
 ### 1.4.4. Quản trị danh mục và vận hành
 
-**FR-19 - Quản lý nhà xe.** `ADMIN`/`SUPER_ADMIN` xem danh sách, tạo, cập nhật nhà xe; có thể chuyển trạng thái khi đáp ứng điều kiện liên quan. Không hỗ trợ xóa vật lý trong Pha 1.
+**FR-19 - Quản lý nhà xe.** `ADMIN` xem danh sách, tạo, cập nhật nhà xe; có thể chuyển trạng thái khi đáp ứng điều kiện liên quan. Không hỗ trợ xóa vật lý trong Pha 1.
 
-**FR-20 - Quản lý địa điểm.** `ADMIN`/`SUPER_ADMIN` xem danh sách, tạo và cập nhật địa điểm. Không có API xóa vật lý hoặc chuyển trạng thái địa điểm trong Pha 1.
+**FR-20 - Quản lý địa điểm.** `ADMIN` xem danh sách, tạo và cập nhật địa điểm. Không có API xóa vật lý hoặc chuyển trạng thái địa điểm trong Pha 1.
 
-**FR-21 - Quản lý phương tiện.** `ADMIN`/`SUPER_ADMIN` xem danh sách, tạo và cập nhật phương tiện, gồm nhà xe, biển số, loại xe, sức chứa và trạng thái; các thay đổi phải tôn trọng chuyến xe đang sử dụng phương tiện.
+**FR-21 - Quản lý phương tiện.** `ADMIN` xem danh sách, tạo và cập nhật phương tiện, gồm nhà xe, biển số, loại xe, sức chứa và trạng thái; các thay đổi phải tôn trọng chuyến xe đang sử dụng phương tiện.
 
-**FR-22 - Quản lý tuyến đường.** `ADMIN`/`SUPER_ADMIN` xem danh sách, tạo, cập nhật tuyến đường với điểm đi, điểm đến và thời gian dự kiến; không cho phép thay đổi trái quy tắc khi tuyến đã được chuyến xe tham chiếu.
+**FR-22 - Quản lý tuyến đường.** `ADMIN` xem danh sách, tạo, cập nhật tuyến đường với điểm đi, điểm đến và thời gian dự kiến; không cho phép thay đổi trái quy tắc khi tuyến đã được chuyến xe tham chiếu.
 
-**FR-23 - Quản lý chuyến xe.** `ADMIN`/`SUPER_ADMIN` xem danh sách, tạo và cập nhật chuyến xe; chỉ chuyến `SCHEDULED` chưa khởi hành mới được sửa hoặc hủy. Hủy chuyến thực hiện bằng chuyển trạng thái sang `CANCELLED`, **không xóa vật lý**: booking `HELD` của chuyến chuyển sang `CANCELLED`, booking `CONFIRMED` chuyển sang `REFUND_PENDING` và khách được gửi email thông báo. Job nền chuyển chuyến `SCHEDULED` sang `IN_PROGRESS` khi đến giờ đi và sang `COMPLETED` khi đến giờ đến.
+**FR-23 - Quản lý chuyến xe.** `ADMIN` xem danh sách, tạo và cập nhật chuyến xe; chỉ chuyến `SCHEDULED` chưa khởi hành mới được sửa hoặc hủy. Hủy chuyến thực hiện bằng chuyển trạng thái sang `CANCELLED`, **không xóa vật lý**: booking `HELD` của chuyến chuyển sang `CANCELLED`, booking `CONFIRMED` chuyển sang `REFUND_PENDING` và khách được gửi email thông báo. Job nền chuyển chuyến `SCHEDULED` sang `IN_PROGRESS` khi đến giờ đi và sang `COMPLETED` khi đến giờ đến.
 
-**FR-24 - Tra cứu booking quản trị và ghi nhận hoàn tiền.** `ADMIN`/`SUPER_ADMIN` được xem danh sách booking toàn hệ thống và các bộ lọc được hỗ trợ (người dùng, chuyến, trạng thái). Thao tác xem/xác nhận/hủy booking cụ thể dùng các API Booking hiện có theo quyền truy cập. Endpoint Admin duy nhất thay đổi trạng thái booking là đánh dấu booking `REFUND_PENDING` thành `REFUNDED` sau khi đã hoàn tiền ngoài hệ thống.
+**FR-24 - Tra cứu booking quản trị và ghi nhận hoàn tiền.** `ADMIN` được xem danh sách booking toàn hệ thống và các bộ lọc được hỗ trợ (người dùng, chuyến, trạng thái). Thao tác xem/xác nhận/hủy booking cụ thể dùng các API Booking hiện có theo quyền truy cập. Endpoint Admin duy nhất thay đổi trạng thái booking là đánh dấu booking `REFUND_PENDING` thành `REFUNDED` sau khi đã hoàn tiền ngoài hệ thống.
 
 ## 1.5. Quy tắc nghiệp vụ (Business Rules)
 
@@ -117,7 +116,7 @@ Các mã **FR** mô tả khả năng nghiệp vụ, **không tương ứng một
 | **BR-01** | Email đăng ký phải hợp lệ, được chuẩn hóa và duy nhất. Mật khẩu không được lưu ở dạng văn bản thuần. |
 | **BR-02** | Chỉ tài khoản `ACTIVE` và đã xác minh email mới được đăng nhập thành công. |
 | **BR-03** | OTP xác minh email và mã đặt lại mật khẩu gồm 6 chữ số, có hiệu lực theo cấu hình hiện tại (10 phút), chỉ sử dụng một lần; tối đa 5 lần nhập sai cho một mã và gửi lại có thời gian chờ tối thiểu 60 giây. |
-| **BR-04** | Các API được bảo vệ sử dụng JWT; `ADMIN` không được sử dụng API thay đổi vai trò; chỉ `SUPER_ADMIN` được nâng/hạ `USER` ↔ `ADMIN`. |
+| **BR-04** | Các API được bảo vệ sử dụng JWT. Vai trò của tài khoản không thay đổi được qua API; `ADMIN` chỉ được cấp ngoài hệ thống. |
 | **BR-05** | `USER` chỉ được xem, xác nhận và hủy booking thuộc về mình. Quyền của quản trị viên được xác định theo API và kiểm tra nghiệp vụ. |
 | **BR-06** | Nhà xe, phương tiện, tuyến đường và chuyến phải tham chiếu dữ liệu hợp lệ; việc đổi trạng thái hoặc định danh có thể bị từ chối khi dữ liệu đang được sử dụng. |
 | **BR-07** | Tuyến đường không được có điểm đi trùng điểm đến; cặp `(điểm đi, điểm đến)` có hướng phải tuân thủ ràng buộc duy nhất của hệ thống. |
@@ -128,7 +127,7 @@ Các mã **FR** mô tả khả năng nghiệp vụ, **không tương ứng một
 | **BR-12** | Chủ booking chỉ được hủy trước giờ đi hơn 30 phút. Quản trị được bỏ qua mốc 30 phút nhưng không hủy được sau giờ đi. Hủy lặp booking đã `CANCELLED` trả lại booking đó, không hoàn ghế lần nữa. Booking `EXPIRED`, `REFUND_PENDING`, `REFUNDED` không hủy được. |
 | **BR-13** | Hủy chuyến là chuyển trạng thái sang `CANCELLED`. Chuyến phải còn `SCHEDULED` và chưa khởi hành. Mọi booking `HELD` của chuyến chuyển sang `CANCELLED`; mọi booking `CONFIRMED` chuyển sang `REFUND_PENDING`, khách nhận email thông báo; admin hoàn tiền ngoài hệ thống rồi đánh dấu `REFUNDED`. |
 | **BR-14** | Không xóa vật lý nhà xe, địa điểm, phương tiện và tuyến đường qua API quản trị Pha 1. |
-| **BR-15** | Chức năng đăng ký công khai không cho phép tự chỉ định role `ADMIN` hay `SUPER_ADMIN`; API quản lý role không cấp `SUPER_ADMIN`. |
+| **BR-15** | Chức năng đăng ký công khai không cho phép tự chỉ định role `ADMIN`. Các thao tác nhạy cảm (đăng nhập, đăng xuất, đổi/đặt lại mật khẩu, thay đổi 2FA, quản trị chuyến, hủy booking của quản trị viên, hoàn tiền, sửa danh mục) được ghi vào nhật ký kiểm toán chỉ ghi thêm. |
 | **BR-16** | Trong 24 giờ, cùng tài khoản và cùng `Idempotency-Key` trả lại booking gốc nếu nội dung trùng, hoặc trả lỗi nếu nội dung thay đổi. |
 | **BR-17** | Hai chuyến chưa hủy trên cùng xe không được chồng giờ. Chuyến có booking `HELD` hoặc `CONFIRMED` giữ tuyến và giờ đã bán; chỉ được đổi xe khi sức chứa xe mới không nhỏ hơn số ghế đã bán. |
 | **BR-18** | Booking `HELD` phải được xác nhận trước `holdExpiresAt`; quá hạn, booking chuyển sang `EXPIRED` và ghế được trả lại cho chuyến. |
@@ -146,7 +145,7 @@ Xem giới hạn trường và mã HTTP trong [đặc tả API](04-api-design.md
 flowchart TD
     A[Nhập thông tin đăng ký] --> B{Dữ liệu hợp lệ, email chưa tồn tại?}
     B -- Không --> X[Trả lỗi đăng ký]
-    B -- Có --> C[Tạo USER và ghi OTP đã mã hóa vào outbox]
+    B -- Có --> C[Tạo USER, ghi OTP đã băm và job email vào hàng đợi]
     C --> D[Worker gửi OTP qua SMTP]
     D --> E[Nhập OTP hoặc yêu cầu gửi lại]
     E --> F{OTP hợp lệ và còn hạn?}
@@ -158,7 +157,7 @@ flowchart TD
     I -- Có --> J[Cấp JWT]
 ```
 
-Khi SMTP tạm lỗi, worker tiếp tục thử gửi yêu cầu trong outbox. Người dùng vẫn có thể yêu cầu mã khác theo quy tắc giới hạn tần suất.
+Khi SMTP tạm lỗi, worker tiếp tục thử gửi job trong hàng đợi. Người dùng vẫn có thể yêu cầu mã khác theo quy tắc giới hạn tần suất.
 
 ### BF-02 - Tìm kiếm chuyến xe
 
@@ -207,7 +206,7 @@ Việc kiểm tra/cập nhật ghế phải xử lý được các yêu cầu đ
 
 ```mermaid
 flowchart TD
-    A([USER / ADMIN / SUPER_ADMIN])
+    A([USER / ADMIN])
     B["Chọn booking cần hủy"]
     C["Kiểm tra JWT và quyền truy cập"]
     D{"Có quyền hủy booking?"}
@@ -232,7 +231,7 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A([ADMIN / SUPER_ADMIN])
+    A([ADMIN])
     B["Chọn chức năng quản lý Trip"]
     C{"Thao tác?"}
 
@@ -274,8 +273,8 @@ Sau khi hủy chuyến, worker gửi email thông báo cho từng booking `REFUN
 
 ## 1.7. Yêu cầu chất lượng và giới hạn Pha 1
 
-- **Bảo mật:** xác thực JWT, thu hồi token theo phiên bản token của tài khoản, phân quyền theo vai trò và kiểm tra ownership; OTP và mã đặt lại mật khẩu không được lưu/trả về dưới dạng văn bản thuần; các thao tác xác thực công khai có giới hạn tần suất theo IP, đăng nhập và đổi mật khẩu có thêm giới hạn theo tài khoản.
+- **Bảo mật:** xác thực JWT và refresh token, thu hồi token theo phiên bản token của tài khoản, phân quyền theo vai trò và kiểm tra ownership; OTP và mã đặt lại mật khẩu không được lưu/trả về dưới dạng văn bản thuần; các thao tác xác thực công khai có giới hạn tần suất theo IP, đăng nhập và đổi mật khẩu có thêm giới hạn theo tài khoản.
 - **Toàn vẹn dữ liệu:** sử dụng khóa ngoại, ràng buộc database và giao dịch nghiệp vụ để tránh booking vượt ghế, hoàn ghế sai hoặc xếp một xe vào hai chuyến chồng giờ.
-- **Dễ bảo trì:** source được tổ chức thành API, Business, Domain và các Adapter, phù hợp việc sửa đổi/kiểm thử từng phần.
+- **Dễ bảo trì:** source được tổ chức thành các module nghiệp vụ có ranh giới được kiểm tra tự động; bên trong mỗi module tách web, use case, domain và adapter, phù hợp việc sửa đổi/kiểm thử từng phần (xem [`03-system-architecture.md`](03-system-architecture.md)).
 - **Có thể triển khai:** ứng dụng Spring Boot dùng PostgreSQL, Flyway và được đóng gói để chạy trên môi trường hỗ trợ Docker; cách chạy xem [`06-running-guide.md`](06-running-guide.md).
 - **Đo lường hiệu năng:** kết quả tải Pha 1 trên Kaggle CPU được lưu trong [`../load-tests/phase1-baseline/README.md`](../load-tests/phase1-baseline/README.md); đây là **baseline tham khảo**, không phải cam kết SLA hay công suất tối đa của hệ thống. Bộ nghiệm thu Pha 2 nằm tại [`../load-tests/README.md`](../load-tests/README.md).

@@ -1,7 +1,7 @@
 package com.example.busbooking.api;
 
-import com.example.busbooking.business.service.AuthService;
-import com.example.busbooking.domain.exception.InvalidCredentialsException;
+import com.example.busbooking.identity.internal.application.AuthService;
+import com.example.busbooking.identity.internal.domain.InvalidCredentialsException;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

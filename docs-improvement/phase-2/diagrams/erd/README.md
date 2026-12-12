@@ -1,12 +1,12 @@
 # Entity Relationship Diagram (ERD)
 
-ERD cho 13 bảng PostgreSQL theo Flyway `V1`–`V29`. Chi tiết ràng buộc và index xem [Database Design](../../../02-database-design.md).
+ERD cho 15 bảng của DB chính theo Flyway `V1`–`V34`. `verification_outbox` và hai cột `bookings.notice_*` còn trong schema nhưng không còn được dùng. Bảng `audit_log` nằm ở DB audit riêng nên không có trong sơ đồ này. Chi tiết ràng buộc và index xem [Database Design](../../../02-database-design.md).
 
 ```mermaid
 erDiagram
     roles ||--o{ users : "grants"
     users ||--o| email_verifications : "verifies"
-    users ||--o{ verification_outbox : "queues"
+    users ||--o{ verification_outbox : "legacy, unused"
     users ||--o| password_resets : "resets"
     users ||--o{ refresh_tokens : "issues"
     users ||--o{ bookings : "makes"
@@ -38,6 +38,8 @@ erDiagram
         bytea totp_secret_encrypted
         boolean totp_enabled
         bigint totp_last_step
+        bytea totp_pending_secret_encrypted
+        timestamptz totp_pending_expires_at
         timestamptz created_at
         timestamptz updated_at
     }
@@ -51,7 +53,7 @@ erDiagram
     }
 
     verification_outbox {
-        bigint id PK
+        bigint id PK "legacy table, no longer read or written"
         bigint user_id FK
         varchar code_hash
         timestamptz expires_at
@@ -122,6 +124,7 @@ erDiagram
         timestamp departure_time
         timestamp arrival_time
         decimal price
+        int seat_capacity
         int available_seats
         varchar status
         timestamp created_at
@@ -141,8 +144,8 @@ erDiagram
         timestamp booked_at
         timestamp hold_expires_at
         timestamptz refunded_at
-        timestamptz notice_due_at
-        int notice_attempts
+        timestamptz notice_due_at "legacy, unused"
+        int notice_attempts "legacy, unused"
     }
 
     booking_idempotency {
@@ -151,6 +154,35 @@ erDiagram
         varchar request_hash
         bigint booking_id FK
         timestamptz expires_at
+    }
+
+    notification_jobs {
+        bigint id PK
+        varchar kind
+        varchar supersede_key
+        bytea payload
+        int attempts
+        timestamptz created_at
+        timestamptz next_attempt_at
+        timestamptz lease_until
+        timestamptz expires_at
+        timestamptz finished_at
+    }
+
+    audit_events {
+        bigint id PK
+        uuid event_id UK
+        timestamptz occurred_at
+        varchar action
+        varchar outcome
+        bigint actor_id
+        varchar subject_type
+        varchar subject_id
+        varchar request_id
+        text metadata
+        int attempts
+        timestamptz next_attempt_at
+        timestamptz lease_until
     }
 ```
 

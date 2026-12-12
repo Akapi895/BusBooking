@@ -1,9 +1,9 @@
 package com.example.busbooking.integration;
 
-import com.example.busbooking.api.dto.booking.BookingResponse;
-import com.example.busbooking.api.dto.trip.TripResponse;
-import com.example.busbooking.business.service.BookingService;
-import com.example.busbooking.security.JwtService;
+import com.example.busbooking.core.internal.web.BookingResponse;
+import com.example.busbooking.core.internal.booking.BookingService;
+import com.example.busbooking.identity.internal.security.JwtService;
+import com.example.busbooking.discovery.api.TripView;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,9 +17,18 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.example.busbooking.core.internal.booking.HoldExpiredException;
+import com.example.busbooking.platform.api.TravelTime;
+
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.*;
 
@@ -110,7 +119,7 @@ class TripBookingIntegrationTest {
                 .andExpect(jsonPath("$[0].vehicle.operatorName").value(org.hamcrest.Matchers.startsWith("Operator " + fixture)))
                 .andReturn();
 
-        TripResponse[] trips = json.readValue(result.getResponse().getContentAsString(), TripResponse[].class);
+        TripView[] trips = json.readValue(result.getResponse().getContentAsString(), TripView[].class);
         assertThat(trips[0].routeId()).isEqualTo(routeId);
         assertThat(trips[0].vehicleId()).isEqualTo(vehicleId);
     }
@@ -230,6 +239,79 @@ class TripBookingIntegrationTest {
                 .isEqualTo(4);
     }
 
+    /**
+     * The expiry job runs on every replica with no leader. Three "instances" run it at once while owners try
+     * to confirm holds on both sides of their deadline. Every hold must end either CONFIRMED (seat kept) or EXPIRED
+     * (seat returned exactly once), and a hold that had already lapsed is never confirmed.
+     */
+    @Test
+    void expiryOnSeveralInstancesRacingConfirmationsReleasesEachLapsedHoldOnce() throws Exception {
+        Long secondTripId = insertTrip(day.plusDays(1).atTime(8, 0), 4, "SCHEDULED");
+        List<Long> holds = new ArrayList<>();
+        for (Long trip : List.of(tripId, secondTripId)) {
+            for (int i = 0; i < 4; i++) {
+                holds.add(bookingService.create(userId, trip, "Race " + i, "0901234567", 1, null).getId());
+            }
+        }
+        // Even holds lapsed long ago; odd holds lapse while the confirmations are still arriving.
+        LocalDateTime deadline = TravelTime.now(Clock.systemUTC()).plus(Duration.ofMillis(150));
+        Set<Long> lapsedBeforeStart = new HashSet<>();
+        for (int i = 0; i < holds.size(); i++) {
+            boolean lapsed = i % 2 == 0;
+            if (lapsed) lapsedBeforeStart.add(holds.get(i));
+            jdbc.update("UPDATE bookings SET hold_expires_at = ? WHERE id = ?",
+                    lapsed ? deadline.minusHours(1) : deadline, holds.get(i));
+        }
+
+        var start = new CountDownLatch(1);
+        Set<Long> confirmed = ConcurrentHashMap.newKeySet();
+        try (var pool = Executors.newFixedThreadPool(holds.size() + 3)) {
+            List<Future<?>> work = new ArrayList<>();
+            for (int instance = 0; instance < 3; instance++) {
+                work.add(pool.submit(() -> {
+                    start.await();
+                    for (int tick = 0; tick < 15; tick++) {
+                        bookingService.expireHolds();
+                        Thread.sleep(20);
+                    }
+                    return null;
+                }));
+            }
+            for (int i = 0; i < holds.size(); i++) {
+                Long id = holds.get(i);
+                long delay = i * 40L;
+                work.add(pool.submit(() -> {
+                    start.await();
+                    Thread.sleep(delay);
+                    try {
+                        bookingService.confirm(userId, false, id);
+                        confirmed.add(id);
+                    } catch (HoldExpiredException lapsed) {
+                        // the other legitimate outcome
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (var task : work) task.get(30, TimeUnit.SECONDS);
+        }
+        while (!TravelTime.now(Clock.systemUTC()).isAfter(deadline)) Thread.sleep(20);
+        bookingService.expireHolds();
+
+        assertThat(confirmed).doesNotContainAnyElementsOf(lapsedBeforeStart);
+        for (Long id : holds) {
+            String status = jdbc.queryForObject("SELECT status FROM bookings WHERE id = ?", String.class, id);
+            assertThat(status).as("booking %d", id).isEqualTo(confirmed.contains(id) ? "CONFIRMED" : "EXPIRED");
+        }
+        for (Long trip : List.of(tripId, secondTripId)) {
+            Integer kept = jdbc.queryForObject(
+                    "SELECT COALESCE(sum(quantity), 0)::int FROM bookings WHERE trip_id = ? AND status = 'CONFIRMED'",
+                    Integer.class, trip);
+            assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, trip))
+                    .as("trip %d", trip).isEqualTo(4 - kept);
+        }
+    }
+
     @Test
     @Order(4)
     void bookingRejectsMissingInvalidAuthValidationAndInsufficientSeats() throws Exception {
@@ -284,7 +366,8 @@ class TripBookingIntegrationTest {
     void invalidPassengerIsRejectedBeforeReservingSeats() {
         assertThatThrownBy(() -> bookingService.create(
                 userId, tripId, " ", "0901234567", 1))
-                .isInstanceOf(com.example.busbooking.domain.exception.InvalidAuthInputException.class);
+                .isInstanceOf(com.example.busbooking.core.internal.booking.InvalidBookingInputException.class)
+                .hasMessage("Full name must contain 1 to 100 characters");
 
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId))
                 .isEqualTo(4);
@@ -304,7 +387,7 @@ class TripBookingIntegrationTest {
 
     @Test
     void tripDepartingWithinTheHourCanBeBookedAndKeepsItsVietnamTime() {
-        // Stored times are Vietnam wall clock: a trip one hour away is bookable (it was not while they were UTC).
+        // Stored times are Vietnam wall clock: a trip one hour away is bookable.
         LocalDateTime departure = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).plusHours(1).withNano(0);
         Long soon = insertTrip(departure, 3, "SCHEDULED");
 
@@ -374,10 +457,11 @@ class TripBookingIntegrationTest {
 
     private Long insertTrip(LocalDateTime departure, int seats, String status) {
         return jdbc.queryForObject("""
-                INSERT INTO trips (route_id, vehicle_id, departure_time, arrival_time, price, available_seats, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
+                INSERT INTO trips (route_id, vehicle_id, departure_time, arrival_time, price, available_seats,
+                                   seat_capacity, status)
+                VALUES (?, ?, ?, ?, ?, ?, (SELECT seat_capacity FROM vehicles WHERE id = ?), ?) RETURNING id
                 """, Long.class, routeId, vehicleId, departure, departure.plusHours(2),
-                new BigDecimal("150000.00"), seats, status);
+                new BigDecimal("150000.00"), seats, vehicleId, status);
     }
 
     @Test

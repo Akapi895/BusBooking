@@ -1,7 +1,7 @@
 package com.example.busbooking.api;
 
-import com.example.busbooking.api.controller.BookingAdmission;
-import com.example.busbooking.domain.exception.BookingBusyException;
+import com.example.busbooking.core.internal.booking.BookingAdmission;
+import com.example.busbooking.core.internal.booking.BookingBusyException;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.*;

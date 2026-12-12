@@ -5,9 +5,6 @@ skinparam packageStyle rectangle
 actor "Guest" as guest
 actor "USER (Passenger)" as user
 actor "ADMIN" as admin
-actor "SUPER_ADMIN" as super_admin
-
-super_admin --|> admin
 
 rectangle "BusBooking System" {
     usecase "Browse locations" as UC_locations
@@ -28,7 +25,6 @@ rectangle "BusBooking System" {
     usecase "Manage locations & routes" as UC_manage_routes
     usecase "Manage & cancel trips" as UC_manage_trips
     usecase "Inspect bookings & refund" as UC_admin_bookings
-    usecase "Manage user roles" as UC_manage_roles
 }
 
 guest --> UC_locations
@@ -64,13 +60,10 @@ admin --> UC_manage_routes
 admin --> UC_manage_trips
 admin --> UC_admin_bookings
 
-super_admin --> UC_manage_roles
-
 UC_hold ..> UC_login : <<include>>
 UC_confirm ..> UC_login : <<include>>
 UC_cancel_booking ..> UC_login : <<include>>
 UC_manage_trips ..> UC_login : <<include>>
 UC_totp ..> UC_login : <<include>>
 UC_admin_bookings ..> UC_login : <<include>>
-UC_manage_roles ..> UC_login : <<include>>
 @enduml

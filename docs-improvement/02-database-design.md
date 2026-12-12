@@ -2,26 +2,47 @@
 
 ## 2.1. Tổng quan
 
-BusBooking sử dụng **PostgreSQL** để quản lý tài khoản, phân quyền, xác thực email, đặt lại mật khẩu, nhà xe, địa điểm, phương tiện, tuyến đường, chuyến xe và đặt vé. **Flyway** quản lý thay đổi schema thông qua các migration SQL trong source code.
+BusBooking sử dụng **PostgreSQL** để quản lý tài khoản, phân quyền, xác thực email, đặt lại mật khẩu, phiên đăng nhập, nhà xe, địa điểm, phương tiện, tuyến đường, chuyến xe, đặt vé, hàng đợi email và nhật ký kiểm toán. **Flyway** quản lý thay đổi schema thông qua các migration SQL trong source code.
 
-Thiết kế tách các thực thể theo trách nhiệm để hạn chế trùng lặp dữ liệu; sử dụng khóa chính (PK), khóa ngoại (FK), ràng buộc duy nhất (UNIQUE), các điều kiện kiểm tra (CHECK) và một exclusion constraint. Cấu trúc chính có **12 bảng**:
+Hệ thống dùng hai database:
 
-| Bảng | Vai trò |
-|---|---|
-| `roles` | Các vai trò hệ thống: `USER`, `ADMIN`, `SUPER_ADMIN` |
-| `users` | Tài khoản, quyền, trạng thái xác minh email và phiên bản token |
-| `email_verifications` | Challenge OTP đang có hiệu lực; chỉ lưu mã băm/HMAC, không lưu OTP gốc |
-| `verification_outbox` | Hàng đợi gửi email OTP; giữ OTP đã mã hóa đến khi gửi xong hoặc hết hạn |
-| `password_resets` | Challenge đặt lại mật khẩu đang có hiệu lực; chỉ lưu mã băm/HMAC |
-| `bus_operators` | Thông tin nhà xe |
-| `locations` | Địa điểm đi/đến |
-| `vehicles` | Phương tiện thuộc nhà xe |
-| `routes` | Tuyến đường giữa hai địa điểm |
-| `trips` | Lịch khởi hành cụ thể của một tuyến |
-| `bookings` | Đơn đặt vé của người dùng, gồm giữ chỗ, hoàn tiền và thông báo hủy chuyến |
-| `booking_idempotency` | Khóa `Idempotency-Key` của yêu cầu tạo booking, giữ 24 giờ |
+- **DB chính:** dữ liệu nghiệp vụ.
+- **DB audit riêng:** chỉ chứa `audit_log`, chỉ ghi thêm (xem [2.3.4](#234-hàng-đợi-email-và-nhật-ký-kiểm-toán)).
 
-> **Nguồn chính xác của schema:** Các file Flyway migration trong `src/main/resources/db/migration/`, được cấu hình bằng `spring.flyway.locations`. Source hiện có 27 migration liên tục V1–V27; V16 bỏ bốn index tăng tốc của V14/V15 và giữ các ràng buộc toàn vẹn. Dữ liệu demo là hai repeatable migration: `src/main/resources/db/catalogue/R__demo_catalogue.sql` (địa điểm, nhà xe, tuyến, xe, chuyến; profile `dev` và cấu hình deploy cloud bật qua `spring.flyway.locations`) và `src/main/resources/db/seed/R__dev_seed_data.sql` (tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục). Profile `test` không chạy cả hai. Trạng thái database đang chạy chưa được truy vấn để xác minh.
+Thiết kế tách các thực thể theo trách nhiệm để hạn chế trùng lặp dữ liệu. Schema dùng:
+
+- khóa chính (PK), khóa ngoại (FK);
+- ràng buộc duy nhất (UNIQUE), điều kiện kiểm tra (CHECK);
+- một exclusion constraint.
+
+Mỗi bảng thuộc đúng một module của backend, và chỉ module đó được truy vấn bảng bằng SQL (xem [03 §3.3](03-system-architecture.md#33-sở-hữu-dữ-liệu)).
+
+| Bảng | Module | Vai trò |
+|---|---|---|
+| `roles` | identity | Các vai trò hệ thống: `USER`, `ADMIN` |
+| `users` | identity | Tài khoản, quyền, trạng thái xác minh email, phiên bản token, TOTP của ADMIN |
+| `email_verifications` | identity | Challenge OTP đang có hiệu lực; chỉ lưu mã băm/HMAC, không lưu OTP gốc |
+| `password_resets` | identity | Challenge đặt lại mật khẩu đang có hiệu lực; chỉ lưu mã băm/HMAC |
+| `refresh_tokens` | identity | Refresh token đã băm SHA-256, theo phiên đăng nhập |
+| `bus_operators` | catalogue | Thông tin nhà xe |
+| `locations` | catalogue | Địa điểm đi/đến |
+| `vehicles` | catalogue | Phương tiện thuộc nhà xe |
+| `routes` | catalogue | Tuyến đường giữa hai địa điểm |
+| `trips` | core | Lịch khởi hành cụ thể của một tuyến, kèm sức chứa và số ghế còn trống |
+| `bookings` | core | Đơn đặt vé của người dùng, gồm giữ chỗ và hoàn tiền |
+| `booking_idempotency` | core | Khóa `Idempotency-Key` của yêu cầu tạo booking, giữ 24 giờ |
+| `notification_jobs` | notification | Hàng đợi email bền vững; người nhận và nội dung được mã hóa |
+| `audit_events` | audit | Sự kiện kiểm toán chờ chuyển sang DB audit |
+| `verification_outbox` | không ai | Hàng đợi OTP cũ, **không còn được đọc hay ghi**; chờ migration dọn |
+| `audit_log` (DB audit) | audit | Nhật ký kiểm toán chính thức, chỉ ghi thêm |
+
+> **Nguồn chính xác của schema:**
+>
+> - **DB chính:** các file Flyway trong `src/main/resources/db/migration/` (V1–V34 liên tục, cấu hình bằng `spring.flyway.locations`).
+> - **DB audit:** `src/main/resources/db/audit/` (V1), lịch sử Flyway ở bảng riêng `flyway_audit_history`.
+> - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
+>   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; bật ở profile `dev` và cấu hình deploy cloud qua `spring.flyway.locations`;
+>   - `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục.
 
 ## 2.2. Sơ đồ quan hệ (ERD)
 
@@ -31,8 +52,9 @@ Bản nguồn đầy đủ (Mermaid, PlantUML và DBML cho dbdiagram.io) nằm t
 erDiagram
     ROLES ||--o{ USERS : grants
     USERS ||--o| EMAIL_VERIFICATIONS : verifies
-    USERS ||--o{ VERIFICATION_OUTBOX : queues
     USERS ||--o| PASSWORD_RESETS : resets
+    USERS ||--o{ REFRESH_TOKENS : sessions
+    USERS ||--o{ VERIFICATION_OUTBOX : unused
     BUS_OPERATORS ||--o{ VEHICLES : owns
     LOCATIONS ||--o{ ROUTES : origin
     LOCATIONS ||--o{ ROUTES : destination
@@ -57,6 +79,11 @@ erDiagram
         varchar status
         boolean email_verified
         int token_version
+        bytea totp_secret_encrypted
+        boolean totp_enabled
+        bigint totp_last_step
+        bytea totp_pending_secret_encrypted
+        timestamptz totp_pending_expires_at
         timestamptz created_at
         timestamptz updated_at
     }
@@ -69,15 +96,15 @@ erDiagram
     }
     VERIFICATION_OUTBOX {
         bigint id PK
+        bigint user_id FK "bảng không còn dùng"
+    }
+    REFRESH_TOKENS {
+        varchar token_hash PK
         bigint user_id FK
-        varchar code_hash
-        timestamptz expires_at
-        bytea ciphertext
-        int attempts
+        int token_version
         timestamptz created_at
-        timestamptz next_attempt_at
-        timestamptz lease_until
-        timestamptz finished_at
+        timestamptz expires_at
+        timestamptz revoked_at
     }
     PASSWORD_RESETS {
         bigint user_id PK,FK
@@ -124,6 +151,7 @@ erDiagram
         timestamp departure_time
         timestamp arrival_time
         decimal price
+        int seat_capacity
         int available_seats
         varchar status
         timestamp created_at
@@ -142,8 +170,8 @@ erDiagram
         timestamp booked_at
         timestamp hold_expires_at
         timestamptz refunded_at
-        timestamptz notice_due_at
-        int notice_attempts
+        timestamptz notice_due_at "không còn dùng"
+        int notice_attempts "không còn dùng"
     }
     BOOKING_IDEMPOTENCY {
         bigint user_id PK,FK
@@ -152,9 +180,34 @@ erDiagram
         bigint booking_id FK
         timestamptz expires_at
     }
+    NOTIFICATION_JOBS {
+        bigint id PK
+        varchar kind
+        varchar supersede_key
+        bytea payload
+        int attempts
+        timestamptz next_attempt_at
+        timestamptz lease_until
+        timestamptz expires_at
+        timestamptz finished_at
+    }
+    AUDIT_EVENTS {
+        bigint id PK
+        uuid event_id UK
+        timestamptz occurred_at
+        varchar action
+        varchar outcome
+        bigint actor_id
+        varchar subject_type
+        varchar subject_id
+        text metadata
+        timestamptz next_attempt_at
+    }
 ```
 
-Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` là **1 – 0..1**: mỗi người dùng có nhiều nhất một challenge OTP và một challenge đặt lại mật khẩu đang được lưu. `booking_idempotency.booking_id` để trống trong lúc yêu cầu đang xử lý. Các quan hệ một–nhiều khác được thể hiện bằng khóa ngoại ở bảng phía nhiều. Các FK từ `email_verifications`, `verification_outbox`, `password_resets`, `booking_idempotency` dùng `ON DELETE CASCADE`.
+Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` là **1 – 0..1**: mỗi người dùng có nhiều nhất một challenge OTP và một challenge đặt lại mật khẩu đang được lưu. `booking_idempotency.booking_id` để trống trong lúc yêu cầu đang xử lý. Các quan hệ một–nhiều khác được thể hiện bằng khóa ngoại ở bảng phía nhiều. Các FK từ `email_verifications`, `password_resets`, `refresh_tokens`, `booking_idempotency` (và bảng cũ `verification_outbox`) dùng `ON DELETE CASCADE`.
+
+`notification_jobs` và `audit_events` không có khóa ngoại: dữ liệu trong đó là bản ghi độc lập do module khác gửi vào. `audit_events.actor_id` chỉ là ID tham chiếu.
 
 ## 2.3. Các bảng và trường chính
 
@@ -167,7 +220,7 @@ Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` l�
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
 | `id` | BIGINT | PK |
-| `name` | VARCHAR(30) | Vai trò duy nhất: `USER`, `ADMIN`, `SUPER_ADMIN` |
+| `name` | VARCHAR(30) | Vai trò duy nhất: `USER`, `ADMIN` (CHECK `ck_roles_name`, V31) |
 
 **`users`**
 
@@ -182,6 +235,10 @@ Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` l�
 | `status` | VARCHAR(20) | Trạng thái tài khoản: `ACTIVE`, `INACTIVE` (mặc định `ACTIVE`) |
 | `email_verified` | BOOLEAN | `NOT NULL DEFAULT FALSE`, độc lập với `status` |
 | `token_version` | INT | `NOT NULL DEFAULT 0`, `>= 0`; tăng khi đăng xuất, đặt lại hoặc đổi mật khẩu; JWT mang phiên bản cũ bị từ chối (V23) |
+| `totp_secret_encrypted` | BYTEA | Secret TOTP đang dùng của ADMIN, mã hóa AES-GCM (V29) |
+| `totp_enabled` | BOOLEAN | `NOT NULL DEFAULT FALSE`; bật thì đăng nhập phải kèm mã TOTP (V29) |
+| `totp_last_step` | BIGINT | Bước thời gian 30 giây của mã đã dùng gần nhất, chống dùng lại mã (V29) |
+| `totp_pending_secret_encrypted`, `totp_pending_expires_at` | BYTEA, TIMESTAMPTZ | Secret mới đang chờ xác nhận khi thiết lập hoặc thay thiết bị; hai cột cùng có hoặc cùng `NULL` (V30) |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Mốc thời gian tạo/cập nhật; trigger `trg_users_updated_at` giữ nguyên `created_at` và cập nhật `updated_at` mỗi lần UPDATE |
 
 **`email_verifications`**
@@ -196,20 +253,21 @@ Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` l�
 
 Khi xác minh thành công, challenge được xóa và `users.email_verified` được chuyển thành `TRUE` trong cùng giao dịch. Khi gửi lại OTP, challenge được thay mới.
 
-**`verification_outbox`** (V19)
+Challenge mới có hiệu lực ngay khi được ghi, cùng transaction với job email `VERIFY_EMAIL` trong `notification_jobs`.
+
+**`refresh_tokens`** (V28)
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
-| `id` | BIGINT | PK |
+| `token_hash` | VARCHAR(64) | PK, SHA-256 của refresh token; không lưu token thô |
 | `user_id` | BIGINT | FK → `users.id`, `ON DELETE CASCADE` |
-| `code_hash` | VARCHAR(64) | HMAC của OTP, ghi vào `email_verifications` khi gửi thành công |
-| `expires_at` | TIMESTAMPTZ | Hạn OTP; quá hạn thì không gửi nữa |
-| `ciphertext` | BYTEA | OTP đã mã hóa; bị xóa (rỗng) khi hoàn tất |
-| `attempts` | INT | Số lần đã thử gửi (`DEFAULT 0`) |
-| `created_at` | TIMESTAMPTZ | Thời điểm tạo yêu cầu |
-| `next_attempt_at` | TIMESTAMPTZ | Thời điểm sớm nhất được thử gửi |
-| `lease_until` | TIMESTAMPTZ | Hạn giữ yêu cầu của worker đang gửi |
-| `finished_at` | TIMESTAMPTZ | Thời điểm hoàn tất; `NULL` khi còn chờ |
+| `token_version` | INT | `users.token_version` lúc cấp; khác phiên bản hiện tại thì token vô hiệu |
+| `created_at`, `expires_at` | TIMESTAMPTZ | Thời điểm cấp và hết hạn (mặc định 7 ngày), `expires_at > created_at` |
+| `revoked_at` | TIMESTAMPTZ | Thời điểm token bị xoay vòng hoặc thu hồi; dùng lại token đã thu hồi sẽ thu hồi mọi phiên của tài khoản |
+
+Job định kỳ (mặc định mỗi 60 giây) xóa token đã hết hạn.
+
+**`verification_outbox`** (V19, không còn dùng): hàng đợi OTP trước khi có `notification_jobs`. Ứng dụng không còn đọc hay ghi bảng này; một migration sau sẽ xóa nó.
 
 **`password_resets`** (V24)
 
@@ -221,7 +279,7 @@ Khi xác minh thành công, challenge được xóa và `users.email_verified` �
 | `expires_at` | TIMESTAMPTZ | Hạn mã, phải sau `sent_at` |
 | `failed_attempts` | INT | Số lần nhập sai (`DEFAULT 0`) |
 
-Khi đặt lại mật khẩu thành công, mật khẩu mới được lưu, `users.token_version` tăng 1 và challenge bị xóa.
+Khi đặt lại mật khẩu thành công, mật khẩu mới được lưu, `users.token_version` tăng 1, mọi refresh token bị thu hồi và challenge bị xóa.
 
 ### 2.3.2. Nhà xe, địa điểm và phương tiện
 
@@ -254,7 +312,7 @@ Khi đặt lại mật khẩu thành công, mật khẩu mới được lưu, `u
 | `operator_id` | BIGINT | FK → `bus_operators.id` |
 | `license_plate` | VARCHAR(20) | Biển số duy nhất |
 | `vehicle_type` | VARCHAR(50) | Loại phương tiện |
-| `seat_capacity` | INT | Sức chứa |
+| `seat_capacity` | INT | Sức chứa của xe; được chép sang `trips.seat_capacity` khi gán xe cho chuyến |
 | `status` | VARCHAR(20) | Trạng thái: `ACTIVE`, `INACTIVE`, `MAINTENANCE` |
 | `created_at` | TIMESTAMP | Thời điểm tạo (giờ Việt Nam) |
 
@@ -279,11 +337,12 @@ Khi đặt lại mật khẩu thành công, mật khẩu mới được lưu, `u
 | `vehicle_id` | BIGINT | FK → `vehicles.id` |
 | `departure_time`, `arrival_time` | TIMESTAMP | Thời gian đi/đến (giờ Việt Nam) |
 | `price` | DECIMAL(12,2) | Giá vé hiện tại |
-| `available_seats` | INT | Số ghế còn trống |
+| `seat_capacity` | INT | Sức chứa của chuyến, chốt khi tạo chuyến hoặc đổi xe (V32) |
+| `available_seats` | INT | Số ghế còn trống, `0 <= available_seats <= seat_capacity` |
 | `status` | VARCHAR(30) | Trạng thái chuyến: `SCHEDULED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED` |
 | `created_at` | TIMESTAMP | Thời điểm tạo (giờ Việt Nam) |
 
-`routes` thể hiện hành trình; `trips` thể hiện **một chuyến khởi hành cụ thể** trên hành trình đó.
+`routes` thể hiện hành trình; `trips` thể hiện **một chuyến khởi hành cụ thể** trên hành trình đó. Chuyến tự lưu sức chứa nên sửa sức chứa của xe sau này không ảnh hưởng tồn ghế của chuyến đã tạo.
 
 **`bookings`**
 
@@ -302,8 +361,7 @@ Khi đặt lại mật khẩu thành công, mật khẩu mới được lưu, `u
 | `booked_at` | TIMESTAMP | Thời điểm đặt (giờ Việt Nam) |
 | `hold_expires_at` | TIMESTAMP | Hạn giữ chỗ (giờ Việt Nam); bắt buộc khi `HELD`, đặt về `NULL` khi xác nhận, hết hạn hoặc hủy (V26) |
 | `refunded_at` | TIMESTAMPTZ | Thời điểm admin đánh dấu `REFUNDED` (V25) |
-| `notice_due_at` | TIMESTAMPTZ | Khác `NULL` khi email thông báo hủy chuyến còn phải gửi; đồng thời là thời điểm thử gửi tiếp theo (V25) |
-| `notice_attempts` | INT | Số lần đã thử gửi email thông báo hủy chuyến, `DEFAULT 0` (V25) |
+| `notice_due_at`, `notice_attempts` | TIMESTAMPTZ, INT | Hàng đợi email hủy chuyến cũ (V25). **Không còn dùng**: email hủy chuyến nay là job `TRIP_CANCELLED` trong `notification_jobs` |
 
 Giữ `unit_price` và `total_amount` trong booking để không làm thay đổi lịch sử thanh toán khi giá của chuyến thay đổi.
 
@@ -319,24 +377,65 @@ Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ kh�
 | `booking_id` | BIGINT | FK → `bookings.id`, `ON DELETE CASCADE`; `NULL` khi yêu cầu chưa hoàn tất |
 | `expires_at` | TIMESTAMPTZ | Hạn của khóa (24 giờ sau khi tạo); job định kỳ xóa bản ghi hết hạn |
 
+### 2.3.4. Hàng đợi email và nhật ký kiểm toán
+
+**`notification_jobs`** (V33)
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `id` | BIGINT | PK, identity |
+| `kind` | VARCHAR(40) | `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED`; là dữ liệu liên kết khi mã hóa payload |
+| `supersede_key` | VARCHAR(100) | Ví dụ `verify-email:<userId>`; job mới cùng key kết thúc job cũ còn chờ |
+| `payload` | BYTEA | Người nhận và nội dung email, mã hóa AES-GCM bằng `OTP_OUTBOX_SECRET`; đặt rỗng khi job kết thúc |
+| `attempts` | INT | Số lần đã claim, tối đa 8 |
+| `created_at`, `next_attempt_at` | TIMESTAMPTZ | Thời điểm tạo và lần thử gửi sớm nhất tiếp theo (backoff 5 s → 120 s) |
+| `lease_until` | TIMESTAMPTZ | Hạn giữ job của worker đang gửi (60 giây) |
+| `expires_at` | TIMESTAMPTZ | Quá hạn thì không gửi nữa (ví dụ OTP đã hết hiệu lực) |
+| `finished_at` | TIMESTAMPTZ | Thời điểm kết thúc (gửi xong, bị thay thế, hết hạn hoặc hết lượt thử); job kết thúc được xóa sau một ngày |
+
+**`audit_events`** (V34, DB chính): sự kiện kiểm toán được ghi trong cùng transaction với thay đổi nó mô tả, chờ worker chuyển sang DB audit.
+
+| Trường | Kiểu | Ý nghĩa |
+|---|---|---|
+| `event_id` | UUID | Duy nhất; dùng để chống trùng khi chuyển lại |
+| `occurred_at` | TIMESTAMPTZ | Thời điểm xảy ra |
+| `action` | VARCHAR(60) | Ví dụ `auth.login`, `trip.cancelled`, `booking.refunded` |
+| `outcome` | VARCHAR(20) | `SUCCEEDED`, `DENIED`, `FAILED` |
+| `actor_id`, `subject_type`, `subject_id`, `request_id` | | Ai làm, trên đối tượng nào, thuộc request nào |
+| `metadata` | TEXT | JSON ngắn; không chứa email hay dữ liệu cá nhân thô |
+| `attempts`, `next_attempt_at`, `lease_until` | | Trạng thái chuyển; gửi lỗi thì thử lại, chờ tối đa 5 phút giữa hai lần |
+
+Sự kiện được xóa khỏi `audit_events` sau khi DB audit nhận.
+
+**`audit_log`** (DB audit, `db/audit/V1`): cùng các trường sự kiện, thêm `recorded_at`, `metadata` kiểu JSONB, `event_id` duy nhất.
+
+- Trigger `audit_log_append_only` chặn `UPDATE`, `TRUNCATE` và mọi `DELETE` trừ bản ghi cũ hơn 90 ngày.
+- Quyền `UPDATE`, `DELETE`, `TRUNCATE` bị thu hồi khỏi `PUBLIC`. Tài khoản ứng dụng (`AUDIT_DB_USERNAME`) chỉ có `INSERT` và `SELECT`.
+- Index theo thời điểm, theo `actor_id` và theo đối tượng.
+
 ## 2.4. Ràng buộc toàn vẹn
 
 | Nhóm | Quy tắc đáng chú ý |
 |---|---|
 | Khóa chính/ngoại | Liên kết đúng các bảng như ERD; `email_verifications.user_id` và `password_resets.user_id` đồng thời là PK và FK; `booking_idempotency` có PK ghép `(user_id, request_key)` |
 | Duy nhất | `roles.name`, `users.email`, `vehicles.license_plate`, `bookings.booking_code` |
-| Một SUPER_ADMIN | V11 tạo unique partial index `uk_users_single_super_admin` trên `users(role_id)` chỉ cho role `SUPER_ADMIN`, giới hạn tối đa một tài khoản thuộc vai trò này, kể cả tài khoản `INACTIVE` |
+| Vai trò (V31) | `ck_roles_name` chỉ cho phép `USER` và `ADMIN` |
 | Nhà xe (V13) | Tên/địa chỉ được chuẩn hóa khoảng trắng, email chữ thường, số điện thoại theo mẫu `^0([35789][0-9]{8}\|2[0-9]{9})$`; tên (không phân biệt hoa/thường) và email phải duy nhất |
 | Địa điểm (V12) | Các trường được chuẩn hóa khoảng trắng; bộ ba `(name, province, address)` duy nhất theo so sánh không phân biệt hoa/thường |
 | Tuyến (V14) | Cặp có hướng `(origin_id, destination_id)` không được trùng; tuyến ngược chiều là bản ghi khác |
 | Phương tiện (V15) | Biển số chuẩn hóa thành uppercase, bỏ khoảng trắng và phải duy nhất; loại xe được chuẩn hóa khoảng trắng |
 | Lịch xe (V18) | Exclusion constraint `trips_vehicle_schedule_no_overlap`: hai chuyến không `CANCELLED` trên cùng xe không được có khoảng `[departure_time, arrival_time)` chồng nhau |
 | Giữ chỗ (V26) | `ck_bookings_hold_expiry`: booking `HELD` phải có `hold_expires_at` |
+| Sức chứa chuyến (V32) | `ck_trips_seat_capacity`: `seat_capacity > 0 AND available_seats <= seat_capacity` |
+| TOTP chờ xác nhận (V30) | `ck_users_totp_pending_pair`: secret chờ và hạn của nó cùng có hoặc cùng `NULL` |
+| Refresh token (V28) | `token_hash` không rỗng, `token_version >= 0`, `expires_at > created_at` |
+| Hàng đợi email (V33) | `kind` thuộc bốn loại hợp lệ, `attempts >= 0` |
+| Audit | `audit_events.outcome` thuộc `SUCCEEDED`/`DENIED`/`FAILED`; `audit_log` chỉ ghi thêm (trigger) |
 | Trạng thái | CHECK giới hạn giá trị `status` của `roles.name`, `users`, `bus_operators`, `vehicles`, `routes`, `trips`, `bookings` như mô tả ở mục 2.3 |
 | Chuỗi không rỗng | Họ tên, mật khẩu, điện thoại người dùng; tên nhà xe; các trường địa điểm; biển số, loại xe; tên/điện thoại hành khách; `code_hash` của challenge |
 | CHECK cơ bản | `seat_capacity > 0`, `estimated_duration_minutes > 0`, `price >= 0`, `available_seats >= 0`, `arrival_time > departure_time`, `quantity > 0`, `unit_price >= 0`, `total_amount >= 0`, `origin_id <> destination_id`, `token_version >= 0`, `failed_attempts >= 0` và `expires_at > sent_at` của `email_verifications`/`password_resets` |
 
-Các quy tắc vượt phạm vi CHECK/FK do **tầng nghiệp vụ và transaction** xử lý, gồm: không bán vượt số ghế trống; không đặt vé cho chuyến không hợp lệ; hoàn ghế khi hủy booking hợp lệ hoặc khi giữ chỗ hết hạn; giới hạn thời gian và số lần nhập sai OTP/mã đặt lại mật khẩu; chỉ chủ sở hữu hoặc người có thẩm quyền được thao tác với booking.
+Các quy tắc vượt phạm vi CHECK/FK do **tầng nghiệp vụ và transaction** xử lý (xem [03 §3.6](03-system-architecture.md#36-ranh-giới-transaction-và-thứ-tự-khóa)), gồm: không bán vượt số ghế trống; không đặt vé cho chuyến không hợp lệ; hoàn ghế khi hủy booking hợp lệ hoặc khi giữ chỗ hết hạn; giới hạn thời gian và số lần nhập sai OTP/mã đặt lại mật khẩu; chỉ chủ sở hữu hoặc người có thẩm quyền được thao tác với booking.
 
 ## 2.5. Index và tra cứu
 
@@ -355,9 +454,19 @@ V20 thêm hai partial index cho chuyến `SCHEDULED` còn ghế theo `(departure
 
 V22 thêm index `bookings(trip_id, status)` để quản trị tra cứu và đếm ghế đã bán theo chuyến. Hai partial index theo giờ đi của chuyến `SCHEDULED` và giờ đến của chuyến `IN_PROGRESS` hỗ trợ job chuyển trạng thái, kể cả khi chuyến đã hết ghế.
 
-Các index phục vụ job nền: `idx_booking_idempotency_expiry` (V17) để xóa khóa hết hạn; `idx_verification_outbox_due` (partial, `finished_at IS NULL`) và `idx_verification_outbox_user_created` (V19) cho worker gửi OTP; `idx_bookings_notice_due` (partial, `notice_due_at IS NOT NULL`, V25) cho worker gửi email hủy chuyến; `idx_bookings_hold_expiry` (partial, `status = 'HELD'`, V26) cho job hết hạn giữ chỗ.
+Các index phục vụ job nền:
 
-## 2.6. Migration Phase 2
+| Index | Phục vụ |
+|---|---|
+| `idx_booking_idempotency_expiry` (V17) | Xóa khóa idempotency hết hạn |
+| `idx_bookings_hold_expiry` (partial, `status = 'HELD'`, V26) | Job hết hạn giữ chỗ |
+| `idx_refresh_tokens_user_id`, `idx_refresh_tokens_expires_at` (V28) | Thu hồi phiên theo tài khoản, dọn token hết hạn |
+| `idx_notification_jobs_due`, `idx_notification_jobs_supersede`, `idx_notification_jobs_finished` (partial, V33) | Worker gửi email: claim job tới hạn, thay thế job cũ, dọn job đã kết thúc |
+| `idx_audit_events_due` (V34) | Worker chuyển sự kiện audit |
+
+Các index của bảng cũ (`idx_verification_outbox_*` của V19, `idx_bookings_notice_due` của V25) vẫn tồn tại nhưng không còn được dùng.
+
+## 2.6. Migration Phase 2 (V17–V34)
 
 | Phiên bản | Thay đổi |
 |---|---|
@@ -372,6 +481,14 @@ Các index phục vụ job nền: `idx_booking_idempotency_expiry` (V17) để x
 | V25 | Thêm trạng thái booking `REFUND_PENDING`, `REFUNDED` và các cột `refunded_at`, `notice_due_at`, `notice_attempts` cùng partial index `idx_bookings_notice_due` cho hoàn tiền khi hủy chuyến. |
 | V26 | Thêm trạng thái booking `HELD`, `EXPIRED`, cột `hold_expires_at`, CHECK `ck_bookings_hold_expiry` và partial index `idx_bookings_hold_expiry` cho giữ chỗ trước khi xác nhận. |
 | V27 | Cộng 7 giờ cho dữ liệu cũ của các cột `TIMESTAMP` (`trips.departure_time/arrival_time`, `bookings.booked_at/hold_expires_at`, `bus_operators.created_at`, `vehicles.created_at`) để chúng lưu giờ Việt Nam thay vì UTC; đặt múi giờ mặc định của database thành `Asia/Ho_Chi_Minh` (bỏ qua nếu không phải chủ database). |
+| V28 | Tạo `refresh_tokens` cho phiên đăng nhập có refresh token xoay vòng. |
+| V29 | Thêm cột TOTP vào `users` (`totp_secret_encrypted`, `totp_enabled`, `totp_last_step`) cho 2FA của ADMIN. |
+| V30 | Tách secret TOTP đang chờ xác nhận ra cột riêng (`totp_pending_*`), xóa secret dở dang của tài khoản chưa bật 2FA. |
+| V31 | Bỏ vai trò `SUPER_ADMIN`: tài khoản cũ chuyển thành `ADMIN`, tăng `token_version`, xóa refresh token cũ, bỏ index một-super-admin của V11, siết `ck_roles_name` ([ADR-007](phase-2/adr/ADR-007-super-admin-demotion.md)). |
+| V32 | Thêm `trips.seat_capacity` (điền từ xe, không nhỏ hơn số ghế đã bán) và `ck_trips_seat_capacity` ([ADR-004](phase-2/adr/ADR-004-trip-seat-capacity.md)). |
+| V33 | Tạo `notification_jobs` thay cho `verification_outbox` và cột `bookings.notice_*` ([ADR-005](phase-2/adr/ADR-005-notification-jobs.md)). Trước khi nâng cấp phải xả hết hàng đợi cũ. |
+| V34 | Tạo `audit_events` (staging trong DB chính) ([ADR-006](phase-2/adr/ADR-006-audit-separate-database.md)). |
+| audit V1 | DB audit: tạo `audit_log`, trigger chỉ ghi thêm, thu hồi quyền sửa/xóa. |
 
 Trước khi áp dụng V18 vào DB có dữ liệu cũ, kiểm tra lịch trùng bằng truy vấn dưới đây. Migration sẽ dừng với ID của một cặp chuyến xung đột nếu còn dữ liệu cần xử lý. Tài khoản migration cần quyền tạo extension `btree_gist` hoặc extension phải được quản trị DB cài trước.
 
@@ -384,29 +501,28 @@ WHERE a.status <> 'CANCELLED' AND b.status <> 'CANCELLED'
   AND b.departure_time < a.arrival_time;
 ```
 
-Để đối soát ghế của chuyến sắp đi, kiểm tra `available_seats + SUM(quantity)` của các booking `HELD` và `CONFIRMED` bằng sức chứa hiện tại của xe.
+Để đối soát ghế của chuyến sắp đi, kiểm tra `available_seats + SUM(quantity)` của các booking `HELD` và `CONFIRMED` bằng sức chứa của chuyến.
 
 ```sql
 SELECT t.id, t.available_seats,
-       COALESCE(SUM(b.quantity), 0) AS taken_seats, v.seat_capacity
+       COALESCE(SUM(b.quantity), 0) AS taken_seats, t.seat_capacity
 FROM trips t
-JOIN vehicles v ON v.id = t.vehicle_id
 LEFT JOIN bookings b ON b.trip_id = t.id AND b.status IN ('HELD', 'CONFIRMED')
 WHERE t.status = 'SCHEDULED'
   AND t.departure_time > CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh'
-GROUP BY t.id, v.seat_capacity
-HAVING t.available_seats + COALESCE(SUM(b.quantity), 0) <> v.seat_capacity;
+GROUP BY t.id, t.seat_capacity
+HAVING t.available_seats + COALESCE(SUM(b.quantity), 0) <> t.seat_capacity;
 ```
 
 ## 2.7. Migration và vận hành schema
 
-Schema được quản lý bởi **Flyway** khi ứng dụng khởi động, với 27 file V1–V27 trong source (V17–V27 xem mục 2.6). Các mốc thay đổi đáng chú ý đã đối chiếu migration là:
+Schema được quản lý bởi **Flyway** khi ứng dụng khởi động, với 34 file V1–V34 cho DB chính (V17–V34 xem mục 2.6) và một file cho DB audit. Các mốc thay đổi đáng chú ý đã đối chiếu migration là:
 
 | Migration | Nội dung đối chiếu từ migration SQL |
 |---|---|
 | V1–V8 | Tạo `roles` (kèm dữ liệu `USER`, `ADMIN`), `users` (kèm trigger cập nhật `updated_at`), `bus_operators`, `locations`, `vehicles`, `routes`, `trips`, `bookings` |
 | V9, V10 | V9 tạo `email_verifications`; V10 chỉ thêm `users.email_verified BOOLEAN NOT NULL DEFAULT FALSE` |
-| V11 | Thêm vai trò `SUPER_ADMIN` và giới hạn tối đa một tài khoản giữ vai trò này |
+| V11 | Thêm vai trò `SUPER_ADMIN` và giới hạn tối đa một tài khoản giữ vai trò này (đã bỏ ở V31) |
 | V12 | Chuẩn hóa và ràng buộc duy nhất dữ liệu địa điểm |
 | V13 | Chuẩn hóa và kiểm soát trùng nhà xe |
 | V14 | Ràng buộc duy nhất tuyến theo cặp điểm đi/đến có hướng |

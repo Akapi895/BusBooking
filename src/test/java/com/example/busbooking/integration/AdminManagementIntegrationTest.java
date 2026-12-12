@@ -1,7 +1,12 @@
 package com.example.busbooking.integration;
 
-import com.example.busbooking.business.service.*;
-import com.example.busbooking.security.JwtService;
+import com.example.busbooking.core.internal.booking.BookingService;
+import com.example.busbooking.platform.api.BusinessException;
+import com.example.busbooking.core.internal.booking.InsufficientSeatsException;
+import com.example.busbooking.identity.internal.security.JwtService;
+import com.example.busbooking.core.api.commands.SaveTripCommand;
+import com.example.busbooking.core.internal.trip.TripConflictException;
+import com.example.busbooking.workflows.internal.trip.TripScheduling;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -10,8 +15,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
-import com.example.busbooking.business.command.SaveTripCommand;
-import com.example.busbooking.domain.exception.*;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import java.math.BigDecimal;
@@ -20,6 +23,12 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -33,11 +42,13 @@ class AdminManagementIntegrationTest {
     @Autowired JwtService jwt;
     @Autowired ObjectMapper json;
     @Autowired BookingService bookings;
-    @Autowired TripService trips;
-    @Autowired com.example.busbooking.data.adapter.TripCancellationNotices notices;
+    @Autowired TripScheduling trips;
+    @Autowired com.example.busbooking.core.internal.trip.TripService tripLifecycle;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.example.busbooking.notification.internal.TripCancellationSender cancellationMail;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired jakarta.persistence.EntityManager entityManager;
-    Long user, otherUser, admin, superAdmin, origin, destination, route, operator, vehicle;
+    Long user, otherUser, admin, secondAdmin, origin, destination, route, operator, vehicle;
     String suffix;
 
     @BeforeEach void seed() {
@@ -46,7 +57,7 @@ class AdminManagementIntegrationTest {
         user = insertUser("USER", "user");
         otherUser = insertUser("USER", "other");
         admin = insertUser("ADMIN", "admin");
-        superAdmin = insertUser("SUPER_ADMIN", "super");
+        secondAdmin = insertUser("ADMIN", "second-admin");
         origin = jdbc.queryForObject("INSERT INTO locations(name,province,address) VALUES (?, 'Test', 'Test') RETURNING id", Long.class, "Origin " + suffix);
         destination = jdbc.queryForObject("INSERT INTO locations(name,province,address) VALUES (?, 'Test', 'Test') RETURNING id", Long.class, "Destination " + suffix);
         route = jdbc.queryForObject("INSERT INTO routes(origin_id,destination_id,estimated_duration_minutes,status) VALUES (?, ?, 120, 'ACTIVE') RETURNING id", Long.class, origin, destination);
@@ -61,7 +72,7 @@ class AdminManagementIntegrationTest {
         jdbc.update("DELETE FROM bus_operators WHERE id = ?", operator);
         jdbc.update("DELETE FROM routes WHERE id = ?", route);
         jdbc.update("DELETE FROM locations WHERE id IN (?, ?)", origin, destination);
-        jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?, ?)", user, otherUser, admin, superAdmin);
+        jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?, ?)", user, otherUser, admin, secondAdmin);
     }
 
     Long insertUser(String role, String name) {
@@ -101,7 +112,7 @@ class AdminManagementIntegrationTest {
         Long id = createTrip();
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, id)).isEqualTo(10);
         assertThat(jdbc.queryForObject("SELECT status FROM trips WHERE id = ?", String.class, id)).isEqualTo("SCHEDULED");
-        mvc.perform(get("/api/admin/trips").header("Authorization", token(superAdmin)).param("routeId", route.toString()))
+        mvc.perform(get("/api/admin/trips").header("Authorization", token(secondAdmin)).param("routeId", route.toString()))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(id))
                 .andExpect(jsonPath("$[0].route.origin").value("Origin " + suffix))
                 .andExpect(jsonPath("$[0].vehicle.seatCapacity").value(10));
@@ -134,7 +145,7 @@ class AdminManagementIntegrationTest {
                 UPDATE trips SET departure_time = CURRENT_TIMESTAMP - interval '3 hours',
                     arrival_time = CURRENT_TIMESTAMP - interval '1 hour' WHERE id = ?
                 """, id);
-        trips.advanceTripLifecycle();
+        tripLifecycle.advanceTripLifecycle();
         assertThat(jdbc.queryForObject("SELECT status FROM trips WHERE id = ?", String.class, id))
                 .isEqualTo("COMPLETED");
     }
@@ -161,7 +172,7 @@ class AdminManagementIntegrationTest {
             mvc.perform(request.header("Authorization", token(user))).andExpect(status().isForbidden());
         }
         mvc.perform(get("/api/admin/trips").header("Authorization", "Bearer invalid")).andExpect(status().isUnauthorized());
-        mvc.perform(post("/api/admin/trips").header("Authorization", token(superAdmin))
+        mvc.perform(post("/api/admin/trips").header("Authorization", token(secondAdmin))
                 .contentType(APPLICATION_JSON).content(body(vehicle))).andExpect(status().isCreated());
     }
 
@@ -196,7 +207,7 @@ class AdminManagementIntegrationTest {
         var cancelled = bookings.create(otherUser, id, "Other", "0901234567", 2);
         bookings.cancel(otherUser, false, cancelled.getId());
         Long replacement = insertVehicle(5);
-        mvc.perform(put("/api/admin/trips/" + id).header("Authorization", token(superAdmin))
+        mvc.perform(put("/api/admin/trips/" + id).header("Authorization", token(secondAdmin))
                 .contentType(APPLICATION_JSON).content(body(replacement).replace("150000", "200000")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.availableSeats").value(2))
                 .andExpect(jsonPath("$.vehicleId").value(replacement))
@@ -338,7 +349,7 @@ class AdminManagementIntegrationTest {
         Long id = createTrip();
         var cancelledBooking = bookings.create(user, id, "Passenger", "0901234567", 2);
         bookings.cancel(user, false, cancelledBooking.getId());
-        for (Long actor : List.of(admin, superAdmin)) {
+        for (Long actor : List.of(admin, secondAdmin)) {
             mvc.perform(delete("/api/admin/trips/" + id).header("Authorization", token(actor)))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id))
                     .andExpect(jsonPath("$.status").value("CANCELLED"));
@@ -386,12 +397,13 @@ class AdminManagementIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
         assertSeatInvariant(id, 10, 0);
 
-        var notice = notices.claim(java.time.Instant.now().plusSeconds(1)).orElseThrow();
-        assertThat(notice.bookingId()).isEqualTo(booking.getId());
-        assertThat(notice.refund()).isEqualByComparingTo(booking.getTotalAmount());
-        assertThat(notices.claim(java.time.Instant.now().plusSeconds(1))).as("Claimed notice is leased").isEmpty();
-        notices.sent(notice.bookingId());
-        assertThat(jdbc.queryForObject("SELECT notice_due_at IS NULL FROM bookings WHERE id = ?", Boolean.class, booking.getId())).isTrue();
+        // Direct delivery in the test profile: one email per refund, sent after the cancellation committed.
+        String customerEmail = jdbc.queryForObject("SELECT email FROM users WHERE id = ?", String.class, user);
+        verify(cancellationMail).send(eq(customerEmail), eq("Passenger"), anyString(), anyString(), any(),
+                eq(booking.getBookingCode()), argThat(refund -> refund.compareTo(booking.getTotalAmount()) == 0));
+        verifyNoMoreInteractions(cancellationMail);
+        mvc.perform(delete("/api/admin/trips/" + id).header("Authorization", token(admin))).andExpect(status().isOk());
+        verifyNoMoreInteractions(cancellationMail);
 
         mvc.perform(delete("/api/bookings/" + booking.getId()).header("Authorization", token(user)))
                 .andExpect(status().isBadRequest());
@@ -419,7 +431,7 @@ class AdminManagementIntegrationTest {
         var first = bookings.confirm(user, false, bookings.create(user, id, "First", "0901234567", 2).getId());
         var second = bookings.create(otherUser, id, "Second", "0901234567", 1);
         bookings.cancel(otherUser, false, second.getId());
-        for (Long actor : List.of(admin, superAdmin)) {
+        for (Long actor : List.of(admin, secondAdmin)) {
             mvc.perform(get("/api/admin/bookings").header("Authorization", token(actor)).param("tripId", id.toString()))
                     .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
                     .andExpect(jsonPath("$[0].password").doesNotExist())
@@ -434,7 +446,7 @@ class AdminManagementIntegrationTest {
                 .param("userId", otherUser.toString())).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(second.getId()));
         mvc.perform(get("/api/admin/bookings").header("Authorization", token(admin)).param("userId", user.toString())
                 .param("status", "CANCELLED")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
-        mvc.perform(get("/api/admin/bookings").header("Authorization", token(superAdmin))).andExpect(status().isOk());
+        mvc.perform(get("/api/admin/bookings").header("Authorization", token(secondAdmin))).andExpect(status().isOk());
     }
 
     @Test void bookingListRequiresAdminAndRejectsInvalidFilters() throws Exception {
@@ -449,7 +461,7 @@ class AdminManagementIntegrationTest {
 
     @Test void bothAdminRolesUseExistingBookingDetailAndCancellationWhileUserOwnershipRemainsEnforced() throws Exception {
         Long id = createTrip();
-        for (Long actor : List.of(admin, superAdmin)) {
+        for (Long actor : List.of(admin, secondAdmin)) {
             var booking = bookings.create(user, id, "Passenger", "0901234567", 1);
             mvc.perform(get("/api/bookings/" + booking.getId()).header("Authorization", token(otherUser)))
                     .andExpect(status().isForbidden());
@@ -498,11 +510,12 @@ class AdminManagementIntegrationTest {
         var booking = bookings.create(user, id, "Passenger", "0901234567", 3);
         Long replacement = insertVehicle(5);
         new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
-            var managedBooking = entityManager.find(com.example.busbooking.data.entity.BookingEntity.class, booking.getId());
+            var managedBooking = entityManager.find(com.example.busbooking.core.internal.persistence.BookingEntity.class, booking.getId());
             managedBooking.setPassengerName("Updated passenger");
             var updated = trips.update(id, command(replacement));
-            assertThat(updated.getVehicle().seatCapacity()).isEqualTo(5);
-            assertThat(updated.getAvailableSeats()).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT seat_capacity FROM trips WHERE id = ?", Integer.class, id))
+                    .isEqualTo(5);
+            assertThat(updated.availableSeats()).isEqualTo(2);
             assertThat(entityManager.contains(managedBooking)).isTrue();
             managedBooking.setPassengerPhone("0907654321");
         });

@@ -58,7 +58,7 @@ def backend(jar, dsn, key, log_path):
     url = f"http://127.0.0.1:{port}"
     inherited_prefixes = (
         "SPRING_", "SERVER_", "DB_", "JWT_", "EMAIL_", "OTP_", "SMTP_", "AUTH_",
-        "BOOKING_", "BOOTSTRAP_", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS",
+        "BOOKING_", "BOOTSTRAP_", "AUDIT_", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS",
     )
     env = {name: value for name, value in os.environ.items() if not name.startswith(inherited_prefixes)}
     env.update(
@@ -71,7 +71,6 @@ def backend(jar, dsn, key, log_path):
         JWT_SECRET=key,
         EMAIL_OTP_SECRET=base64.b64encode(secrets.token_bytes(32)).decode(),
         OTP_OUTBOX_SECRET=base64.b64encode(secrets.token_bytes(32)).decode(),
-        BOOTSTRAP_SUPER_ADMIN_ENABLED="false",
     )
     with log_path.open("wb") as log:
         process = subprocess.Popen(

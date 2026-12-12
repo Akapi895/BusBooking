@@ -143,8 +143,8 @@ JOIN routes r ON r.origin_id = d.origin_id AND r.destination_id = d.dest_id
 JOIN seed_vehicles v ON v.dir_no = s.dir_no AND v.slot = s.slot AND v.parity = mod(s.day_offset + 1000, 2)
 JOIN vehicles veh ON veh.license_plate = v.plate;
 
-INSERT INTO trips (route_id, vehicle_id, departure_time, arrival_time, price, available_seats, status)
-SELECT t.route_id, t.vehicle_id, t.departure_time, t.arrival_time, t.price,
+INSERT INTO trips (route_id, vehicle_id, departure_time, arrival_time, price, seat_capacity, available_seats, status)
+SELECT t.route_id, t.vehicle_id, t.departure_time, t.arrival_time, t.price, t.capacity,
        -- About 8% sold out, 14% down to their last five seats, the rest partly sold.
        CASE WHEN t.fill_roll < 8 THEN 0
             WHEN t.fill_roll < 22 THEN least(t.capacity, 1 + t.fill_roll % 5)

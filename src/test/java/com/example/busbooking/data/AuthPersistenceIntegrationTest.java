@@ -1,12 +1,12 @@
 package com.example.busbooking.data;
 
-import com.example.busbooking.business.port.repository.RoleRepository;
-import com.example.busbooking.business.port.repository.UserRepository;
-import com.example.busbooking.domain.enums.RoleName;
-import com.example.busbooking.domain.enums.UserStatus;
-import com.example.busbooking.domain.model.Role;
-import com.example.busbooking.domain.model.User;
-import com.example.busbooking.domain.exception.DuplicateEmailException;
+import com.example.busbooking.identity.internal.domain.DuplicateEmailException;
+import com.example.busbooking.identity.internal.domain.Role;
+import com.example.busbooking.identity.internal.domain.RoleName;
+import com.example.busbooking.identity.internal.port.RoleRepository;
+import com.example.busbooking.identity.internal.domain.User;
+import com.example.busbooking.identity.internal.port.UserRepository;
+import com.example.busbooking.identity.internal.domain.UserStatus;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @ActiveProfiles("test")
 class AuthPersistenceIntegrationTest {
     private static final String EMAIL = "day1.user@example.com";
-    // Fixture only: password hashing belongs to the next implementation day.
+    // Persistence stores the hash as given; hashing is not under test here.
     private static final String HASH_FIXTURE = "test-only-hash-placeholder";
 
     @Autowired private UserRepository users;
@@ -39,11 +39,10 @@ class AuthPersistenceIntegrationTest {
     }
 
     @Test
-    void seedsTheThreeSupportedRoles() {
+    void seedsOnlyTheTwoSupportedRoles() {
         assertThat(roles.findByName(RoleName.USER)).isPresent();
         assertThat(roles.findByName(RoleName.ADMIN)).isPresent();
-        assertThat(roles.findByName(RoleName.SUPER_ADMIN)).isPresent();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM roles", Long.class)).isEqualTo(3L);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM roles", Long.class)).isEqualTo(2L);
     }
 
     @Test

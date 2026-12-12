@@ -1,6 +1,6 @@
 # Sequence Diagram (API-level)
 
-Luồng đặt vé 2 bước: seat hold (`POST /api/bookings`) qua JWT, `BookingAdmission`, `Idempotency-Key` và `UPDATE ... RETURNING`, tiếp theo là xác nhận (`POST /api/bookings/{bookingId}/confirm`) trước `holdExpiresAt` (quá hạn trả `409 HOLD_EXPIRED`, scheduler `expireHolds` hoàn ghế).
+Luồng đặt vé 2 bước: seat hold (`POST /api/bookings`) qua JWT, `BookingHolds`/`BookingAdmission`, `Idempotency-Key` và `UPDATE ... RETURNING`, tiếp theo là xác nhận (`POST /api/bookings/{bookingId}/confirm`, khóa chuyến rồi booking) trước `holdExpiresAt` (quá hạn trả `409 HOLD_EXPIRED`, scheduler `expireHolds` hoàn ghế).
 
 ```mermaid
 sequenceDiagram
@@ -8,7 +8,7 @@ sequenceDiagram
     actor Passenger
     participant FE as Frontend
     participant Sec as Spring Security / JWT Filter
-    participant API as BookingController & Admission
+    participant API as BookingController & BookingHolds
     participant Service as BookingService
     participant Repo as Repository Adapters (JPA / JDBC)
     participant DB as PostgreSQL
@@ -21,7 +21,7 @@ sequenceDiagram
     Repo-->>Sec: Authenticated USER (token_version matches)
     Sec-->>API: Forward request
 
-    API->>API: BookingAdmission check (per-trip & total in-flight)
+    API->>API: BookingHolds: BookingAdmission check outside any transaction (per-trip & total in-flight)
     alt Overloaded
         API-->>FE: 503 Service Unavailable + Retry-After
         FE-->>Passenger: Ask to retry with same Idempotency-Key
@@ -75,11 +75,12 @@ sequenceDiagram
 
     Passenger->>FE: Confirm booking before holdExpiresAt
     FE->>Sec: POST /api/bookings/{bookingId}/confirm<br/>Bearer JWT
-    Sec-->>API: Authenticated principal (USER / ADMIN / SUPER_ADMIN)
+    Sec-->>API: Authenticated principal (USER / ADMIN)
     API->>Service: confirm(userId, isAdmin, bookingId)
-    Service->>Repo: findByIdForUpdate(bookingId) & verifyAccess
-    Repo->>DB: SELECT booking FOR UPDATE
-    DB-->>Repo: Locked booking row
+    Service->>Repo: findOwnership(bookingId) & verifyAccess
+    Service->>Repo: lock trip first, then booking
+    Repo->>DB: SELECT trip FOR UPDATE, then SELECT booking FOR UPDATE
+    DB-->>Repo: Locked trip and booking rows
     Repo-->>Service: Booking
     alt Already CONFIRMED
         Service-->>API: Unchanged BookingResponse

@@ -1,6 +1,6 @@
 package com.example.busbooking.notification;
 
-import com.example.busbooking.business.port.notification.EmailVerificationSender;
+import com.example.busbooking.notification.internal.EmailVerificationSender;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

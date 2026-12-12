@@ -37,6 +37,26 @@ services:
       timeout: 5s
       retries: 10
 
+  # Audit trail database (separate from the application database). The backend connects as audit_writer,
+  # which may only INSERT and SELECT; schema migrations run as the owner account.
+  audit-db:
+    image: postgres:16
+    container_name: busbooking-audit-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: busbooking_audit
+      POSTGRES_USER: audit_owner
+      POSTGRES_PASSWORD: ${AUDIT_DB_MIGRATION_PASSWORD:?AUDIT_DB_MIGRATION_PASSWORD_required}
+      AUDIT_WRITER_PASSWORD: ${AUDIT_DB_PASSWORD:?AUDIT_DB_PASSWORD_required}
+    volumes:
+      - busbooking_audit_data:/var/lib/postgresql/data
+      - ./deploy/audit-db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U audit_owner -d busbooking_audit"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   backend:
     build:
       context: .
@@ -63,6 +83,12 @@ services:
       EMAIL_OTP_SECRET: ${EMAIL_OTP_SECRET:?EMAIL_OTP_SECRET_required}
       OTP_OUTBOX_SECRET: ${OTP_OUTBOX_SECRET:?OTP_OUTBOX_SECRET_required}
 
+      AUDIT_DB_URL: jdbc:postgresql://audit-db:5432/busbooking_audit
+      AUDIT_DB_USERNAME: audit_writer
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?AUDIT_DB_PASSWORD_required}
+      AUDIT_DB_MIGRATION_USERNAME: audit_owner
+      AUDIT_DB_MIGRATION_PASSWORD: ${AUDIT_DB_MIGRATION_PASSWORD:?AUDIT_DB_MIGRATION_PASSWORD_required}
+
       # Defaults deliver to Mailpit; set the SMTP_* values in .env for a real mail provider.
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
@@ -72,7 +98,6 @@ services:
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
       SMTP_FROM: ${SMTP_FROM:-no-reply@busbooking.local}
 
-      BOOTSTRAP_SUPER_ADMIN_ENABLED: "false"
 
       JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Ho_Chi_Minh"
       SERVER_FORWARD_HEADERS_STRATEGY: native
@@ -99,6 +124,8 @@ services:
 
     depends_on:
       postgres:
+        condition: service_healthy
+      audit-db:
         condition: service_healthy
       mailpit:
         condition: service_started
@@ -180,6 +207,7 @@ services:
 
 volumes:
   busbooking_data:
+  busbooking_audit_data:
   audit_logs:
   prometheus_data:
   grafana_data:

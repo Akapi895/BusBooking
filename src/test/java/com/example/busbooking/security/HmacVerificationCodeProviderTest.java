@@ -1,5 +1,6 @@
 package com.example.busbooking.security;
 
+import com.example.busbooking.identity.internal.security.HmacVerificationCodeProvider;
 import org.junit.jupiter.api.Test;
 import java.util.Base64;
 import static org.assertj.core.api.Assertions.*;

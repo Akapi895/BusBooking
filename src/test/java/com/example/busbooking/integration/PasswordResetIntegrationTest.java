@@ -1,14 +1,16 @@
 package com.example.busbooking.integration;
 
-import com.example.busbooking.business.command.*;
-import com.example.busbooking.business.port.notification.EmailVerificationSender;
-import com.example.busbooking.business.port.notification.PasswordResetSender;
-import com.example.busbooking.business.service.AuthService;
-import com.example.busbooking.business.service.EmailVerificationService;
-import com.example.busbooking.business.service.PasswordResetService;
-import com.example.busbooking.domain.exception.InvalidCredentialsException;
-import com.example.busbooking.domain.exception.InvalidVerificationCodeException;
-import com.example.busbooking.domain.exception.VerificationRateLimitException;
+import com.example.busbooking.identity.internal.application.AuthService;
+import com.example.busbooking.notification.internal.EmailVerificationSender;
+import com.example.busbooking.identity.internal.application.EmailVerificationService;
+import com.example.busbooking.identity.internal.domain.InvalidCredentialsException;
+import com.example.busbooking.identity.internal.domain.InvalidVerificationCodeException;
+import com.example.busbooking.identity.internal.application.LoginCommand;
+import com.example.busbooking.notification.internal.PasswordResetSender;
+import com.example.busbooking.identity.internal.application.PasswordResetService;
+import com.example.busbooking.identity.internal.application.RegisterCommand;
+import com.example.busbooking.identity.internal.domain.VerificationRateLimitException;
+import com.example.busbooking.identity.internal.application.VerifyEmailCommand;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
