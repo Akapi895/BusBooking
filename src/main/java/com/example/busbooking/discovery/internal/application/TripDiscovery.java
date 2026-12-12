@@ -1,0 +1,64 @@
+package com.example.busbooking.discovery.internal.application;
+
+import com.example.busbooking.catalogue.api.read.CatalogueQueries;
+import com.example.busbooking.catalogue.api.read.RouteSummary;
+import com.example.busbooking.catalogue.api.read.VehicleSummary;
+import com.example.busbooking.core.api.read.TripReadQueries;
+import com.example.busbooking.core.api.read.TripSnapshot;
+import com.example.busbooking.discovery.api.TripView;
+import com.example.busbooking.discovery.api.TripViews;
+import com.example.busbooking.platform.api.ResourceNotFoundException;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+import java.util.List;
+
+/**
+ * Public search and detail. Composes Core and Catalogue read contracts with a fixed number of queries:
+ * matching route IDs, one page of trips, then route and vehicle details in batch.
+ */
+@Service
+public class TripDiscovery implements TripViews {
+    private final TripReadQueries trips;
+    private final CatalogueQueries catalogue;
+
+    public TripDiscovery(TripReadQueries trips, CatalogueQueries catalogue) {
+        this.trips = trips;
+        this.catalogue = catalogue;
+    }
+
+    public List<TripView> search(Long originId, Long destinationId, LocalDate departureDate, int page, int size) {
+        List<Long> routeIds = originId == null && destinationId == null ? null
+                : catalogue.routeIdsBetween(originId, destinationId);
+        if (routeIds != null && routeIds.isEmpty()) return List.of();
+        return describe(trips.searchBookable(routeIds, departureDate, page, size));
+    }
+
+    public TripView detail(long tripId) {
+        return describe(trips.findTrip(tripId)
+                .orElseThrow(() -> new ResourceNotFoundException("Trip not found with id: " + tripId)));
+    }
+
+    @Override
+    public List<TripView> describe(List<TripSnapshot> snapshots) {
+        if (snapshots.isEmpty()) return List.of();
+        var routes = catalogue.routeSummaries(snapshots.stream().map(TripSnapshot::routeId).toList());
+        var vehicles = catalogue.vehicleSummaries(snapshots.stream().map(TripSnapshot::vehicleId).toList());
+        return snapshots.stream().map(trip -> view(trip, routes.get(trip.routeId()), vehicles.get(trip.vehicleId())))
+                .toList();
+    }
+
+    private static TripView view(TripSnapshot trip, RouteSummary route, VehicleSummary vehicle) {
+        return new TripView(
+                trip.id(), trip.routeId(), trip.vehicleId(),
+                route == null ? null : new TripView.RouteDetails(route.origin(), route.destination(),
+                        route.estimatedDurationMinutes()),
+                vehicle == null ? null : new TripView.VehicleDetails(vehicle.vehicleType(), vehicle.seatCapacity(),
+                        vehicle.operatorName()),
+                route == null ? null : route.origin(),
+                route == null ? null : route.destination(),
+                vehicle == null ? null : vehicle.vehicleType(),
+                vehicle == null ? null : vehicle.operatorName(),
+                trip.departureTime(), trip.arrivalTime(), trip.price(), trip.availableSeats(), trip.status());
+    }
+}

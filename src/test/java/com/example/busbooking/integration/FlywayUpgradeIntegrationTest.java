@@ -56,6 +56,22 @@ class FlywayUpgradeIntegrationTest {
     }
 
     @Test
+    void backfillsTripCapacityFromInventoryWhenTheVehicleShrankAfterTheTrip() throws SQLException {
+        withNewDatabase(source -> {
+            Flyway.configure().dataSource(source).target("31").load().migrate();
+            new ResourceDatabasePopulator(new ClassPathResource("fixtures/v31-trip-capacity.sql")).execute(source);
+
+            Flyway latest = Flyway.configure().dataSource(source).load();
+            assertThat(latest.migrate().migrationsExecuted).isPositive();
+            var sql = new JdbcTemplate(source);
+            // Cancelled trip: keeps the 50 seats it sold although its vehicle now has 40.
+            assertThat(sql.queryForObject("SELECT seat_capacity FROM trips WHERE id = 2101", Integer.class)).isEqualTo(50);
+            // Live trip: 6 available + 2 held + 2 confirmed = the vehicle's 10 seats.
+            assertThat(sql.queryForObject("SELECT seat_capacity FROM trips WHERE id = 2102", Integer.class)).isEqualTo(10);
+        });
+    }
+
+    @Test
     void installsAndValidatesEveryMigrationOnAnEmptyDatabase() throws SQLException {
         withNewDatabase(source -> {
             Flyway flyway = Flyway.configure().dataSource(source).load();

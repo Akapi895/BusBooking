@@ -1,9 +1,9 @@
 package com.example.busbooking.integration;
 
-import com.example.busbooking.api.dto.booking.BookingResponse;
-import com.example.busbooking.api.dto.trip.TripResponse;
-import com.example.busbooking.business.service.BookingService;
-import com.example.busbooking.security.JwtService;
+import com.example.busbooking.core.internal.web.BookingResponse;
+import com.example.busbooking.core.internal.booking.BookingService;
+import com.example.busbooking.identity.internal.security.JwtService;
+import com.example.busbooking.discovery.api.TripView;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -110,7 +110,7 @@ class TripBookingIntegrationTest {
                 .andExpect(jsonPath("$[0].vehicle.operatorName").value(org.hamcrest.Matchers.startsWith("Operator " + fixture)))
                 .andReturn();
 
-        TripResponse[] trips = json.readValue(result.getResponse().getContentAsString(), TripResponse[].class);
+        TripView[] trips = json.readValue(result.getResponse().getContentAsString(), TripView[].class);
         assertThat(trips[0].routeId()).isEqualTo(routeId);
         assertThat(trips[0].vehicleId()).isEqualTo(vehicleId);
     }
@@ -284,7 +284,8 @@ class TripBookingIntegrationTest {
     void invalidPassengerIsRejectedBeforeReservingSeats() {
         assertThatThrownBy(() -> bookingService.create(
                 userId, tripId, " ", "0901234567", 1))
-                .isInstanceOf(com.example.busbooking.domain.exception.InvalidAuthInputException.class);
+                .isInstanceOf(com.example.busbooking.core.internal.booking.InvalidBookingInputException.class)
+                .hasMessage("Full name must contain 1 to 100 characters");
 
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId))
                 .isEqualTo(4);
@@ -374,10 +375,11 @@ class TripBookingIntegrationTest {
 
     private Long insertTrip(LocalDateTime departure, int seats, String status) {
         return jdbc.queryForObject("""
-                INSERT INTO trips (route_id, vehicle_id, departure_time, arrival_time, price, available_seats, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id
+                INSERT INTO trips (route_id, vehicle_id, departure_time, arrival_time, price, available_seats,
+                                   seat_capacity, status)
+                VALUES (?, ?, ?, ?, ?, ?, (SELECT seat_capacity FROM vehicles WHERE id = ?), ?) RETURNING id
                 """, Long.class, routeId, vehicleId, departure, departure.plusHours(2),
-                new BigDecimal("150000.00"), seats, status);
+                new BigDecimal("150000.00"), seats, vehicleId, status);
     }
 
     @Test
