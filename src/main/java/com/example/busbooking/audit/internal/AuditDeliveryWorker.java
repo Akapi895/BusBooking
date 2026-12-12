@@ -42,7 +42,7 @@ class AuditDeliveryWorker {
         }
     }
 
-    @Scheduled(fixedDelayString = "${audit.delivery.poll-ms:1000}")
+    @Scheduled(scheduler = "deliveryScheduler", fixedDelayString = "${audit.delivery.poll-ms:1000}")
     void ship() {
         try {
             deliver();

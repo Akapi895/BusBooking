@@ -1,5 +1,6 @@
 package com.example.busbooking.integration;
 
+import com.example.busbooking.architecture.TableOwnership;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
@@ -78,7 +79,15 @@ class FlywayUpgradeIntegrationTest {
             assertThat(flyway.migrate().migrationsExecuted).isPositive();
             flyway.validate();
             assertThat(flyway.info().pending()).isEmpty();
-            assertThat(new JdbcTemplate(source).queryForObject("SELECT count(*) FROM bookings", Long.class)).isZero();
+            var jdbc = new JdbcTemplate(source);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM bookings", Long.class)).isZero();
+
+            Flyway.configure().dataSource(source).locations("classpath:db/audit").table("flyway_audit_history")
+                    .baselineOnMigrate(true).baselineVersion("0").load().migrate();
+            assertThat(jdbc.queryForList("""
+                    SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+                    AND tablename NOT IN ('flyway_schema_history', 'flyway_audit_history')
+                    """, String.class)).containsExactlyInAnyOrderElementsOf(TableOwnership.TABLE_OWNERS.keySet());
         });
     }
 

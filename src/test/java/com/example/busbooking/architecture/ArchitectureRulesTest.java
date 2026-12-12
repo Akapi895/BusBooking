@@ -1,16 +1,18 @@
 package com.example.busbooking.architecture;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
-import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaClass;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.repository.Repository;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,10 +22,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static com.example.busbooking.architecture.TableOwnership.TABLE_OWNERS;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
@@ -75,13 +77,39 @@ class ArchitectureRulesTest {
                 .should().notBeAnnotatedWith(Transactional.class).check(MAIN);
     }
 
-    static final com.tngtech.archunit.lang.ArchRule NO_NESTED_TRANSACTIONS = methods()
-            .that().areAnnotatedWith(Transactional.class)
-            .should(new ArchCondition<JavaMethod>("not use REQUIRES_NEW") {
+    static final com.tngtech.archunit.lang.ArchRule NO_NESTED_TRANSACTIONS = classes()
+            .should(new ArchCondition<JavaClass>("not nest business transactions") {
                 @Override
-                public void check(JavaMethod method, ConditionEvents events) {
-                    if (method.getAnnotationOfType(Transactional.class).propagation() == Propagation.REQUIRES_NEW) {
-                        events.add(SimpleConditionEvent.violated(method, method.getFullName() + " uses REQUIRES_NEW"));
+                public void check(JavaClass type, ConditionEvents events) {
+                    type.tryGetAnnotationOfType(Transactional.class)
+                            .ifPresent(tx -> checkPropagation(tx, type.getName(), events));
+                    for (var method : type.getMethods()) {
+                        method.tryGetAnnotationOfType(Transactional.class)
+                                .ifPresent(tx -> checkPropagation(tx, method.getFullName(), events));
+                    }
+                    // Propagation constants are inlined in bytecode. Guard configuration sites instead.
+                    for (var call : type.getConstructorCallsFromSelf()) {
+                        if (call.getTargetOwner().getName().equals("org.springframework.transaction.support.DefaultTransactionDefinition")
+                                && call.getTarget().getRawParameterTypes().stream().anyMatch(p -> p.isEquivalentTo(int.class))) {
+                            events.add(SimpleConditionEvent.violated(call, call.getDescription()));
+                        }
+                    }
+                    for (var call : type.getMethodCallsFromSelf()) {
+                        if (!call.getTargetOwner().getPackageName().startsWith("org.springframework.transaction.")) continue;
+                        String name = call.getName();
+                        if (type.getName().equals(ROOT + ".audit.internal.StagingAuditRecorder")
+                                && call.getOrigin().getName().equals("<init>") && name.equals("setPropagationBehavior")) {
+                            continue; // ADR-006: only recordOutcome after completion.
+                        }
+                        if (name.startsWith("setPropagationBehavior") || name.equals("withPropagation")) {
+                            events.add(SimpleConditionEvent.violated(call, call.getDescription()));
+                        }
+                    }
+                }
+
+                private void checkPropagation(Transactional tx, String subject, ConditionEvents events) {
+                    if (tx.propagation() == Propagation.REQUIRES_NEW) {
+                        events.add(SimpleConditionEvent.violated(subject, subject + " uses REQUIRES_NEW"));
                     }
                 }
             });
@@ -91,28 +119,48 @@ class ArchitectureRulesTest {
         NO_NESTED_TRANSACTIONS.check(MAIN);
     }
 
-    /** Owner of every table; a module's SQL may only name its own tables (FKs across modules are allowed). */
-    static final Map<String, String> TABLE_OWNERS = Map.ofEntries(
-            Map.entry("trips", "core"), Map.entry("bookings", "core"), Map.entry("booking_idempotency", "core"),
-            Map.entry("locations", "catalogue"), Map.entry("routes", "catalogue"), Map.entry("vehicles", "catalogue"),
-            Map.entry("bus_operators", "catalogue"),
-            Map.entry("users", "identity"), Map.entry("roles", "identity"), Map.entry("email_verifications", "identity"),
-            Map.entry("password_resets", "identity"), Map.entry("refresh_tokens", "identity"),
-            Map.entry("notification_jobs", "notification"),
-            Map.entry("audit_delivery_state", "audit"), Map.entry("audit_events", "audit"), Map.entry("audit_log", "audit"));
+    @Test
+    void deliveryJobsRunSeparatelyFromMaintenance() {
+        for (JavaClass type : MAIN) {
+            boolean delivery = type.getPackageName().startsWith(ROOT + ".audit.")
+                    || type.getPackageName().startsWith(ROOT + ".notification.");
+            for (var method : type.getMethods()) {
+                method.tryGetAnnotationOfType(Scheduled.class).ifPresent(timer ->
+                        assertThat(timer.scheduler()).as(method.getFullName())
+                                .isEqualTo(delivery ? "deliveryScheduler" : ""));
+            }
+        }
+    }
+
+    static void checkEntityOwner(JavaClass type) {
+        String module = type.getPackageName().substring(ROOT.length() + 1).split("\\.")[0];
+        String table = type.getAnnotationOfType(Table.class).name();
+        assertThat(TABLE_OWNERS.get(table)).as("%s maps %s", type.getName(), table).isEqualTo(module);
+    }
+
+    @Test
+    void entitiesMapOnlyOwnedTables() {
+        MAIN.stream().filter(type -> type.isAnnotatedWith(Entity.class)).forEach(ArchitectureRulesTest::checkEntityOwner);
+    }
+
+    // Match unqualified, quoted and schema-qualified SQL, including escaped quotes in Java strings.
+    private static final Pattern SQL_TABLE = Pattern.compile(
+            "(?i)\\b(?:from|join|into|update|truncate(?:\\s+table)?|using)\\s+(?:only\\s+)?"
+            + "(?:\"?\\w+\"?\\s*\\.\\s*)?\"?(\\w+)\"?");
 
     static List<String> sqlOwnershipViolations(Path sources) throws IOException {
         var violations = new ArrayList<String>();
         try (Stream<Path> files = Files.walk(sources)) {
             for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {
                 String module = sources.relativize(file).getName(0).toString();
-                String code = Files.readString(file);
-                TABLE_OWNERS.forEach((table, owner) -> {
-                    if (owner.equals(module)) return;
-                    var sql = Pattern.compile("(?i)\\b(from|join|into|update|exists\\s*\\(\\s*select\\s+1\\s+from)\\s+"
-                            + table + "\\b");
-                    if (sql.matcher(code).find()) violations.add(file.getFileName() + " (" + module + ") -> " + table);
-                });
+                var matches = SQL_TABLE.matcher(Files.readString(file).replace("\\\"", "\""));
+                while (matches.find()) {
+                    String table = matches.group(1).toLowerCase(java.util.Locale.ROOT);
+                    String owner = TABLE_OWNERS.get(table);
+                    if (owner != null && !owner.equals(module)) {
+                        violations.add(file.getFileName() + " (" + module + ") -> " + table);
+                    }
+                }
             }
         }
         return violations;

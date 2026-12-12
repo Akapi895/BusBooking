@@ -29,7 +29,7 @@ Hệ thống cần dễ thay đổi theo từng nghiệp vụ, nhưng quy mô nh
   - Module khác lấy dữ liệu qua hợp đồng, giữ tham chiếu bằng ID. Khóa ngoại giữa các bảng vẫn được giữ trong DB.
 - **Transaction và tác dụng phụ:**
   - Use case xuyên module chạy trong một transaction do module chủ use case hoặc `workflows` mở. Các hợp đồng ghi dùng `MANDATORY`.
-  - Không dùng `REQUIRES_NEW`.
+  - Các bước nghiệp vụ không dùng `REQUIRES_NEW`. Ngoại lệ duy nhất là `StagingAuditRecorder.recordOutcome` theo ADR-006, khi không có transaction hoặc trong `afterCompletion`.
   - Tác dụng phụ ra ngoài DB (SMTP, DB audit) do worker thực hiện sau commit.
 - **Kiểm tra tự động trong CI** (`mvn verify`):
   - `ApplicationModules.verify()` của Spring Modulith;

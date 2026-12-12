@@ -15,6 +15,7 @@ Một logger ghi file rời rạc không đáp ứng được cả ba.
 - **Hai cách ghi** qua `audit.api.AuditRecorder`:
   - `record(event)`: `MANDATORY`, ghi vào `audit_events` trong transaction của thay đổi. Ghi lỗi thì thay đổi rollback.
   - `recordOutcome(event)`: cho sự kiện bị từ chối hoặc thất bại (đăng nhập sai, mã sai, refresh không hợp lệ). Ghi trong transaction riêng sau khi transaction của request kết thúc, hoặc ghi ngay nếu không có transaction.
+    `StagingAuditRecorder` dùng `REQUIRES_NEW` cho riêng đường ghi này vì Spring có thể vẫn giữ kết nối cũ trong `afterCompletion`. Khi nhiều request cùng rollback, pool chính cần đủ kết nối trống cho bước ghi này. Nếu ghi trong callback thất bại, kiểm tra log `audit_staging_failed`.
 - **Nội dung sự kiện** (`AuditEvent`):
   - gồm action, outcome (`SUCCEEDED`, `DENIED`, `FAILED`), actor, đối tượng và metadata ngắn;
   - giá trị có dạng email bị từ chối; email đăng nhập chỉ lưu dưới dạng tham chiếu băm;
@@ -35,7 +36,7 @@ Một logger ghi file rời rạc không đáp ứng được cả ba.
 |---|---|
 | identity | `auth.login` (thành công hoặc bị từ chối kèm lý do), `auth.token_refreshed` (gồm cả phát hiện dùng lại), `auth.logout`, `auth.password_changed`, `auth.password_reset`, `auth.totp_setup`, `auth.totp_enabled`, `auth.totp_disabled` |
 | core | `booking.cancelled_by_admin`, `booking.refunded` |
-| workflows | `trip.created`, `trip.updated`, `trip.cancelled` |
+| workflows | `trip.created`, `trip.updated`, `trip.cancelled`, `trip.cancellation_notice` (FAILED nếu thiếu tuyến hoặc email, đối soát theo booking ID và trip ID. Khoản hoàn tiền vẫn ở trạng thái chờ) |
 | catalogue | `route.updated`, `vehicle.updated`, `operator.updated` |
 | audit | `audit.delivery_failed`, `audit.delivery_recovered` |
 

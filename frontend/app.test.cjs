@@ -105,6 +105,43 @@ async function page(apiOrigin = '', hostname = 'localhost', stored = []) {
   };
 }
 
+function busyHold() {
+  return { status: 503, ok: false, headers: new Headers({ 'Retry-After': '1' }),
+    json: async () => ({ error: 'SERVICE_UNAVAILABLE', message: 'Busy' }) };
+}
+
+test('a busy booking waits for Retry-After plus jitter and retries once with its original key', async () => {
+  const p = await page();
+  p.element('#book-dialog').open = true;
+  p.run('setTimeout = (fn, ms) => { globalThis.delay = ms; fn(); }');
+  p.respond(busyHold);
+  await p.submit();
+  const attempts = p.requests.filter(r => r.url === '/api/bookings');
+  assert.equal(attempts.length, 2);
+  assert.ok(p.run('delay >= 1000 && delay < 1500'));
+  assert.ok(attempts[0].headers['Idempotency-Key']);
+  assert.equal(attempts[0].headers['Idempotency-Key'], attempts[1].headers['Idempotency-Key']);
+  assert.equal(attempts[0].body, attempts[1].body);
+});
+
+test('a delayed booking retry stops on close, logout or a passenger edit', async () => {
+  for (const change of [p => p.element('#book-dialog').close(),
+    p => { p.element('#book-dialog').close(); p.element('#book-dialog').open = true; },
+    p => p.run('clearSession()'),
+    p => { p.element('#book-form').values.quantity = '3'; }]) {
+    const p = await page();
+    p.element('#book-dialog').open = true;
+    p.run('setTimeout = fn => { globalThis.resume = fn; }');
+    p.respond(busyHold);
+    const pending = p.submit();
+    await new Promise(setImmediate);
+    change(p);
+    p.run('resume()');
+    await pending;
+    assert.equal(p.requests.filter(r => r.url === '/api/bookings').length, 1);
+  }
+});
+
 test('a lost booking response is retried with the same key and only the remaining hold time', async () => {
   const p = await page();
   p.respond(() => { throw new TypeError('Network error'); });

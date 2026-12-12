@@ -1,5 +1,6 @@
 package com.example.busbooking.integration;
 
+import com.example.busbooking.workflows.internal.trip.TripScheduling;
 import com.example.busbooking.core.internal.web.BookingResponse;
 import com.example.busbooking.core.internal.booking.BookingService;
 import com.example.busbooking.identity.internal.security.JwtService;
@@ -49,6 +50,7 @@ class TripBookingIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwt;
     @Autowired BookingService bookingService;
+    @Autowired TripScheduling scheduling;
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
 
@@ -97,6 +99,28 @@ class TripBookingIntegrationTest {
         jdbc.update("DELETE FROM routes WHERE id = ?", routeId);
         jdbc.update("DELETE FROM locations WHERE id IN (?, ?)", originId, destinationId);
         jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?)", userId, otherUserId, adminId);
+    }
+
+    @Test
+    void rollingBackCancellationRestoresTheBookingSeatsAndAuditTrail() {
+        var booking = bookingService.create(userId, tripId, "Refund Rollback", "0901234567", 1, null);
+        bookingService.confirm(userId, false, booking.getId());
+        var tx = new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status -> {
+            assertThat(scheduling.cancel(tripId).refunds()).hasSize(1);
+            assertThat(cancellationEvents()).isOne();
+            status.setRollbackOnly();
+        });
+        assertThat(cancellationEvents()).isZero();
+        assertThat(jdbc.queryForObject("SELECT status FROM bookings WHERE id = ?", String.class, booking.getId()))
+                .isEqualTo("CONFIRMED");
+        assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ? AND status = 'SCHEDULED'",
+                Integer.class, tripId)).isEqualTo(3);
+    }
+
+    private int cancellationEvents() {
+        return jdbc.queryForObject("SELECT count(*) FROM audit_events WHERE action = 'trip.cancelled' AND subject_id = ?",
+                Integer.class, tripId.toString());
     }
 
     @Test

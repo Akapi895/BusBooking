@@ -44,6 +44,11 @@ public record AuditEvent(String action, AuditOutcome outcome, Long actorId, Stri
                 subjectId == null ? null : subjectId.toString(), Map.of());
     }
 
+    public static AuditEvent failed(String action, String subjectType, Object subjectId) {
+        return new AuditEvent(action, AuditOutcome.FAILED, null, subjectType,
+                subjectId == null ? null : subjectId.toString(), Map.of());
+    }
+
     public AuditEvent by(Long actor) {
         return new AuditEvent(action, outcome, actor, subjectType, subjectId, metadata);
     }

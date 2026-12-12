@@ -2,13 +2,12 @@
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import secrets
-import struct
 import threading
 import time
-import zipfile
 
 import requests
 
+from .architecture import architecture
 from .common import append, jwt, save
 from .contracts import ENDPOINTS, booking_valid, canonical, reset_code, verification_code
 
@@ -594,44 +593,3 @@ class Acceptance:
         result = self.fx.verify()
         assert result["status"] == "PASS", result
         return result
-
-
-def class_strings(data):
-    """Read class constant-pool UTF8 strings without loading target bytecode."""
-    if data[:4] != b"\xca\xfe\xba\xbe":
-        raise ValueError("Not a Java class")
-    count = struct.unpack_from(">H", data, 8)[0]
-    i, offset, strings = 1, 10, []
-    sizes = {3: 4, 4: 4, 5: 8, 6: 8, 7: 2, 8: 2, 9: 4, 10: 4, 11: 4, 12: 4,
-             15: 3, 16: 2, 17: 4, 18: 4, 19: 2, 20: 2}
-    while i < count:
-        tag = data[offset]
-        offset += 1
-        if tag == 1:
-            length = struct.unpack_from(">H", data, offset)[0]
-            offset += 2
-            strings.append(data[offset:offset + length].decode("utf-8", errors="replace"))
-            offset += length
-        else:
-            offset += sizes[tag]
-            if tag in (5, 6):
-                i += 1
-        i += 1
-    return strings
-
-
-def architecture(jar):
-    violations, examined = [], 0
-    prefix = "BOOT-INF/classes/com/example/busbooking/"
-    with zipfile.ZipFile(jar) as archive:
-        for name in archive.namelist():
-            if not name.startswith(prefix + "business/") or not name.endswith(".class"):
-                continue
-            examined += 1
-            for value in class_strings(archive.read(name)):
-                if any(pattern in value for pattern in ("com/example/busbooking/api/", "com/example/busbooking/data/",
-                    "com/example/busbooking/security/", "com/example/busbooking/notification/", "jakarta/persistence/", "jakarta/servlet/")):
-                    violations.append({"class": name, "reference": value[:200]})
-    return {"status": "FAIL" if violations else ("PASS" if examined else "UNKNOWN"),
-            "examined_business_classes": examined, "violations": violations,
-            "scope": "Constant-pool boundary check only; not global architectural equivalence"}

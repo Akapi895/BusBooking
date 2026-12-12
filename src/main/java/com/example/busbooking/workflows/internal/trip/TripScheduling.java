@@ -80,7 +80,12 @@ public class TripScheduling {
                 cancellation.refunds().stream().map(TripCancellation.RefundOwed::userId).toList());
         for (var refund : cancellation.refunds()) {
             String email = emails.get(refund.userId());
-            if (email == null || route == null) continue;
+            if (route == null || email == null || email.isBlank()) {
+                // Keep the refund pending. Record the affected booking for manual follow-up without exposing PII.
+                audit.record(AuditEvent.failed("trip.cancellation_notice", "booking", refund.bookingId())
+                        .with("trip_id", tripId).with("reason", route == null ? "missing_route" : "missing_email"));
+                continue;
+            }
             notifications.enqueue(NotificationRequest.tripCancelled(refund.bookingId(), email, refund.passengerName(),
                     route.origin(), route.destination(), trip.departureTime(), refund.bookingCode(), refund.amount()));
         }
