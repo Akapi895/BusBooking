@@ -42,6 +42,19 @@ services:
       - key: DB_PASSWORD
         sync: false
 
+      # Audit trail: a second PostgreSQL database (e.g. another Neon database). AUDIT_DB_USERNAME should be an
+      # INSERT/SELECT-only role; AUDIT_DB_MIGRATION_* is the owner used for the audit schema migrations.
+      - key: AUDIT_DB_URL
+        sync: false
+      - key: AUDIT_DB_USERNAME
+        sync: false
+      - key: AUDIT_DB_PASSWORD
+        sync: false
+      - key: AUDIT_DB_MIGRATION_USERNAME
+        sync: false
+      - key: AUDIT_DB_MIGRATION_PASSWORD
+        sync: false
+
       # Each is a fresh base64 256-bit value (OTP_OUTBOX_SECRET needs exactly 32 bytes).
       # Regenerating JWT_SECRET logs everyone out; regenerating the OTP keys voids pending codes.
       - key: JWT_SECRET

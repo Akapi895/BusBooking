@@ -80,6 +80,8 @@ jobs:
           JWT_SECRET: ci
           EMAIL_OTP_SECRET: ci
           OTP_OUTBOX_SECRET: ci
+          AUDIT_DB_PASSWORD: ci
+          AUDIT_DB_MIGRATION_PASSWORD: ci
 
   load-harness:
     runs-on: ubuntu-latest
