@@ -1,4 +1,4 @@
-package com.example.busbooking.business.port.notification;
+package com.example.busbooking.notification.internal;
 
 import java.time.Instant;
 
