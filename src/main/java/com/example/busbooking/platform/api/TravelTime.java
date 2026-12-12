@@ -1,4 +1,4 @@
-package com.example.busbooking.business.service;
+package com.example.busbooking.platform.api;
 
 import java.time.Clock;
 import java.time.Instant;

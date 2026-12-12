@@ -1,5 +1,7 @@
-package com.example.busbooking.exception;
+package com.example.busbooking.platform.internal.http;
 
+import com.example.busbooking.platform.api.ApiErrorWriter;
+import com.example.busbooking.platform.api.ErrorResponse;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.boot.webmvc.error.ErrorController;

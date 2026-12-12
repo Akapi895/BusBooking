@@ -1,5 +1,6 @@
 package com.example.busbooking.security;
 
+import com.example.busbooking.platform.api.RequestCorrelationFilter;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;

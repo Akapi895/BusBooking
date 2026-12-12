@@ -1,6 +1,5 @@
-package com.example.busbooking.security;
+package com.example.busbooking.platform.api;
 
-import com.example.busbooking.exception.ApiErrorWriter;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import org.springframework.web.filter.OncePerRequestFilter;

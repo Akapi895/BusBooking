@@ -1,4 +1,4 @@
-package com.example.busbooking.exception;
+package com.example.busbooking.platform.api;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.OffsetDateTime;

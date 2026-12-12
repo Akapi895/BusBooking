@@ -1,3 +1,3 @@
-package com.example.busbooking.api.dto.auth;
+package com.example.busbooking.platform.api;
 
 public record MessageResponse(String message) { }

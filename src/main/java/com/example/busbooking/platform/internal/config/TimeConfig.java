@@ -1,4 +1,4 @@
-package com.example.busbooking.config;
+package com.example.busbooking.platform.internal.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

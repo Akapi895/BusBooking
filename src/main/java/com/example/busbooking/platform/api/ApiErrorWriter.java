@@ -1,6 +1,5 @@
-package com.example.busbooking.exception;
+package com.example.busbooking.platform.api;
 
-import com.example.busbooking.business.service.TravelTime;
 import jakarta.servlet.http.*;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;

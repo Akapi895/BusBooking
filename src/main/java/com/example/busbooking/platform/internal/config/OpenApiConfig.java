@@ -1,5 +1,4 @@
-package com.example.busbooking.config;
-
+package com.example.busbooking.platform.internal.config;
 
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.Components;

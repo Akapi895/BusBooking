@@ -1,6 +1,5 @@
-package com.example.busbooking.business.command;
+package com.example.busbooking.platform.api;
 
-import com.example.busbooking.domain.exception.BusinessException;
 
 public record PageQuery(int page, int size) {
     public PageQuery {

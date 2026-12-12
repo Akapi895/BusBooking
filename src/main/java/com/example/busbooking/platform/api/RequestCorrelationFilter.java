@@ -1,4 +1,4 @@
-package com.example.busbooking.security;
+package com.example.busbooking.platform.api;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
