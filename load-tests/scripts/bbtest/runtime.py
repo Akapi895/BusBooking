@@ -163,10 +163,11 @@ class Runtime:
     def app_env(self):
         # Strip inherited Spring/DB/auth overrides: the declared baseline must be reproducible.
         prefixes = ("SPRING_", "SERVER_", "DB_", "TEST_DB_", "JWT_", "EMAIL_", "OTP_", "SMTP_", "AUTH_",
-                    "BOOTSTRAP_", "AUDIT_", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")
+                    "BOOKING_", "MANAGEMENT_", "BOOTSTRAP_", "AUDIT_", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS")
         env = {k: v for k, v in os.environ.items() if not k.startswith(prefixes)}
         # The dev profile also loads db/seed demo data; keep only the schema so fixtures stay the whole dataset.
         env.update(SPRING_PROFILES_ACTIVE="dev", SPRING_FLYWAY_LOCATIONS="classpath:db/migration", SERVER_PORT=str(self.app_port),
+                   MANAGEMENT_SERVER_PORT="0",
                    DB_URL=f"jdbc:postgresql://127.0.0.1:{self.pg_port}/{self.db}",
                    DB_USERNAME=self.role, DB_PASSWORD=self.password,
                    JWT_SECRET=self.secret, EMAIL_OTP_SECRET=self.otp_secret,

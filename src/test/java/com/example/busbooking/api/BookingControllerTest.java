@@ -32,7 +32,7 @@ class BookingControllerTest {
     @Mock
     private BookingDtoMapper mapper;
 
-    @org.mockito.Spy com.example.busbooking.core.internal.booking.BookingAdmission admission = new com.example.busbooking.core.internal.booking.BookingAdmission(8, 8);
+    @org.mockito.Spy com.example.busbooking.core.internal.booking.BookingAdmission admission = new com.example.busbooking.core.internal.booking.BookingAdmission(8, 8, 0, 0);
 
     private BookingController bookingController;
 

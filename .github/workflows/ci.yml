@@ -50,6 +50,8 @@ jobs:
           java-version: '21'
           cache: maven
       - run: mvn -B verify
+      - name: Check module boundaries in the packaged JAR
+        run: python3 -B load-tests/scripts/bbtest/architecture.py target/busbooking-*.jar
       - uses: actions/setup-node@v5
         with:
           node-version: '22'

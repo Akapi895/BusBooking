@@ -24,7 +24,7 @@ class NotificationDeliveryWorker {
         this.clock = clock;
     }
 
-    @Scheduled(fixedDelayString = "${auth.email-outbox.poll-ms:1000}")
+    @Scheduled(scheduler = "deliveryScheduler", fixedDelayString = "${auth.email-outbox.poll-ms:1000}")
     void dispatch() {
         for (int i = 0; i < 10; i++) {
             var next = jobs.claim(clock.instant());
@@ -43,7 +43,7 @@ class NotificationDeliveryWorker {
         }
     }
 
-    @Scheduled(fixedDelay = 60_000)
+    @Scheduled(scheduler = "deliveryScheduler", fixedDelay = 60_000)
     void cleanUp() {
         jobs.cleanUp(clock.instant());
     }

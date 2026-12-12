@@ -39,7 +39,7 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 
 | Chapter | Status | Evidence |
 |---|---|---|
-| V1: Architecture, Design & Threat Modeling | ✅ Compliant | Modular monolith with Ports & Adapters inside each module; `ApplicationModules.verify()` and ArchUnit rules (no persistence types in contracts, SQL only on a module's own tables, no `REQUIRES_NEW`) run in CI; decisions in [`adr/`](adr/). |
+| V1: Architecture, Design & Threat Modeling | ✅ Compliant | Modular monolith with Ports & Adapters inside each module; `ApplicationModules.verify()` and ArchUnit rules (no persistence types in contracts, SQL only on a module's own tables, no nested business transactions, audit outcome exception in ADR-006) run in CI; decisions in [`adr/`](adr/). |
 | V2: Authentication | ✅ Compliant | `$sha256-bcrypt$` hashing (`BCryptPasswordHasher`), dummy-hash timing equalization on login, `202` anti-enumeration (`AuthService`, `SmtpEmailVerificationSender`), 6-digit HMAC OTPs (10-min TTL, 5 attempts), optional RFC 6238 TOTP 2FA for `ADMIN` (`V29`). |
 | V3: Session Management | ✅ Compliant | 15-min HS256 JWTs + 7-day opaque refresh tokens (`V28`); logout, password change, and reset increment `users.token_version` (`V23`) and revoke all `refresh_tokens`; rotated refresh token reuse revokes all user sessions (`AuthServiceTest`, `JwtAuthIntegrationTest`). |
 | V4: Access Control | ✅ Compliant | `CurrentUserLoader` checks active status, verification state, role, and `token_version` per request; deny-by-default `SecurityConfig` and `BookingService` ownership checks. |

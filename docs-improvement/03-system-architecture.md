@@ -135,7 +135,7 @@ sequenceDiagram
 - Giữ ghế là một câu `UPDATE … RETURNING` có điều kiện, nên PostgreSQL là nơi duy nhất quyết định số ghế bán được.
   - Service kiểm tra lại giờ đi sau khi câu lệnh lấy được khóa.
   - Khi không giữ được ghế, service đọc dòng chuyến dưới khóa để phân biệt chuyến không tồn tại, không còn bán hay hết ghế.
-- `BookingAdmission` chạy **bên ngoài** transaction, nên yêu cầu đang xếp hàng không giữ connection. Giới hạn này tính riêng cho từng instance.
+- `BookingAdmission` chạy trước transaction. Mỗi JVM mặc định cho phép 8 yêu cầu giữ chỗ đồng thời, tối đa 8 trên một chuyến. Khi bật `booking.admission-wait-ms`, yêu cầu có thể chờ đến lượt trên chuyến mà không chiếm kết nối DB. Mỗi JVM giới hạn tổng số người chờ bằng `booking.max-waiting`. Hết thời gian hoặc hết chỗ, API trả 503 kèm `Retry-After`.
 - Job `expireHolds` (mặc định 15 s, `booking.hold-expiry-interval-ms`) chuyển hold quá hạn sang `EXPIRED` và trả ghế trong một câu lệnh.
   - Job bỏ qua chuyến đang bị khóa (`SKIP LOCKED`) và an toàn khi chạy song song trên mọi instance.
   - Xác nhận một hold đã quá hạn bị từ chối (`HOLD_EXPIRED`) kể cả khi job chưa chạy.
@@ -225,7 +225,8 @@ Quy tắc chung:
 
 - **Thứ tự khóa:** chuyến luôn được khóa trước booking. Job bỏ qua chuyến đang bị khóa để xử lý ở lượt sau. Kết nối DB đặt `lock_timeout` (mặc định 3 s), nên chờ khóa quá lâu trả `503`.
 - **Không gọi ra ngoài trong transaction:** không có SMTP hay ghi DB audit bên trong transaction nghiệp vụ. Cả hai do worker làm sau commit, claim bằng `SKIP LOCKED` + lease.
-- **Không có `REQUIRES_NEW`:** ngoại lệ duy nhất là `AuditRecorder.recordOutcome`, ghi sự kiện bị từ chối trong transaction riêng **sau khi** transaction của request đã kết thúc.
+- Chỉ `StagingAuditRecorder.recordOutcome` được dùng `REQUIRES_NEW` khi không có transaction hoặc trong `afterCompletion` theo ADR-006.
+- Worker email và audit dùng hai luồng của `deliveryScheduler`. Job giải phóng ghế, vòng đời chuyến và dọn dữ liệu phiên dùng `taskScheduler` riêng. Hai nhóm vẫn dùng chung pool kết nối DB ứng dụng khi thao tác trên DB này.
 
 ## 3.7. Bảo mật và xử lý lỗi
 
@@ -315,8 +316,11 @@ Các test sau chạy trong `mvn verify` của CI:
 | Test | Kiểm tra |
 |---|---|
 | `ModularityTests` | Có đúng 8 module; `ApplicationModules.verify()`: không vòng, không truy cập `internal` của module khác, đúng danh sách phụ thuộc |
-| `ArchitectureRulesTest` | Hợp đồng `api` không chứa entity, repository hay `JdbcTemplate`; `platform` không phụ thuộc module nghiệp vụ; controller không `@Transactional`; không `REQUIRES_NEW`; SQL chỉ nêu bảng của chính module; package gốc chỉ chứa class khởi động |
+| `ArchitectureRulesTest` | Kiểm tra hợp đồng API, package gốc, phụ thuộc của Platform, ranh giới transaction và phân tách scheduler. Đối chiếu `@Table` và tham chiếu SQL tĩnh với module sở hữu bảng. |
+| `FlywayUpgradeIntegrationTest` | Đối chiếu danh sách bảng với schema thật sau khi chạy cả hai nhóm migration. |
 | `GateRejectsViolationsTest` | Fixture cố tình vi phạm phải bị bắt: import `internal` chéo module, dùng hợp đồng ghi khi chỉ được đọc, vòng phụ thuộc, code ở package gốc, `REQUIRES_NEW`, SQL đọc bảng module khác |
-| `CatalogueModuleTest`, `DiscoveryModuleTest` | Khởi động riêng một module, giả lập các hợp đồng nó dùng |
+| `@ApplicationModuleTest` | Khởi động độc lập từng module trong cả 8 module và giả lập các hợp đồng bên ngoài khi cần. |
 | `ApiSurfaceTest` | Danh sách method + path của API khớp `src/test/resources/api-surface.txt` |
 | `ErrorContractTest` | Status, mã lỗi, thông điệp, chi tiết và header của mọi exception API không đổi |
+
+Sau khi đóng gói, CI chạy `load-tests/scripts/bbtest/architecture.py` trên JAR thực tế. Bộ kiểm tải dùng cùng phép kiểm tra. Khi thay đổi hợp đồng công khai, cập nhật `ALLOWED_PACKAGES` cùng với các khai báo `package-info.java`. Bộ quét SQL tĩnh không đảm bảo phát hiện mọi câu truy vấn dựng động.

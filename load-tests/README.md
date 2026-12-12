@@ -10,7 +10,7 @@ Thư mục này chứa bộ khung kiểm thử hiệu năng và nghiệm thu **P
 | Cấu hình SLO & tham số tải | [`config/acceptance.yaml`](config/acceptance.yaml), [`config/smoke.yaml`](config/smoke.yaml) | Ngưỡng p95 đọc ≤ 300 ms, ghi ≤ 500 ms, lỗi ≤ 0,1%, 50.000 chuyến |
 | Performance Test Report | [`../docs-improvement/phase-2/verification-report.md`](../docs-improvement/phase-2/verification-report.md) | Báo cáo trước/sau Phase 2 và tóm tắt soak 1 vs 3 backend |
 | Dữ liệu đo gốc Pha 2 | [`results/phase2-before-after.json`](results/phase2-before-after.json), [`results/soak/`](results/soak/) | Số liệu từng lượt, CSV Locust, Prometheus JSON và Oracle đối soát |
-| Mã nguồn harness & workload | [`scripts/bbtest/`](scripts/bbtest/), [`scripts/`](scripts/) | Package lõi 12 module, Locust workloads, `run_acceptance.py`, `run_soak.py`, `run_hotspot_scaling.py` |
+| Mã nguồn harness & workload | [`scripts/bbtest/`](scripts/bbtest/), [`scripts/`](scripts/) | Package lõi `bbtest`, Locust workloads, `run_acceptance.py`, `run_soak.py`, `run_hotspot_scaling.py` |
 | Notebook chạy nghiệm thu | [`notebook/busbooking-architecture-acceptance.ipynb`](notebook/busbooking-architecture-acceptance.ipynb) | Chạy độc lập `MODE = 'smoke'` hoặc `'acceptance'` |
 | Kiểm thử đơn vị cho harness | [`tests/`](tests/) | 35 unit test Python (chạy tự động trên CI) |
 | Baseline lịch sử Pha 1 | [`phase1-baseline/`](phase1-baseline/README.md) | Báo cáo, notebook, seed SQL, 2 script Locust và kết quả gốc Pha 1 |
@@ -39,6 +39,12 @@ python load-tests/scripts/run_hotspot_scaling.py --jar target/busbooking-0.0.1-S
 ```
 
 Mỗi cấu hình khởi động từ một DB riêng với cùng cách sinh dữ liệu và một chuyến có 40 ghế. Client gửi yêu cầu qua các cổng loopback luân phiên khi chạy hai JVM. File `summary.json` ghi SHA của JAR, p95/p99, số booking mỗi giây, mã phản hồi và kết quả đối soát booking với số ghế. Một lượt chạy chỉ mô tả kịch bản burst trên máy đang đo. Để so sánh ổn định, lặp lại với các thư mục kết quả mới và cùng cấu hình máy.
+
+Thêm `--bursts 5` để mỗi cấu hình chạy 5 đợt liên tiếp trên cùng JVM, mỗi đợt dùng một chuyến mới và khóa idempotency mới. Đọc riêng đợt đầu vì JVM vừa khởi động. Script gửi một request cho mỗi người mỗi đợt và không tự thử lại.
+
+Mặc định mỗi JVM xử lý tối đa 8 yêu cầu giữ ghế đồng thời, tối đa 8 cho một chuyến, không chờ khi đầy. Để thử giới hạn 4 yêu cầu trên từng chuyến và chờ tối đa 200 ms trước transaction, chạy lại với `--per-trip 4 --wait-ms 200` và thư mục kết quả khác. Giới hạn chung vẫn là 8. Tối đa 32 request được phép chờ trên mỗi JVM. Có thể điều chỉnh bằng `booking.max-in-flight-total`, `booking.max-in-flight-per-trip`, `booking.admission-wait-ms` và `booking.max-waiting`. Nếu hết chỗ chờ hoặc quá hạn, API trả 503. Biểu mẫu đặt vé thử lại một lần theo `Retry-After` cộng thêm độ trễ ngẫu nhiên dưới 500 ms và giữ nguyên khóa idempotency.
+
+Khi chạy acceptance, `architecture.json` thống kê lớp của 8 module và kiểm tra tham chiếu giữa các package trong JAR. Thiếu module cho kết quả `UNKNOWN`, tham chiếu cấm cho kết quả `FAIL`. Chạy `mvn verify` để kiểm tra đầy đủ các quy tắc Spring Modulith, ArchUnit và đối chiếu quyền sở hữu bảng với schema sau migration.
 
 ## 4. Đo tải dài 30 phút: 1 và 3 backend
 

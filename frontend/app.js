@@ -77,6 +77,7 @@ function requestError(response, data) {
   const error = new Error((data?.message || response.statusText || 'Request failed') + details);
   error.status = response.status;
   error.code = data?.error ?? null;
+  error.retryAfter = response.headers.get('Retry-After');
   return error;
 }
 
@@ -208,6 +209,7 @@ let tripRequest = 0;
 let bookingRequest = 0;
 let tripsById = new Map();
 let bookingTrip = null;
+let bookingDialogVersion = 0;
 let resumeTrip = null; // trip a guest picked before signing in
 
 function updatePage(prefix, page, count) {
@@ -351,11 +353,32 @@ function updateTotal() {
 }
 $('#book-form').quantity.addEventListener('input', updateTotal);
 
+function bookingBody(form) {
+  const data = formData(form);
+  return { ...data, tripId: +data.tripId, quantity: +data.quantity };
+}
+
+async function requestHold(form, body, intent) {
+  const send = () => api('/bookings', { method: 'POST', body, idempotencyKey: intent.key });
+  const version = bookingDialogVersion;
+  try {
+    return await send();
+  } catch (error) {
+    // Retry a busy hold once, only while the same passenger request is still active.
+    const seconds = Number(error.retryAfter);
+    if (error.status !== 503 || error.code !== 'SERVICE_UNAVAILABLE'
+        || !Number.isInteger(seconds) || seconds < 1 || seconds > 3) throw error;
+    await new Promise(resolve => setTimeout(resolve, seconds * 1000 + Math.random() * 500));
+    if (!$('#book-dialog').open || version !== bookingDialogVersion || pendingBooking !== intent || logoutInFlight) return null;
+    if (JSON.stringify(bookingBody(form)) !== intent.body) throw error;
+    return send();
+  }
+}
+
 $('#book-form').addEventListener('submit', async (e) => {
   if (e.submitter?.value !== 'ok') return; // "Huỷ"/"Đóng" just close the dialog
   e.preventDefault();
-  const d = formData(e.target);
-  const body = { ...d, tripId: +d.tripId, quantity: +d.quantity };
+  const body = bookingBody(e.target);
   const serialized = JSON.stringify(body);
   if (pendingBooking?.body !== serialized) {
     pendingBooking = { body: serialized, key: newBookingKey() };
@@ -365,7 +388,8 @@ $('#book-form').addEventListener('submit', async (e) => {
   if (err) err.hidden = true;
   submit.disabled = true;
   try {
-    const b = await api('/bookings', { method: 'POST', body, idempotencyKey: pendingBooking.key });
+    const b = await requestHold(e.target, body, pendingBooking);
+    if (!b) return;
     pendingBooking = null;
     startHold(b);
     loadTrips();
@@ -456,7 +480,10 @@ $('#hold-release').addEventListener('click', async () => {
     loadTrips();
   } catch (err) { toast(err.message, true); }
 });
-$('#book-dialog').addEventListener('close', () => clearInterval(startHold.timer));
+$('#book-dialog').addEventListener('close', () => {
+  bookingDialogVersion++;
+  clearInterval(startHold.timer);
+});
 
 // ---------- My bookings ----------
 // shortcut: booking history carries only tripId, so each trip is fetched once and cached;

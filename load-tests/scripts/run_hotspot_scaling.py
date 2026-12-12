@@ -51,19 +51,21 @@ def scratch_database(admin):
 
 
 @contextmanager
-def backend(jar, dsn, key, log_path):
+def backend(jar, dsn, key, log_path, admission):
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
     url = f"http://127.0.0.1:{port}"
     inherited_prefixes = (
         "SPRING_", "SERVER_", "DB_", "JWT_", "EMAIL_", "OTP_", "SMTP_", "AUTH_",
-        "BOOKING_", "BOOTSTRAP_", "AUDIT_", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS",
+        "BOOKING_", "MANAGEMENT_", "BOOTSTRAP_", "AUDIT_", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS",
     )
     env = {name: value for name, value in os.environ.items() if not name.startswith(inherited_prefixes)}
     env.update(
         SPRING_PROFILES_ACTIVE="dev",
         SERVER_PORT=str(port),
+        MANAGEMENT_SERVER_PORT="0",
+        SPRING_FLYWAY_LOCATIONS="classpath:db/migration",
         SERVER_ADDRESS="127.0.0.1",
         DB_URL=f"jdbc:postgresql://127.0.0.1:{dsn['port']}/{dsn['dbname']}",
         DB_USERNAME=dsn["user"],
@@ -74,7 +76,8 @@ def backend(jar, dsn, key, log_path):
     )
     with log_path.open("wb") as log:
         process = subprocess.Popen(
-            ["java", "-Duser.timezone=Asia/Ho_Chi_Minh", "-Xmx512m", "-jar", str(jar)],
+            ["java", "-Duser.timezone=Asia/Ho_Chi_Minh", "-Xmx512m", "-jar", str(jar),
+             *(f"--booking.{name}={value}" for name, value in admission.items())],
             env=env, stdout=log, stderr=subprocess.STDOUT,
         )
     try:
@@ -115,7 +118,7 @@ def send_burst(urls, users, trip_id, key):
             "passengerPhone": "0901234567",
             "quantity": 1,
         }
-        headers = {"Authorization": "Bearer " + jwt(user_id, key), "Idempotency-Key": f"burst-{index}"}
+        headers = {"Authorization": "Bearer " + jwt(user_id, key), "Idempotency-Key": f"burst-{trip_id}-{index}"}
         with requests.Session() as client:
             client.trust_env = False
             gate.wait()
@@ -165,23 +168,28 @@ def summarize(rows, elapsed, available, persisted_ids):
     }
 
 
-def scenario(jar, root, admin, clients, backend_count):
+def scenario(jar, root, admin, clients, backend_count, bursts, admission):
     root.mkdir()
     key = base64.b64encode(secrets.token_bytes(32)).decode()
     with scratch_database(admin) as dsn, ExitStack() as processes:
-        urls = [processes.enter_context(backend(jar, dsn, key, root / "backend-1.log"))]
+        urls = [processes.enter_context(backend(jar, dsn, key, root / "backend-1.log", admission))]
         runtime = FixtureRuntime(root, dsn, clients)
         fixture = Fixtures(runtime).prepare(snapshot=False)
-        trip_id = fixture["trips"][0]["id"]
         if backend_count == 2:
-            urls.append(processes.enter_context(backend(jar, dsn, key, root / "backend-2.log")))
-        rows, elapsed = send_burst(urls, fixture["users"], trip_id, key)
-        with runtime.connect() as connection:
-            available = connection.execute("SELECT available_seats FROM trips WHERE id = %s", (trip_id,)).fetchone()[0]
-            ids = [row[0] for row in connection.execute(
-                "SELECT id FROM bookings WHERE trip_id = %s AND status IN ('HELD', 'CONFIRMED')", (trip_id,)
-            ).fetchall()]
-        return summarize(rows, elapsed, available, ids)
+            urls.append(processes.enter_context(backend(jar, dsn, key, root / "backend-2.log", admission)))
+        results = []
+        for trip in fixture["trips"][:bursts]:
+            trip_id = trip["id"]
+            rows, elapsed = send_burst(urls, fixture["users"], trip_id, key)
+            with runtime.connect() as connection:
+                available = connection.execute("SELECT available_seats FROM trips WHERE id = %s", (trip_id,)).fetchone()[0]
+                ids = [row[0] for row in connection.execute(
+                    "SELECT id FROM bookings WHERE trip_id = %s AND status IN ('HELD', 'CONFIRMED')", (trip_id,)
+                ).fetchall()]
+            results.append(summarize(rows, elapsed, available, ids))
+        if bursts == 1:
+            return results[0]
+        return {"pass": all(run["pass"] for run in results), "bursts": results}
 
 
 def main():
@@ -189,9 +197,22 @@ def main():
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--clients", type=int, default=160)
+    parser.add_argument("--bursts", type=int, choices=range(1, 101), metavar="1-100", default=1,
+                        help="Reuse each JVM for successive bursts, each on a fresh trip.")
+    parser.add_argument("--per-trip", type=int, help="Override the number of active holds per trip per JVM.")
+    parser.add_argument("--wait-ms", type=int, help="Override admission wait before opening a transaction.")
     parser.add_argument("--pg-port", type=int, default=55433)
     parser.add_argument("--pg-user", default="busbooking_test")
     args = parser.parse_args()
+    admission = {}
+    if args.per_trip is not None:
+        if args.per_trip < 1:
+            parser.error("--per-trip must be positive.")
+        admission["max-in-flight-per-trip"] = args.per_trip
+    if args.wait_ms is not None:
+        if args.wait_ms < 0:
+            parser.error("--wait-ms cannot be negative.")
+        admission["admission-wait-ms"] = args.wait_ms
     if not args.jar.is_file():
         parser.error("Build or provide an executable BusBooking JAR.")
     if not 1 <= args.clients <= 256 or not 1 <= args.pg_port <= 65535:
@@ -204,13 +225,14 @@ def main():
     summary = {
         "jar_sha256": digest(args.jar),
         "clients": args.clients,
+        "admission_overrides": admission,
         "capacity": CAPACITY,
         "dispatch": "round robin to loopback HTTP ports",
         "runs": {},
     }
     for count in (1, 2):
         summary["runs"][str(count)] = scenario(
-            args.jar.resolve(), args.output / f"{count}-backend", admin, args.clients, count,
+            args.jar.resolve(), args.output / f"{count}-backend", admin, args.clients, count, args.bursts, admission,
         )
         save(args.output / "summary.json", summary)
     return 0 if all(run["pass"] for run in summary["runs"].values()) else 1
