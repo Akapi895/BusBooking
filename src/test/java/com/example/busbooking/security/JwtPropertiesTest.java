@@ -1,5 +1,7 @@
 package com.example.busbooking.security;
 
+import com.example.busbooking.identity.internal.security.JwtProperties;
+import com.example.busbooking.identity.internal.security.JwtService;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;

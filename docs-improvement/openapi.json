@@ -5,12 +5,6 @@
     "description": "ADMIN and USER API. Register as USER, verify email OTP, then use Bearer JWT; ADMIN provisioning is operator-controlled.",
     "version": "1.1"
   },
-  "servers": [
-    {
-      "url": "/",
-      "description": "Deployment-relative base; operation paths include /api"
-    }
-  ],
   "tags": [
     {
       "name": "Authentication",
@@ -288,7 +282,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/TripResponse"
+                  "$ref": "#/components/schemas/TripView"
                 }
               }
             }
@@ -304,8 +298,8 @@
         "tags": [
           "admin-trip-controller"
         ],
-        "summary": "Cancel a scheduled trip",
-        "description": "Cancels holds and moves confirmed bookings to REFUND_PENDING. Refunds are paid outside the system. Repeated cancellation returns the cancelled trip.",
+        "summary": "Cancel a trip",
+        "description": "Held bookings are cancelled, confirmed bookings become refunds owed and each customer is emailed. Repeated cancellation returns the cancelled trip.",
         "operationId": "cancel",
         "parameters": [
           {
@@ -324,7 +318,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/TripResponse"
+                  "$ref": "#/components/schemas/TripView"
                 }
               }
             }
@@ -898,18 +892,9 @@
         "tags": [
           "Authentication"
         ],
-        "summary": "Exchange a valid refresh token for a new access token and rotated refresh token",
+        "summary": "Refresh the access JWT and rotate the HttpOnly session cookie",
+        "description": "Send the session cookie and the X-XSRF-TOKEN header from GET /api/auth/csrf. Rotation preserves the existing session deadline. refreshExpiresIn is the remaining time in seconds.",
         "operationId": "refresh",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RefreshTokenRequest"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "400": {
             "description": "Invalid request or verification code",
@@ -951,12 +936,12 @@
               }
             }
           },
-          "200": {
-            "description": "Success",
+          "403": {
+            "description": "Missing or invalid CSRF token",
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -969,7 +954,8 @@
         "tags": [
           "Authentication"
         ],
-        "summary": "Revoke every access token issued to the current account",
+        "summary": "Revoke the current account's sessions and clear its refresh cookie",
+        "description": "Send the cookie and X-XSRF-TOKEN, or use a Bearer token without a cookie.",
         "operationId": "logout",
         "responses": {
           "400": {
@@ -1012,6 +998,16 @@
               }
             }
           },
+          "403": {
+            "description": "Missing or invalid CSRF token for cookie logout",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "204": {
             "description": "No Content"
           }
@@ -1028,7 +1024,7 @@
         "tags": [
           "Authentication"
         ],
-        "summary": "Login after email verification and receive an access JWT",
+        "summary": "Login and receive an access JWT and an HttpOnly refresh cookie",
         "operationId": "login",
         "requestBody": {
           "content": {
@@ -1180,8 +1176,18 @@
         "tags": [
           "Authentication"
         ],
-        "summary": "Initialize TOTP 2FA secret for an ADMIN account",
+        "summary": "Start TOTP enrollment for an administrator",
+        "description": "Initial setup can omit the body. Replacing an active factor requires the current password and TOTP code. The new factor takes effect only after confirmation within 10 minutes.",
         "operationId": "setupTotp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpDisableRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "400": {
             "description": "Invalid request or verification code",
@@ -1219,16 +1225,6 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Success",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/TotpSetupResponse"
                 }
               }
             }
@@ -1523,7 +1519,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TripResponse"
+                    "$ref": "#/components/schemas/TripView"
                   }
                 }
               }
@@ -1558,7 +1554,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/TripResponse"
+                  "$ref": "#/components/schemas/TripView"
                 }
               }
             }
@@ -2056,7 +2052,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TripResponse"
+                    "$ref": "#/components/schemas/TripView"
                   }
                 }
               }
@@ -2088,7 +2084,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/TripResponse"
+                  "$ref": "#/components/schemas/TripView"
                 }
               }
             }
@@ -2266,6 +2262,67 @@
             "bearerAuth": []
           }
         ]
+      }
+    },
+    "/api/auth/csrf": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Get a CSRF token for refresh and logout using the session cookie",
+        "operationId": "csrf",
+        "parameters": [
+          {
+            "name": "csrf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CsrfToken"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request or verification code",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit or resend cooldown",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/auth/2fa": {
@@ -2687,7 +2744,7 @@
           }
         }
       },
-      "TripResponse": {
+      "TripView": {
         "type": "object",
         "properties": {
           "id": {
@@ -3111,47 +3168,6 @@
           "phone"
         ]
       },
-      "RefreshTokenRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "refreshToken": {
-            "type": "string",
-            "format": "password",
-            "maxLength": 512,
-            "minLength": 0,
-            "writeOnly": true
-          }
-        },
-        "required": [
-          "refreshToken"
-        ]
-      },
-      "LoginResponse": {
-        "type": "object",
-        "properties": {
-          "token": {
-            "type": "string"
-          },
-          "tokenType": {
-            "type": "string"
-          },
-          "expiresIn": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "refreshToken": {
-            "type": "string"
-          },
-          "refreshExpiresIn": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "user": {
-            "$ref": "#/components/schemas/UserResponse"
-          }
-        }
-      },
       "LoginRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -3178,31 +3194,6 @@
           "password"
         ]
       },
-      "TotpSetupResponse": {
-        "type": "object",
-        "properties": {
-          "secret": {
-            "type": "string"
-          },
-          "otpauthUri": {
-            "type": "string"
-          }
-        }
-      },
-      "TotpEnableRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "code": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "[0-9]{6}"
-          }
-        },
-        "required": [
-          "code"
-        ]
-      },
       "TotpDisableRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -3223,6 +3214,20 @@
         "required": [
           "code",
           "currentPassword"
+        ]
+      },
+      "TotpEnableRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[0-9]{6}"
+          }
+        },
+        "required": [
+          "code"
         ]
       },
       "CreateVehicleRequest": {
@@ -3377,6 +3382,20 @@
           },
           "emailVerified": {
             "type": "boolean"
+          }
+        }
+      },
+      "CsrfToken": {
+        "type": "object",
+        "properties": {
+          "parameterName": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "headerName": {
+            "type": "string"
           }
         }
       },

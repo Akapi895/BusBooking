@@ -1,8 +1,9 @@
 package com.example.busbooking.security;
 
-import com.example.busbooking.business.port.repository.UserRepository;
-import com.example.busbooking.domain.enums.*;
-import com.example.busbooking.domain.model.*;
+import com.example.busbooking.identity.internal.security.CurrentUserLoader;
+import com.example.busbooking.identity.internal.security.JwtAuthenticationException;
+import com.example.busbooking.identity.internal.domain.RoleName;
+import com.example.busbooking.identity.internal.port.UserRepository;
 import org.junit.jupiter.api.Test;
 import java.util.Optional;
 

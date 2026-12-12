@@ -139,6 +139,7 @@ class ContractTest(unittest.TestCase):
         self.assertIn(("POST", canonical("/api/admin/bookings/7/refund")), ENDPOINTS)
         self.assertNotIn(("PUT", "/api/admin/users/{id}/role"), ENDPOINTS)
         self.assertIn(("GET", "/api/auth/2fa"), ENDPOINTS)
+        self.assertEqual(canonical("/api/admin/bookings/123/refund?x=1"), "/api/admin/bookings/{id}/refund")
 
     def test_actual_booking_dto_has_no_user_id(self):
         body = {"id": 1, "tripId": 2, "quantity": 3, "status": "HELD", "unitPrice": "0.10", "totalAmount": "0.30"}

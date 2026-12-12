@@ -1,5 +1,7 @@
 # Implementation files — V30 / Admin Console
 
+> **Tài liệu lịch sử.** Danh sách file của nhánh `vyndm/dev` trước khi gộp `dev`; nhiều đường dẫn đã đổi hoặc bị xoá sau khi tách module.
+
 Git working tree so với HEAD `c5f5022`, branch `vyndm/dev`; không stage/commit/push. Renames hiện được Git biểu diễn bằng deleted old path + added new path.
 
 Added: 28; Deleted: 16; Modified: 94. Hai Modified files được ghi rõ là pre-existing-only, không quy cho implementation mới.

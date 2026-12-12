@@ -17,7 +17,7 @@ const STATUS = {
 };
 const chip = (s) => `<span class="chip ${STATUS[s]?.[1] ?? ''}">${esc(STATUS[s]?.[0] ?? s)}</span>`;
 
-// Shared across USER and ADMIN entry points.
+// Session and HTTP live in shared/api.js, shared with the ADMIN page.
 const client = window.BusBooking;
 const session = client.session;
 const api = client.api;
@@ -25,7 +25,7 @@ const apiPage = client.apiPage;
 let me = null;
 let serverTime = null;
 client.onServerTime = (value) => { serverTime = value; };
-client.onExpired = () => logout(false);
+client.onExpired = () => { clearSession(); show('search'); };
 
 function toast(msg, isErr = false) {
   const el = $('#toast');
@@ -86,25 +86,43 @@ document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('clic
 
 async function refreshUser() {
   me = session.token ? await api('/auth/me').catch(() => null) : null;
-  document.querySelectorAll('.auth-only').forEach((el) => (el.hidden = !me));
-  document.querySelectorAll('.guest-only').forEach((el) => (el.hidden = !!me));
-  $('#who').textContent = me ? me.fullName : '';
+  renderSession();
   if (me?.role === 'ADMIN') { window.location.replace('admin.html'); return me; }
   if (me) await refreshHolds();
   else clearHolds();
   return me;
 }
 
-function logout(revoke = true) {
-  if (revoke) void client.logout();
-  else client.setSession(null);
+function renderSession() {
+  document.querySelectorAll('.auth-only').forEach((el) => (el.hidden = !me));
+  document.querySelectorAll('.guest-only').forEach((el) => (el.hidden = !!me));
+  $('#who').textContent = me ? me.fullName : '';
+}
+
+// Forget everything that belonged to the signed-in account.
+function clearSession() {
+  client.setSession(null);
+  me = null;
   pendingBooking = null;
   resumeTrip = null;
   bookingPage = 0;
   clearHolds();
   $('#book-dialog').close();
-  refreshUser();
-  show('search');
+  renderSession();
+}
+
+async function logout() {
+  const button = $('#logout');
+  button.disabled = true;
+  try {
+    await client.logout();
+    clearSession();
+    show('search');
+  } catch {
+    toast('Không thể đăng xuất. Vui lòng thử lại.', true);
+  } finally {
+    button.disabled = false;
+  }
 }
 $('#logout').addEventListener('click', logout);
 
@@ -117,6 +135,7 @@ let tripRequest = 0;
 let bookingRequest = 0;
 let tripsById = new Map();
 let bookingTrip = null;
+let bookingDialogVersion = 0;
 let resumeTrip = null; // trip a guest picked before signing in
 
 
@@ -329,11 +348,32 @@ function updateTotal() {
 }
 $('#book-form').quantity.addEventListener('input', updateTotal);
 
+function bookingBody(form) {
+  const data = formData(form);
+  return { ...data, tripId: +data.tripId, quantity: +data.quantity };
+}
+
+async function requestHold(form, body, intent) {
+  const send = () => api('/bookings', { method: 'POST', body, idempotencyKey: intent.key });
+  const version = bookingDialogVersion;
+  try {
+    return await send();
+  } catch (error) {
+    // Retry a busy hold once, only while the same passenger request is still active.
+    const seconds = Number(error.retryAfter);
+    if (error.status !== 503 || error.code !== 'SERVICE_UNAVAILABLE'
+        || !Number.isInteger(seconds) || seconds < 1 || seconds > 3) throw error;
+    await new Promise(resolve => setTimeout(resolve, seconds * 1000 + Math.random() * 500));
+    if (!$('#book-dialog').open || version !== bookingDialogVersion || pendingBooking !== intent || client.loggingOut) return null;
+    if (JSON.stringify(bookingBody(form)) !== intent.body) throw error;
+    return send();
+  }
+}
+
 $('#book-form').addEventListener('submit', async (e) => {
   if (e.submitter?.value !== 'ok') return; // "Huỷ"/"Đóng" just close the dialog
   e.preventDefault();
-  const d = formData(e.target);
-  const body = { ...d, tripId: +d.tripId, quantity: +d.quantity };
+  const body = bookingBody(e.target);
   const serialized = JSON.stringify(body);
   if (pendingBooking?.body !== serialized) {
     pendingBooking = { body: serialized, key: newBookingKey() };
@@ -343,7 +383,8 @@ $('#book-form').addEventListener('submit', async (e) => {
   if (err) err.hidden = true;
   submit.disabled = true;
   try {
-    const b = await api('/bookings', { method: 'POST', body, idempotencyKey: pendingBooking.key });
+    const b = await requestHold(e.target, body, pendingBooking);
+    if (!b) return;
     pendingBooking = null;
     startHold(b);
     loadTrips();
@@ -596,6 +637,8 @@ $('#hold-release').addEventListener('click', async (e) => {
 });
 // Native Escape and X only dismiss the dialog. Neither stops the clock nor calls an API.
 $('#book-dialog').addEventListener('cancel', () => { holdViewRequest++; });
+// A dismissed request is not retried.
+$('#book-dialog').addEventListener('close', () => { bookingDialogVersion++; });
 window.addEventListener?.('focus', () => { if (session.token) void refreshHolds(); });
 document.addEventListener?.('visibilitychange', () => { if (!document.hidden && session.token) void refreshHolds(); });
 
@@ -791,8 +834,7 @@ onSubmit($('#password-form'), async (d, form) => {
   const email = me?.email ?? '';
   await api('/users/me/password', { method: 'PUT', body: { currentPassword: d.currentPassword, newPassword: d.newPassword } });
   form.reset();
-  client.setSession(null);
-  await refreshUser();
+  clearSession();
   showAuth('login', { email, notice: 'Đã đổi mật khẩu. Vui lòng đăng nhập lại bằng mật khẩu mới.' });
 });
 

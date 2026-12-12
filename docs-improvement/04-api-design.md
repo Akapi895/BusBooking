@@ -1,93 +1,322 @@
-# 4. API Design — current V30
+# 4. Thiết kế API
 
-42 business method–path operations. [openapi.json](openapi.json) được xuất từ backend image đã build; `/error` và Actuator không thuộc business inventory. Runtime roles: ADMIN và USER.
 
-## Authorization và inventory
+## 4.1. Quy ước chung
 
-Public registration tạo USER; không có API cấp hoặc hạ quyền. `/api/admin/users/**` bị deny cho cả hai roles và không xuất hiện trong OpenAPI. ADMIN provisioning là operator-controlled, xem [running guide](06-running-guide.md).
+| Thuộc tính | Giá trị |
+|---|---|
+| Kiểu API | REST trên HTTP; JSON cho các request/response có body |
+| Prefix | `/api` |
+| URL phát triển tham khảo | `http://localhost:8085` (phụ thuộc cấu hình môi trường) |
+| Xác thực | JWT: `Authorization: Bearer <token>` (15 phút); refresh token trong cookie HttpOnly (7 ngày) |
+| Vai trò | `USER`, `ADMIN` |
+| Công cụ mô tả API | Springdoc OpenAPI / Swagger UI (khi được bật) |
 
-| Method | Path | Access | Purpose |
-|---|---|---|---|
-| GET | `/api/admin/bookings` | ADMIN | List bookings across all users with optional filters |
-| POST | `/api/admin/bookings/{id}/refund` | ADMIN | Mark a REFUND_PENDING booking as REFUNDED after paying the customer back |
-| GET | `/api/admin/locations` | ADMIN | List locations with optional text search |
-| POST | `/api/admin/locations` | ADMIN | Create a location |
-| PUT | `/api/admin/locations/{locationId}` | ADMIN | Replace a location |
-| GET | `/api/admin/operators` | ADMIN | List bus operators with optional text and status filters |
-| POST | `/api/admin/operators` | ADMIN | Create an active bus operator |
-| PUT | `/api/admin/operators/{operatorId}` | ADMIN | Replace a bus operator |
-| GET | `/api/admin/routes` | ADMIN | List routes with optional endpoint and status filters |
-| POST | `/api/admin/routes` | ADMIN | Create an active transport route |
-| PUT | `/api/admin/routes/{routeId}` | ADMIN | Replace a transport route |
-| GET | `/api/admin/trips` | ADMIN | List trips in all states with optional admin filters |
-| POST | `/api/admin/trips` | ADMIN | Create a scheduled trip using the vehicle capacity |
-| DELETE | `/api/admin/trips/{tripId}` | ADMIN | Cancel a scheduled trip |
-| PUT | `/api/admin/trips/{tripId}` | ADMIN | Update a scheduled trip while preserving confirmed booked seats |
-| GET | `/api/admin/vehicles` | ADMIN | List vehicles with optional text, operator and status filters |
-| POST | `/api/admin/vehicles` | ADMIN | Create an active vehicle |
-| PUT | `/api/admin/vehicles/{vehicleId}` | ADMIN | Replace vehicle details and lifecycle status |
-| GET | `/api/auth/2fa` | ADMIN | Read the current ADMIN authenticator status |
-| POST | `/api/auth/2fa/disable` | ADMIN | Disable TOTP 2FA for an ADMIN account |
-| POST | `/api/auth/2fa/enable` | ADMIN | Verify TOTP code and enable 2FA for an ADMIN account |
-| POST | `/api/auth/2fa/setup` | ADMIN | Initialize TOTP 2FA secret for an ADMIN account |
-| POST | `/api/auth/forgot-password` | Public | Email a password-reset code if the account is eligible |
-| POST | `/api/auth/login` | Public | Login after email verification and receive an access JWT |
-| POST | `/api/auth/logout` | USER / ADMIN | Revoke every access token issued to the current account |
-| GET | `/api/auth/me` | USER / ADMIN | Read the current authenticated account |
-| POST | `/api/auth/refresh` | Public | Exchange a valid refresh token for a new access token and rotated refresh token |
-| POST | `/api/auth/register` | Public | Register a USER and request an email verification code |
-| POST | `/api/auth/resend-verification` | Public | Request another code if the account is eligible |
-| POST | `/api/auth/reset-password` | Public | Set a new password with the emailed code; every existing access token is revoked |
-| POST | `/api/auth/verify-email` | Public | Verify a six-digit email code; does not issue a JWT |
-| POST | `/api/bookings` | USER | Hold seats on an upcoming trip |
-| DELETE | `/api/bookings/{bookingId}` | USER owner / ADMIN | Cancel a booking |
-| GET | `/api/bookings/{bookingId}` | USER owner / ADMIN | get |
-| POST | `/api/bookings/{bookingId}/confirm` | USER owner / ADMIN | Confirm a held booking before its hold expires |
-| GET | `/api/locations` | Public | List locations for trip search |
-| GET | `/api/trips` | Public | searchTrips |
-| GET | `/api/trips/{tripId}` | Public | getTripById |
-| GET | `/api/users/me` | USER / ADMIN | Read your own profile |
-| PUT | `/api/users/me` | USER / ADMIN | Replace your full name and Vietnamese contact phone |
-| GET | `/api/users/me/bookings` | USER | history |
-| PUT | `/api/users/me/password` | USER / ADMIN | Change your password; every existing access token, including this one, is revoked |
+**Nguyên tắc:** Các endpoint public không yêu cầu đăng nhập. Endpoint protected yêu cầu JWT hợp lệ và tài khoản đủ điều kiện. `ADMIN` sử dụng các API quản trị nghiệp vụ; không có API đổi vai trò, tài khoản `ADMIN` được cấp ngoài hệ thống. Quyền sở hữu Booking vẫn được kiểm tra tại tầng nghiệp vụ. Bearer token không hợp lệ nếu được gửi tới endpoint public có thể bị chặn theo cấu hình bảo mật hiện tại.
 
-## HTTP contracts
+Các mã HTTP thường gặp: `200` (đọc/cập nhật/xác nhận/hủy mềm thành công), `201` (tạo), `202` (tiếp nhận yêu cầu), `204` (thành công không body), `400` (đầu vào không hợp lệ), `401` (chưa xác thực), `403` (không đủ quyền), `404` (không tìm thấy), `409` (xung đột nghiệp vụ), `429` (vượt giới hạn tần suất, có `Retry-After`), `503` (tạm thời không phục vụ được: quá tải đặt vé, DB/Redis tạm lỗi — có `Retry-After`; hoặc dịch vụ email không khả dụng). Mã và body cụ thể phải theo controller/handler; OpenAPI hiện ghi sai `200` thay vì `201` cho POST Admin Location/Operator/Route/Vehicle (mục 4.5).
 
-- Register/resend/forgot password: 202 generic response; verify/reset/logout/password change: 204 on success.
-- Login/refresh: 200 LoginResponse with access token, rotated opaque refresh token, expiry fields và current user. Missing ADMIN TOTP: 403 TOTP_REQUIRED; correct password but unverified account: 403 EMAIL_NOT_VERIFIED.
-- Catalogue/trip POST: 201; GET/PUT và supported cancel/refund/confirm operations: 200.
-- Invalid input: 400; unauthenticated: 401; unauthorized role/ownership: 403; missing resource: 404.
-- Business conflicts: 409, ví dụ schedule overlap, insufficient seats, idempotency conflict hoặc expired hold.
-- Rate limited: 429, Retry-After. Temporary overload/DB/shared-limiter failures: 503 where handled, Retry-After when supplied.
-- Errors carry error/message/details; shared client renders these safely. BUSINESS_ERROR intentionally has a generic message.
+Header đáng chú ý: mọi response của `/api/auth/**` và `PUT /api/users/me/password` có `Cache-Control: no-store`; `POST /api/bookings` nhận header tùy chọn `Idempotency-Key` (mục 4.3.4); CORS cho phép header `Authorization`, `Content-Type`, `Idempotency-Key` và cho trình duyệt đọc `Retry-After`, `Date` (đồng bộ đếm ngược giữ ghế với thời gian server).
 
-## Pagination và filters
+## 4.2. Danh sách các API đã triển khai
 
-`GET /api/trips`, `/api/users/me/bookings`, `/api/admin/bookings`: zero-based `page`, default 0; `size` default 20, range 1–100. Array body retained. Headers: X-Page, X-Page-Size, X-Total-Count, X-Total-Pages. Count/list within a request use the implemented transactional snapshot.
+Hệ thống có **42 endpoint** REST. Danh sách method + path được cố định trong `src/test/resources/api-surface.txt` và kiểm tra bằng `ApiSurfaceTest`.
 
-| ADMIN list | Filters | Server pagination |
+| # | Method | Endpoint | Nhóm | Quyền truy cập | Mô tả |
+|---:|---|---|---|---|---|
+| 1 | POST | `/api/auth/register` | Authentication | Public | Đăng ký USER, gửi OTP xác minh email |
+| 2 | POST | `/api/auth/login` | Authentication | Public | Đăng nhập, nhận JWT và refresh cookie |
+| 3 | GET | `/api/auth/csrf` | Authentication | Public | Lấy CSRF token cho luồng refresh cookie |
+| 4 | POST | `/api/auth/refresh` | Authentication | Refresh cookie + CSRF | Cấp access JWT mới, xoay vòng refresh token |
+| 5 | POST | `/api/auth/verify-email` | Authentication | Public | Xác minh email bằng OTP 6 số |
+| 6 | POST | `/api/auth/resend-verification` | Authentication | Public | Gửi lại OTP xác minh |
+| 7 | POST | `/api/auth/forgot-password` | Authentication | Public | Gửi mã đặt lại mật khẩu |
+| 8 | POST | `/api/auth/reset-password` | Authentication | Public | Đặt lại mật khẩu bằng mã |
+| 9 | POST | `/api/auth/logout` | Authentication | Cookie + CSRF hoặc Bearer | Thu hồi phiên của tài khoản |
+| 10 | GET | `/api/auth/me` | Authentication | Đăng nhập | Thông tin tài khoản hiện tại |
+| 11 | POST | `/api/auth/2fa/setup` | Two-factor | ADMIN | Bắt đầu thiết lập hoặc thay TOTP |
+| 12 | POST | `/api/auth/2fa/enable` | Two-factor | ADMIN | Xác nhận mã và bật TOTP |
+| 13 | POST | `/api/auth/2fa/disable` | Two-factor | ADMIN | Tắt TOTP (cần mật khẩu và mã) |
+| 14 | GET | `/api/auth/2fa` | Two-factor | ADMIN | Trạng thái TOTP (đang bật, đang chờ xác nhận) |
+| 15 | GET | `/api/users/me` | User Profile | Đăng nhập | Xem profile |
+| 16 | PUT | `/api/users/me` | User Profile | Đăng nhập | Sửa họ tên, điện thoại |
+| 17 | PUT | `/api/users/me/password` | User Profile | Đăng nhập | Đổi mật khẩu |
+| 18 | GET | `/api/users/me/bookings` | Booking History | USER (lịch sử của mình); ADMIN không được truy cập | Lịch sử Booking có phân trang |
+| 19 | GET | `/api/locations` | Public Location | Public | Danh sách Location |
+| 20 | GET | `/api/trips` | Public Trip | Public | Tìm chuyến còn ghế |
+| 21 | GET | `/api/trips/{tripId}` | Public Trip | Public | Chi tiết chuyến |
+| 22 | POST | `/api/bookings` | Booking | USER | Giữ ghế (Booking `HELD`) |
+| 23 | GET | `/api/bookings/{bookingId}` | Booking | Chủ Booking / ADMIN | Xem Booking |
+| 24 | POST | `/api/bookings/{bookingId}/confirm` | Booking | Chủ Booking / ADMIN | Xác nhận Booking `HELD` trước hạn giữ |
+| 25 | DELETE | `/api/bookings/{bookingId}` | Booking | Chủ Booking / ADMIN | Hủy Booking, hoàn ghế |
+| 26 | GET | `/api/admin/trips` | Admin Trip | ADMIN | Danh sách chuyến mọi trạng thái |
+| 27 | POST | `/api/admin/trips` | Admin Trip | ADMIN | Tạo chuyến |
+| 28 | PUT | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Sửa chuyến |
+| 29 | DELETE | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Hủy mềm chuyến |
+| 30 | GET | `/api/admin/bookings` | Admin Booking | ADMIN | Danh sách Booking toàn hệ thống |
+| 31 | POST | `/api/admin/bookings/{id}/refund` | Admin Booking | ADMIN | Đánh dấu đã hoàn tiền |
+| 32 | GET | `/api/admin/locations` | Admin Location | ADMIN | Danh sách Location |
+| 33 | POST | `/api/admin/locations` | Admin Location | ADMIN | Tạo Location |
+| 34 | PUT | `/api/admin/locations/{locationId}` | Admin Location | ADMIN | Sửa Location |
+| 35 | GET | `/api/admin/operators` | Admin Operator | ADMIN | Danh sách nhà xe |
+| 36 | POST | `/api/admin/operators` | Admin Operator | ADMIN | Tạo nhà xe |
+| 37 | PUT | `/api/admin/operators/{operatorId}` | Admin Operator | ADMIN | Sửa nhà xe |
+| 38 | GET | `/api/admin/routes` | Admin Route | ADMIN | Danh sách tuyến |
+| 39 | POST | `/api/admin/routes` | Admin Route | ADMIN | Tạo tuyến |
+| 40 | PUT | `/api/admin/routes/{routeId}` | Admin Route | ADMIN | Sửa tuyến |
+| 41 | GET | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Danh sách phương tiện |
+| 42 | POST | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Tạo phương tiện |
+| 43 | PUT | `/api/admin/vehicles/{vehicleId}` | Admin Vehicle | ADMIN | Sửa phương tiện |
+
+
+## 4.3. Hợp đồng và quy tắc nghiệp vụ chính
+
+### 4.3.1. Authentication
+
+| API | Đầu vào / ý nghĩa | Thành công |
 |---|---|---|
-| locations | q | No |
-| operators | q, status | No |
-| routes | originId, destinationId, status | No |
-| vehicles | q, operatorId, status | No |
-| trips | routeId, status, departureDate | No |
-| bookings | userId, tripId, status, page, size | Yes |
+| `POST /api/auth/register` | Bắt buộc `fullName`, `email`, `password`, `phone`; đăng ký tài khoản USER, chưa xác minh email | `201`, thông tin người dùng an toàn; **không trả JWT/OTP** |
+| `POST /api/auth/login` | JSON gồm `email`, `password` và `totpCode` 6 số nếu admin bật 2FA. Thiếu kích hoạt email hoặc mã 2FA trả `403 EMAIL_NOT_VERIFIED` hoặc `403 TOTP_REQUIRED` tương ứng | `200`, JSON gồm `token`, `tokenType`, `expiresIn` (giây), `refreshExpiresIn`, `user`. Refresh token nằm trong `Set-Cookie` với `HttpOnly` và `SameSite=Strict`. Production bật `Secure` |
+| `GET /api/auth/csrf` | Gọi từ cùng origin và lưu cookie CSRF do máy chủ cấp | `200`, JSON `{ "token": "…" }` dành cho header `X-XSRF-TOKEN`. Phản hồi có `Cache-Control: no-store` |
+| `POST /api/auth/refresh` | Refresh cookie, CSRF cookie và header `X-XSRF-TOKEN`. Body rỗng | `200`, trả access JWT mới và xoay refresh cookie theo hạn phiên ban đầu. Trả `403` nếu CSRF thiếu hoặc sai, `401` nếu refresh token đã mất hiệu lực |
+| `GET /api/auth/me` | JWT trong header | `200`, `CurrentUserResponse`: `id`, `fullName`, `email`, `phone`, `role`, `emailVerified` |
+| `POST /api/auth/logout` | Trình duyệt gửi refresh cookie, CSRF cookie và `X-XSRF-TOKEN`. API client có thể gửi Bearer JWT nếu không dùng cookie | `204`, xóa refresh cookie và thu hồi các access token lẫn refresh token của tài khoản. CSRF thiếu hoặc sai với luồng cookie trả `403` |
+| `PUT /api/users/me/password` | JWT; `currentPassword`, `newPassword` | `204`; sai mật khẩu hiện tại trả `400`; tăng `token_version`, mọi token cũ (kể cả token đang dùng) trả `401`; giới hạn theo tài khoản như login |
+| `POST /api/auth/forgot-password` | Public; `email` | `202` với cùng thông điệp cho mọi email; chỉ tài khoản ACTIVE đã xác minh nhận mã 6 số (hạn 10 phút, chờ 60 giây giữa hai lần gửi) |
+| `POST /api/auth/reset-password` | Public; `email`, `code`, `newPassword` | `204`; mã sai/hết hạn/quá 5 lần trả `400 INVALID_VERIFICATION_CODE`; mã dùng một lần, tăng `token_version` |
+| `POST /api/auth/verify-email` | Bắt buộc `email`, `code` (chuỗi 6 chữ số, có thể bắt đầu bằng `0`) | `204`, không có body |
+| `POST /api/auth/resend-verification` | Bắt buộc `email` hợp lệ | `202`, thông báo chung |
+| `GET /api/auth/2fa` | ADMIN | `200`, `enabled` và `setupPending`; không bao giờ trả secret |
+| `POST /api/auth/2fa/setup` | ADMIN. Lần đầu có thể bỏ trống body; thay yếu tố đang dùng cần `currentPassword` và `code` hiện tại | `200`, `secret` và `otpauthUri` để thêm vào ứng dụng xác thực. Secret mới chỉ có hiệu lực sau khi xác nhận trong 10 phút |
+| `POST /api/auth/2fa/enable` | ADMIN; `code` 6 số từ secret vừa thiết lập | `204`; từ lần đăng nhập sau phải gửi `totpCode` |
+| `POST /api/auth/2fa/disable` | ADMIN; `currentPassword`, `code` | `204`; tắt TOTP |
 
-Locations have no status/delete API. Operator/route/vehicle create defaults ACTIVE; supported status is supplied on update. Trip statuses change through lifecycle/cancellation, not an arbitrary status field.
+**Ví dụ đăng ký:**
 
-## Booking / time semantics
+```http
+POST /api/auth/register
+Content-Type: application/json
+```
 
-Create booking starts HELD; optional Idempotency-Key is visible ASCII 1–128 chars and scoped by user for 24 hours. Same payload/key replays the existing booking; different payload conflicts. Confirm does not collect money. Refund endpoint only records a REFUND_PENDING payment completed outside the application.
+```json
+{
+  "fullName": "Nguyen Van A",
+  "email": "a@example.com",
+  "password": "BusTrip2026",
+  "phone": "0901234567"
+}
+```
 
-Trip/booking LocalDateTime values without offset are Vietnam wall time, UTC+07:00; Admin datetime-local forms send them unchanged. JWT/OTP expiry is absolute Instant.
+**Ví dụ xác minh OTP:**
 
-## Security / TOTP
+```json
+{
+  "email": "a@example.com",
+  "code": "012345"
+}
+```
 
-Bearer access token with current DB principal/version checks. Default access TTL 15 minutes; environment override may differ. Refresh TTL defaults seven days and currently slides on rotation. Tokens are stored by the static client in sessionStorage, not HttpOnly cookies. CORS requires explicit origins and exposes Date/Retry-After/pagination headers.
+**Các quy tắc đã mô tả trong thiết kế triển khai:**
 
-ADMIN TOTP: GET `/api/auth/2fa` returns enabled/setupPending without secret; POST setup returns secret/otpauthUri with no-store; enable requires code; disable requires currentPassword/code. Mutations have a shared per-account quota. Setup cannot overwrite an enabled factor; enabling uses the encrypted secret actually verified. A consumed code step cannot be reused; wait for the next code. Pending setup currently has no TTL.
+- Đăng ký tạo tài khoản `USER`/`ACTIVE`, `emailVerified=false`; sau xác minh mới có thể đăng nhập. Tài khoản đăng ký không được tự chọn role, trạng thái hoặc `emailVerified`. Email được trim/lowercase, tối đa 100 ký tự (phần trước `@` tối đa 64); họ tên sau trim phải có 1–100 ký tự, không chứa ký tự điều khiển; điện thoại Việt Nam được chuẩn hóa `+84` thành `0`.
+- OTP dài 6 chữ số, dùng một lần, hiệu lực 10 phút kể từ lúc tiếp nhận yêu cầu, tối đa 5 lần nhập sai mỗi mã. Hệ thống lưu HMAC digest để xác minh; email chờ gửi được mã hóa trong hàng đợi `notification_jobs`.
+- Đăng ký, gửi lại mã và quên mật khẩu ghi challenge cùng job email trong một transaction. Worker gửi sau commit và thử lại khi SMTP tạm lỗi. Mã mới có hiệu lực ngay và làm mã cũ hết hiệu lực. Gửi lại cách ít nhất 60 giây và trả phản hồi chung để hạn chế dò tìm tài khoản.
+- Mật khẩu lưu dưới dạng hash BCrypt; không trả hash trong JSON. Đăng ký, đổi và đặt lại mật khẩu yêu cầu 8–128 ký tự, ít nhất một chữ hoa A–Z và một ký tự đặc biệt, không thuộc danh sách mật khẩu phổ biến; login chỉ yêu cầu mật khẩu không rỗng, tối đa 128 ký tự. JWT chỉ được cấp khi đăng nhập thành công.
+- JWT được xác minh ở security filter; quyền, tình trạng tài khoản và `token_version` được kiểm tra theo dữ liệu hiện hành. Access token mặc định sống 15 phút (`JWT_EXPIRATION_MS`), refresh token 7 ngày (`JWT_REFRESH_EXPIRATION_MS`). Dùng lại một refresh token đã xoay vòng sẽ thu hồi mọi phiên của tài khoản.
+- Đăng nhập kiểm tra mật khẩu bên ngoài transaction, rồi khóa tài khoản để đối chiếu lại trạng thái và cấp phiên; nếu trạng thái bảo mật vừa đổi, đăng nhập bị từ chối bằng `401`.
+- Các endpoint auth áp dụng quota theo IP và endpoint, mặc định register 5, login 10, verify 20 và resend 5 yêu cầu trong 60 giây; `forgot-password` dùng quota resend, `reset-password` dùng quota verify. Login còn giới hạn 5 lần mỗi tài khoản trong cùng cửa sổ. Redis chia sẻ bộ đếm giữa các instance khi bật (`AUTH_RATE_LIMIT_BACKEND=redis`). Vượt quota trả `429 RATE_LIMITED`. Khi Redis không khả dụng, các yêu cầu được giới hạn trả `503 SERVICE_UNAVAILABLE`. Cả hai phản hồi có `Retry-After`.
 
-Password creation/change/reset: 8–128 Unicode code points, an A–Z and punctuation/symbol; backend common-password blocklist. Login retains legacy password compatibility. Unknown privileged fields are rejected where defined by DTOs.
+### 4.3.2. User Profile, Booking History
+| API | Ý nghĩa | Quy tắc chính |
+|---|---|---|
+| `GET /api/users/me` | Xem profile | `200 UserResponse` của JWT hiện tại; không nhận userId từ client |
+| `PUT /api/users/me` | Sửa profile | Bắt buộc `fullName`, `phone` theo validation xác thực; trả `200 UserResponse`; không cho tự sửa email, role, password hoặc trạng thái |
+| `GET /api/users/me/bookings` | Lịch sử Booking cá nhân | Chỉ USER được đọc danh sách Booking của mình; ADMIN bị từ chối |
 
-Swagger is dev/test or explicit opt-in; never infer cloud availability from a checked-in URL. Postman read/negative cases are under `postman/collections/ui-regression/`.
+Lịch sử cá nhân và danh sách booking quản trị nhận `page` (mặc định 0), `size` (mặc định 20, tối đa 100) và trả mảng JSON, sắp xếp theo thời điểm đặt mới nhất rồi theo ID giảm dần. Lịch sử cá nhân nhận thêm bộ lọc `status` (tùy chọn).
+
+Ba danh sách phân trang (`GET /api/trips`, `GET /api/users/me/bookings`, `GET /api/admin/bookings`) trả kèm header `X-Page`, `X-Page-Size`, `X-Total-Count`, `X-Total-Pages`; CORS expose các header này.
+
+```json
+{
+  "fullName": "Nguyen Van B",
+  "phone": "0912345678"
+}
+```
+
+### 4.3.3. Public Location và Public Trip
+
+| API | Bộ lọc / tham số | Ý nghĩa |
+|---|---|---|
+| `GET /api/locations` | `q` (tùy chọn) | Danh sách Location để lấy ID và tìm chuyến |
+| `GET /api/trips` | `originId`, `destinationId`, `departureDate`, `page`, `size` | Trả mảng chuyến `SCHEDULED` vẫn còn ghế và chưa khởi hành, sắp xếp theo giờ đi rồi ID |
+| `GET /api/trips/{tripId}` | `tripId` | Chi tiết một chuyến xe |
+
+Ví dụ:
+
+```http
+GET /api/trips?originId=1&destinationId=2&departureDate=2026-11-10
+```
+
+Ngày có dạng `YYYY-MM-DD` theo giờ Việt Nam. Phân trang mặc định `page=0&size=20`, với `size` từ 1 đến 100. Tên trường và cấu trúc phản hồi theo `TripResponse` trong OpenAPI.
+
+### 4.3.4. Booking
+
+| API | Ý nghĩa | Quy tắc chính |
+|---|---|---|
+| `POST /api/bookings` | Giữ ghế | Chỉ USER. Trip phải là `SCHEDULED`, chưa khởi hành và còn đủ ghế. Booking lưu giá hiện hành, trạng thái `HELD`, `holdExpiresAt` = thời điểm đặt + 10 phút (`booking.hold-minutes`), và giảm ghế trong cùng transaction. |
+| `GET /api/bookings/{bookingId}` | Xem chi tiết | USER chỉ xem Booking của mình; ADMIN có thể xem Booking khác |
+| `POST /api/bookings/{bookingId}/confirm` | Xác nhận | Chủ booking hoặc ADMIN. Booking `HELD` còn hạn và chuyến vẫn `SCHEDULED`, chưa khởi hành → `200` với `CONFIRMED`, `holdExpiresAt = null`. Xác nhận lại Booking đã `CONFIRMED` trả nguyên trạng. Hết hạn giữ (kể cả khi job chưa chạy) trả `409 HOLD_EXPIRED`; trạng thái khác trả `400 BUSINESS_ERROR`. |
+| `DELETE /api/bookings/{bookingId}` | Hủy đặt vé | Hủy được Booking `HELD` hoặc `CONFIRMED`. Chủ booking có thể hủy khi còn hơn 30 phút đến giờ đi. ADMIN có thể hủy sau mốc này nhưng không sau giờ đi. Mọi yêu cầu vẫn kiểm tra trạng thái booking và sức chứa trước khi hoàn ghế. |
+
+Ví dụ tạo Booking:
+
+```http
+POST /api/bookings
+Content-Type: application/json
+Authorization: Bearer <token>
+Idempotency-Key: 90cc8547268d49aa8e40df82d39157a3
+```
+
+```json
+{
+  "tripId": 5,
+  "passengerName": "Nguyen Van A",
+  "passengerPhone": "0901234567",
+  "quantity": 2
+}
+```
+
+Tạo thành công trả `201 Created` với booking `HELD` (các trường `id`, `bookingCode`, `tripId`, `passengerName`, `passengerPhone`, `quantity`, `unitPrice`, `totalAmount`, `status`, `bookedAt`, `holdExpiresAt`). Client phải gọi `POST /api/bookings/{bookingId}/confirm` trước `holdExpiresAt`; job chạy mỗi 15 giây (`booking.hold-expiry-interval-ms`) chuyển hold quá hạn sang `EXPIRED` và trả ghế cho chuyến. Tên hành khách sau chuẩn hóa dài 1–100 ký tự, điện thoại theo định dạng Việt Nam và số vé là số nguyên dương.
+
+`Idempotency-Key` là header tùy chọn, dài 1–128 ký tự ASCII hiển thị và có hiệu lực 24 giờ theo từng tài khoản. Khi thử lại cùng nội dung đã chuẩn hóa, API trả `201` với vé đã tạo ban đầu, kèm trạng thái hiện tại của vé (ví dụ `CANCELLED` nếu vé đã bị hủy sau đó). Dùng lại cùng key với nội dung khác trả `409 IDEMPOTENCY_CONFLICT`. Khi nhận `503 SERVICE_UNAVAILABLE` do quá tải (mỗi instance giới hạn số yêu cầu đặt vé đồng thời theo chuyến và tổng cộng, mặc định 8) hoặc DB tạm thời không sẵn sàng, đợi theo `Retry-After` (1 giây) rồi thử lại với cùng key.
+
+Khi tạo booking, PostgreSQL giảm ghế và trả giá bằng một `UPDATE … RETURNING` có điều kiện. Giữ ghế và lưu booking cùng transaction. Khi xác nhận hoặc hủy, hệ thống khóa chuyến rồi khóa booking, kiểm tra trạng thái và sức chứa của chuyến rồi hoàn ghế. Hết ghế trả `409 INSUFFICIENT_SEATS`. Chuyến không nhận đặt, Booking đã `EXPIRED`/`REFUND_PENDING`/`REFUNDED`, hoặc không thể hoàn ghế trả `400 BUSINESS_ERROR`. Gửi lại yêu cầu hủy cho vé đã hủy trả `200` với trạng thái `CANCELLED` cho người có quyền truy cập vé. Ghế chỉ được hoàn một lần.
+
+### 4.3.5. Admin Trip và Booking
+
+| API | Tham số / dữ liệu | Quy tắc chính |
+|---|---|---|
+| `GET /api/admin/trips` | `routeId`, `status`, `departureDate` (tùy chọn) | Xem chuyến ở các trạng thái cho quản trị |
+| `POST /api/admin/trips` | `routeId`, `vehicleId`, `departureTime`, `arrivalTime`, `price` | Tạo `SCHEDULED`; sức chứa và số ghế ban đầu chép từ xe; trả `201`, header `Location: /api/trips/{id}` |
+| `PUT /api/admin/trips/{tripId}` | Các trường Trip tương ứng | Chỉ cập nhật chuyến `SCHEDULED`; áp dụng kiểm tra đổi xe/sức chứa |
+| `DELETE /api/admin/trips/{tripId}` | `tripId` | Hủy mềm Trip; không xóa DB record |
+| `GET /api/admin/bookings` | `userId`, `tripId`, `status`, `page`, `size` (tùy chọn) | Xem danh sách booking toàn hệ thống theo trang; lọc `status=REFUND_PENDING` để xem vé chờ hoàn tiền |
+| `POST /api/admin/bookings/{id}/refund` | `id` | Đánh dấu vé `REFUND_PENDING` là `REFUNDED` sau khi đã hoàn tiền thủ công; trạng thái khác trả `400 BUSINESS_ERROR` |
+
+Ví dụ tạo/cập nhật Trip:
+
+```json
+{
+  "routeId": 1,
+  "vehicleId": 1,
+  "departureTime": "2026-11-10T08:00:00",
+  "arrivalTime": "2026-11-10T11:00:00",
+  "price": 150000
+}
+```
+
+- Route và Vehicle phải tồn tại và đang hoạt động. Giờ đi phải nằm trong tương lai, giờ đến sau giờ đi. Hai chuyến trên cùng một xe có thể nối tiếp nhưng không được chồng giờ. Chuyến đã hủy được loại khỏi kiểm tra lịch.
+- Chuyến có ghế đã được đặt (booking `CONFIRMED` hoặc `HELD` còn hạn) giữ tuyến và giờ đi/đến. Có thể đổi xe nếu đủ sức chứa hoặc đổi giá cho lượt đặt sau. Các booking đã tạo giữ nguyên đơn giá.
+- Chỉ hủy chuyến còn `SCHEDULED` và chưa tới giờ đi; trạng thái khác trả `409 TRIP_CONFLICT`. Hủy lặp chuyến đã `CANCELLED` trả lại trạng thái hiện tại.
+- Khi hủy, mọi booking `CONFIRMED` chuyển sang `REFUND_PENDING`, mọi booking `HELD` chuyển sang `CANCELLED` trong cùng transaction và ghế được trả lại. Mỗi booking cần hoàn tiền có một job email `TRIP_CANCELLED` trong `notification_jobs`, gửi sau commit, thử lại tối đa 8 lần với khoảng chờ tăng dần từ 5 giây đến 2 phút. Khách không tự hủy được vé `REFUND_PENDING`.
+- Job chuyển chuyến từ `SCHEDULED` sang `IN_PROGRESS` khi đến giờ đi và sang `COMPLETED` khi đến giờ đến. Nếu job chạy trễ, chuyến đã qua giờ đến được chuyển thẳng sang `COMPLETED`.
+- **Không có** API Admin xem Booking riêng theo ID hoặc sửa tùy ý trạng thái Booking: dùng `GET /api/bookings/{bookingId}` và `DELETE /api/bookings/{bookingId}` có sẵn, để không bypass nghiệp vụ hoàn ghế.
+- Chưa có cổng thanh toán: hệ thống chỉ ghi nhận khoản cần hoàn (`total_amount`), việc chuyển tiền do admin làm thủ công.
+- Tạo, sửa, hủy chuyến, hủy booking của admin và đánh dấu hoàn tiền đều được ghi vào nhật ký kiểm toán trong cùng transaction.
+
+### 4.3.6. Admin Location
+
+| API | Hợp đồng chính |
+|---|---|
+| `GET /api/admin/locations` | Tùy chọn `q`; tìm trên tên/tỉnh/địa chỉ |
+| `POST /api/admin/locations` | Tạo mới với `name`, `province`, `address`; trả `201` |
+| `PUT /api/admin/locations/{locationId}` | Cập nhật đầy đủ `name`, `province`, `address` |
+
+Chuỗi được trim/gộp khoảng trắng, bộ ba `(name, province, address)` là duy nhất không phân biệt hoa/thường. Location đã có Route tham chiếu vẫn giữ nguyên ID khi sửa. Pha 1 không có DELETE Location hoặc status ACTIVE/INACTIVE cho Location.
+
+### 4.3.7. Admin Operator
+
+| API | Hợp đồng chính |
+|---|---|
+| `GET /api/admin/operators` | Tùy chọn `q`, `status` |
+| `POST /api/admin/operators` | Tạo với `name`, `address`, `phone`, `email`; trạng thái mặc định `ACTIVE`; trả `201` |
+| `PUT /api/admin/operators/{operatorId}` | Cập nhật đầy đủ dữ liệu và `status` |
+
+Tên/email không được trùng theo các quy tắc chuẩn hóa; email lưu lowercase, phone được chuẩn hóa theo chính sách đầu vào. Không cho vô hiệu hóa nhà xe khi còn phương tiện/chuyến đang khai thác trái quy tắc nghiệp vụ (`409 OPERATOR_IN_USE`). Không có DELETE Operator trong Pha 1.
+
+### 4.3.8. Admin Route
+
+| API | Hợp đồng chính |
+|---|---|
+| `GET /api/admin/routes` | Tùy chọn `originId`, `destinationId`, `status` |
+| `POST /api/admin/routes` | `originId`, `destinationId`, `estimatedDurationMinutes`; khởi tạo `ACTIVE`; trả `201` |
+| `PUT /api/admin/routes/{routeId}` | Các trường tương ứng và `status` |
+
+Cặp tuyến **có hướng** `(originId, destinationId)` là duy nhất; chiều ngược lại là tuyến khác. Route đã có Trip không được đổi điểm đầu/cuối; không được vô hiệu hóa khi còn Trip đang vận hành. Không có DELETE Route trong Pha 1.
+
+### 4.3.9. Admin Vehicle
+
+| API | Hợp đồng chính |
+|---|---|
+| `GET /api/admin/vehicles` | Tùy chọn `q`, `operatorId`, `status` |
+| `POST /api/admin/vehicles` | `operatorId`, `licensePlate`, `vehicleType`, `seatCapacity`; khởi tạo `ACTIVE`; trả `201` |
+| `PUT /api/admin/vehicles/{vehicleId}` | Các trường tương ứng và `status` |
+
+Biển số được chuẩn hóa, là duy nhất; sức chứa phải hợp lệ. Khi Vehicle đã có Trip, không thể tùy ý đổi định danh (Operator/biển số/loại xe); việc thay sức chứa hoặc trạng thái phải kiểm tra Trip đang vận hành. Không có DELETE Vehicle trong Pha 1.
+
+## 4.4. Phân quyền, bảo mật và xử lý lỗi
+
+### Ma trận quyền tổng quát
+
+| Nhóm thao tác | Public | USER | ADMIN |
+|---|:---:|:---:|:---:|
+| Đăng ký, đăng nhập, xác minh email, gửi lại OTP, quên/đặt lại mật khẩu | ✓ | ✓ | ✓ |
+| Xem Location, tìm/xem Trip công khai | ✓ | ✓ | ✓ |
+| Xem/cập nhật profile, đổi mật khẩu, làm mới phiên, đăng xuất | – | ✓ | ✓ |
+| Thiết lập, bật, tắt TOTP | – | – | ✓ |
+| Tạo Booking, xem lịch sử của chính mình | – | ✓ | – |
+| Xem/xác nhận/hủy Booking của chính mình | – | ✓ | ✓ |
+| Xem/xác nhận/hủy Booking của người khác | – | – | ✓ |
+| Quản trị Location, Operator, Route, Vehicle, Trip, Booking | – | – | ✓ |
+
+`USER` không được xem hoặc hủy Booking của người khác chỉ bằng cách đổi `bookingId`. Vai trò không đổi được qua API. Quy tắc theo method và path nằm ở `SecurityConfig`; quyền sở hữu booking được kiểm tra trong service.
+
+### Error response
+
+Ứng dụng sử dụng một định dạng JSON lỗi chung `ErrorResponse` (do `GlobalExceptionHandler` và các security handler tạo; mỗi exception tự mang status và mã lỗi, `ErrorContractTest` cố định chúng): `timestamp` là `OffsetDateTime` giờ Việt Nam (`+07:00`), `status`, `error` (mã lỗi), `message`, `path`, và `details` (map trường → thông báo, chỉ có khi không rỗng, ví dụ với `VALIDATION_ERROR`).
+
+```json
+{
+  "timestamp": "2026-10-28T07:00:00+07:00",
+  "status": 409,
+  "error": "EMAIL_ALREADY_EXISTS",
+  "message": "Email is already registered",
+  "path": "/api/auth/register"
+}
+```
+
+| HTTP | Tình huống |
+|---:|---|
+| 400 | `VALIDATION_ERROR` khi request/validation sai (kèm `details`), `INVALID_REQUEST` khi body/enum/thời gian không đọc được; `INVALID_VERIFICATION_CODE` khi OTP/mã đặt lại sai; `BUSINESS_ERROR` khi đặt Trip không `SCHEDULED`, xác nhận/hủy Booking sai trạng thái hoặc không thể hoàn ghế |
+| 401 | `UNAUTHORIZED`: thiếu/không hợp lệ JWT; thông tin đăng nhập không hợp lệ (kèm `WWW-Authenticate: Bearer`) |
+| 403 | `FORBIDDEN`: không đủ vai trò hoặc bị từ chối quyền sở hữu; `EMAIL_NOT_VERIFIED`: đúng mật khẩu nhưng tài khoản chưa xác minh email; `TOTP_REQUIRED`: đúng mật khẩu nhưng cần mã 2FA 6 số |
+| 404 | `NOT_FOUND`: tài nguyên không tồn tại |
+| 409 | Trùng định danh (`EMAIL_/LOCATION_/OPERATOR_/ROUTE_/VEHICLE_ALREADY_EXISTS`); `OPERATOR_IN_USE`, `ROUTE_IN_USE`, `VEHICLE_IN_USE`, `ROUTE_ENDPOINTS_LOCKED`, `VEHICLE_IDENTITY_LOCKED`, `OPERATOR_INACTIVE`; `TRIP_CONFLICT` khi cập nhật/hủy Trip trái điều kiện; `INSUFFICIENT_SEATS` khi hết ghế; `HOLD_EXPIRED` khi xác nhận Booking đã hết hạn giữ; `IDEMPOTENCY_CONFLICT` |
+| 429 | `RATE_LIMITED`: vượt rate limit xác thực hoặc thời gian chờ gửi lại OTP; có `Retry-After` |
+| 503 | `SERVICE_UNAVAILABLE` (có `Retry-After: 1`): quá tải đặt vé, DB tạm lỗi/hết thời gian chờ khóa, Redis rate limit không khả dụng; `EMAIL_DELIVERY_UNAVAILABLE`: chỉ khi tắt hàng đợi email (`auth.email-outbox.enabled=false`) và SMTP lỗi lúc gửi OTP hoặc mã đặt lại |
+
+Kết quả lỗi phải được chuẩn hóa bởi exception/security boundary, không để lộ password hash, OTP, JWT hoặc thông tin nội bộ vào response. CORS chỉ cho phép origin theo cấu hình hiện tại; thông số triển khai kiểm tra tại `SecurityConfig`.
+
+## 4.5. OpenAPI, Swagger
+
+Swagger UI và JSON OpenAPI phụ thuộc profile/cấu hình đang bật (mặc định bật ở `dev`/`test`, tắt ở profile khác trừ khi `API_DOCS_ENABLED=true`). Bản [`openapi.json`](openapi.json) có đủ 42 operation khớp controller, không còn `/error`. Các hạn chế còn lại chưa được sửa trong JSON:
+
+- thiếu response `200` cho `GET /api/auth/me`, `GET`/`PUT /api/users/me` và `POST /api/bookings/{bookingId}/confirm`;
+- ghi `200` thay vì `201` cho POST Admin Location/Operator/Route/Vehicle;
+- thiếu schema `CurrentUserResponse`;
+- các request auth/profile chưa thể hiện đầy đủ `required` và validation `@AuthField`. Với backend local chạy trên cổng `8085`, địa chỉ thường dùng:
+
+- Swagger UI: `http://localhost:8085/swagger-ui/index.html`
+- OpenAPI JSON: `http://localhost:8085/v3/api-docs`
+

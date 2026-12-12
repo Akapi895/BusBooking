@@ -27,7 +27,6 @@ flowchart LR
         manage_routes(("Manage locations & routes"))
         manage_trips(("Manage & cancel trips"))
         admin_bookings(("Inspect bookings & refund"))
-        dashboard(("Admin Dashboard"))
     end
 
     guest --> locations
@@ -62,8 +61,6 @@ flowchart LR
     admin --> manage_routes
     admin --> manage_trips
     admin --> admin_bookings
-    admin --> dashboard
-
 
     hold -.->|includes JWT & USER role| login
     confirm -.->|includes JWT & ownership/admin| login
@@ -77,5 +74,3 @@ flowchart LR
 
 - [`use-case.mmd`](use-case.mmd) (Mermaid)
 - [`use-case.puml`](use-case.puml) (PlantUML)
-
-Không có use case cấp quyền qua HTTP. ADMIN provisioning là thao tác operator opt-in ngoài frontend; không phải role thứ ba.

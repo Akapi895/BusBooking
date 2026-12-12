@@ -1,58 +1,104 @@
-// One session and API client for both static entry points. No credentials in localStorage.
+// One session and API client for both static entry points. JavaScript only holds the access token; the refresh
+// token stays in an HttpOnly cookie that refresh and logout send together with a CSRF token.
 (() => {
   'use strict';
   const base = (window.BUSBOOKING_API || '') + '/api';
-  const session = { token: sessionStorage.getItem('token'), refreshToken: sessionStorage.getItem('refreshToken') };
+  // Endpoints that must not carry the current access token.
+  const guestPaths = ['/auth/login', '/auth/register', '/auth/verify-email', '/auth/resend-verification',
+    '/auth/forgot-password', '/auth/reset-password'];
+  // Earlier builds stored the refresh token here: drop it, and the access token that came with it.
+  if (sessionStorage.getItem('refreshToken')) sessionStorage.removeItem('token');
+  sessionStorage.removeItem('refreshToken');
+  const session = { token: sessionStorage.getItem('token') };
   let refreshing = null;
-  const client = { session, onExpired: null, onServerTime: null };
+  let loggingOut = null;
+  const client = { session, onExpired: null, onServerTime: null, get loggingOut() { return loggingOut !== null; } };
+
   function setSession(value) {
     session.token = value?.token || null;
-    session.refreshToken = value?.refreshToken || null;
-    for (const key of ['token', 'refreshToken']) {
-      if (session[key]) sessionStorage.setItem(key, session[key]);
-      else sessionStorage.removeItem(key);
-    }
+    if (session.token) sessionStorage.setItem('token', session.token);
+    else sessionStorage.removeItem('token');
   }
-  async function refresh() {
-    if (!session.refreshToken) return false;
+
+  function expire() {
+    setSession(null);
+    client.onExpired?.();
+  }
+
+  // Tabs share the cookie: serialize everything that rotates or replaces it.
+  function withSessionLock(action) {
+    const locks = globalThis.navigator?.locks;
+    return locks ? locks.request('busbooking-session', action) : Promise.resolve().then(action);
+  }
+
+  function requestError(response, data) {
+    const details = data?.details ? ' (' + Object.values(data.details).join('; ') + ')' : '';
+    const error = new Error((data?.message || response.statusText || 'Request failed') + details);
+    return Object.assign(error, { status: response.status, code: data?.error ?? null, details: data?.details,
+      retryAfter: response.headers?.get('Retry-After') });
+  }
+
+  async function sessionRequest(action) {
+    const csrf = await fetch(base + '/auth/csrf', { credentials: 'same-origin', cache: 'no-store' });
+    if (!csrf.ok) throw requestError(csrf, await csrf.json().catch(() => null));
+    const { token } = await csrf.json();
+    return fetch(base + '/auth/' + action, {
+      method: 'POST', credentials: 'same-origin', headers: { 'X-XSRF-TOKEN': token },
+    });
+  }
+
+  function accessSubject(jwt) {
+    try {
+      const payload = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(atob(payload)).sub ?? null;
+    } catch { return null; }
+  }
+
+  function refresh(previousToken) {
+    if (!session.token || loggingOut) return false;
+    const subject = accessSubject(previousToken);
+    if (previousToken !== session.token) return subject !== null && subject === accessSubject(session.token);
     if (!refreshing) {
-      const previous = session.refreshToken;
-      refreshing = fetch(base + '/auth/refresh', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ refreshToken: previous }),
-      }).then(async (response) => {
-        const value = response.ok ? await response.json().catch(() => null) : null;
-        // A logout or another login while refresh was in flight must not revive the old session.
-        if (!value?.token || session.refreshToken !== previous) return false;
-        setSession(value);
+      refreshing = withSessionLock(async () => {
+        if (session.token !== previousToken || loggingOut) return false;
+        const response = await sessionRequest('refresh');
+        const data = await response.json().catch(() => null);
+        if (session.token !== previousToken || loggingOut) return false;
+        // Another tab can log into a different account while this tab still holds its original access token.
+        if (response.status === 401 || (response.ok && data?.token && subject !== accessSubject(data.token))) {
+          expire();
+          return false;
+        }
+        if (!response.ok || !data?.token) throw requestError(response, data);
+        setSession(data);
         return true;
-      }).catch(() => false).finally(() => { refreshing = null; });
+      }).finally(() => { refreshing = null; });
     }
     return refreshing;
   }
+
   async function api(path, { method = 'GET', body, idempotencyKey, pageInfo = false, _retried = false } = {}) {
+    const login = path === '/auth/login';
+    const sentToken = guestPaths.includes(path) ? null : session.token;
     const headers = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
-    const sentToken = session.token;
     if (sentToken) headers.Authorization = 'Bearer ' + sentToken;
     if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
-    const response = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    // Only login may set the session cookie.
+    const send = () => fetch(base + path, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: login ? 'same-origin' : 'omit',
+    });
+    const response = await (login ? withSessionLock(send) : send());
     const date = Date.parse(response.headers.get('Date'));
     if (Number.isFinite(date)) client.onServerTime?.({ date, receivedAt: performance.now() });
     const value = response.status === 204 ? null : await response.json().catch(() => null);
     if (!response.ok) {
-      if (response.status === 401 && sentToken && !_retried && !['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/auth/verify-email', '/auth/resend-verification', '/auth/forgot-password', '/auth/reset-password'].includes(path)) {
-        if ((session.token !== sentToken && session.token) || await refresh()) {
-          return api(path, { method, body, idempotencyKey, pageInfo, _retried: true });
-        }
+      if (response.status === 401 && sentToken && !_retried && await refresh(sentToken)) {
+        return api(path, { method, body, idempotencyKey, pageInfo, _retried: true });
       }
-      if (response.status === 401 && sentToken && session.token === sentToken) {
-        setSession(null);
-        client.onExpired?.();
-      }
-      const details = value?.details ? ' (' + Object.values(value.details).join('; ') + ')' : '';
-      const error = new Error((value?.message || response.statusText || 'Request failed') + details);
-      Object.assign(error, { status: response.status, code: value?.error ?? null, details: value?.details, retryAfter: response.headers.get('Retry-After') });
-      throw error;
+      if (response.status === 401 && _retried && session.token === sentToken) expire();
+      throw requestError(response, value);
     }
     if (!pageInfo) return value;
     const raw = ['X-Page', 'X-Page-Size', 'X-Total-Count', 'X-Total-Pages'].map((name) => response.headers.get(name));
@@ -63,11 +109,20 @@
     }
     return { items: value, page, size, total, totalPages };
   }
-  async function logout() {
-    const previous = session.token;
-    setSession(null);
-    if (previous) await fetch(base + '/auth/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + previous } }).catch(() => {});
+
+  // Keeps the session when the server did not confirm the logout: the cookie is still valid there.
+  function logout() {
+    loggingOut ??= (async () => {
+      await refreshing?.catch(() => {});
+      await withSessionLock(async () => {
+        const response = await sessionRequest('logout');
+        if (!response.ok) throw requestError(response, await response.json().catch(() => null));
+        setSession(null);
+      });
+    })().finally(() => { loggingOut = null; });
+    return loggingOut;
   }
+
   Object.assign(client, { api, apiPage: (path) => api(path, { pageInfo: true }), setSession, logout });
   window.BusBooking = client;
 })();

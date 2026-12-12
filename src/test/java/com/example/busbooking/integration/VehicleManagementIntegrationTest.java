@@ -1,6 +1,6 @@
 package com.example.busbooking.integration;
 
-import com.example.busbooking.security.JwtService;
+import com.example.busbooking.identity.internal.security.JwtService;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -199,9 +199,10 @@ class VehicleManagementIntegrationTest {
 
     private void insertTrip(Long route, Long vehicle, String status) {
         jdbc.update("""
-                INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,available_seats,status)
-                VALUES (?, ?, now(), now() + interval '1 hour', 100000, 30, ?)
-                """, route, vehicle, status);
+                INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,available_seats,seat_capacity,status)
+                VALUES (?, ?, now(), now() + interval '1 hour', 100000, 30,
+                        (SELECT seat_capacity FROM vehicles WHERE id = ?), ?)
+                """, route, vehicle, vehicle, status);
     }
 
     private String token(Long userId) { return "Bearer " + jwt.issue(userId).value(); }

@@ -1,7 +1,10 @@
 # Local stack: PostgreSQL, backend, frontend Nginx (http://localhost:5173), Mailpit.
 #   docker compose up -d --build
-# Prometheus (http://127.0.0.1:9090) + Grafana (http://127.0.0.1:3000, dashboard "BusBooking"):
+# Load-test metrics only (Prometheus + postgres-exporter; no dashboard):
 #   docker compose --profile metrics up -d
+# Optional Grafana dashboard (also starts the load-test metrics services):
+#   docker compose --profile dashboard up -d
+# Health checks, console logs and rolling audit logs are always available.
 # Several backends with a shared Redis rate limit: deploy/compose.scale.yaml. HTTPS: deploy/compose.tls.yaml.
 # Overlay paths are relative to this file: docker compose -f compose.yaml -f deploy/<overlay>.yaml ...
 
@@ -34,6 +37,26 @@ services:
       timeout: 5s
       retries: 10
 
+  # Audit trail database (separate from the application database). The backend connects as audit_writer,
+  # which may only INSERT and SELECT; schema migrations run as the owner account.
+  audit-db:
+    image: postgres:16
+    container_name: busbooking-audit-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: busbooking_audit
+      POSTGRES_USER: audit_owner
+      POSTGRES_PASSWORD: ${AUDIT_DB_MIGRATION_PASSWORD:?AUDIT_DB_MIGRATION_PASSWORD_required}
+      AUDIT_WRITER_PASSWORD: ${AUDIT_DB_PASSWORD:?AUDIT_DB_PASSWORD_required}
+    volumes:
+      - busbooking_audit_data:/var/lib/postgresql/data
+      - ./deploy/audit-db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U audit_owner -d busbooking_audit"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   backend:
     build:
       context: .
@@ -60,6 +83,12 @@ services:
       EMAIL_OTP_SECRET: ${EMAIL_OTP_SECRET:?EMAIL_OTP_SECRET_required}
       OTP_OUTBOX_SECRET: ${OTP_OUTBOX_SECRET:?OTP_OUTBOX_SECRET_required}
 
+      AUDIT_DB_URL: jdbc:postgresql://audit-db:5432/busbooking_audit
+      AUDIT_DB_USERNAME: audit_writer
+      AUDIT_DB_PASSWORD: ${AUDIT_DB_PASSWORD:?AUDIT_DB_PASSWORD_required}
+      AUDIT_DB_MIGRATION_USERNAME: audit_owner
+      AUDIT_DB_MIGRATION_PASSWORD: ${AUDIT_DB_MIGRATION_PASSWORD:?AUDIT_DB_MIGRATION_PASSWORD_required}
+
       # Defaults deliver to Mailpit; set the SMTP_* values in .env for a real mail provider.
       SMTP_HOST: ${SMTP_HOST:-mailpit}
       SMTP_PORT: ${SMTP_PORT:-1025}
@@ -69,12 +98,6 @@ services:
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
       SMTP_FROM: ${SMTP_FROM:-no-reply@busbooking.local}
 
-      # Operator-controlled local provisioning. No administrator password is seeded.
-      BOOTSTRAP_ADMIN_ENABLED: ${BOOTSTRAP_ADMIN_ENABLED:-false}
-      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-}
-      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
-      BOOTSTRAP_ADMIN_FULL_NAME: ${BOOTSTRAP_ADMIN_FULL_NAME:-}
-      BOOTSTRAP_ADMIN_PHONE: ${BOOTSTRAP_ADMIN_PHONE:-}
 
       JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Ho_Chi_Minh"
       SERVER_FORWARD_HEADERS_STRATEGY: native
@@ -101,6 +124,8 @@ services:
 
     depends_on:
       postgres:
+        condition: service_healthy
+      audit-db:
         condition: service_healthy
       mailpit:
         condition: service_started
@@ -131,14 +156,15 @@ services:
       # Loopback only: the inbox shows every OTP and password reset code.
       - "127.0.0.1:8026:8025"
 
-  # ---------- Metrics, only with --profile metrics ----------
+  # ---------- Load-test metrics; dashboard also enables their dependencies ----------
   prometheus:
-    profiles: [metrics]
+    profiles: [metrics, dashboard]
     image: prom/prometheus:v2.54.1
     container_name: busbooking-prometheus
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
     volumes:
       - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
       - prometheus_data:/prometheus
     ports:
       - "127.0.0.1:9090:9090"
@@ -147,7 +173,7 @@ services:
       - postgres-exporter
 
   postgres-exporter:
-    profiles: [metrics]
+    profiles: [metrics, dashboard]
     image: prometheuscommunity/postgres-exporter:v0.15.0
     container_name: busbooking-postgres-exporter
     environment:
@@ -162,7 +188,7 @@ services:
         condition: service_healthy
 
   grafana:
-    profiles: [metrics]
+    profiles: [dashboard]
     image: grafana/grafana:11.2.0
     container_name: busbooking-grafana
     environment:
@@ -178,35 +204,12 @@ services:
       - "127.0.0.1:3000:3000"
     depends_on:
       - prometheus
-      - loki
-
-  loki:
-    profiles: [metrics]
-    image: grafana/loki:3.2.1
-    container_name: busbooking-loki
-    command: ["-config.file=/etc/loki/local-config.yaml"]
-    volumes:
-      - ./deploy/observability/loki-config.yaml:/etc/loki/local-config.yaml:ro
-      - loki_data:/loki
-    ports:
-      - "127.0.0.1:3100:3100"
-
-  promtail:
-    profiles: [metrics]
-    image: grafana/promtail:3.2.1
-    container_name: busbooking-promtail
-    command: ["-config.file=/etc/promtail/config.yml"]
-    volumes:
-      - ./deploy/observability/promtail-config.yaml:/etc/promtail/config.yml:ro
-      - audit_logs:/var/log/busbooking:ro
-    depends_on:
-      - loki
 
 volumes:
   busbooking_data:
+  busbooking_audit_data:
   audit_logs:
   prometheus_data:
-  loki_data:
   grafana_data:
 
 networks:

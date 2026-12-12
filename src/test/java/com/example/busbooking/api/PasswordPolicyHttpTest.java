@@ -1,6 +1,6 @@
 package com.example.busbooking.api;
 
-import com.example.busbooking.security.JwtService;
+import com.example.busbooking.identity.internal.security.JwtService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;

@@ -1,9 +1,10 @@
 package com.example.busbooking.business;
 
-import com.example.busbooking.business.port.repository.*;
-import com.example.busbooking.business.service.BookingService;
-import com.example.busbooking.domain.enums.BookingStatus;
-import com.example.busbooking.domain.model.Booking;
+import com.example.busbooking.core.internal.booking.Booking;
+import com.example.busbooking.core.internal.booking.BookingRepository;
+import com.example.busbooking.core.internal.booking.BookingService;
+import com.example.busbooking.core.internal.booking.BookingStatus;
+import com.example.busbooking.core.internal.trip.TripRepository;
 import org.junit.jupiter.api.Test;
 import java.util.List;
 import static org.assertj.core.api.Assertions.*;
@@ -11,7 +12,8 @@ import static org.mockito.Mockito.*;
 
 class AdminBookingServiceTest {
     BookingRepository repository = mock(BookingRepository.class);
-    BookingService service = new BookingService(repository, mock(TripRepository.class), null, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC));
+    com.example.busbooking.audit.api.AuditRecorder audit = mock(com.example.busbooking.audit.api.AuditRecorder.class);
+    BookingService service = new BookingService(repository, mock(TripRepository.class), null, java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC), audit);
 
     @Test void filtersAreDelegatedAndResultsAreNotRestrictedToCurrentUser() {
         Booking booking = mock(Booking.class);

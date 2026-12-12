@@ -2,13 +2,12 @@
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import secrets
-import struct
 import threading
 import time
-import zipfile
 
 import requests
 
+from .architecture import architecture
 from .common import append, jwt, save
 from .contracts import ENDPOINTS, booking_valid, canonical, reset_code, verification_code
 
@@ -24,14 +23,22 @@ class Acceptance:
         uid = self.fx.data["principals"][who]["id"] if isinstance(who, str) else who
         return jwt(uid, self.rt.secret)
 
-    def request(self, method, path, who="USER", body=None, expected=None, timeout=45, raw_token=None, key=None):
+    def request(self, method, path, who="USER", body=None, expected=None, timeout=45, raw_token=None, key=None,
+                jar=None, csrf=None):
         start = time.time()
         headers = {"Authorization": "Bearer " + self.token(who)} if who is not None else {}
         if raw_token is not None:
             headers = {"Authorization": "Bearer " + raw_token}
         if key is not None:
             headers["Idempotency-Key"] = key
+        # The session cookie is Secure and the harness speaks plain HTTP, so it is carried by hand.
+        if jar:
+            headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in jar.items())
+        if csrf is not None:
+            headers["X-XSRF-TOKEN"] = csrf
         response = requests.request(method, self.rt.url + path, json=body, headers=headers, timeout=(5, timeout))
+        if jar is not None:
+            jar.update(response.cookies.get_dict())
         try:
             result = response.json() if response.content else None
         except ValueError:
@@ -123,8 +130,11 @@ class Acceptance:
         code = self.otp(email)
         self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": code}, 204)
         self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": code}, 400)
-        _, login = self.request("POST", "/api/auth/login", None, {"email": email, "password": self.fx.password}, 200)
-        _, login = self.request("POST", "/api/auth/refresh", None, {"refreshToken": login["refreshToken"]}, 200)
+        cookies = {}
+        self.request("POST", "/api/auth/login", None, {"email": email, "password": self.fx.password}, 200, jar=cookies)
+        _, csrf = self.request("GET", "/api/auth/csrf", None, expected=200, jar=cookies)
+        self.request("POST", "/api/auth/refresh", None, expected=403, jar=cookies)
+        _, login = self.request("POST", "/api/auth/refresh", None, expected=200, jar=cookies, csrf=csrf["token"])
         me = requests.get(self.rt.url + "/api/auth/me", headers={"Authorization": "Bearer " + login["token"]}, timeout=10)
         assert me.status_code == 200 and me.json()["email"] == email
         self.request("POST", "/api/auth/resend-verification", None, {"email": email}, 202)
@@ -250,9 +260,7 @@ class Acceptance:
         self.request("POST", "/api/auth/2fa/disable", "ADMIN", {"currentPassword": self.fx.password, "code": totp(step + 1)}, 204)
         uid = self.fx.data["users"][1]
         unchanged_token = self.token(uid)
-        for actor in ("ADMIN", "USER"):
-            self.request("PUT", f"/api/admin/users/{uid}/role", actor, {"role": "ADMIN"}, 403)
-        # Operator-side fixture changes, never an HTTP privilege-granting API.
+        # ADMIN is granted outside the application; an existing token must see the role change at once.
         for role, expected in (("ADMIN", 200), ("USER", 403)):
             with self.rt.connect() as conn:
                 conn.execute("UPDATE users SET role_id=(SELECT id FROM roles WHERE name=%s) WHERE id=%s", (role, uid))
@@ -498,13 +506,16 @@ class Acceptance:
         try:
             self.registration(email)
             with self.rt.connect() as conn:
-                row = conn.execute("SELECT u.email_verified,count(o.user_id) FROM users u JOIN verification_outbox o ON o.user_id=u.id "
-                    "WHERE email=%s AND o.finished_at IS NULL GROUP BY u.id", (email,)).fetchone()
+                # The pending email is the account's VERIFY_EMAIL job, keyed verify-email:<userId> (payload is encrypted).
+                row = conn.execute("SELECT u.email_verified,count(o.id) FROM users u JOIN notification_jobs o "
+                    "ON o.supersede_key='verify-email:'||u.id AND o.kind='VERIFY_EMAIL' "
+                    "WHERE u.email=%s AND o.finished_at IS NULL GROUP BY u.id", (email,)).fetchone()
             assert row == (False, 1)
             deadline = time.monotonic() + 12
             while time.monotonic() < deadline:
                 with self.rt.connect() as conn:
-                    retried = conn.execute("SELECT EXISTS(SELECT 1 FROM verification_outbox o JOIN users u ON u.id=o.user_id "
+                    retried = conn.execute("SELECT EXISTS(SELECT 1 FROM notification_jobs o JOIN users u "
+                        "ON o.supersede_key='verify-email:'||u.id AND o.kind='VERIFY_EMAIL' "
                         "WHERE u.email=%s AND o.attempts>0 AND o.lease_until IS NULL AND o.finished_at IS NULL)", (email,)).fetchone()[0]
                 if retried:
                     break
@@ -606,44 +617,3 @@ class Acceptance:
         result = self.fx.verify()
         assert result["status"] == "PASS", result
         return result
-
-
-def class_strings(data):
-    """Read class constant-pool UTF8 strings without loading target bytecode."""
-    if data[:4] != b"\xca\xfe\xba\xbe":
-        raise ValueError("Not a Java class")
-    count = struct.unpack_from(">H", data, 8)[0]
-    i, offset, strings = 1, 10, []
-    sizes = {3: 4, 4: 4, 5: 8, 6: 8, 7: 2, 8: 2, 9: 4, 10: 4, 11: 4, 12: 4,
-             15: 3, 16: 2, 17: 4, 18: 4, 19: 2, 20: 2}
-    while i < count:
-        tag = data[offset]
-        offset += 1
-        if tag == 1:
-            length = struct.unpack_from(">H", data, offset)[0]
-            offset += 2
-            strings.append(data[offset:offset + length].decode("utf-8", errors="replace"))
-            offset += length
-        else:
-            offset += sizes[tag]
-            if tag in (5, 6):
-                i += 1
-        i += 1
-    return strings
-
-
-def architecture(jar):
-    violations, examined = [], 0
-    prefix = "BOOT-INF/classes/com/example/busbooking/"
-    with zipfile.ZipFile(jar) as archive:
-        for name in archive.namelist():
-            if not name.startswith(prefix + "business/") or not name.endswith(".class"):
-                continue
-            examined += 1
-            for value in class_strings(archive.read(name)):
-                if any(pattern in value for pattern in ("com/example/busbooking/api/", "com/example/busbooking/data/",
-                    "com/example/busbooking/security/", "com/example/busbooking/notification/", "jakarta/persistence/", "jakarta/servlet/")):
-                    violations.append({"class": name, "reference": value[:200]})
-    return {"status": "FAIL" if violations else ("PASS" if examined else "UNKNOWN"),
-            "examined_business_classes": examined, "violations": violations,
-            "scope": "Constant-pool boundary check only; not global architectural equivalence"}

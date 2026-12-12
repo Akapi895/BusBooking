@@ -11,7 +11,7 @@ sequenceDiagram
         UI-->>Person: Request authenticator code
     else Valid credentials and required factor
         Auth->>DB: Save hashed refresh token
-        Auth-->>UI: Access JWT + refresh token + current user
+        Auth-->>UI: Access JWT + current user, refresh token in HttpOnly cookie
         UI->>Auth: GET /api/auth/me
         Auth->>DB: Current role / status / verified / token_version
         Auth-->>UI: Current principal
@@ -22,9 +22,9 @@ sequenceDiagram
         end
     end
     Note over UI,DB: Direct Admin URL is gated; backend authorizes every protected request
-    UI->>Auth: POST /api/auth/refresh after access expiry
+    UI->>Auth: GET /api/auth/csrf, then POST /api/auth/refresh (cookie + X-XSRF-TOKEN)
     Auth->>DB: Consume hashed token; check version; save rotated successor
     Auth-->>UI: Rotated session or 401
-    UI->>Auth: POST /api/auth/logout
+    UI->>Auth: POST /api/auth/logout (cookie + X-XSRF-TOKEN)
     Auth->>DB: Increment token version and revoke refresh tokens
     UI-->>Person: Clear session, return shared login

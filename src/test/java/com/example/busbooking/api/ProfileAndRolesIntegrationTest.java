@@ -1,18 +1,17 @@
 package com.example.busbooking.api;
 
-import com.example.busbooking.business.command.*;
-import com.example.busbooking.business.port.notification.EmailVerificationSender;
-import com.example.busbooking.business.port.repository.*;
-import com.example.busbooking.business.service.*;
-import com.example.busbooking.domain.enums.*;
-import com.example.busbooking.domain.exception.*;
-import com.example.busbooking.domain.model.User;
+import com.example.busbooking.identity.internal.application.AuthService;
+import com.example.busbooking.notification.internal.EmailVerificationSender;
+import com.example.busbooking.identity.internal.application.EmailVerificationService;
+import com.example.busbooking.identity.internal.domain.InvalidCredentialsException;
+import com.example.busbooking.identity.internal.application.LoginCommand;
+import com.example.busbooking.identity.internal.application.RegisterCommand;
+import com.example.busbooking.identity.internal.domain.RoleName;
+import com.example.busbooking.identity.internal.port.RoleRepository;
+import com.example.busbooking.identity.internal.domain.User;
+import com.example.busbooking.identity.internal.port.UserRepository;
+import com.example.busbooking.identity.internal.application.VerifyEmailCommand;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -37,17 +36,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @Import(ProfileAndRolesIntegrationTest.AdminFixture.class)
 class ProfileAndRolesIntegrationTest {
-    private static final String ROOT = "phase4.root@example.com";
     private static final String EMPLOYEE = "phase4.employee@example.com";
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired AuthService auth;
     @Autowired EmailVerificationService verification;
-    @Autowired BootstrapAdminService bootstrap;
     @Autowired UserRepository users;
     @Autowired RoleRepository roles;
     @Autowired JdbcTemplate jdbc;
-    @Autowired PlatformTransactionManager transactions;
     @MockitoBean EmailVerificationSender sender;
     private final Map<String, String> codes = new ConcurrentHashMap<>();
 
@@ -105,7 +101,7 @@ class ProfileAndRolesIntegrationTest {
         String token = userToken(EMPLOYEE);
         for (String field : List.of("id", "role", "status", "email", "password", "emailVerified", "createdAt", "updatedAt")) {
             var body = new HashMap<String, Object>(Map.of("fullName", "Changed", "phone", "0901234567"));
-            body.put(field, "ADMIN");
+            body.put(field, "SUPER_ADMIN");
             putProfile(token, body).andExpect(status().isBadRequest());
         }
         putProfile(token, Map.of("fullName", "Changed")).andExpect(status().isBadRequest());
@@ -144,118 +140,36 @@ class ProfileAndRolesIntegrationTest {
     }
 
     @Test
-    void adminMustVerifyOtpBeforeLoginAndCanUseAdminFunctionsAndOwnProfile() throws Exception {
-        assertThat(bootstrap.bootstrap(rootCommand(ROOT))).isEqualTo(BootstrapAdminService.Result.CREATED_VERIFICATION_SENT);
-        postJson("/api/auth/login", Map.of("email", ROOT, "password", "BusTrip2026!"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error").value("EMAIL_NOT_VERIFIED"));
-        postJson("/api/auth/verify-email", Map.of("email", ROOT, "code", codes.get(ROOT))).andExpect(status().isNoContent());
-        var response = postJson("/api/auth/login", Map.of("email", ROOT, "password", "BusTrip2026!"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.user.role").value("ADMIN")).andReturn();
-        String token = json.readTree(response.getResponse().getContentAsString()).get("token").asString();
-        profile(token).andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
-        putProfile(token, Map.of("fullName", "Root Updated", "phone", "0901234567")).andExpect(status().isOk());
+    void adminIsGrantedOutsideTheApiAndAnExistingJwtSeesEachRoleChange() throws Exception {
+        String token = userToken(EMPLOYEE);
+        long id = users.findByEmail(EMPLOYEE).orElseThrow().getId();
+        admin(token).andExpect(status().isForbidden());
+        jdbc.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'ADMIN') WHERE id = ?", id);
         admin(token).andExpect(status().isOk());
+        profile(token).andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
+        jdbc.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'USER') WHERE id = ?", id);
+        admin(token).andExpect(status().isForbidden());
     }
 
     @Test
-    void neitherUserNorAdminCanGrantOrRevokeRolesThroughHttp() throws Exception {
-        String adminToken = rootToken();
-        String userToken = userToken(EMPLOYEE);
-        long target = users.findByEmail(EMPLOYEE).orElseThrow().getId();
-        for (String token : List.of(userToken, adminToken)) {
-            for (String role : List.of("USER", "ADMIN")) {
-                changeRole(token, target, role).andExpect(status().isForbidden());
-            }
-        }
-        admin(userToken).andExpect(status().isForbidden());
-        admin(adminToken).andExpect(status().isOk());
-        assertThat(users.findById(target).orElseThrow().getRole().getName()).isEqualTo(RoleName.USER);
-        mvc.perform(put("/api/admin/users/1/role").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"role\":\"ADMIN\"}")).andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void publicRegistrationRejectsPrivilegedFieldsAndCreatesOnlyUser() throws Exception {
-        postJson("/api/auth/register", Map.of("fullName", "Employee", "email", EMPLOYEE,
-                "phone", "0901234567", "password", "BusTrip2026!", "role", "ADMIN"))
-                .andExpect(status().isBadRequest());
-        assertThat(users.findByEmail(EMPLOYEE)).isEmpty();
-        postJson("/api/auth/register", Map.of("fullName", "Employee", "email", EMPLOYEE,
-                "phone", "0901234567", "password", "BusTrip2026!"))
-                .andExpect(status().isAccepted());
-        assertThat(users.findByEmail(EMPLOYEE).orElseThrow().getRole().getName()).isEqualTo(RoleName.USER);
-    }
-
-    @Test
-    void bootstrapIsIdempotentAndCannotPromoteAnExistingUserOrReplaceRoot() {
-        userToken(EMPLOYEE);
-        var before = users.findByEmail(EMPLOYEE).orElseThrow();
-        assertThatThrownBy(() -> bootstrap.bootstrap(rootCommand(EMPLOYEE))).isInstanceOf(IllegalStateException.class);
-        assertThat(users.findById(before.getId()).orElseThrow().getPasswordHash()).isEqualTo(before.getPasswordHash());
-        assertThat(users.findById(before.getId()).orElseThrow().getRole().getName()).isEqualTo(RoleName.USER);
-        bootstrap.bootstrap(rootCommand(ROOT));
-        User root = users.findByEmail(ROOT).orElseThrow();
-        assertThat(bootstrap.bootstrap(new RegisterCommand(null, ROOT, null, null))).isEqualTo(BootstrapAdminService.Result.ALREADY_PRESENT);
-        assertThat(users.findByEmail(ROOT).orElseThrow().getPasswordHash()).isEqualTo(root.getPasswordHash());
-        verify(sender, times(1)).send(eq(ROOT), anyString(), any());
-        assertThat(bootstrap.bootstrap(rootCommand("phase4.other-root@example.com"))).isEqualTo(BootstrapAdminService.Result.CREATED_VERIFICATION_SENT);
-    }
-
-    @Test
-    void databaseAllowsMultipleAdminsAndRejectsUnknownRoles() {
-        bootstrap.bootstrap(rootCommand(ROOT));
-        bootstrap.bootstrap(rootCommand("phase4.second-admin@example.com"));
-        assertThat(jdbc.queryForList("SELECT name FROM roles", String.class)).containsExactlyInAnyOrder("USER", "ADMIN");
-        assertThatThrownBy(() -> jdbc.update("INSERT INTO roles(name) VALUES ('OWNER')"))
+    void thereIsNoRoleChangeApiAndNoThirdRole() throws Exception {
+        String token = userToken(EMPLOYEE);
+        long id = users.findByEmail(EMPLOYEE).orElseThrow().getId();
+        jdbc.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'ADMIN') WHERE id = ?", id);
+        mvc.perform(put("/api/admin/users/" + id + "/role").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("role", "USER"))))
+                .andExpect(status().isNotFound());
+        assertThat(jdbc.queryForList("SELECT name FROM roles ORDER BY name", String.class)).containsExactly("ADMIN", "USER");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO roles (name) VALUES ('SUPER_ADMIN')"))
                 .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
     }
 
-    @Test
-    void concurrentProvisioningOfSameEmailCreatesOneAdminAndOneEmail() throws Exception {
-        var outcomes = parallel(() -> bootstrap.bootstrap(rootCommand(ROOT)).name());
-        assertThat(outcomes).containsExactlyInAnyOrder("CREATED_VERIFICATION_SENT", "ALREADY_PRESENT");
-        verify(sender, times(1)).send(eq(ROOT), anyString(), any());
-        assertThat(users.findByEmail(ROOT)).isPresent();
-    }
-
-    @Test
-    void concurrentProvisioningOfDifferentEmailsCreatesIndependentAdmins() throws Exception {
-        var sequence = new java.util.concurrent.atomic.AtomicInteger();
-        var outcomes = parallel(() -> {
-            String email = sequence.incrementAndGet() == 1 ? ROOT : "phase4.other-root@example.com";
-            try { bootstrap.bootstrap(rootCommand(email)); return "created"; }
-            catch (IllegalStateException rejected) { return "rejected"; }
-        });
-        assertThat(outcomes).containsExactlyInAnyOrder("created", "created");
-        verify(sender, times(2)).send(anyString(), anyString(), any());
-    }
-
-    @Test
-    void bootstrapSmtpFailureLeavesPendingRootRecoverableByResend() throws Exception {
-        doThrow(new EmailDeliveryException()).when(sender).send(anyString(), anyString(), any());
-        assertThat(bootstrap.bootstrap(rootCommand(ROOT))).isEqualTo(BootstrapAdminService.Result.CREATED_EMAIL_PENDING);
-        assertThat(users.findByEmail(ROOT).orElseThrow().isEmailVerified()).isFalse();
-        doAnswer(call -> { codes.put(call.getArgument(0), call.getArgument(1)); return null; })
-                .when(sender).send(anyString(), anyString(), any());
-        jdbc.update("UPDATE email_verifications SET sent_at = sent_at - INTERVAL '61 seconds' WHERE user_id = (SELECT id FROM users WHERE email = ?)", ROOT);
-        postJson("/api/auth/resend-verification", Map.of("email", ROOT)).andExpect(status().isAccepted());
-        postJson("/api/auth/verify-email", Map.of("email", ROOT, "code", codes.get(ROOT))).andExpect(status().isNoContent());
-        postJson("/api/auth/login", Map.of("email", ROOT, "password", "BusTrip2026!")).andExpect(status().isOk());
-    }
-
-    private String rootToken() {
-        bootstrap.bootstrap(rootCommand(ROOT));
-        verification.verify(new VerifyEmailCommand(ROOT, codes.get(ROOT)));
-        return auth.login(new LoginCommand(ROOT, "BusTrip2026!")).token().value();
-    }
     private String userToken(String email) {
         auth.register(registration(email));
         verification.verify(new VerifyEmailCommand(email, codes.get(email)));
         return auth.login(new LoginCommand(email, "BusTrip2026!")).token().value();
     }
     private RegisterCommand registration(String email) { return new RegisterCommand("Hoang", email, "BusTrip2026!", "0901234567"); }
-    private RegisterCommand rootCommand(String email) { return new RegisterCommand("Root", email, "BusTrip2026!", "0901234567"); }
     private ResultActions profile(String token) throws Exception { return mvc.perform(get("/api/users/me").header("Authorization", "Bearer " + token)); }
     private ResultActions admin(String token) throws Exception { return mvc.perform(get("/api/admin/phase4-check").header("Authorization", "Bearer " + token)); }
     private ResultActions putProfile(String token, Object body) throws Exception {
@@ -264,10 +178,6 @@ class ProfileAndRolesIntegrationTest {
     private ResultActions putPassword(String token, Object body) throws Exception {
         return mvc.perform(put("/api/users/me/password").header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(body)));
-    }
-    private ResultActions changeRole(String token, long userId, String role) throws Exception {
-        return mvc.perform(put("/api/admin/users/" + userId + "/role").header("Authorization", "Bearer " + token)
-                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("role", role))));
     }
     private ResultActions postJson(String path, Object body) throws Exception {
         return mvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(body)));

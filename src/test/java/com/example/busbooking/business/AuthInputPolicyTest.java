@@ -1,7 +1,7 @@
 package com.example.busbooking.business;
 
-import com.example.busbooking.business.service.AuthInputPolicy;
-import com.example.busbooking.domain.exception.InvalidAuthInputException;
+import com.example.busbooking.identity.internal.application.AuthInputPolicy;
+import com.example.busbooking.identity.internal.domain.InvalidAuthInputException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

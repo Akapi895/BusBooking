@@ -1,56 +1,206 @@
-# 5. Source Code Design — current two-role model
+# 5. Tổ chức mã nguồn
 
-## Backend modules
+## 5.1. Tổng quan
 
-| Package | Implementation |
+BusBooking là một ứng dụng Java 21 / Spring Boot 4 duy nhất, tổ chức thành **tám module** theo nghiệp vụ. Spring Modulith kiểm tra ranh giới giữa các module (xem [03 §3.2](03-system-architecture.md#32-các-module) và [ADR-001](phase-2/adr/ADR-001-modular-monolith.md)). Bên trong mỗi module, mã nguồn vẫn theo phân lớp kết hợp ports và adapters.
+
+Quy ước chung:
+
+- **`<module>/package-info.java`:** khai báo `@ApplicationModule(allowedDependencies = …)`, là danh sách đóng các hợp đồng module được dùng.
+- **`<module>/api/...`:** hợp đồng công bố (named interface). Mỗi package con có `package-info.java` với `@NamedInterface`. Hợp đồng chỉ chứa interface, record và enum, không lộ entity, repository hay kiểu `internal`.
+- **`<module>/internal/...`:** chi tiết hiện thực. Module khác không được import.
+- **Lỗi nghiệp vụ:** kế thừa `platform.api.ApiException` (thường qua `BusinessException`) và tự mang status và mã lỗi HTTP.
+- **Bean cấu hình:** khai báo trong `internal/config` hoặc class `*Config` của module. Use case không mang annotation Spring tùy tiện; một số service được tạo bằng `@Bean` để test dựng trực tiếp được.
+
+## 5.2. Cấu trúc thư mục
+
+```text
+src/
+├── main/
+│   ├── java/com/example/busbooking/
+│   │   ├── BusBookingApplication.java      # chỉ class khởi động ở package gốc
+│   │   ├── core/
+│   │   │   ├── api/{read, commands, coordination}
+│   │   │   └── internal/
+│   │   │       ├── booking/                # Booking, BookingService, BookingHolds, BookingAdmission, port, exception
+│   │   │       ├── trip/                   # Trip, TripService, TripQueryService, TripRepository
+│   │   │       ├── persistence/            # entity, Spring Data, adapter (giữ ghế bằng JdbcTemplate)
+│   │   │       ├── scheduling/             # CoreJobs: trigger các job nền
+│   │   │       └── web/                    # BookingController, AdminBookingController, DTO
+│   │   ├── catalogue/
+│   │   │   ├── api/{read, coordination}
+│   │   │   └── internal/{application, domain, port, persistence, web}
+│   │   ├── discovery/
+│   │   │   ├── api/                        # TripViews, TripView
+│   │   │   └── internal/{application, web} # TripDiscovery, TripController
+│   │   ├── identity/
+│   │   │   ├── api/                        # IdentityQueries
+│   │   │   └── internal/{application, config, domain, port, persistence, security, security/ratelimit, web}
+│   │   ├── notification/
+│   │   │   ├── api/                        # NotificationCommands, NotificationRequest, NotificationKind
+│   │   │   └── internal/                   # hàng đợi, worker, sender SMTP
+│   │   ├── audit/
+│   │   │   ├── api/                        # AuditRecorder, AuditEvent, AuditOutcome
+│   │   │   └── internal/                   # staging, worker, sink PostgreSQL
+│   │   ├── workflows/
+│   │   │   └── internal/{trip, catalogue, web} # TripScheduling, TripBackedUsageGuard, AdminTripController
+│   │   └── platform/
+│   │       ├── api/                        # ApiException, ApiError, Actor, PageQuery, TravelTime, PayloadCipher, filter
+│   │       └── internal/{config, http}     # OpenAPI, Clock, scheduling, GlobalExceptionHandler
+│   └── resources/
+│       ├── application.properties, application-dev.properties, application-test.properties
+│       └── db/
+│           ├── migration/                  # Flyway V1–V34 (DB chính)
+│           ├── audit/                      # Flyway V1 (DB audit)
+│           ├── catalogue/                  # R__demo_catalogue.sql (danh mục và chuyến demo)
+│           └── seed/                       # R__dev_seed_data.sql (tài khoản demo, chỉ profile dev)
+└── test/java/com/example/busbooking/
+    ├── api/            # HTTP, bề mặt API, hợp đồng lỗi
+    ├── architecture/   # test kiến trúc và fixture vi phạm
+    ├── audit/          # audit end-to-end
+    ├── business/       # unit test use case
+    ├── catalogue/      # khởi động riêng module Catalogue
+    ├── data/           # persistence
+    ├── discovery/      # khởi động riêng module Discovery
+    ├── integration/    # tích hợp PostgreSQL thật, đồng thời
+    ├── notification/   # hàng đợi và sender
+    └── security/       # JWT, BCrypt, HMAC, rate limit
+```
+
+**Lưu ý về tên:**
+- Port `OperatorRepository` của Catalogue do `BusOperatorRepositoryAdapter` hiện thực, kèm interface Spring Data `SpringDataBusOperatorRepository`.
+- Không có `AdminController` hay `AdminService` tổng hợp: API quản trị được chia theo tài nguyên, mỗi controller nằm ở module sở hữu tài nguyên đó. Riêng chuyến nằm ở `workflows`.
+
+## 5.3. Từng module
+
+### Core
+
+| Package | Nội dung chính |
 |---|---|
-| api/controller | Public/Auth/User controllers; ADMIN catalogue/trip/booking controllers; booking admission |
-| api/dto, mapper, validation | HTTP contracts, explicit mapping, AuthField validation, unknown-field rejection |
-| business/service | Auth/User/OTP/PasswordReset/Totp/BootstrapAdmin; Booking/Trip/Catalogue use cases |
-| business/port | Repository, password/token/TOTP and notification interfaces |
-| domain | Models, USER/ADMIN RoleName, booking/trip/status enums, business exceptions |
-| data | JPA entities/repositories plus JDBC adapters for atomic updates and queues |
-| security | JWT validation, current user lookup, BCrypt compatibility/prehash, TOTP, local/Redis limiters |
-| notification | SMTP adapters and scheduled outbox/notice workers |
-| config | Auth, User, BootstrapAdmin properties, timezone, OpenAPI configuration |
+| `api.read` | `TripReadQueries` (tìm chuyến còn bán, xem một chuyến, danh sách cho quản trị), `TripSnapshot`, `TripStatus` |
+| `api.commands` | `TripCommands` (tạo, sửa, hủy, khóa chuyến), `SaveTripCommand`, `AssignedVehicle`, `TripCancellation` |
+| `api.coordination` | `TripUsageQueries`: xe hoặc tuyến có còn chuyến hay không |
+| `internal.booking` | `BookingService` (giữ, xác nhận, hủy, hoàn tiền, hết hạn, idempotency), `BookingHolds` + `BookingAdmission` (giới hạn yêu cầu đang xử lý, vượt thì `BookingBusyException` → 503), `PassengerDetailsPolicy`, port `BookingRepository`, `BookingIdempotencyRepository` |
+| `internal.trip` | `TripService` (hiện thực `TripCommands`, job vòng đời), `TripQueryService` (hiện thực hai hợp đồng đọc), port `TripRepository` |
+| `internal.persistence` | `TripRepositoryAdapter` (giữ ghế bằng `UPDATE … RETURNING` qua `JdbcTemplate`), `BookingRepositoryAdapter`, `BookingIdempotencyRepositoryAdapter`, entity và mapper |
+| `internal.scheduling` | `CoreJobs`: chỉ là trigger, mọi quyết định nằm ở use case |
+| `internal.web` | `BookingController`, `AdminBookingController`, DTO booking |
 
-Role-granting controller/service/repository/DTO/event implementation đã được gỡ. `BootstrapAdminService` chỉ provision account mới qua operator opt-in; không promote USER, reset password hoặc reactivate account tồn tại. `BootstrapAdminProperties` từ chối default/prod/mixed profiles khi bật.
+### Catalogue
 
-## Critical services
+- **`application`:**
+  - `LocationService`, `OperatorService`, `RouteService`, `VehicleService`: CRUD và luật "đang được dùng";
+  - `CatalogueReadService`: hiện thực `CatalogueQueries` và `TripResources`;
+  - `CatalogueSnapshot`: bản sao hiển thị trong bộ nhớ;
+  - các command `Save*Command`.
+- **`domain`:** `Location`, `Operator`, `Route`, `Vehicle`, enum trạng thái, exception (`Duplicate*`, `*InUseException`, `VehicleIdentityLockedException`…).
+- **`port` / `persistence` / `web`:** repository port và adapter JPA; `LocationController` công khai; các `Admin*Controller` cùng DTO.
 
-- `BookingService.create`: validate, idempotency, atomic reserve, departure recheck, user cap, price snapshot, HELD expiry trong transaction.
-- `confirm`: booking lock, ownership, expiry và current trip validation; repeated confirm idempotent.
-- `cancel`: ownership, cutoff/state/capacity, restore seats cùng transaction.
-- `adminPage`: validates bounds/IDs, filtered list/count trong REPEATABLE_READ; controller giữ array response và thêm X-Page headers.
-- `TripService`: catalogue eligibility, vehicle exclusion, booked itinerary restrictions, cancellation/refund queue và lifecycle job.
-- `TotpService`: ADMIN-only status/setup/enable/disable; atomic setup từ chối factor đang bật; enable compare-and-set encrypted secret, replay guard.
-- `AuthService`: public USER registration, verified login, rotating opaque refresh token, reuse/version revocation, logout.
+### Discovery
 
-## Static frontend
+`TripDiscovery` hiện thực `TripViews`: ghép `TripSnapshot` của Core với `RouteSummary`/`VehicleSummary` của Catalogue theo lô. `TripController` phục vụ `GET /api/trips` và `GET /api/trips/{id}`.
 
-| File | Responsibility |
+### Identity
+
+| Package | Nội dung chính |
 |---|---|
-| shared/api.js | Session, bearer API requests, single-flight refresh, expiration callback, structured errors, page metadata, logout |
-| shared/ui.js | Escaping, money/Vietnam-time formatting, password rules, page-number utility |
-| app.js | Existing public/auth/User views and booking/hold state; delegates authentication transport to shared client |
-| admin/resources.js | Create/edit field definitions matching catalogue and Trip DTOs |
-| admin/admin.js | Auth gate, role navigation, API-backed overview, filters/tables, mutation dialogs, booking/refund, account/TOTP |
-| admin/admin.css | Sidebar/header/tables/forms and responsive layout |
+| `application` | `AuthService` (đăng ký, đăng nhập hai giai đoạn, làm mới phiên, đăng xuất, job dọn refresh token), `EmailVerificationService`, `PasswordResetService`, `UserService` (hồ sơ, đổi mật khẩu), `TotpService`, `IdentityQueryService` (hiện thực `IdentityQueries`), `AuthInputPolicy`, `AccountRef` (tham chiếu email đã băm cho audit) |
+| `domain` | `User`, `Role`, `RoleName` (`USER`, `ADMIN`), `UserStatus`, exception xác thực |
+| `port` | `UserRepository`, `RoleRepository`, `RefreshTokenRepository`, `EmailVerificationRepository`, `PasswordResetRepository`, `TotpRepository`, `PasswordHasher`, `TokenProvider`, `TotpProvider`, `VerificationCodeProvider` |
+| `persistence` | Adapter JPA cho tài khoản và vai trò; adapter `JdbcTemplate` cho OTP, đặt lại mật khẩu, refresh token, TOTP |
+| `security` | `SecurityConfig`, `JwtAuthenticationFilter`, `JwtService`, `CurrentUserLoader`, `BCryptPasswordHasher`, `HmacVerificationCodeProvider`, `Rfc6238TotpProvider`, `AuthSessionCookies`, handler lỗi JSON, `JsonCorsProcessor` |
+| `security.ratelimit` | `AuthRateLimitFilter`, `AuthRequestRateLimiter` (bộ nhớ), `RedisAuthRateLimiter`, `LoginThrottledException` |
+| `web`, `config` | `AuthController`, `UserController`, DTO, `AuthField` + validator; `AuthConfig`, `UserConfig`, `EmailVerificationConfig` |
 
-HTML builds no inline script/handler; both entry points use the existing CSP. Admin forms use native validation plus business checks where meaningful; backend errors retain error code/details/Retry-After. All backend text rendered into HTML is escaped. Password input selection/reveal retains native keyboard behavior.
+### Notification
 
-## Tests
+- `NotificationCommands` có hai hiện thực, chọn theo `auth.email-outbox.enabled`:
+  - `OutboxNotifications` (mặc định): ghi `notification_jobs` qua `NotificationJobs`;
+  - `DirectNotifications` (profile test): gửi ngay sau commit.
+- `NotificationDeliveryWorker` claim job và gọi `NotificationDispatcher`.
+- `NotificationDispatcher` chọn sender SMTP theo loại: `SmtpEmailVerificationSender`, `SmtpPasswordResetSender`, `SmtpTripCancellationSender`.
+- `PayloadCodec` mã hóa người nhận và dữ liệu bằng `PayloadCipher`.
 
-- Java unit, MockMvc/PostgreSQL integration, Redis integration and disposable Flyway upgrade tests.
-- `AdminConsoleIntegrationTest`: authorization, filtered pagination, TOTP state protection and session/User booking regression.
-- `OpenApiConsoleContractTest`: two-role schema, 42 operations, success/pagination contracts.
-- `app.test.cjs`: existing User state/client regression.
-- `browser.test.cjs`, `admin.browser.test.cjs`: Chrome tests with isolated API fixtures.
-- `local.e2e.cjs`: explicit disposable local backend E2E; never use a shared development database.
-- Python harness unit tests and versioned load-test contracts.
+### Audit
 
-See [verification report](phase-2/verification-report.md) for executed results. No claim that mock-browser tests alone prove real API integration, accessibility certification or production capacity.
+- `StagingAuditRecorder` hiện thực `AuditRecorder` và ghi `audit_events` qua `AuditStaging`.
+- `AuditDeliveryWorker` chuyển sự kiện sang `PostgresAuditSink`.
+- `AuditConfig` tạo pool kết nối riêng tới DB audit và chạy Flyway `db/audit`.
 
-## Remaining constraints
+### Workflows
 
-Admin catalogue/trip endpoints are unpaged; UI uses their actual filters/counts. Refresh rotation spans multiple adapter transactions and has sliding expiry. sessionStorage tokens remain script-readable. Pending TOTP secret has no TTL. Scheduled expiration/locking, secret rotation, alerting and operational hardening require further work; these were not rewritten as part of the Admin UI feature.
+- `TripScheduling`: tạo, sửa, hủy chuyến trong một transaction, khóa tài nguyên Catalogue qua `TripResources`, enqueue email hủy chuyến.
+- `TripBackedUsageGuard`: hiện thực SPI `CatalogueUsageGuard` bằng `TripUsageQueries`.
+- `AdminTripController`: `/api/admin/trips`.
+
+### Platform
+
+- **`api`:**
+  - `ApiException`, `ApiError`, `BusinessException`, `ForbiddenOperationException`, `ResourceNotFoundException`;
+  - `ErrorResponse`, `ApiErrorWriter`, `ApiExceptionBoundaryFilter`, `RequestCorrelationFilter`;
+  - `Actor`, `PageQuery`, `TravelTime`, `PayloadCipher`, `MessageResponse`.
+- **`internal`:** `GlobalExceptionHandler`, `ApiErrorController`, `OpenApiConfig`, `TimeConfig` (bean `Clock` UTC), `SchedulingConfig`.
+
+## 5.4. Ví dụ đường đi dữ liệu: đặt vé
+
+```mermaid
+flowchart TD
+    A["core.internal.web.BookingController"] --> B["core.internal.booking.BookingHolds"]
+    B --> C["core.internal.booking.BookingService"]
+    C -->|"gọi interface"| D["core.internal.booking.BookingRepository"]
+    C -->|"gọi interface"| T["core.internal.trip.TripRepository"]
+    E["core.internal.persistence.BookingRepositoryAdapter"] -.->|implements| D
+    F["core.internal.persistence.TripRepositoryAdapter"] -.->|implements| T
+    E --> G["SpringDataBookingRepository + BookingPersistenceMapper"]
+    F -->|"JdbcTemplate: UPDATE … RETURNING"| DB[("PostgreSQL")]
+    G --> DB
+```
+
+1. Client gửi `POST /api/bookings` với JWT, payload và `Idempotency-Key` tùy chọn.
+2. Spring Security xác thực token và quyền truy cập endpoint.
+3. `BookingController` chuyển DTO thành lời gọi `BookingHolds`. `BookingHolds` xin chỗ trong `BookingAdmission` bên ngoài transaction, vượt giới hạn thì trả 503.
+4. `BookingService.create` (`@Transactional`) làm lần lượt:
+   - kiểm tra số lượng và thông tin hành khách;
+   - giữ Idempotency-Key;
+   - giữ ghế bằng một câu `UPDATE … RETURNING` có điều kiện;
+   - kiểm tra lại giờ đi và giới hạn 10 ghế mỗi tài khoản;
+   - lưu booking `HELD` với `hold_expires_at`.
+
+   Lỗi ở bất kỳ bước nào rollback cả phần giữ ghế.
+5. Kết quả được ánh xạ thành `BookingResponse` và trả `201`.
+6. Client gọi `POST /api/bookings/{id}/confirm` trước khi hết hạn. Xác nhận, hủy, hủy chuyến và job hết hạn đều khóa dòng chuyến trước dòng booking.
+
+## 5.5. Ánh xạ từ cấu trúc phân lớp trước đây
+
+Trước khi tách module, code được chia theo lớp kỹ thuật. Bảng sau giúp tìm lại vị trí mới:
+
+| Trước đây | Nay |
+|---|---|
+| `api/controller`, `api/dto`, `api/mapper` | `<module>/internal/web` của module sở hữu tài nguyên (chuyến quản trị ở `workflows/internal/web`) |
+| `business/service`, `business/command`, `business/result` | `<module>/internal/application` (Core: `internal/booking`, `internal/trip`) |
+| `business/port/*` | `<module>/internal/port` (Core: cùng package với use case) |
+| `domain/model`, `domain/enums`, `domain/exception` | `<module>/internal/domain`; kiểu dùng chung giữa module nằm trong `api/` |
+| `data/adapter`, `data/entity`, `data/mapper`, `data/repository` | `<module>/internal/persistence` |
+| `security`, `security/ratelimit` | `identity/internal/security` |
+| `notification` | `notification/internal` |
+| `config`, `exception` | `platform/internal` hoặc `<module>/internal/config`; lỗi chung ở `platform/api` |
+
+Sơ đồ module (PlantUML và module canvas) được sinh lại vào `target/spring-modulith-docs` mỗi lần chạy `ModularityTests`.
+
+## 5.6. Kiểm thử
+
+| Nhóm | Ví dụ class |
+|---|---|
+| Kiến trúc | `ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`, `CatalogueModuleTest`, `DiscoveryModuleTest` |
+| Hợp đồng HTTP | `ApiSurfaceTest`, `ErrorContractTest`, `AuthHttpIntegrationTest`, `BookingControllerTest`, `BookingAdmissionTest`, `AuthRateLimitHttpTest`, `ProfileAndRolesIntegrationTest`, `ActuatorIntegrationTest` |
+| Use case (unit) | `BookingServiceTest`, `AdminBookingServiceTest`, `TripServiceTest`, `AdminTripServiceTest`, `AuthServiceTest`, `TotpServiceTest`, `UserServiceTest`, các `*ServiceTest` của Catalogue, `CatalogueSnapshotTest` |
+| Persistence | `AuthPersistenceIntegrationTest`, `TripRepositoryAdapterTest` |
+| Tích hợp và đồng thời | `TripBookingIntegrationTest` (tranh ghế cuối, hủy song song, hết hạn chạy trên nhiều instance cùng lúc xác nhận), `LoginConcurrencyIntegrationTest`, `CoreCatalogWorkflowIntegrationTest`, `AdminManagementIntegrationTest`, `PasswordResetIntegrationTest`, `AuthServiceIntegrationTest`, `JwtAuthIntegrationTest`, `FlywayUpgradeIntegrationTest` |
+| Audit và Notification | `AuditTrailIntegrationTest`, `AuditFailureRollsBackChangeIntegrationTest`, `NotificationQueueIntegrationTest`, `SmtpTripCancellationSenderTest`, `SmtpEmailVerificationSenderTest` |
+| Security | `JwtServiceTest`, `JwtAuthenticationFilterTest`, `CurrentUserLoaderTest`, `BCryptPasswordHasherTest`, `HmacVerificationCodeProviderTest`, `AuthRequestRateLimiterTest`, `RedisRateLimitIntegrationTest` |
+
+- **Điều kiện chạy:**
+  - Test tích hợp cần một PostgreSQL 16 riêng cho test (xem [06](06-running-guide.md)).
+  - `RedisRateLimitIntegrationTest` chỉ chạy khi có Redis loopback (`TEST_REDIS_PORT`).
+  - Các `*SmokeIT` không nằm trong lần chạy mặc định.
+- **Ngoài Maven:** load test nằm riêng ở `load-tests/`.

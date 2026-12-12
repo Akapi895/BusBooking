@@ -1,15 +1,23 @@
 package com.example.busbooking.integration;
 
-import com.example.busbooking.business.command.*;
-import com.example.busbooking.business.port.notification.EmailVerificationSender;
-import com.example.busbooking.business.port.repository.UserRepository;
-import com.example.busbooking.business.port.security.TokenProvider;
-import com.example.busbooking.business.service.AuthService;
-import com.example.busbooking.business.service.EmailVerificationService;
-import com.example.busbooking.domain.enums.RoleName;
-import com.example.busbooking.domain.exception.EmailNotVerifiedException;
-import com.example.busbooking.domain.exception.InvalidCredentialsException;
-import com.example.busbooking.security.*;
+import com.example.busbooking.identity.internal.application.AuthService;
+import com.example.busbooking.identity.internal.security.AuthenticatedPrincipal;
+import com.example.busbooking.identity.internal.security.CurrentUserLoader;
+import com.example.busbooking.identity.internal.domain.EmailNotVerifiedException;
+import com.example.busbooking.notification.internal.EmailVerificationSender;
+import com.example.busbooking.identity.internal.application.EmailVerificationService;
+import com.example.busbooking.identity.internal.domain.InvalidCredentialsException;
+import com.example.busbooking.identity.internal.security.JwtAuthenticationFilter;
+import com.example.busbooking.identity.internal.security.JwtService;
+import com.example.busbooking.identity.internal.application.LoginCommand;
+import com.example.busbooking.identity.internal.persistence.RefreshTokenRepositoryAdapter;
+import com.example.busbooking.identity.internal.application.RegisterCommand;
+import com.example.busbooking.identity.internal.security.Rfc6238TotpProvider;
+import com.example.busbooking.identity.internal.domain.RoleName;
+import com.example.busbooking.identity.internal.port.TokenProvider;
+import com.example.busbooking.identity.internal.application.TotpService;
+import com.example.busbooking.identity.internal.port.UserRepository;
+import com.example.busbooking.identity.internal.application.VerifyEmailCommand;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -19,7 +27,11 @@ import org.springframework.mock.web.*;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -38,6 +50,9 @@ class JwtAuthIntegrationTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ApplicationContext context;
     @MockitoBean private EmailVerificationSender sender;
+    @MockitoSpyBean private RefreshTokenRepositoryAdapter refreshTokens;
+    @Autowired private TotpService totp;
+    @MockitoSpyBean private Clock clock;
     private final AtomicReference<String> otp = new AtomicReference<>();
 
     @BeforeEach
@@ -124,6 +139,76 @@ class JwtAuthIntegrationTest {
         assertThat(context.getBeansOfType(JwtAuthenticationFilter.class)).isEmpty();
         assertThat(context.getBeansOfType(AuthService.class)).hasSize(1);
         assertThat(context.getBeansOfType(TokenProvider.class)).hasSize(1);
+    }
+
+    @Test
+    void replacingAnExistingFactorKeepsItEnabledUntilTheNewCodeIsVerified() {
+        doReturn(Instant.parse("2026-12-11T00:00:00Z")).when(clock).instant();
+        String token = verifiedToken();
+        long id = jwt.verify(token).userId();
+        jdbc.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'ADMIN') WHERE id = ?", id);
+        var enrollment = totp.setup(id, null, null);
+        totp.enable(id, totpCode(enrollment.secret(), 0));
+
+        assertThatThrownBy(() -> totp.setup(id, null, null)).isInstanceOf(InvalidCredentialsException.class);
+        byte[] active = jdbc.queryForObject("SELECT totp_secret_encrypted FROM users WHERE id = ?", byte[].class, id);
+        var replacement = totp.setup(id, login().password(), totpCode(enrollment.secret(), 1));
+
+        assertThat(jdbc.queryForObject("SELECT totp_enabled FROM users WHERE id = ?", Boolean.class, id)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT totp_secret_encrypted FROM users WHERE id = ?", byte[].class, id))
+                .containsExactly(active);
+        assertThatThrownBy(() -> auth.login(login()))
+                .isInstanceOf(com.example.busbooking.identity.internal.domain.TotpRequiredException.class);
+        totp.enable(id, totpCode(replacement.secret(), 0));
+        assertThat(jdbc.queryForObject("SELECT totp_pending_secret_encrypted IS NULL FROM users WHERE id = ?",
+                Boolean.class, id)).isTrue();
+        assertThat(auth.login(new LoginCommand(EMAIL, login().password(), totpCode(replacement.secret(), 1))).token())
+                .isNotNull();
+    }
+
+    @Test
+    void refreshRollsBackFailedReplacementAndRetainsTheOriginalExpiry() throws Exception {
+        long id = jwt.verify(verifiedToken()).userId();
+        var original = auth.login(login()).refreshToken();
+        var expiry = Timestamp.from(clock.instant().plusSeconds(120).truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+        jdbc.update("UPDATE refresh_tokens SET expires_at = ? WHERE user_id = ?", expiry, id);
+
+        doThrow(new IllegalStateException("Simulated write failure")).doCallRealMethod()
+                .when(refreshTokens).save(anyString(), eq(id), anyInt(), any(), any());
+        assertThatThrownBy(() -> auth.refresh(original.value())).hasMessageContaining("Simulated write failure");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NOT NULL",
+                Long.class, id)).isZero();
+
+        var rotated = auth.refresh(original.value());
+        assertThat(rotated.refreshToken().expiresInSeconds()).isBetween(1L, 120L);
+        assertThat(jdbc.queryForObject("SELECT count(DISTINCT expires_at) FROM refresh_tokens WHERE user_id = ?",
+                Long.class, id)).isEqualTo(1L);
+
+        assertThatThrownBy(() -> auth.refresh(original.value())).isInstanceOf(InvalidCredentialsException.class);
+        assertDenied(rotated.token().value());
+
+        // A replay from an already revoked session does not revoke a later login.
+        var later = auth.login(login());
+        assertThatThrownBy(() -> auth.refresh(original.value())).isInstanceOf(InvalidCredentialsException.class);
+        assertThat(jwt.verify(later.token().value()).tokenVersion()).isEqualTo(
+                users.findById(id).orElseThrow().getTokenVersion());
+    }
+
+    @Test
+    void cleanupRemovesExpiredTokensAndRetainsActiveOnes() {
+        long id = jwt.verify(verifiedToken()).userId();
+        var expired = clock.instant().minusSeconds(60);
+        jdbc.update("UPDATE refresh_tokens SET created_at = ?, expires_at = ? WHERE user_id = ?",
+                Timestamp.from(expired.minusSeconds(60)), Timestamp.from(expired), id);
+        auth.login(login());
+        auth.expireRefreshTokens();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE user_id = ?", Long.class, id))
+                .isEqualTo(1L);
+    }
+
+    private String totpCode(String secret, long offset) {
+        long step = Math.floorDiv(clock.instant().getEpochSecond(), 30) + offset;
+        return Rfc6238TotpProvider.generateCode(Rfc6238TotpProvider.decodeBase32(secret), step);
     }
 
     private String verifiedToken() {

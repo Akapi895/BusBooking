@@ -1,6 +1,7 @@
 package com.example.busbooking.notification;
 
-import com.example.busbooking.domain.exception.EmailDeliveryException;
+import com.example.busbooking.notification.internal.EmailDeliveryException;
+import com.example.busbooking.notification.internal.SmtpEmailVerificationSender;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mail.MailSendException;

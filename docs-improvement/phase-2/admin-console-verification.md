@@ -1,5 +1,7 @@
 # V30 / two-role Admin Console verification
 
+> **Tài liệu lịch sử.** Ghi lại kiểm chứng trên nhánh `vyndm/dev` trước khi gộp `dev`. Số migration `V30`, bootstrap ADMIN, refresh token trong `sessionStorage` và các con số test dưới đây không còn đúng với code hiện tại.
+
 Ngày thực hiện: 11/12/2026. Branch giữ nguyên `vyndm/dev`, HEAD ban đầu `c5f5022`. Thay đổi chưa commit/push. Không merge origin/dev và không deploy production/cloud.
 
 ## Implementation
