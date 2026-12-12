@@ -229,7 +229,6 @@ class Acceptance:
             self.request("GET", "/api/trips?" + query, None, expected=400)
         self.book(t["id"], quantity=0, expected=400)
         self.book(t["id"], who="ADMIN", expected=403)
-        self.book(t["id"], who="SUPER_ADMIN", expected=403)
         self.request("GET", "/api/users/me/bookings", "ADMIN", expected=403)
         for method, path in sorted(ENDPOINTS):
             if path.startswith("/api/admin/"):
@@ -238,11 +237,11 @@ class Acceptance:
                 self.request(method, path, "USER", {} if method != "GET" else None, 403)
         uid = self.fx.data["users"][1]
         unchanged_token = self.token(uid)
+        # ADMIN is granted outside the application; an existing token must see the role change at once.
         for role, expected in (("ADMIN", 200), ("USER", 403)):
-            self.request("PUT", f"/api/admin/users/{uid}/role", "SUPER_ADMIN", {"role": role}, 200)
+            with self.rt.connect() as conn:
+                conn.execute("UPDATE users SET role_id=(SELECT id FROM roles WHERE name=%s) WHERE id=%s", (role, uid))
             self.request("GET", "/api/admin/locations", uid, expected=expected, raw_token=unchanged_token)
-        self.request("PUT", f"/api/admin/users/{uid}/role", "ADMIN", {"role": "ADMIN"}, 403)
-        self.request("PUT", f"/api/admin/users/{uid}/role", "SUPER_ADMIN", {"role": "SUPER_ADMIN"}, 400)
         with self.rt.connect() as conn:
             conn.execute("UPDATE users SET status='INACTIVE' WHERE id=%s", (uid,))
         self.request("GET", "/api/auth/me", uid, expected=401, raw_token=unchanged_token)
@@ -484,13 +483,16 @@ class Acceptance:
         try:
             self.registration(email)
             with self.rt.connect() as conn:
-                row = conn.execute("SELECT u.email_verified,count(o.user_id) FROM users u JOIN verification_outbox o ON o.user_id=u.id "
-                    "WHERE email=%s AND o.finished_at IS NULL GROUP BY u.id", (email,)).fetchone()
+                # The pending email is the account's VERIFY_EMAIL job, keyed verify-email:<userId> (payload is encrypted).
+                row = conn.execute("SELECT u.email_verified,count(o.id) FROM users u JOIN notification_jobs o "
+                    "ON o.supersede_key='verify-email:'||u.id AND o.kind='VERIFY_EMAIL' "
+                    "WHERE u.email=%s AND o.finished_at IS NULL GROUP BY u.id", (email,)).fetchone()
             assert row == (False, 1)
             deadline = time.monotonic() + 12
             while time.monotonic() < deadline:
                 with self.rt.connect() as conn:
-                    retried = conn.execute("SELECT EXISTS(SELECT 1 FROM verification_outbox o JOIN users u ON u.id=o.user_id "
+                    retried = conn.execute("SELECT EXISTS(SELECT 1 FROM notification_jobs o JOIN users u "
+                        "ON o.supersede_key='verify-email:'||u.id AND o.kind='VERIFY_EMAIL' "
                         "WHERE u.email=%s AND o.attempts>0 AND o.lease_until IS NULL AND o.finished_at IS NULL)", (email,)).fetchone()[0]
                 if retried:
                     break

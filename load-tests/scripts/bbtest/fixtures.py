@@ -19,7 +19,7 @@ class Fixtures:
         with self.rt.connect() as conn:
             roles = dict(conn.execute("SELECT name,id FROM roles").fetchall())
             principals = {}
-            for role in ("SUPER_ADMIN", "ADMIN", "USER"):
+            for role in ("ADMIN", "USER"):
                 email = role.lower() + "@acceptance.example"
                 uid = conn.execute("INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified) "
                     "VALUES(%s,%s,%s,'0901234567',%s,'ACTIVE',true) RETURNING id",
@@ -38,12 +38,12 @@ class Fixtures:
                     "VALUES(%s,%s,120,'ACTIVE') RETURNING id", (locations[i], locations[i + 1])).fetchone()[0])
                 vehicles.append(conn.execute("INSERT INTO vehicles(operator_id,license_plate,vehicle_type,seat_capacity,status) "
                     "VALUES(%s,%s,'BUS',%s,'ACTIVE') RETURNING id", (operator, f"LT-{i:05d}", f["capacity"])).fetchone()[0])
-            trips = conn.execute("INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,available_seats,status) "
+            trips = conn.execute("INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,seat_capacity,available_seats,status) "
                 "SELECT (%s::bigint[])[1+(g-1)%%100],(%s::bigint[])[1+(g-1)%%100],"
                 "date_trunc('day',now())+interval '30 days'+((g-1)/100)*interval '4 hours',"
                 "date_trunc('day',now())+interval '30 days'+((g-1)/100)*interval '4 hours'+interval '2 hours',"
-                "150000,%s,'SCHEDULED' FROM generate_series(1,%s) g RETURNING id,route_id,departure_time",
-                (routes, vehicles, f["capacity"], f["trips"])).fetchall()
+                "150000,%s,%s,'SCHEDULED' FROM generate_series(1,%s) g RETURNING id,route_id,departure_time",
+                (routes, vehicles, f["capacity"], f["capacity"], f["trips"])).fetchall()
             self.data = {"principals": principals, "users": users, "locations": locations, "operator": operator,
                          "routes": routes, "vehicles": vehicles, "capacity": f["capacity"],
                          "trips": [{"id": tid, "route": route, "origin": locations[routes.index(route)],
@@ -72,9 +72,9 @@ class Fixtures:
     def new_trip(self, capacity=40):
         vehicle = self.new_vehicle(capacity)
         with self.rt.connect() as conn:
-            trip = conn.execute("INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,available_seats,status) "
-                "VALUES(%s,%s,now()+interval '60 days',now()+interval '60 days 2 hours',150000,%s,'SCHEDULED') RETURNING id",
-                (self.data["routes"][0], vehicle, capacity)).fetchone()[0]
+            trip = conn.execute("INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,seat_capacity,available_seats,status) "
+                "VALUES(%s,%s,now()+interval '60 days',now()+interval '60 days 2 hours',150000,%s,%s,'SCHEDULED') RETURNING id",
+                (self.data["routes"][0], vehicle, capacity, capacity)).fetchone()[0]
         return trip, vehicle
 
     def trip_body(self, vehicle):
