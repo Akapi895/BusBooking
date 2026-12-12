@@ -78,23 +78,24 @@
   }
 
   async function api(path, { method = 'GET', body, idempotencyKey, pageInfo = false, _retried = false } = {}) {
-    const login = path === '/auth/login';
+    const changesCookie = path === '/auth/login' || path === '/auth/2fa/enable';
     const sentToken = guestPaths.includes(path) ? null : session.token;
     const headers = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (sentToken) headers.Authorization = 'Bearer ' + sentToken;
     if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
-    // Only login may set the session cookie.
+    // Login sets the cookie and confirming 2FA clears it.
     const send = () => fetch(base + path, {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body),
-      credentials: login ? 'same-origin' : 'omit',
+      credentials: changesCookie ? 'same-origin' : 'omit',
     });
-    const response = await (login ? withSessionLock(send) : send());
+    const response = await (changesCookie ? withSessionLock(send) : send());
     const date = Date.parse(response.headers.get('Date'));
     if (Number.isFinite(date)) client.onServerTime?.({ date, receivedAt: performance.now() });
     const value = response.status === 204 ? null : await response.json().catch(() => null);
     if (!response.ok) {
-      if (response.status === 401 && sentToken && !_retried && await refresh(sentToken)) {
+      // Setup may return 401 for a wrong password even when the current session is valid.
+      if (response.status === 401 && path !== '/auth/2fa/setup' && sentToken && !_retried && await refresh(sentToken)) {
         return api(path, { method, body, idempotencyKey, pageInfo, _retried: true });
       }
       if (response.status === 401 && _retried && session.token === sentToken) expire();

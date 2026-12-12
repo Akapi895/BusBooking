@@ -54,7 +54,29 @@
         <section id="admin-account" class="admin-account" hidden>
           <form id="admin-profile-form" class="admin-panel"><h2>Thông tin tài khoản</h2><p class="form-error" role="alert" hidden></p><label>Email<input name="email" type="email" disabled></label><label>Họ tên<input name="fullName" maxlength="100" required></label><label>Số điện thoại<input name="phone" type="tel" maxlength="20" required></label><button class="primary">Lưu thông tin</button></form>
           <form id="admin-password-form" class="admin-panel"><h2>Đổi mật khẩu</h2><p class="hint">Đổi mật khẩu sẽ kết thúc các phiên cũ và yêu cầu đăng nhập lại.</p><p class="form-error" role="alert" hidden></p><label>Mật khẩu hiện tại<span class="pw-wrap"><input name="currentPassword" type="password" autocomplete="current-password" required><button type="button" class="pw-toggle" data-toggle-password aria-label="Hiện mật khẩu">Hiện</button></span></label><label>Mật khẩu mới<span class="pw-wrap"><input name="newPassword" type="password" autocomplete="new-password" maxlength="128" required><button type="button" class="pw-toggle" data-toggle-password aria-label="Hiện mật khẩu">Hiện</button></span></label><ul id="admin-password-rules" class="password-rules"><li data-rule="length">8–128 ký tự</li><li data-rule="uppercase">Ít nhất một chữ hoa A–Z</li><li data-rule="special">Ít nhất một ký tự đặc biệt</li></ul><button class="primary" disabled>Đổi mật khẩu</button></form>
-          <section class="admin-panel admin-totp"><h2>Ứng dụng xác thực TOTP</h2><p id="totp-status" role="status"></p><p class="hint">Dùng ứng dụng authenticator. Không chia sẻ secret; secret chỉ hiển thị trong lần thiết lập này.</p><button type="button" id="totp-setup" class="ghost">Thiết lập authenticator</button><div id="totp-secret" hidden><label>Secret<input id="totp-secret-value" readonly autocomplete="off"></label><label>Provisioning URI<input id="totp-uri" readonly autocomplete="off"></label></div><form id="totp-enable-form" hidden><p class="form-error" role="alert" hidden></p><label>Mã từ authenticator<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label><button class="primary">Xác minh và bật 2FA</button></form><form id="totp-disable-form" hidden><p class="form-error" role="alert" hidden></p><label>Mật khẩu hiện tại<span class="pw-wrap"><input name="currentPassword" type="password" autocomplete="current-password" required><button type="button" class="pw-toggle" data-toggle-password aria-label="Hiện mật khẩu">Hiện</button></span></label><label>Mã authenticator<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label><button class="ghost">Tắt 2FA</button></form></section>
+          <section class="admin-panel admin-totp" aria-labelledby="totp-title">
+            <h2 id="totp-title">Xác thực hai bước</h2>
+            <p id="totp-status" role="status"></p>
+            <form id="totp-setup-form">
+              <p class="form-error" role="alert" hidden></p>
+              <label>Mật khẩu hiện tại<input name="currentPassword" type="password" maxlength="128" autocomplete="current-password" required></label>
+              <label id="totp-current" hidden>Mã từ thiết bị hiện tại
+                <input id="totp-current-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" disabled>
+              </label>
+              <button id="totp-setup" class="primary">Thiết lập 2FA</button>
+            </form>
+            <div id="totp-secret" hidden>
+              <p class="hint">Thêm khóa vào ứng dụng xác thực rồi nhập mã trong 10 phút.</p>
+              <label>Khóa thiết lập<input id="totp-secret-value" readonly autocomplete="off"></label>
+              <label>Đường dẫn thiết lập<input id="totp-uri" readonly autocomplete="off"></label>
+            </div>
+            <form id="totp-enable-form" hidden>
+              <p class="form-error" role="alert" hidden></p>
+              <label>Mã từ thiết bị mới<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label>
+              <button class="primary">Xác nhận và đăng nhập lại</button>
+            </form>
+            <p class="hint">Nếu mất thiết bị, liên hệ người vận hành để khôi phục 2FA.</p>
+          </section>
         </section>
       </main>
     </div>

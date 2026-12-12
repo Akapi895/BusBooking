@@ -26,7 +26,7 @@ Nếu DB không có tài khoản `SUPER_ADMIN`, V31 chỉ bỏ vai trò. Route `
 
 - Không tài khoản nào được tăng quyền thực tế. Tài khoản cũ chỉ mất quyền đổi vai trò, vốn đã nằm ngoài phạm vi.
 - Phiên cũ bị thu hồi, nên người dùng phải đăng nhập lại dưới vai trò mới.
-- Cấp hoặc thu quyền `ADMIN` từ nay là thao tác SQL của vận hành. Thao tác này không đi qua ứng dụng nên không có trong audit, và cần quy trình ghi nhận riêng.
+- Người vận hành cấp hoặc thu quyền `ADMIN` qua [script SQL](../../../deploy/admin-account.sql). Script thu hồi phiên cũ và ghi audit theo mã yêu cầu trong cùng transaction.
 - Hai test kiểm chứng quyết định này:
   - test tích hợp: không thể chèn vai trò `SUPER_ADMIN` và không còn route đổi vai trò;
   - test bề mặt API: danh sách route không còn route đổi vai trò.

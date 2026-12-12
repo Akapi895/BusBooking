@@ -12,8 +12,8 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collections;
-import java.util.List;
 import java.util.regex.Pattern;
 
 // Built by SecurityConfig inside the security filter chain; not a bean, so the servlet container does not run it twice.
@@ -45,8 +45,12 @@ public final class JwtAuthenticationFilter extends OncePerRequestFilter {
                     var token = jwt.verify(bearer.group(1));
                     var principal = users.loadById(token.userId(), token.tokenVersion());
                     if (SecurityContextHolder.getContext().getAuthentication() == null) {
-                        var authentication = UsernamePasswordAuthenticationToken.authenticated(principal, null,
-                                List.of(new SimpleGrantedAuthority("ROLE_" + principal.role().name())));
+                        var authorities = new ArrayList<SimpleGrantedAuthority>();
+                        authorities.add(new SimpleGrantedAuthority("ROLE_" + principal.role().name()));
+                        if (principal.isAdmin()) {
+                            authorities.add(new SimpleGrantedAuthority(AuthenticatedPrincipal.ADMIN_WITH_2FA));
+                        }
+                        var authentication = UsernamePasswordAuthenticationToken.authenticated(principal, null, authorities);
                         authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                         var context = SecurityContextHolder.createEmptyContext();
                         context.setAuthentication(authentication);

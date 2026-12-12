@@ -29,7 +29,7 @@ Hệ thống tập trung giải quyết các vấn đề chính sau:
 |---|---|
 | **Khách** | Tìm kiếm/xem chuyến xe, xem địa điểm, đăng ký và xác minh email bằng OTP |
 | **USER** | Đăng nhập, cập nhật hồ sơ, đổi/đặt lại mật khẩu, giữ ghế và xác nhận đặt vé, xem lịch sử và hủy booking của mình |
-| **ADMIN** | Quản lý nhà xe, phương tiện, địa điểm, tuyến đường, chuyến xe, tra cứu booking và đánh dấu đã hoàn tiền |
+| **ADMIN** | Sau khi bật 2FA và đăng nhập lại, quản lý nhà xe, phương tiện, địa điểm, tuyến đường, chuyến xe, tra cứu booking và đánh dấu đã hoàn tiền |
 
 
 ## 3. Kiến trúc, công nghệ và tổ chức mã nguồn

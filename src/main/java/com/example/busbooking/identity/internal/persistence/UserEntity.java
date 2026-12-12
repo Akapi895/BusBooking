@@ -44,6 +44,12 @@ public class UserEntity {
     @Column(name = "token_version", nullable = false, insertable = false, updatable = false)
     private int tokenVersion;
 
+    @Column(name = "totp_enabled", nullable = false, insertable = false, updatable = false)
+    private boolean totpEnabled;
+
+    @Column(name = "totp_secret_encrypted", insertable = false, updatable = false)
+    private byte[] totpSecretEncrypted;
+
     protected UserEntity() { }
 
     public UserEntity(Long id, String fullName, String email, String passwordHash, String phone, RoleEntity role, UserStatus status, boolean emailVerified) {

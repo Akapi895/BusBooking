@@ -59,9 +59,20 @@ class AdminConsoleIntegrationTest {
     }
     @Test
     void onlyAdminCanReadEveryConsoleResourceAndTotpStatus() throws Exception {
-        for (String path : new String[]{"/api/admin/locations","/api/admin/operators","/api/admin/routes","/api/admin/vehicles","/api/admin/trips","/api/admin/bookings","/api/auth/2fa"}) {
+        String statusPath = "/api/auth/2fa";
+        mvc.perform(get(statusPath)).andExpect(status().isUnauthorized());
+        mvc.perform(get(statusPath).header("Authorization", bearer(userToken))).andExpect(status().isForbidden());
+        mvc.perform(get(statusPath).header("Authorization", bearer(adminToken)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
+        String[] paths = {"/api/admin/locations", "/api/admin/operators", "/api/admin/routes",
+                "/api/admin/vehicles", "/api/admin/trips", "/api/admin/bookings"};
+        for (String path : paths) {
             mvc.perform(get(path)).andExpect(status().isUnauthorized());
             mvc.perform(get(path).header("Authorization", bearer(userToken))).andExpect(status().isForbidden());
+            mvc.perform(get(path).header("Authorization", bearer(adminToken))).andExpect(status().isForbidden());
+        }
+        markFixtureEnrolled();
+        for (String path : paths) {
             mvc.perform(get(path).header("Authorization", bearer(adminToken))).andExpect(status().isOk());
         }
         // There is no role API: ADMIN finds no route, a USER is stopped by the /api/admin/** rule.
@@ -72,6 +83,7 @@ class AdminConsoleIntegrationTest {
     }
     @Test
     void adminPaginationHeadersMatchFilteredDataAndValidateBounds() throws Exception {
+        markFixtureEnrolled();
         for (int i=0;i<3;i++) bookings.create(user,trip,"Console Passenger","0901234567",1);
         mvc.perform(get("/api/admin/bookings").header("Authorization",bearer(adminToken)).param("userId",String.valueOf(user)).param("size","2"))
                 .andExpect(status().isOk()).andExpect(header().string("X-Total-Count","3"))
@@ -85,27 +97,31 @@ class AdminConsoleIntegrationTest {
     @Test
     void totpEnrollmentCannotReplaceAnActiveFactorWithoutProofAndRequiresTheVerifiedSecret() throws Exception {
         mvc.perform(get("/api/auth/2fa").header("Authorization",bearer(adminToken))).andExpect(jsonPath("$.enabled").value(false));
-        var setup=mvc.perform(post("/api/auth/2fa/setup").header("Authorization",bearer(adminToken)))
+        var setup = mvc.perform(post("/api/auth/2fa/setup").header("Authorization", bearer(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("currentPassword", PASSWORD))))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn();
-        String secret=json.readTree(setup.getResponse().getContentAsString()).get("secret").asString();
-        long step=Instant.now().getEpochSecond()/30;
-        String code=Rfc6238TotpProvider.generateCode(Rfc6238TotpProvider.decodeBase32(secret),step);
-        mvc.perform(post("/api/auth/2fa/enable").header("Authorization",bearer(adminToken)).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("code",code))))
+        String secret = json.readTree(setup.getResponse().getContentAsString()).get("secret").asString();
+        long step = Instant.now().getEpochSecond() / 30;
+        String code = Rfc6238TotpProvider.generateCode(Rfc6238TotpProvider.decodeBase32(secret), step);
+        mvc.perform(post("/api/auth/2fa/enable").header("Authorization", bearer(adminToken))
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("code",code))))
                 .andExpect(status().isNoContent());
-        byte[] before=totp.findByUserId(admin).orElseThrow().activeSecret();
-        mvc.perform(post("/api/auth/2fa/setup").header("Authorization",bearer(adminToken))).andExpect(status().isUnauthorized());
+
+        mvc.perform(get("/api/auth/2fa").header("Authorization", bearer(adminToken)))
+                .andExpect(status().isUnauthorized());
+        String enrolledToken = tokens.issue(admin, 1).value();
+        byte[] before = totp.findByUserId(admin).orElseThrow().activeSecret();
+        mvc.perform(post("/api/auth/2fa/setup").header("Authorization", bearer(enrolledToken))
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("currentPassword", PASSWORD))))
+                .andExpect(status().isBadRequest());
         assertThat(totp.findByUserId(admin).orElseThrow().activeSecret()).isEqualTo(before);
-        mvc.perform(get("/api/auth/2fa").header("Authorization",bearer(adminToken)))
+        mvc.perform(get("/api/auth/2fa").header("Authorization",bearer(enrolledToken)))
                 .andExpect(jsonPath("$.enabled").value(true)).andExpect(jsonPath("$.setupPending").value(false));
-        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("email",email,"password",PASSWORD))))
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsBytes(Map.of("email",email,"password",PASSWORD))))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.error").value("TOTP_REQUIRED"));
-        String next=Rfc6238TotpProvider.generateCode(Rfc6238TotpProvider.decodeBase32(secret),step+1);
-        mvc.perform(post("/api/auth/2fa/disable").header("Authorization",bearer(adminToken)).contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("code",next,"currentPassword",PASSWORD))))
-                .andExpect(status().isNoContent());
-        assertThat(totp.findByUserId(admin).orElseThrow().activeSecret()).isNull();
-        assertThat(totp.savePendingSecret(admin,null,null,new byte[]{1},Instant.now().plusSeconds(600))).isTrue();
-        assertThat(totp.enable(admin,new byte[]{2},step,Instant.now())).isFalse();
     }
+
     @Test
     void adminRefreshLogoutAndUserBookingLifecycleKeepTheirAuthorization() throws Exception {
         var login=mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("email",email,"password",PASSWORD))))
@@ -124,6 +140,11 @@ class AdminConsoleIntegrationTest {
         mvc.perform(post("/api/bookings/"+held.getId()+"/confirm").header("Authorization",bearer(userToken))).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CONFIRMED"));
         mvc.perform(delete("/api/bookings/"+held.getId()).header("Authorization",bearer(userToken))).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
     }
+    private void markFixtureEnrolled() {
+        sql.update("UPDATE users SET totp_enabled=TRUE, totp_secret_encrypted=? WHERE id=?", new byte[]{1}, admin);
+        adminToken = tokens.issue(admin, 1).value();
+    }
+
     private long account(String email,String role,String hash) { return sql.queryForObject("INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified) VALUES ('Console',?,?,'0901234567',(SELECT id FROM roles WHERE name=?),'ACTIVE',TRUE) RETURNING id",Long.class,email,hash,role); }
     private long location(String name) { return sql.queryForObject("INSERT INTO locations(name,province,address) VALUES (?,'Test','Address') RETURNING id",Long.class,name); }
     private String bearer(String value) { return "Bearer "+value; }

@@ -9,6 +9,7 @@ import com.example.busbooking.platform.api.ForbiddenOperationException;
 import com.example.busbooking.identity.internal.domain.InvalidCredentialsException;
 import com.example.busbooking.identity.internal.domain.InvalidVerificationCodeException;
 import com.example.busbooking.identity.internal.port.PasswordHasher;
+import com.example.busbooking.identity.internal.port.RefreshTokenRepository;
 import com.example.busbooking.identity.internal.domain.RoleName;
 import com.example.busbooking.identity.internal.port.TotpProvider;
 import com.example.busbooking.identity.internal.port.TotpRepository;
@@ -35,10 +36,12 @@ public class TotpService {
     private final PasswordHasher passwords;
     private final Clock clock;
     private final AuditRecorder audit;
+    private final RefreshTokenRepository refreshTokens;
 
     public TotpService(UserRepository users, TotpRepository repository, TotpProvider provider,
-                       PasswordHasher passwords, Clock clock, AuditRecorder audit) {
+                       PasswordHasher passwords, Clock clock, AuditRecorder audit, RefreshTokenRepository refreshTokens) {
         this.audit = audit;
+        this.refreshTokens = refreshTokens;
         this.users = users;
         this.repository = repository;
         this.provider = provider;
@@ -47,13 +50,13 @@ public class TotpService {
     }
 
     @Transactional
-    public SetupResult setup(Long userId, String currentPassword, String currentCode) {
-        User admin = requireAdmin(userId);
+    public SetupResult setup(Long userId, int tokenVersion, String currentPassword, String currentCode) {
+        User admin = requireAdmin(userId, tokenVersion);
+        requirePassword(admin, currentPassword);
         var state = repository.findByUserId(userId).orElseThrow(InvalidCredentialsException::new);
         byte[] active = state.activeSecret();
         Long authorizedStep = null;
         if (active != null) {
-            requirePassword(admin, currentPassword);
             authorizedStep = currentStep(userId, active, currentCode);
         }
         String secret = provider.generateSecret();
@@ -67,8 +70,8 @@ public class TotpService {
     }
 
     @Transactional
-    public void enable(Long userId, String code) {
-        requireAdmin(userId);
+    public void enable(Long userId, int tokenVersion, String code) {
+        requireAdmin(userId, tokenVersion);
         var now = clock.instant();
         var state = repository.findByUserId(userId)
                 .filter(s -> s.pendingSecret() != null && now.isBefore(s.pendingExpiresAt()))
@@ -79,24 +82,15 @@ public class TotpService {
         if (!repository.enable(userId, state.pendingSecret(), matchedStep, clock.instant())) {
             throw new InvalidVerificationCodeException();
         }
+        // V35 increments the token version in the same update that activates the factor.
+        refreshTokens.revokeAllForUser(userId, now);
         audit.record(AuditEvent.succeeded("auth.totp_enabled", "user", userId).by(userId));
     }
 
-    @Transactional
-    public void disable(Long userId, String currentPassword, String code) {
-        User admin = requireAdmin(userId);
-        requirePassword(admin, currentPassword);
-        byte[] active = repository.findByUserId(userId).map(TotpRepository.TotpState::activeSecret)
-                .orElseThrow(() -> new BusinessException("2FA is not enabled"));
-        if (!repository.disable(userId, active, currentStep(userId, active, code))) {
-            throw new InvalidVerificationCodeException();
-        }
-        audit.record(AuditEvent.succeeded("auth.totp_disabled", "user", userId).by(userId));
-    }
-
     /** An expired enrollment is not pending: it can no longer be confirmed. */
-    public Status status(Long userId) {
-        requireAdmin(userId);
+    @Transactional(readOnly = true)
+    public Status status(Long userId, int tokenVersion) {
+        validateAdmin(users.findById(userId).orElseThrow(InvalidCredentialsException::new), tokenVersion);
         var now = clock.instant();
         return repository.findByUserId(userId)
                 .map(s -> new Status(s.activeSecret() != null,
@@ -124,10 +118,14 @@ public class TotpService {
                 .orElseThrow(InvalidVerificationCodeException::new);
     }
 
-    private User requireAdmin(Long userId) {
+    private User requireAdmin(Long userId, int tokenVersion) {
         if (userId == null || userId <= 0) { throw new InvalidCredentialsException(); }
-        User user = users.findById(userId).orElseThrow(InvalidCredentialsException::new);
-        if (user.getStatus() != UserStatus.ACTIVE || !user.isEmailVerified() || user.getRole() == null) {
+        return validateAdmin(users.lockForUpdate(userId).orElseThrow(InvalidCredentialsException::new), tokenVersion);
+    }
+
+    private User validateAdmin(User user, int tokenVersion) {
+        if (user.getStatus() != UserStatus.ACTIVE || !user.isEmailVerified() || user.getRole() == null
+                || user.getTokenVersion() != tokenVersion) {
             throw new InvalidCredentialsException();
         }
         RoleName role = user.getRole().getName();

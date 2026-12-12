@@ -13,5 +13,4 @@ public interface TotpRepository {
 
     boolean enable(Long userId, byte[] pendingSecret, long matchedStep, Instant now);
     boolean recordUsedStep(Long userId, byte[] activeSecret, long step);
-    boolean disable(Long userId, byte[] activeSecret, long step);
 }

@@ -8,6 +8,7 @@ public class AuthRateLimitProperties {
 
     // Internal quota key: counts login attempts per account, not per client address.
     public static final String LOGIN_ACCOUNT = "/api/auth/login:account";
+    public static final String TOTP_ACCOUNT = "/api/auth/2fa:account";
 
     private Backend backend = Backend.LOCAL;
     private String redisPrefix = "busbooking:auth-rate:v1";
@@ -43,7 +44,7 @@ public class AuthRateLimitProperties {
             case "/api/auth/register" -> registerLimit;
             case "/api/auth/login" -> loginLimit;
             case "/api/auth/refresh" -> verifyLimit;
-            case LOGIN_ACCOUNT -> loginAccountLimit;
+            case LOGIN_ACCOUNT, TOTP_ACCOUNT -> loginAccountLimit;
             case "/api/auth/forgot-password" -> resendLimit;
             case "/api/auth/reset-password" -> verifyLimit;
             case "/api/auth/verify-email" -> verifyLimit;

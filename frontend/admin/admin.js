@@ -142,7 +142,11 @@
     } catch (error) { if (request === generation) status(message(error), true); }
   }
   async function navigate() {
-    const next = window.location.hash.slice(1) || 'overview';
+    const canManage = me?.twoFactorEnabled === true;
+    const next = canManage ? window.location.hash.slice(1) || 'overview' : 'account';
+    document.querySelectorAll('[data-admin-view]').forEach((link) => {
+      link.hidden = !canManage && link.dataset.adminView !== 'account';
+    });
     view = resources[next] || ['overview', 'account'].includes(next) ? next : 'overview';
     generation++; page = 0; filters = {};
     for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
@@ -234,13 +238,19 @@
       const [profile, totp] = await Promise.all([api('/users/me'), api('/auth/2fa')]);
       if (request !== generation) return;
       for (const name of ['email', 'fullName', 'phone']) $('#admin-profile-form').elements.namedItem(name).value = profile[name] ?? '';
-      me = profile; $('#admin-who').textContent = me.fullName;
-      $('#totp-status').textContent = totp.enabled ? '2FA đang bật' : totp.setupPending ? 'Có thiết lập đang chờ xác minh. Bạn có thể tạo secret mới nếu không còn secret cũ.' : '2FA chưa bật';
-      $('#totp-setup').hidden = totp.enabled; $('#totp-enable-form').hidden = totp.enabled || !totp.setupPending; $('#totp-disable-form').hidden = !totp.enabled;
+      me = { ...me, ...profile }; $('#admin-who').textContent = me.fullName;
+      $('#totp-status').textContent = totp.setupPending
+        ? 'Đang chờ xác nhận mã từ thiết bị mới.'
+        : totp.enabled ? '2FA đang bật' : 'Cần bật 2FA và đăng nhập lại để sử dụng quyền quản trị.';
+      $('#totp-current').hidden = !totp.enabled;
+      $('#totp-current-code').required = totp.enabled;
+      $('#totp-current-code').disabled = !totp.enabled;
+      $('#totp-setup').textContent = totp.enabled ? 'Thay thiết bị xác thực' : 'Thiết lập 2FA';
+      $('#totp-enable-form').hidden = !totp.setupPending;
       status();
     } catch (error) { if (request === generation) status(message(error), true); }
   }
-  $('#admin-profile-form').addEventListener('submit', (event) => { event.preventDefault(); void submit(event.currentTarget, async (data) => { me = await api('/users/me', { method: 'PUT', body: data }); $('#admin-who').textContent = me.fullName; notify('Đã cập nhật tài khoản.'); }); });
+  $('#admin-profile-form').addEventListener('submit', (event) => { event.preventDefault(); void submit(event.currentTarget, async (data) => { me = { ...me, ...await api('/users/me', { method: 'PUT', body: data }) }; $('#admin-who').textContent = me.fullName; notify('Đã cập nhật tài khoản.'); }); });
   function updatePassword() {
     const form = $('#admin-password-form'), value = form.elements.namedItem('newPassword').value;
     for (const [name, valid] of Object.entries(passwordChecks(value))) $('#admin-password-rules [data-rule="' + name + '"]').classList.toggle('met', valid);
@@ -258,19 +268,39 @@
     const reveal = input.type === 'password'; input.type = reveal ? 'text' : 'password'; button.textContent = reveal ? 'Ẩn' : 'Hiện';
     button.setAttribute('aria-label', reveal ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'); button.setAttribute('aria-pressed', reveal); input.focus(); input.setSelectionRange(...selection);
   }));
-  function clearSecret() { $('#totp-secret').hidden = true; $('#totp-secret-value').value = ''; $('#totp-uri').value = ''; }
-  $('#totp-setup').addEventListener('click', async (event) => {
-    const button = event.currentTarget; button.disabled = true;
-    try {
-      const setup = await api('/auth/2fa/setup', { method: 'POST' });
-      $('#totp-secret-value').value = setup.secret; $('#totp-uri').value = setup.otpauthUri; $('#totp-secret').hidden = false; $('#totp-enable-form').hidden = false;
-      $('#totp-status').textContent = 'Chờ mã xác minh từ authenticator';
-    } catch (error) { notify(message(error), true); }
-    finally { button.disabled = false; }
+  function clearSecret() {
+    $('#totp-secret').hidden = true;
+    $('#totp-secret-value').value = '';
+    $('#totp-uri').value = '';
+    $('#totp-setup-form').reset();
+    $('#totp-enable-form').reset();
+  }
+
+  $('#totp-setup-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const request = generation;
+    void submit(form, async (data) => {
+      const setup = await api('/auth/2fa/setup', { method: 'POST', body: data });
+      form.reset();
+      if (request !== generation || view !== 'account') return;
+      $('#totp-secret-value').value = setup.secret;
+      $('#totp-uri').value = setup.otpauthUri;
+      $('#totp-secret').hidden = false;
+      $('#totp-enable-form').hidden = false;
+      $('#totp-status').textContent = 'Đang chờ xác nhận mã từ thiết bị mới.';
+      $('#totp-enable-form [name="code"]').focus();
+    });
   });
-  for (const action of ['enable', 'disable']) $('#totp-' + action + '-form').addEventListener('submit', (event) => {
-    event.preventDefault(); const form = event.currentTarget;
-    void submit(form, async (data) => { await api('/auth/2fa/' + action, { method: 'POST', body: data }); form.reset(); clearSecret(); await loadAccount(); notify(action === 'enable' ? 'Đã bật 2FA.' : 'Đã tắt 2FA.'); });
+
+  $('#totp-enable-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    void submit(event.currentTarget, async (data) => {
+      await api('/auth/2fa/enable', { method: 'POST', body: data });
+      clearSecret();
+      client.setSession(null);
+      window.location.replace('/?login=1&totp=enabled');
+    });
   });
   $('#admin-menu').addEventListener('click', () => { const open = $('#admin-sidebar').classList.toggle('open'); $('#admin-menu').setAttribute('aria-expanded', open); });
   $('#overview-refresh').addEventListener('click', () => { void overview(); });

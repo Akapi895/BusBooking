@@ -75,11 +75,13 @@ class AdminManagementIntegrationTest {
         jdbc.update("DELETE FROM users WHERE id IN (?, ?, ?, ?)", user, otherUser, admin, secondAdmin);
     }
 
+    // The test signs tokens directly, as if these administrators already completed 2FA.
     Long insertUser(String role, String name) {
         return jdbc.queryForObject("""
-            INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified)
-            VALUES ('Test', ?, 'test-hash', '0901234567', (SELECT id FROM roles WHERE name = ?), 'ACTIVE', true) RETURNING id
-            """, Long.class, name + suffix + "@admin-test.test", role);
+            INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified,totp_enabled,totp_secret_encrypted)
+            VALUES ('Test', ?, 'test-hash', '0901234567', (SELECT id FROM roles WHERE name = ?), 'ACTIVE', true, ?, ?) RETURNING id
+            """, Long.class, name + suffix + "@admin-test.test", role, role.equals("ADMIN"),
+                role.equals("ADMIN") ? new byte[]{1} : null);
     }
 
     Long insertVehicle(int capacity) {

@@ -59,13 +59,4 @@ public class TotpRepositoryAdapter implements TotpRepository {
                 """, step, userId, activeSecret, step) == 1;
     }
 
-    @Override
-    public boolean disable(Long userId, byte[] activeSecret, long step) {
-        return jdbc.update("""
-                UPDATE users SET totp_secret_encrypted = NULL, totp_enabled = FALSE, totp_last_step = NULL,
-                                 totp_pending_secret_encrypted = NULL, totp_pending_expires_at = NULL
-                WHERE id = ? AND totp_enabled AND totp_secret_encrypted = ?
-                  AND (totp_last_step IS NULL OR totp_last_step < ?)
-                """, userId, activeSecret, step) == 1;
-    }
 }

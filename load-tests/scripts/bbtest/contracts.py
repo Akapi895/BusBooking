@@ -7,7 +7,7 @@ ENDPOINTS = {
     ("GET", "/api/users/me/bookings"), ("GET", "/api/users/me"), ("PUT", "/api/users/me"),
     ("GET", "/api/auth/2fa"), ("GET", "/api/auth/me"), ("PUT", "/api/users/me/password"),
     *(("POST", "/api/auth/" + action) for action in
-      ("register", "login", "verify-email", "resend-verification", "forgot-password", "reset-password", "logout", "refresh", "2fa/setup", "2fa/enable", "2fa/disable")),
+      ("register", "login", "verify-email", "resend-verification", "forgot-password", "reset-password", "logout", "refresh", "2fa/setup", "2fa/enable")),
     *((method, "/api/admin/" + resource + suffix)
       for resource in ("operators", "locations", "vehicles", "routes")
       for method, suffix in (("GET", ""), ("POST", ""), ("PUT", "/{id}"))),

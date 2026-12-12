@@ -147,19 +147,19 @@ class JwtAuthIntegrationTest {
         String token = verifiedToken();
         long id = jwt.verify(token).userId();
         jdbc.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'ADMIN') WHERE id = ?", id);
-        var enrollment = totp.setup(id, null, null);
-        totp.enable(id, totpCode(enrollment.secret(), 0));
+        var enrollment = totp.setup(id, 0, login().password(), null);
+        totp.enable(id, 0, totpCode(enrollment.secret(), 0));
 
-        assertThatThrownBy(() -> totp.setup(id, null, null)).isInstanceOf(InvalidCredentialsException.class);
+        assertThatThrownBy(() -> totp.setup(id, 1, null, null)).isInstanceOf(InvalidCredentialsException.class);
         byte[] active = jdbc.queryForObject("SELECT totp_secret_encrypted FROM users WHERE id = ?", byte[].class, id);
-        var replacement = totp.setup(id, login().password(), totpCode(enrollment.secret(), 1));
+        var replacement = totp.setup(id, 1, login().password(), totpCode(enrollment.secret(), 1));
 
         assertThat(jdbc.queryForObject("SELECT totp_enabled FROM users WHERE id = ?", Boolean.class, id)).isTrue();
         assertThat(jdbc.queryForObject("SELECT totp_secret_encrypted FROM users WHERE id = ?", byte[].class, id))
                 .containsExactly(active);
         assertThatThrownBy(() -> auth.login(login()))
                 .isInstanceOf(com.example.busbooking.identity.internal.domain.TotpRequiredException.class);
-        totp.enable(id, totpCode(replacement.secret(), 0));
+        totp.enable(id, 1, totpCode(replacement.secret(), 0));
         assertThat(jdbc.queryForObject("SELECT totp_pending_secret_encrypted IS NULL FROM users WHERE id = ?",
                 Boolean.class, id)).isTrue();
         assertThat(auth.login(new LoginCommand(EMAIL, login().password(), totpCode(replacement.secret(), 1))).token())

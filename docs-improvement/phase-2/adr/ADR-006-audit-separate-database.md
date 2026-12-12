@@ -34,7 +34,7 @@ Một logger ghi file rời rạc không đáp ứng được cả ba.
 
 | Module | Sự kiện |
 |---|---|
-| identity | `auth.login` (thành công hoặc bị từ chối kèm lý do), `auth.token_refreshed` (gồm cả phát hiện dùng lại), `auth.logout`, `auth.password_changed`, `auth.password_reset`, `auth.totp_setup`, `auth.totp_enabled`, `auth.totp_disabled` |
+| identity | `auth.login` (thành công hoặc bị từ chối kèm lý do), `auth.token_refreshed` (gồm cả phát hiện dùng lại), `auth.logout`, `auth.password_changed`, `auth.password_reset`, `auth.totp_setup`, `auth.totp_enabled` |
 | core | `booking.cancelled_by_admin`, `booking.refunded` |
 | workflows | `trip.created`, `trip.updated`, `trip.cancelled`, `trip.cancellation_notice` (FAILED nếu thiếu tuyến hoặc email, đối soát theo booking ID và trip ID. Khoản hoàn tiền vẫn ở trạng thái chờ) |
 | catalogue | `route.updated`, `vehicle.updated`, `operator.updated` |
@@ -43,6 +43,6 @@ Một logger ghi file rời rạc không đáp ứng được cả ba.
 ## Hệ quả
 
 - Thao tác được audit không thể thành công nếu không lưu được sự kiện của nó. Sự kiện từ chối vẫn được lưu khi request rollback.
-- Lịch sử kiểm toán tách khỏi DB ứng dụng và chỉ ghi thêm. Thao tác vận hành ngoài ứng dụng (cấp hoặc thu quyền ADMIN bằng SQL) không có trong nhật ký này.
+- Lịch sử kiểm toán tách khỏi DB ứng dụng và chỉ ghi thêm. Script vận hành cấp quyền, thu quyền và khôi phục 2FA ghi vào hàng đợi audit cùng giao dịch.
 - Chưa có: API tra cứu cho người kiểm toán, job dọn bản ghi quá 90 ngày, audit cho thao tác tạo mới danh mục.
 - Profile `dev` và `test` dùng chính DB ứng dụng làm DB audit, với bảng và lịch sử Flyway riêng. Môi trường khác bắt buộc cấu hình DB audit riêng.

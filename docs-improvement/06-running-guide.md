@@ -120,7 +120,7 @@ Nginx khi đó nghe cổng 443, cổng 80 chỉ chuyển hướng sang HTTPS, v�
 4. Frontend gọi `/api` trên cùng origin để trình duyệt giữ refresh cookie `Secure`. Trong `render.yaml`, đặt `CORS_ALLOWED_ORIGINS` của backend thành origin của frontend và trỏ rule rewrite `/api/*` về đúng URL backend. Triển khai frontend và backend từ cùng bản phát hành. Người dùng có phiên cũ trong `sessionStorage` cần đăng nhập lại một lần.
 5. **Dữ liệu:** `render.yaml` đặt `SPRING_FLYWAY_LOCATIONS` để Flyway nạp danh mục và chuyến mẫu (`src/main/resources/db/catalogue/R__demo_catalogue.sql`, từ 14 ngày trước tới 60 ngày sau ngày chạy), không có tài khoản hay vé. Flyway chỉ chạy lại file khi nội dung file đổi.
 6. **Audit DB:** tạo một database PostgreSQL thứ hai, một tài khoản chủ (cho `AUDIT_DB_MIGRATION_*`) và một tài khoản chỉ có `INSERT`/`SELECT` trên bảng (cho `AUDIT_DB_USERNAME`/`AUDIT_DB_PASSWORD`), rồi nhập các biến này trong `render.yaml`.
-7. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Đăng ký và xác minh email một tài khoản qua giao diện, rồi cấp quyền trực tiếp trên database: `UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'ADMIN'), token_version = token_version + 1 WHERE email = '<email>';` (tăng `token_version` để phiên cũ phải đăng nhập lại). Thao tác này không đi qua ứng dụng nên không có trong nhật ký kiểm toán; hãy ghi nhận riêng.
+7. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Dùng quy trình [cấp quyền và khôi phục 2FA](#69-quản-trị-tài-khoản-admin) sau khi backend đã áp dụng migration V35.
 
 Giới hạn trên gói tài nguyên miễn phí:
 
@@ -291,7 +291,7 @@ Baseline hiệu năng GET Trip / POST Booking Pha 1 trên Kaggle CPU, script Loc
 | Hiện tượng | Kiểm tra / xử lý |
 |---|---|
 | `Connection refused` PostgreSQL | `docker compose ps` hoặc `docker ps`; kiểm tra đúng **cổng host**, database, user, password và network |
-| Flyway checksum mismatch / missing table | Đối chiếu migration V1–V34 (và `R__demo_catalogue.sql`, `R__dev_seed_data.sql` khi bật dữ liệu demo) với lịch sử DB; DB audit đối chiếu `db/audit` với bảng `flyway_audit_history`. |
+| Flyway checksum mismatch / missing table | Đối chiếu migration V1–V35 (và `R__demo_catalogue.sql`, `R__dev_seed_data.sql` khi bật dữ liệu demo) với lịch sử DB; DB audit đối chiếu `db/audit` với bảng `flyway_audit_history`. |
 | Backend không lên vì thiếu audit DB | Ngoài profile `dev`/`test` phải đặt `AUDIT_DB_URL`, `AUDIT_DB_USERNAME`, `AUDIT_DB_PASSWORD`. Với Compose, kiểm tra `audit-db` đã healthy. |
 | PostgreSQL từ chối múi giờ `Asia/Saigon` | Đặt JVM option `-Duser.timezone=Asia/Ho_Chi_Minh` khi chạy từ IDE hoặc JAR trực tiếp. |
 | Backend không lên vì JWT/OTP secret | Kiểm tra ba secret Base64 độc lập. JWT và HMAC OTP cần ít nhất 32 byte, còn khóa mã hóa hàng đợi email (`OTP_OUTBOX_SECRET`) cần đúng 32 byte sau giải mã. |
@@ -314,3 +314,28 @@ Chạy riêng bằng lệnh dưới đây, hoặc chạy `.\mvnw.cmd -B verify` 
 
 Dùng PostgreSQL 16 dành riêng cho kiểm thử (container `busbooking-test-db` ở mục 6.7 là đủ). Tài khoản `TEST_DB_USERNAME` cần quyền CREATEDB để suite tạo và dọn các DB kiểm thử riêng trong cùng cụm.
 Suite kiểm tra cài schema trên DB trống, nâng cấp dữ liệu V16 lên bản mới nhất, điền `trips.seat_capacity` đúng khi xe đã bị giảm sức chứa (V32), và xác nhận chạy lại migration không làm mất dữ liệu.
+
+## 6.9. Quản trị tài khoản ADMIN
+
+Người vận hành chạy [deploy/admin-account.sql](../deploy/admin-account.sql) trên **DB ứng dụng** bằng tài khoản DB có quyền cập nhật người dùng, thu hồi refresh token và ghi sự kiện audit. Các ví dụ dùng cấu hình kết nối PostgreSQL tên `busbooking-prod`. Dùng kết nối trực tiếp và cơ chế lưu thông tin đăng nhập của PostgreSQL.
+
+### Cấp và thu quyền
+
+1. Yêu cầu người nhận quyền đăng ký tài khoản `USER` và xác minh email. Xác minh người nhận quyền và ghi một mã yêu cầu trong hệ thống vận hành.
+2. Chạy lệnh dưới đây từ thư mục gốc của dự án. Dùng `revoke` thay cho `grant` khi cần thu quyền.
+3. Quản trị viên đăng nhập lại, vào **Quản trị → Tài khoản & bảo mật** và nhập mật khẩu hiện tại. Thêm khóa vào ứng dụng xác thực, xác nhận bằng mã 6 số, rồi đăng nhập lại bằng mật khẩu và mã mới. API quản trị trả `403` trước khi xác nhận 2FA.
+
+```powershell
+psql -X "service=busbooking-prod" --set=action=grant --set=account_email=operator@example.com --set=change_ref=OPS-123 --file=deploy/admin-account.sql
+```
+
+### Thay hoặc khôi phục thiết bị xác thực
+
+- **Còn thiết bị cũ:** đăng nhập rồi chọn **Thay thiết bị xác thực**. Cung cấp mật khẩu và mã chưa dùng từ thiết bị cũ. Thiết bị cũ vẫn hoạt động cho đến khi xác nhận mã trên thiết bị mới. Xác nhận thay thiết bị sẽ thu hồi phiên cũ.
+- **Mất thiết bị:** người vận hành xác minh danh tính qua kênh đã biết, xác nhận tài khoản đã nằm trong quyền kiểm soát của chủ sở hữu và thực hiện đổi mật khẩu nếu nghi ngờ lộ thông tin đăng nhập. Sau đó chạy lệnh `recover` và thông báo cho chủ tài khoản qua kênh đã xác minh. Chủ tài khoản đăng nhập lại và thiết lập 2FA trên thiết bị mới. Khôi phục giữ vai trò `ADMIN`, xóa yếu tố cũ và thu hồi phiên. API quản trị tiếp tục bị khóa đến khi hoàn tất thiết lập và đăng nhập lại.
+
+```powershell
+psql -X "service=busbooking-prod" --set=action=recover --set=account_email=operator@example.com --set=change_ref=OPS-124 --file=deploy/admin-account.sql
+```
+
+Mỗi thao tác cập nhật tài khoản và ghi audit trong cùng transaction. Audit có ID tài khoản, role PostgreSQL của người vận hành và mã yêu cầu. Migration V35 thu hồi phiên quản trị cũ một lần khi nâng cấp.

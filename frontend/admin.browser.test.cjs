@@ -7,7 +7,7 @@ const { join } = require('node:path');
 let chromium;
 try { ({ chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')); } catch { /* Optional test tool. */ }
 const options = { timeout: 60000, skip: !chromium && 'Set PLAYWRIGHT_MODULE to run Chrome checks' };
-async function setup(t, role = 'ADMIN', initial = 'admin.html') {
+async function setup(t, role = 'ADMIN', initial = 'admin.html', enrolled = true) {
   const allowed = ['index.html','admin.html','app.js','config.js','style.css','favicon.svg','shared/ui.js','shared/api.js','admin/admin.js','admin/resources.js','admin/admin.css'];
   const server = createServer(async (req,res) => {
     const rawPath = new URL(req.url, 'http://localhost').pathname.slice(1) || 'index.html';
@@ -29,7 +29,7 @@ async function setup(t, role = 'ADMIN', initial = 'admin.html') {
   await page.route('https://fonts.gstatic.com/**',r => r.fulfill({status:200,body:''}));
   await page.route('**/favicon.ico',r => r.fulfill({status:204}));
   const state = {
-    requests:[], refreshes:0, expired:false, refreshFails:false, fail:null, totp:{enabled:false,setupPending:false},
+    requests:[], refreshes:0, expired:false, refreshFails:false, fail:null, totp:{enabled:enrolled,setupPending:false},
     locations:[{id:1,name:'Hà Nội',province:'Hà Nội',address:'Bến A'},{id:2,name:'Hải Phòng',province:'Hải Phòng',address:'Bến B'}],
     operators:[{id:1,name:'Nhà xe A',address:'Bến A',phone:'0901234567',email:'operator@example.com',status:'ACTIVE'}],
     routes:[{id:1,origin:{id:1,name:'Hà Nội'},destination:{id:2,name:'Hải Phòng'},estimatedDurationMinutes:120,status:'ACTIVE'}],
@@ -54,14 +54,21 @@ async function setup(t, role = 'ADMIN', initial = 'admin.html') {
     if (state.expired && r) { error(401,'Access expired','UNAUTHORIZED');return send(); }
     if (path==='/api/auth/login') { const data=request.postDataJSON(); r=data.email.startsWith('admin')?'ADMIN':'USER';body={token:'access-'+r};return send(); }
     if (path==='/api/auth/logout') { code=204; return send(); }
-    if (path.startsWith('/api/admin/') && r!=='ADMIN') {error(r?403:401,'Forbidden','FORBIDDEN');return send();}
+    if (path.startsWith('/api/admin/') && (r!=='ADMIN' || !state.totp.enabled)) {error(r?403:401,'Forbidden','FORBIDDEN');return send();}
     if (path.startsWith('/api/auth/2fa') && r!=='ADMIN') {error(r?403:401,'Forbidden','FORBIDDEN');return send();}
-    if (path==='/api/auth/me'||path==='/api/users/me') { if(!r)error(401,'Unauthenticated','UNAUTHORIZED');else body={id:1,role:r,fullName:r==='ADMIN'?'Quản trị kiểm thử':'Người dùng kiểm thử',email:r.toLowerCase()+'@example.com',phone:'0901234567',...(method==='PUT'?request.postDataJSON():{})}; }
+    if (path==='/api/auth/me'||path==='/api/users/me') { if(!r)error(401,'Unauthenticated','UNAUTHORIZED');else body={id:1,role:r,fullName:r==='ADMIN'?'Quản trị kiểm thử':'Người dùng kiểm thử',email:r.toLowerCase()+'@example.com',phone:'0901234567',twoFactorEnabled:r==='ADMIN' && state.totp.enabled,...(method==='PUT'?request.postDataJSON():{})}; }
     else if (path==='/api/users/me/password') code=204;
     else if (path==='/api/auth/2fa') body=state.totp;
-    else if (path==='/api/auth/2fa/setup') { state.totp.setupPending=true;body={secret:'ISOLATEDFIXTURE',otpauthUri:'otpauth://totp/fixture?secret=ISOLATEDFIXTURE'}; }
+    else if (path==='/api/auth/2fa/setup') {
+      const proof = request.postDataJSON();
+      if (proof?.currentPassword !== 'TestPassword2026!') error(401,'Authentication is required','UNAUTHORIZED');
+      else if (state.totp.enabled && proof.code !== '654321') error(400,'Invalid verification code','INVALID_VERIFICATION_CODE');
+      else {
+        state.totp.setupPending = true;
+        body = {secret:'ISOLATEDFIXTURE',otpauthUri:'otpauth://totp/fixture?secret=ISOLATEDFIXTURE'};
+      }
+    }
     else if (path==='/api/auth/2fa/enable') { state.totp={enabled:true,setupPending:false};code=204; }
-    else if (path==='/api/auth/2fa/disable') { state.totp={enabled:false,setupPending:false};code=204; }
     else if(path==='/api/locations') body=state.locations;
     else if(path==='/api/trips') body=paged(state.trips);
     else if(path==='/api/users/me/bookings') body=paged([]);
@@ -141,17 +148,47 @@ test('admin browser: booking pagination, details, cancellation and manual refund
   await page.locator('#admin-filters [name="status"]').selectOption('CONFIRMED');await page.locator('#admin-filters button.primary').click();await page.getByRole('button',{name:'Hủy vé',exact:true}).first().click();await page.locator('#admin-confirm-form button.primary').click();await page.locator('#admin-confirm-dialog').waitFor({state:'hidden'});assert.equal(state.bookings[1].status,'CANCELLED');
   await navigate(page,'trips');await page.getByRole('button',{name:'Hủy chuyến'}).click();await page.locator('#admin-confirm-form button.primary').click();await page.locator('#admin-confirm-dialog').waitFor({state:'hidden'});assert.equal(state.trips[0].status,'CANCELLED');
 });
-test('admin browser: account, password editing, TOTP and responsive navigation',options,async t=>{
+test('admin browser: account, password editing and responsive navigation',options,async t=>{
   const {page,state}=await setup(t);await navigate(page,'account');
   // The account data arrives after navigation; filling earlier would be overwritten by it.
   await page.waitForFunction(()=>document.querySelector('#admin-profile-form [name="email"]').value!=='');
   await page.locator('#admin-profile-form [name="fullName"]').fill('Quản trị cập nhật');await page.locator('#admin-profile-form button.primary').click();await page.waitForFunction(()=>document.querySelector('#admin-who').textContent==='Quản trị cập nhật');
   const password=page.locator('#admin-password-form [name="newPassword"]');await password.fill('short');assert.equal(await page.locator('#admin-password-form button.primary').isDisabled(),true);await password.fill('AdminStrong2026!');assert.equal(await page.locator('#admin-password-form button.primary').isDisabled(),false);
   await password.press(process.platform==='darwin'?'Meta+A':'Control+A');await password.press('Backspace');assert.equal(await password.inputValue(),'');
-  await page.locator('#totp-setup').click();await page.locator('#totp-secret').waitFor({state:'visible'});await page.locator('#totp-enable-form [name="code"]').fill('123456');await page.locator('#totp-enable-form button.primary').click();await page.waitForFunction(()=>document.querySelector('#totp-status').textContent==='2FA đang bật');assert.equal(state.totp.enabled,true);assert.equal(await page.locator('#totp-secret-value').inputValue(),'');
   for(const width of [320,390,768,1280]){await page.setViewportSize({width,height:850});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'No document overflow at '+width);}
   await page.setViewportSize({width:390,height:850});await page.locator('#admin-menu').click();await page.locator('[data-admin-view="vehicles"]').click();await page.locator('#admin-table tbody tr').first().waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });
+test('admin browser: enrollment gates all console resources and requires a fresh login',options,async t=>{
+  const { page, state } = await setup(t, 'ADMIN', 'admin.html#vehicles', false);
+  await page.locator('#admin-account').waitFor({state:'visible'});
+  assert.equal(await page.locator('[data-admin-view="vehicles"]').isVisible(), false);
+  assert.equal(state.requests.some(r => r.path.startsWith('/api/admin/')), false);
+  const password = page.locator('#totp-setup-form [name="currentPassword"]');
+  await password.fill('incorrect');
+  await page.locator('#totp-setup').click();
+  await page.locator('#totp-setup-form .form-error').waitFor({state:'visible'});
+  assert.equal(state.refreshes, 0);
+  await password.fill('TestPassword2026!');
+  await page.locator('#totp-setup').click();
+  await page.locator('#totp-secret').waitFor({state:'visible'});
+  await page.locator('#totp-enable-form [name="code"]').fill('123456');
+  await page.locator('#totp-enable-form button.primary').click();
+  await page.waitForURL('**/?login=1&totp=enabled');
+  assert.equal(state.totp.enabled, true);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem('token')), null);
+});
+
+test('admin browser: switching an active authenticator asks for the current code',options,async t=>{
+  const { page, state } = await setup(t, 'ADMIN', 'admin.html#account');
+  await page.locator('#totp-current').waitFor({state:'visible'});
+  await page.locator('#totp-setup-form [name="currentPassword"]').fill('TestPassword2026!');
+  await page.locator('#totp-current-code').fill('654321');
+  await page.locator('#totp-setup').click();
+  await page.locator('#totp-secret').waitFor({state:'visible'});
+  assert.equal(state.totp.enabled, true);
+  assert.equal(state.totp.setupPending, true);
+});
+
 test('admin browser: refresh after reload and session expiration share the user client',options,async t=>{
   const {page,state}=await setup(t);state.expired=true;await page.reload();await page.locator('#overview-cards .admin-card').first().waitFor();assert.equal(state.refreshes,1);assert.equal(await page.evaluate(()=>sessionStorage.getItem('token')),'access-ADMIN-rotated');
   state.expired=true;state.refreshFails=true;await page.reload();await page.waitForURL('**/?login=1');assert.equal(await page.evaluate(()=>sessionStorage.getItem('token')),null);

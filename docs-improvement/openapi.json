@@ -1177,16 +1177,17 @@
           "Authentication"
         ],
         "summary": "Start TOTP enrollment for an administrator",
-        "description": "Initial setup can omit the body. Replacing an active factor requires the current password and TOTP code. The new factor takes effect only after confirmation within 10 minutes.",
+        "description": "Requires the current password. Replacing an active factor also requires its TOTP code. Confirm the new code within 10 minutes.",
         "operationId": "setupTotp",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TotpDisableRequest"
+                "$ref": "#/components/schemas/TotpSetupRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "400": {
@@ -1249,75 +1250,6 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/TotpEnableRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "400": {
-            "description": "Invalid request or verification code",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication failed",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Request limit or resend cooldown",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal error",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "204": {
-            "description": "No Content"
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ]
-      }
-    },
-    "/api/auth/2fa/disable": {
-      "post": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Disable TOTP 2FA for an ADMIN account",
-        "operationId": "disableTotp",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TotpDisableRequest"
               }
             }
           },
@@ -3194,28 +3126,6 @@
           "password"
         ]
       },
-      "TotpDisableRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "currentPassword": {
-            "type": "string",
-            "format": "password",
-            "maxLength": 128,
-            "minLength": 1,
-            "writeOnly": true
-          },
-          "code": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "[0-9]{6}"
-          }
-        },
-        "required": [
-          "code",
-          "currentPassword"
-        ]
-      },
       "TotpEnableRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -3382,6 +3292,9 @@
           },
           "emailVerified": {
             "type": "boolean"
+          },
+          "twoFactorEnabled": {
+            "type": "boolean"
           }
         }
       },
@@ -3409,6 +3322,27 @@
             "type": "boolean"
           }
         }
+      },
+      "TotpSetupRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 128,
+            "minLength": 1,
+            "writeOnly": true
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[0-9]{6}"
+          }
+        },
+        "required": [
+          "currentPassword"
+        ]
       }
     },
     "securitySchemes": {

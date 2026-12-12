@@ -153,12 +153,14 @@ class CoreCatalogWorkflowIntegrationTest {
     private Long id(String json) { return ((Number) JsonPath.read(json, "$.id")).longValue(); }
     private String token(Long id) { return "Bearer " + jwt.issue(id).value(); }
 
+    // The test signs tokens directly, as if these administrators already completed 2FA.
     private Long insertUser(String role, String prefix) {
         return jdbc.queryForObject("""
-                INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified)
+                INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified,totp_enabled,totp_secret_encrypted)
                 VALUES ('Test', ?, 'test-hash', '0901234567',
-                        (SELECT id FROM roles WHERE name = ?), 'ACTIVE', true) RETURNING id
-                """, Long.class, prefix + suffix + "@catalog-test.test", role);
+                        (SELECT id FROM roles WHERE name = ?), 'ACTIVE', true, ?, ?) RETURNING id
+                """, Long.class, prefix + suffix + "@catalog-test.test", role, role.equals("ADMIN"),
+                role.equals("ADMIN") ? new byte[]{1} : null);
     }
 
     private String locationBody(String name, String province, String address) {

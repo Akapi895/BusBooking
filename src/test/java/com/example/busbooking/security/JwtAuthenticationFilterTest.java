@@ -39,7 +39,7 @@ class JwtAuthenticationFilterTest {
 
     @BeforeEach
     void setupUser() {
-        when(repository.findActiveVerifiedPrincipal(42L)).thenReturn(Optional.of(new UserRepository.Principal(42L, "hoang@example.com", RoleName.USER, 0)));
+        when(repository.findActiveVerifiedPrincipal(42L)).thenReturn(Optional.of(new UserRepository.Principal(42L, "hoang@example.com", RoleName.USER, 0, false)));
     }
 
     @Test
@@ -48,7 +48,7 @@ class JwtAuthenticationFilterTest {
         filter.doFilter(request, new MockHttpServletResponse(), (req, res) -> {
             var authentication = SecurityContextHolder.getContext().getAuthentication();
             assertThat(authentication.isAuthenticated()).isTrue();
-            assertThat(authentication.getPrincipal()).isEqualTo(new AuthenticatedPrincipal(42L, "hoang@example.com", RoleName.USER));
+            assertThat(authentication.getPrincipal()).isEqualTo(new AuthenticatedPrincipal(42L, "hoang@example.com", RoleName.USER, 0, false));
             assertThat(authentication.getCredentials()).isNull();
             assertThat(authentication.getAuthorities()).extracting("authority").containsExactly("ROLE_USER");
         });

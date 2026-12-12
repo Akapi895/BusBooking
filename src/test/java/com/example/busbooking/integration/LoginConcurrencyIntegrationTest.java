@@ -8,7 +8,6 @@ import com.example.busbooking.identity.internal.application.TotpService;
 import com.example.busbooking.identity.internal.application.UserService;
 import com.example.busbooking.identity.internal.domain.InvalidAuthInputException;
 import com.example.busbooking.identity.internal.domain.InvalidCredentialsException;
-import com.example.busbooking.identity.internal.domain.TotpRequiredException;
 import com.example.busbooking.identity.internal.port.PasswordHasher;
 import com.example.busbooking.identity.internal.port.RefreshTokenRepository;
 import com.example.busbooking.identity.internal.port.RoleRepository;
@@ -101,12 +100,12 @@ class LoginConcurrencyIntegrationTest {
     }
 
     @Test
-    void secondFactorEnabledBetweenPasswordCheckAndSessionIsEnforced() {
+    void enrollmentInvalidatesPasswordCheckInFlight() {
         String email = account();
         Long id = idOf(email);
         var login = auth(new HookedHasher(passwords, matched -> enableTotp(id), hashed -> { }));
         assertThatThrownBy(() -> login.login(new LoginCommand(email, PASSWORD)))
-                .isInstanceOf(TotpRequiredException.class);
+                .isInstanceOf(InvalidCredentialsException.class);
         assertThat(sessionsOf(id)).isZero();
     }
 
@@ -165,8 +164,8 @@ class LoginConcurrencyIntegrationTest {
     }
 
     private String enableTotp(Long id) {
-        var enrollment = totp.setup(id, null, null);
-        totp.enable(id, code(enrollment.secret(), 0));
+        var enrollment = totp.setup(id, 0, PASSWORD, null);
+        totp.enable(id, 0, code(enrollment.secret(), 0));
         return enrollment.secret();
     }
 

@@ -23,7 +23,6 @@ POST /api/admin/operators
 POST /api/admin/routes
 POST /api/admin/trips
 POST /api/admin/vehicles
-POST /api/auth/2fa/disable
 POST /api/auth/2fa/enable
 POST /api/auth/2fa/setup
 POST /api/auth/forgot-password

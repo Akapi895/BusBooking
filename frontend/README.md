@@ -15,7 +15,7 @@ Một Nginx phục vụ USER (`/`) và ADMIN (`/admin.html`, alias `/admin`). Kh
 
 Admin Dashboard lấy catalogue/trips và paginated booking totals từ backend, không fake statistics. Catalogue/trip APIs chưa có server pagination nên UI chỉ có filters/list counts; bookings dùng X-Page/X-Page-Size/X-Total-Count/X-Total-Pages. Booking lookup/details/cancel và manual refund có confirmation/error feedback. Không có monetary payment/refund integration hoặc UI cấp ADMIN.
 
-ADMIN account dùng chung profile/password APIs; TOTP có status/setup/enable/disable. Secret không được lưu vào browser storage; rời module/logout sẽ xóa hiển thị secret. Pending setup chưa có TTL. Native password selection/show-hide được giữ.
+ADMIN account dùng chung API hồ sơ và mật khẩu. Quản trị viên chưa xác nhận 2FA chỉ thấy phần tài khoản. Thiết lập và thay thiết bị cần mật khẩu hiện tại, riêng thay thiết bị cần mã từ thiết bị cũ. Mã xác nhận có hạn 10 phút. Sau khi xác nhận, đăng nhập lại bằng mã mới. Khi mất thiết bị, sử dụng quy trình khôi phục của người vận hành trong Running Guide. Native password selection/show-hide được giữ.
 
 Datetime-local inputs là giờ Việt Nam, không convert sang browser timezone. Sidebar/table/dialog responsive; table có horizontal scroll bên trong, không làm tràn document.
 
@@ -30,6 +30,6 @@ node --test frontend/app.test.cjs
 PLAYWRIGHT_MODULE=/path/to/playwright node --test frontend/browser.test.cjs frontend/admin.browser.test.cjs
 ```
 
-Optional CHROME_PATH chỉ định Chrome executable. Browser suites dùng isolated API fixtures. `local.e2e.cjs` dùng backend thật, cần explicit BB_E2E_DISPOSABLE=1, localhost URL, Mailpit và ADMIN credentials cho database disposable không nạp dữ liệu demo (test tìm chuyến vừa tạo ở trang đầu); không chạy vào development database. Xem [running guide](../docs-improvement/06-running-guide.md) và [kết quả lịch sử trước khi gộp](../docs-improvement/phase-2/admin-console-verification.md).
+Optional CHROME_PATH chỉ định Chrome executable. Browser suites dùng isolated API fixtures. `local.e2e.cjs` dùng backend thật, cần explicit BB_E2E_DISPOSABLE=1, localhost URL, Mailpit và thông tin đăng nhập của ADMIN đã xác minh email trong database disposable không nạp dữ liệu demo (test tìm chuyến vừa tạo ở trang đầu); không chạy vào development database. Dùng ADMIN chưa bật 2FA để kiểm tra cả bước thiết lập, hoặc đặt `BB_E2E_ADMIN_TOTP_SECRET` cho ADMIN đã bật. Xem [running guide](../docs-improvement/06-running-guide.md) và [kết quả lịch sử trước khi gộp](../docs-improvement/phase-2/admin-console-verification.md).
 
 CI cài Playwright riêng trong runner temporary directory, không thêm runtime dependency cho ứng dụng. Full manual accessibility/device testing và post-V30 load acceptance chưa được suy ra PASS từ các suites trên.

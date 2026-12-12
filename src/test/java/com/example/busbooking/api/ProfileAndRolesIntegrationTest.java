@@ -8,6 +8,7 @@ import com.example.busbooking.identity.internal.application.LoginCommand;
 import com.example.busbooking.identity.internal.application.RegisterCommand;
 import com.example.busbooking.identity.internal.domain.RoleName;
 import com.example.busbooking.identity.internal.port.RoleRepository;
+import com.example.busbooking.identity.internal.security.JwtService;
 import com.example.busbooking.identity.internal.domain.User;
 import com.example.busbooking.identity.internal.port.UserRepository;
 import com.example.busbooking.identity.internal.application.VerifyEmailCommand;
@@ -43,6 +44,7 @@ class ProfileAndRolesIntegrationTest {
     @Autowired EmailVerificationService verification;
     @Autowired UserRepository users;
     @Autowired RoleRepository roles;
+    @Autowired JwtService jwt;
     @Autowired JdbcTemplate jdbc;
     @MockitoBean EmailVerificationSender sender;
     private final Map<String, String> codes = new ConcurrentHashMap<>();
@@ -145,7 +147,7 @@ class ProfileAndRolesIntegrationTest {
         long id = users.findByEmail(EMPLOYEE).orElseThrow().getId();
         admin(token).andExpect(status().isForbidden());
         jdbc.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'ADMIN') WHERE id = ?", id);
-        admin(token).andExpect(status().isOk());
+        admin(token).andExpect(status().isForbidden());
         profile(token).andExpect(status().isOk()).andExpect(jsonPath("$.role").value("ADMIN"));
         jdbc.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'USER') WHERE id = ?", id);
         admin(token).andExpect(status().isForbidden());
@@ -153,9 +155,11 @@ class ProfileAndRolesIntegrationTest {
 
     @Test
     void thereIsNoRoleChangeApiAndNoThirdRole() throws Exception {
-        String token = userToken(EMPLOYEE);
+        userToken(EMPLOYEE);
         long id = users.findByEmail(EMPLOYEE).orElseThrow().getId();
         jdbc.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'ADMIN') WHERE id = ?", id);
+        jdbc.update("UPDATE users SET totp_enabled = TRUE, totp_secret_encrypted = ? WHERE id = ?", new byte[]{1}, id);
+        String token = jwt.issue(id, 1).value();
         mvc.perform(put("/api/admin/users/" + id + "/role").header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("role", "USER"))))
                 .andExpect(status().isNotFound());
