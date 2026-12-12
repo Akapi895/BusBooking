@@ -11,15 +11,15 @@ public class BookingEntity {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
-    @Column(name = "booking_code", nullable = false, updatable = false)
+    @Column(name = "booking_code", nullable = false, updatable = false, length = 30)
     private String bookingCode;
     @Column(name = "user_id", nullable = false)
     private Long userId;
     @Column(name = "trip_id", nullable = false)
     private Long tripId;
-    @Column(name = "passenger_name", nullable = false)
+    @Column(name = "passenger_name", nullable = false, length = 100)
     private String passengerName;
-    @Column(name = "passenger_phone", nullable = false)
+    @Column(name = "passenger_phone", nullable = false, length = 20)
     private String passengerPhone;
     @Column(nullable = false)
     private int quantity;
@@ -28,7 +28,7 @@ public class BookingEntity {
     @Column(name = "total_amount", nullable = false, precision = 22, scale = 2)
     private BigDecimal totalAmount;
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 30)
     private BookingStatus status;
     @Column(name = "booked_at", nullable = false)
     private LocalDateTime bookedAt;

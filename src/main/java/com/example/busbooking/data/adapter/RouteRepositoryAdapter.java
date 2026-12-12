@@ -77,17 +77,11 @@ public class RouteRepositoryAdapter implements RouteRepository {
             entityManager.refresh(entity);
             return repository.findDetailedById(entity.getId()).map(mapper::toDomain).orElseThrow();
         } catch (DataIntegrityViolationException error) {
-            if (hasConstraint(error, "uk_routes_origin_destination")) {
+            if (ConstraintViolations.violates(error, "uk_routes_origin_destination")) {
                 throw new DuplicateRouteException();
             }
             throw error;
         }
     }
 
-    private boolean hasConstraint(Throwable error, String constraint) {
-        for (Throwable current = error; current != null; current = current.getCause()) {
-            if (current.getMessage() != null && current.getMessage().contains(constraint)) return true;
-        }
-        return false;
-    }
 }

@@ -1,10 +1,10 @@
 # Báo cáo kiểm chứng Phase 2
 
-Baseline: `dev` (`919bcef`) → Phase 2 (`e43c7c5`, hiện tại `V1`–`V29`) · Stack: Java 21, PostgreSQL 16, Redis 7, Nginx, Mailpit · Tiêu chí & raw data: [`ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md), [`phase2-before-after.json`](../../load-tests/results/phase2-before-after.json), [`soak/`](../../load-tests/results/soak/)
+Baseline: `dev` (`919bcef`) → Phase 2 (`e43c7c5`, hiện tại `V1`–`V20`) · Stack: Java 21, PostgreSQL 16, Redis 7, Nginx, Mailpit · Tiêu chí & raw data: [`ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md), [`phase2-before-after.json`](../../load-tests/results/phase2-before-after.json), [`soak/`](../../load-tests/results/soak/)
 
 Tóm tắt thay đổi xem tại [what-changed.md](what-changed.md); ma trận đối chiếu tiêu chuẩn xem tại [standards-compliance.md](standards-compliance.md).
 
-CI ([`ci.yml`](../../.github/workflows/ci.yml)) chạy trên PostgreSQL 16 và Redis 7 gồm: 29 Flyway migration (`FlywayUpgradeIntegrationTest` kiểm tra cả DB trống và nâng cấp từ `V16`), 332 JUnit test mặc định (cộng 3 `*IT` smoke test chạy riêng), 24 frontend test (`frontend/app.test.cjs`), 35 load-harness unit test (`load-tests/tests/`), Docker build và Compose validation.
+CI ([`ci.yml`](../../.github/workflows/ci.yml)) chạy trên PostgreSQL 16 và Redis 7 gồm: 20 Flyway migration (`FlywayUpgradeIntegrationTest` kiểm tra DB trống, nâng cấp từ `V16`, schema của 4 file gom bằng schema của 13 file cũ, và script nắn lịch sử cho DB đang ở `V29` cũ), 345 JUnit test (lần chạy cục bộ 09/12/2026, cộng 3 `*IT` smoke test chạy riêng), 24 frontend test (`frontend/app.test.cjs`), 35 load-harness unit test (`load-tests/tests/`), Docker build và Compose validation.
 
 ## 1. Kiểm chứng chức năng, dữ liệu và bảo mật
 
@@ -14,8 +14,8 @@ Tổng hợp kết quả đợt kiểm chứng 24–25/11/2026 và integration t
 |---|---|
 | Idempotency & timeout retry | Giữ row lock chuyến tới khi client timeout: request đầu commit khi nhả lock; retry cùng `Idempotency-Key` trả đúng booking ID, chỉ trừ ghế 1 lần; khác payload trả `409`. |
 | Concurrency & rollback | Cạnh tranh ghế cuối, hủy vé lặp lại và đặt vé đồng thời với đổi xe/hủy chuyến đều đạt. Lỗi ghi booking sau khi trừ ghế được rollback hoàn ghế; đối soát `0` lệch ghế và doanh thu. |
-| Schedule overlap & trip lifecycle | Integration test xác nhận chặn trùng giờ trên cùng xe (`V18` GiST), cho phép chuyến nối tiếp, chặn đặt chuyến đã khởi hành, khóa tuyến/giờ khi đã có vé và chuyển trạng thái `SCHEDULED → IN_PROGRESS → COMPLETED`. |
-| Seat hold & refund flow | Giữ chỗ `HELD → CONFIRMED` (`V26`), quá hạn tự chuyển `EXPIRED` hoàn ghế. Hủy chuyến chuyển vé `CONFIRMED` sang `REFUND_PENDING`, gửi email thông báo và admin đánh dấu `REFUNDED` (`V25`). |
+| Schedule overlap & trip lifecycle | Integration test xác nhận chặn trùng giờ trên cùng xe (`V17` GiST), cho phép chuyến nối tiếp, chặn đặt chuyến đã khởi hành, khóa tuyến/giờ khi đã có vé và chuyển trạng thái `SCHEDULED → IN_PROGRESS → COMPLETED`. |
+| Seat hold & refund flow | Giữ chỗ `HELD → CONFIRMED` (`V17`), quá hạn tự chuyển `EXPIRED` hoàn ghế. Hủy chuyến chuyển vé `CONFIRMED` sang `REFUND_PENDING`, gửi email thông báo và admin đánh dấu `REFUNDED` (`V17`). |
 | Load shedding (`BookingAdmission`) | Giữ lock 1 chuyến với 20 request đồng thời: 8 request thành công sau khi nhả lock, 12 request trả `503` + `Retry-After`; DB ghi đúng 8 booking. |
 | SMTP outbox recovery | Tắt Mailpit khi đăng ký: API vẫn chấp nhận (đợt 24–25/11 trả `201`; bản hiện tại trả `202 Accepted`) và outbox worker retry; bật lại Mailpit thì email gửi đủ, xác minh thành công. OTP cũ vẫn hợp lệ khi lần gửi lại lỗi. |
 | Shared Redis rate limit & proxy | 2 backend + 1 Redis sau Nginx (quota login = 2): 2 request đầu chia sẻ quota qua 2 backend, request thứ 3 trả `429`; giả mạo `X-Forwarded-For` không vượt quota. Dừng Redis thì auth API trả `503` + `Retry-After`, public API vẫn `200`. |
@@ -24,9 +24,11 @@ Tổng hợp kết quả đợt kiểm chứng 24–25/11/2026 và integration t
 
 Chạy lại Java test suite cục bộ: `mvn -B verify` với PostgreSQL kiểm thử (thêm `TEST_REDIS_PORT` để chạy Redis test).
 
+**Lần chạy gần nhất (09/12/2026, nhánh gom migration):** `mvn -B verify` trên PostgreSQL 16 và Redis cục bộ: **345 test trong 48 class, 0 lỗi, 0 bỏ qua**. Số này gồm `FlywayUpgradeIntegrationTest` (4 file V17–V20 tạo schema giống 13 file cũ; script nắn lịch sử) và 6 test cho các lỗi code ↔ schema M1–M4 ([`db/03`](db/03-code-schema-sync.md#34-lỗi-tìm-thấy-và-đã-sửa)); 6 test này được xác nhận đỏ trên code cũ trước khi sửa. Smoke API trên backend dựng bằng `compose.yaml` (Flyway áp V1–V20 vào DB trống): tìm chuyến, đăng nhập, giữ ghế, gửi lại cùng `Idempotency-Key` trả lại đúng booking, xác nhận, xem vé, hủy hold (`hold_expires_at` thành `NULL`); hủy vé của chuyến còn dưới 30 phút trả `400` đúng BR-12.
+
 ## 2. Benchmark trước và sau (`919bcef` → `e43c7c5`)
 
-Testbed: máy Windows 16 luồng, Java 21 (`-Xmx1g`), PostgreSQL 16.15 Docker (`2 CPU`, `2 GiB RAM`). Mỗi bản chạy trên DB sạch gồm `50.000` chuyến tương lai, `100` tuyến, `500` tài khoản tải. Tối ưu chính: partial/lifecycle index (`V20`, `V22`), pagination 20 bản ghi (`PageQuery`), `UPDATE ... RETURNING` khi giữ ghế và `BookingAdmission`.
+Testbed: máy Windows 16 luồng, Java 21 (`-Xmx1g`), PostgreSQL 16.15 Docker (`2 CPU`, `2 GiB RAM`). Mỗi bản chạy trên DB sạch gồm `50.000` chuyến tương lai, `100` tuyến, `500` tài khoản tải. Tối ưu chính: partial/lifecycle index (nay ở `V19`), pagination 20 bản ghi (`PageQuery`), `UPDATE ... RETURNING` khi giữ ghế và `BookingAdmission`.
 
 ### 2.1 Tìm chuyến có lọc và đặt vé rải đều (40 VU)
 
@@ -77,14 +79,21 @@ Phase 2 trả `503` + `Retry-After` khi quá ngưỡng đồng thời thay vì x
 
 Retry lấp đủ `40/40` ghế khi đủ nhu cầu và đảm bảo đúng `1` booking mỗi client thành công.
 
-## 3. Query plan của index `V22` (`EXPLAIN (ANALYZE, BUFFERS)`)
+## 3. Query plan của index `V19` (`EXPLAIN (ANALYZE, BUFFERS)`)
 
-Fixture riêng `50.000` chuyến và `100.000` booking (bật/tắt 3 index `V22` trong cùng transaction, tách khỏi bộ JSON API `e43c7c5`):
+Đo lại ngày 09/12/2026 trên DB scratch V1–V20 gồm `49.640` chuyến và khoảng `202.000` booking: mỗi truy vấn chạy với 13 index `V19` rồi `DROP INDEX` chúng trong cùng transaction (tức bộ index upstream) và `ROLLBACK`; 4 lượt, lấy trung vị. Chi tiết kế hoạch thực thi, chi phí ghi và các truy vấn quản trị ở [`db/05-index-performance.md`](db/05-index-performance.md).
 
-| Truy vấn | Plan khi có `V22` | Execution time (không có → có `V22`) |
+| Truy vấn | Plan khi có `V19` | Không có → có `V19` |
 |---|---|---:|
-| Đếm ghế xác nhận theo chuyến | `Index Scan` trên `idx_bookings_trip_status` | 5,984 → 0,222 ms |
-| Lọc chuyến tới mốc chuyển trạng thái | `BitmapOr` trên 2 partial index (`SCHEDULED`, `IN_PROGRESS`) | 3,700 → 0,016 ms |
+| Tìm chuyến theo tuyến và ngày | `Bitmap Index Scan` trên `idx_trips_bookable_route_departure` | 6,4 → 0,35 ms |
+| Danh sách chuyến, trang đầu | `Index Scan` trên `idx_trips_bookable_departure`, dừng sau 20 dòng | 80 → 0,57 ms |
+| Vé của tôi, trang đầu | `Index Scan` trên `idx_bookings_user_booked_at` | 19 → 0,08 ms |
+| Đếm ghế đã bán theo chuyến | `Index Scan` trên `idx_bookings_trip_status` | 27 → 0,16 ms |
+| Job vòng đời chuyến | `BitmapOr` trên 2 partial index (`SCHEDULED`, `IN_PROGRESS`) | 9,1 → 0,6 ms |
+| Worker email hủy chuyến | `Index Scan` trên `idx_bookings_notice_due` | 33 → 0,98 ms |
+| Job hết hạn giữ ghế, 2.240 hold cùng hết hạn | Tìm nhanh hơn (34 → 3 ms) nhưng ghi thêm index | 164 → 364 ms |
+
+Lượt đo trước (fixture `50.000` chuyến, `100.000` booking, chỉ bật/tắt 3 index vòng đời) cho kết quả cùng chiều: đếm ghế `5,984 → 0,222 ms`, lọc chuyến tới mốc chuyển trạng thái `3,700 → 0,016 ms`.
 
 ## 4. Load test nhiều backend
 
@@ -116,8 +125,21 @@ Ngày 25/11/2026, `1` lượt/cấu hình, `160` client cùng đặt `1` ghế t
 
 Cả hai lượt đối soát đúng ghế/booking, nhưng p95 tăng khi thêm backend do `BookingAdmission` giới hạn theo từng instance nên đưa nhiều request hơn vào cùng row lock của chuyến trong PostgreSQL.
 
+### 4.3 Smoke tải sau đợt hardening (1 backend)
+
+Ngày 09/12/2026, sau khi thêm refresh token và TOTP (`V18`). Một backend từ `compose.yaml` trên DB seed mới; generator, backend và PostgreSQL chung một máy Windows (Docker Desktop).
+
+| p95 | 40 user, 3 phút | 100 user, 5 phút | SLO |
+|---|---:|---:|---:|
+| Đọc (`GET /api/trips?filter`, `GET /api/users/me/bookings`) | 99 / 94 ms | 470 / 460 ms | ≤ 300 ms |
+| Ghi (giữ ghế, xác nhận, hủy) | 420–450 ms | 690–700 ms | ≤ 500 ms |
+| Lỗi ngoài dự kiến | 0 / 15.844 | 0 / 51.520 | ≤ 0,1% |
+| Đối soát ghế, tiền, hold quá hạn | PASS | PASS | PASS |
+
+40 user đạt SLO; 100 user không đạt. Nguyên nhân: mỗi commit trên volume Docker Desktop mất khoảng 140 ms vì `fsync` (0,3 ms khi tắt `synchronous_commit`), làm pool 10 connection bị giữ lâu và request đọc phải chờ. Truy vấn SQL vẫn dưới 1 ms và CPU máy chỉ 10–20%. Chi tiết ở [`db/04` mục 4.3](db/04-requirements-traceability.md#43-lượt-tải-ngắn-so-với-slo).
+
 ## 5. Giới hạn phép đo
 
 - **Timer granularity trên Windows:** `GetTickCount64` có bước `15,6 ms`, nên `≤ 16 ms` là ngưỡng đo tối thiểu chứ không phải latency chính xác tuyệt đối.
 - **Single-host contention:** load generator, backend và PostgreSQL chạy chung máy (CPU chạm 100% ở nhiều lượt), số liệu có dao động và mỗi cấu hình soak/hotspot chạy 1 lần.
-- **Chưa đo lại sau `V28`–`V29`:** benchmark và soak trên thực hiện trước khi thêm refresh token (`V28`) và TOTP 2FA (`V29`); cần chạy lại acceptance suite sau đợt hardening cuối (xem [standards-compliance.md](standards-compliance.md#7-remaining-verification)).
+- **Sau refresh token và TOTP (`V18`) mới có smoke tải (mục 4.3):** benchmark mục 2 và soak mục 4.1–4.2 chạy trước đợt này. Smoke 4.3 chạy trên volume Docker Desktop có `fsync` chậm, nên chưa kết luận được SLO ở 100 user; vẫn cần chạy bộ nghiệm thu đầy đủ trên PostgreSQL có đĩa thật (xem [standards-compliance.md](standards-compliance.md#7-remaining-verification)).

@@ -61,7 +61,7 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
     Optional<BookingEntity> findByIdForUpdate(@Param("id") Long id);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE BookingEntity b SET b.status = :status WHERE b.id = :id")
+    @Query("UPDATE BookingEntity b SET b.status = :status, b.holdExpiresAt = NULL WHERE b.id = :id")
     int updateStatus(@Param("id") Long id, @Param("status") BookingStatus status);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

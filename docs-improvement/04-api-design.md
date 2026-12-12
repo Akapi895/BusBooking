@@ -20,7 +20,7 @@ Header đáng chú ý: mọi response của `/api/auth/**` và `PUT /api/users/m
 
 ## 4.2. Danh sách các API đã triển khai
 
-Hệ thống có **38 endpoint** REST.
+Hệ thống có **42 endpoint** REST.
 
 | # | Method | Endpoint | Nhóm | Quyền truy cập | Mô tả |
 |---:|---|---|---|---|---|
@@ -32,36 +32,40 @@ Hệ thống có **38 endpoint** REST.
 | 6 | POST | `/api/auth/reset-password` | Authentication | Public | Đặt lại mật khẩu bằng mã |
 | 7 | POST | `/api/auth/logout` | Authentication | Đăng nhập | Thu hồi mọi JWT đã cấp |
 | 8 | GET | `/api/auth/me` | Authentication | Đăng nhập | Thông tin tài khoản hiện tại |
-| 9 | GET | `/api/users/me` | User Profile | Đăng nhập | Xem profile |
-| 10 | PUT | `/api/users/me` | User Profile | Đăng nhập | Sửa họ tên, điện thoại |
-| 11 | PUT | `/api/users/me/password` | User Profile | Đăng nhập | Đổi mật khẩu |
-| 12 | GET | `/api/users/me/bookings` | Booking History | USER (lịch sử của mình); ADMIN/SUPER_ADMIN không được truy cập | Lịch sử Booking có phân trang |
-| 13 | GET | `/api/locations` | Public Location | Public | Danh sách Location |
-| 14 | GET | `/api/trips` | Public Trip | Public | Tìm chuyến còn ghế |
-| 15 | GET | `/api/trips/{tripId}` | Public Trip | Public | Chi tiết chuyến |
-| 16 | POST | `/api/bookings` | Booking | USER | Giữ ghế (Booking `HELD`) |
-| 17 | GET | `/api/bookings/{bookingId}` | Booking | Chủ Booking / ADMIN / SUPER_ADMIN | Xem Booking |
-| 18 | POST | `/api/bookings/{bookingId}/confirm` | Booking | Chủ Booking / ADMIN / SUPER_ADMIN | Xác nhận Booking `HELD` trước hạn giữ |
-| 19 | DELETE | `/api/bookings/{bookingId}` | Booking | Chủ Booking / ADMIN / SUPER_ADMIN | Hủy Booking, hoàn ghế |
-| 20 | PUT | `/api/admin/users/{userId}/role` | Role Management | SUPER_ADMIN | Đổi role USER ↔ ADMIN |
-| 21 | GET | `/api/admin/trips` | Admin Trip | ADMIN / SUPER_ADMIN | Danh sách chuyến mọi trạng thái |
-| 22 | POST | `/api/admin/trips` | Admin Trip | ADMIN / SUPER_ADMIN | Tạo chuyến |
-| 23 | PUT | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN / SUPER_ADMIN | Sửa chuyến |
-| 24 | DELETE | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN / SUPER_ADMIN | Hủy mềm chuyến |
-| 25 | GET | `/api/admin/bookings` | Admin Booking | ADMIN / SUPER_ADMIN | Danh sách Booking toàn hệ thống |
-| 26 | POST | `/api/admin/bookings/{id}/refund` | Admin Booking | ADMIN / SUPER_ADMIN | Đánh dấu đã hoàn tiền |
-| 27 | GET | `/api/admin/locations` | Admin Location | ADMIN / SUPER_ADMIN | Danh sách Location |
-| 28 | POST | `/api/admin/locations` | Admin Location | ADMIN / SUPER_ADMIN | Tạo Location |
-| 29 | PUT | `/api/admin/locations/{locationId}` | Admin Location | ADMIN / SUPER_ADMIN | Sửa Location |
-| 30 | GET | `/api/admin/operators` | Admin Operator | ADMIN / SUPER_ADMIN | Danh sách nhà xe |
-| 31 | POST | `/api/admin/operators` | Admin Operator | ADMIN / SUPER_ADMIN | Tạo nhà xe |
-| 32 | PUT | `/api/admin/operators/{operatorId}` | Admin Operator | ADMIN / SUPER_ADMIN | Sửa nhà xe |
-| 33 | GET | `/api/admin/routes` | Admin Route | ADMIN / SUPER_ADMIN | Danh sách tuyến |
-| 34 | POST | `/api/admin/routes` | Admin Route | ADMIN / SUPER_ADMIN | Tạo tuyến |
-| 35 | PUT | `/api/admin/routes/{routeId}` | Admin Route | ADMIN / SUPER_ADMIN | Sửa tuyến |
-| 36 | GET | `/api/admin/vehicles` | Admin Vehicle | ADMIN / SUPER_ADMIN | Danh sách phương tiện |
-| 37 | POST | `/api/admin/vehicles` | Admin Vehicle | ADMIN / SUPER_ADMIN | Tạo phương tiện |
-| 38 | PUT | `/api/admin/vehicles/{vehicleId}` | Admin Vehicle | ADMIN / SUPER_ADMIN | Sửa phương tiện |
+| 9 | POST | `/api/auth/refresh` | Authentication | Public (refresh token) | Đổi refresh token lấy JWT mới, xoay vòng refresh token |
+| 10 | POST | `/api/auth/2fa/setup` | Authentication | ADMIN / SUPER_ADMIN | Tạo secret TOTP và URI `otpauth://` |
+| 11 | POST | `/api/auth/2fa/enable` | Authentication | ADMIN / SUPER_ADMIN | Bật 2FA sau khi nhập đúng mã TOTP |
+| 12 | POST | `/api/auth/2fa/disable` | Authentication | ADMIN / SUPER_ADMIN | Tắt 2FA (mật khẩu hiện tại + mã TOTP) |
+| 13 | GET | `/api/users/me` | User Profile | Đăng nhập | Xem profile |
+| 14 | PUT | `/api/users/me` | User Profile | Đăng nhập | Sửa họ tên, điện thoại |
+| 15 | PUT | `/api/users/me/password` | User Profile | Đăng nhập | Đổi mật khẩu |
+| 16 | GET | `/api/users/me/bookings` | Booking History | USER (lịch sử của mình); ADMIN/SUPER_ADMIN không được truy cập | Lịch sử Booking có phân trang |
+| 17 | GET | `/api/locations` | Public Location | Public | Danh sách Location |
+| 18 | GET | `/api/trips` | Public Trip | Public | Tìm chuyến còn ghế |
+| 19 | GET | `/api/trips/{tripId}` | Public Trip | Public | Chi tiết chuyến |
+| 20 | POST | `/api/bookings` | Booking | USER | Giữ ghế (Booking `HELD`) |
+| 21 | GET | `/api/bookings/{bookingId}` | Booking | Chủ Booking / ADMIN / SUPER_ADMIN | Xem Booking |
+| 22 | POST | `/api/bookings/{bookingId}/confirm` | Booking | Chủ Booking / ADMIN / SUPER_ADMIN | Xác nhận Booking `HELD` trước hạn giữ |
+| 23 | DELETE | `/api/bookings/{bookingId}` | Booking | Chủ Booking / ADMIN / SUPER_ADMIN | Hủy Booking, hoàn ghế |
+| 24 | PUT | `/api/admin/users/{userId}/role` | Role Management | SUPER_ADMIN | Đổi role USER ↔ ADMIN |
+| 25 | GET | `/api/admin/trips` | Admin Trip | ADMIN / SUPER_ADMIN | Danh sách chuyến mọi trạng thái |
+| 26 | POST | `/api/admin/trips` | Admin Trip | ADMIN / SUPER_ADMIN | Tạo chuyến |
+| 27 | PUT | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN / SUPER_ADMIN | Sửa chuyến |
+| 28 | DELETE | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN / SUPER_ADMIN | Hủy mềm chuyến |
+| 29 | GET | `/api/admin/bookings` | Admin Booking | ADMIN / SUPER_ADMIN | Danh sách Booking toàn hệ thống |
+| 30 | POST | `/api/admin/bookings/{id}/refund` | Admin Booking | ADMIN / SUPER_ADMIN | Đánh dấu đã hoàn tiền |
+| 31 | GET | `/api/admin/locations` | Admin Location | ADMIN / SUPER_ADMIN | Danh sách Location |
+| 32 | POST | `/api/admin/locations` | Admin Location | ADMIN / SUPER_ADMIN | Tạo Location |
+| 33 | PUT | `/api/admin/locations/{locationId}` | Admin Location | ADMIN / SUPER_ADMIN | Sửa Location |
+| 34 | GET | `/api/admin/operators` | Admin Operator | ADMIN / SUPER_ADMIN | Danh sách nhà xe |
+| 35 | POST | `/api/admin/operators` | Admin Operator | ADMIN / SUPER_ADMIN | Tạo nhà xe |
+| 36 | PUT | `/api/admin/operators/{operatorId}` | Admin Operator | ADMIN / SUPER_ADMIN | Sửa nhà xe |
+| 37 | GET | `/api/admin/routes` | Admin Route | ADMIN / SUPER_ADMIN | Danh sách tuyến |
+| 38 | POST | `/api/admin/routes` | Admin Route | ADMIN / SUPER_ADMIN | Tạo tuyến |
+| 39 | PUT | `/api/admin/routes/{routeId}` | Admin Route | ADMIN / SUPER_ADMIN | Sửa tuyến |
+| 40 | GET | `/api/admin/vehicles` | Admin Vehicle | ADMIN / SUPER_ADMIN | Danh sách phương tiện |
+| 41 | POST | `/api/admin/vehicles` | Admin Vehicle | ADMIN / SUPER_ADMIN | Tạo phương tiện |
+| 42 | PUT | `/api/admin/vehicles/{vehicleId}` | Admin Vehicle | ADMIN / SUPER_ADMIN | Sửa phương tiện |
 
 
 ## 4.3. Hợp đồng và quy tắc nghiệp vụ chính
@@ -70,8 +74,10 @@ Hệ thống có **38 endpoint** REST.
 
 | API | Đầu vào / ý nghĩa | Thành công |
 |---|---|---|
-| `POST /api/auth/register` | Bắt buộc `fullName`, `email`, `password`, `phone`; đăng ký tài khoản USER, chưa xác minh email | `201`, thông tin người dùng an toàn; **không trả JWT/OTP** |
-| `POST /api/auth/login` | Bắt buộc `email`, `password`; chỉ tài khoản `ACTIVE` đã xác minh email được đăng nhập | `200`, `LoginResponse` gồm `token`, `tokenType`, `expiresIn` (giây), `user` |
+| `POST /api/auth/register` | Bắt buộc `fullName`, `email`, `password`, `phone`; đăng ký tài khoản USER, chưa xác minh email | `202`, `MessageResponse` chung cho cả email mới lẫn email đã có (chống dò tài khoản); **không trả JWT/OTP** |
+| `POST /api/auth/login` | Bắt buộc `email`, `password`; `totpCode` (6 chữ số) bắt buộc với admin đã bật 2FA; chỉ tài khoản `ACTIVE` đã xác minh email được đăng nhập | `200`, `LoginResponse` gồm `token`, `tokenType`, `expiresIn` (giây, mặc định 900), `refreshToken`, `refreshExpiresIn` (mặc định 7 ngày), `user` |
+| `POST /api/auth/refresh` | `refreshToken` | `200`, `LoginResponse` mới; refresh token cũ bị thu hồi (dùng một lần). Dùng lại token đã xoay vòng thu hồi mọi phiên của user. Token lưu dạng SHA-256 trong `refresh_tokens` (V18) |
+| `POST /api/auth/2fa/setup` · `/enable` · `/disable` | ADMIN/SUPER_ADMIN; `enable` nhận `code`, `disable` nhận `currentPassword` + `code` | `setup` trả `200` `{secret, otpauthUri}`; `enable`/`disable` trả `204`. Secret mã hóa AES-256-GCM trong `users.totp_secret_encrypted`; `totp_last_step` chặn dùng lại mã (V18) |
 | `GET /api/auth/me` | JWT trong header | `200`, `CurrentUserResponse`: `id`, `fullName`, `email`, `phone`, `role`, `emailVerified` |
 | `POST /api/auth/logout` | JWT trong header | `204`; tăng `token_version`, mọi token cấp trước đó trả `401` |
 | `PUT /api/users/me/password` | JWT; `currentPassword`, `newPassword` | `204`; sai mật khẩu hiện tại trả `400`; tăng `token_version`, mọi token cũ (kể cả token đang dùng) trả `401`; giới hạn theo tài khoản như login |
@@ -110,8 +116,8 @@ Content-Type: application/json
 - Đăng ký tạo tài khoản `USER`/`ACTIVE`, `emailVerified=false`; sau xác minh mới có thể đăng nhập. Tài khoản đăng ký không được tự chọn role, trạng thái hoặc `emailVerified`. Email được trim/lowercase, tối đa 100 ký tự (phần trước `@` tối đa 64); họ tên sau trim phải có 1–100 ký tự, không chứa ký tự điều khiển; điện thoại Việt Nam được chuẩn hóa `+84` thành `0`.
 - OTP dài 6 chữ số, dùng một lần, hiệu lực 10 phút kể từ lúc tiếp nhận yêu cầu, tối đa 5 lần nhập sai mỗi mã. Hệ thống lưu HMAC digest để xác minh và mã hóa nội dung chờ gửi trong outbox.
 - Đăng ký và yêu cầu gửi lại ghi vào outbox. Worker gửi và thử lại khi SMTP tạm lỗi. Mã đang còn hiệu lực có thể tiếp tục dùng cho đến khi SMTP chấp nhận mã mới. Gửi lại cách ít nhất 60 giây và trả phản hồi chung để hạn chế dò tìm tài khoản.
-- Mật khẩu lưu dưới dạng hash BCrypt; không trả hash trong JSON. Đăng ký yêu cầu mật khẩu không trắng, tối thiểu 8 ký tự và tối đa 72 byte UTF-8; login yêu cầu mật khẩu không rỗng, tối đa 72 byte UTF-8. JWT chỉ được cấp khi đăng nhập thành công.
-- JWT được xác minh ở security filter; quyền và tình trạng tài khoản được kiểm tra theo dữ liệu hiện hành. Mặc định TTL được mô tả là 24 giờ; giá trị triển khai lấy theo cấu hình.
+- Mật khẩu lưu dưới dạng hash `$sha256-bcrypt$` (SHA-256 rồi BCrypt), vẫn đọc được hash BCrypt cũ; không trả hash trong JSON. Đăng ký yêu cầu mật khẩu tối thiểu 8 và tối đa 128 Unicode code point, không nằm trong danh sách mật khẩu phổ biến. JWT chỉ được cấp khi đăng nhập thành công.
+- JWT được xác minh ở security filter; quyền và tình trạng tài khoản được kiểm tra theo dữ liệu hiện hành. TTL mặc định 15 phút (`jwt.expiration-ms=900000`), refresh token 7 ngày (`jwt.refresh-expiration-ms`).
 - Các endpoint auth áp dụng quota theo IP và endpoint, mặc định register 5, login 10, verify 20 và resend 5 yêu cầu trong 60 giây; `forgot-password` dùng quota resend, `reset-password` dùng quota verify. Login còn giới hạn 5 lần mỗi tài khoản trong cùng cửa sổ. Redis chia sẻ bộ đếm giữa các instance khi bật (`AUTH_RATE_LIMIT_BACKEND=redis`). Vượt quota trả `429 RATE_LIMITED`. Khi Redis không khả dụng, các yêu cầu được giới hạn trả `503 SERVICE_UNAVAILABLE`. Cả hai phản hồi có `Retry-After`.
 
 ### 4.3.2. User Profile, Booking History
@@ -309,7 +315,7 @@ Kết quả lỗi phải được chuẩn hóa bởi exception/security boundary
 
 ## 4.5. OpenAPI, Swagger
 
-Swagger UI và JSON OpenAPI phụ thuộc profile/cấu hình đang bật (mặc định bật ở `dev`/`test`, tắt ở profile khác trừ khi `API_DOCS_ENABLED=true`). Bản `openapi.json` hiện tại có đủ 38 operation khớp controller, không còn `/error`; nhưng thiếu response `200` cho login, auth/me, profile GET/PUT, đổi role và confirm Booking, ghi `200` thay vì `201` cho POST Admin Location/Operator/Route/Vehicle, thiếu schema `LoginResponse`/`CurrentUserResponse`; các request auth/profile chưa thể hiện đầy đủ `required` và validation `@AuthField`. Các hạn chế này chưa được sửa trong JSON. Với backend local chạy trên cổng `8085`, địa chỉ thường dùng:
+Swagger UI và JSON OpenAPI phụ thuộc profile/cấu hình đang bật (mặc định bật ở `dev`/`test`, tắt ở profile khác trừ khi `API_DOCS_ENABLED=true`). Bản `openapi.json` hiện tại có đủ 42 operation khớp controller, không còn `/error`; nhưng thiếu response `200` cho login, auth/me, profile GET/PUT, đổi role và confirm Booking, ghi `200` thay vì `201` cho POST Admin Location/Operator/Route/Vehicle, thiếu schema `LoginResponse`/`CurrentUserResponse`; các request auth/profile chưa thể hiện đầy đủ `required` và validation `@AuthField`. Các hạn chế này chưa được sửa trong JSON. Với backend local chạy trên cổng `8085`, địa chỉ thường dùng:
 
 - Swagger UI: `http://localhost:8085/swagger-ui/index.html`
 - OpenAPI JSON: `http://localhost:8085/v3/api-docs`

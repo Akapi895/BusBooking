@@ -37,6 +37,7 @@ class AdminManagementIntegrationTest {
     @Autowired com.example.busbooking.data.adapter.TripCancellationNotices notices;
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired jakarta.persistence.EntityManager entityManager;
+    @Autowired com.example.busbooking.business.port.repository.TripRepository tripRepository;
     Long user, otherUser, admin, superAdmin, origin, destination, route, operator, vehicle;
     String suffix;
 
@@ -116,6 +117,31 @@ class AdminManagementIntegrationTest {
         mvc.perform(post("/api/admin/trips").header("Authorization", token(admin))
                         .contentType(APPLICATION_JSON).content(next))
                 .andExpect(status().isCreated());
+    }
+
+    @Test void databaseOverlapGuardIsReportedAsATripConflict() throws Exception {
+        createTrip();
+        // Skip TripService's pre-check, as a concurrent writer would, so only the exclusion constraint answers.
+        var overlapping = new com.example.busbooking.domain.model.Trip(null, route, vehicle,
+                departure.plusMinutes(30), departure.plusHours(3), new BigDecimal("150000"), 10,
+                com.example.busbooking.domain.enums.TripStatus.SCHEDULED);
+        var transaction = new TransactionTemplate(transactionManager);
+
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> tripRepository.save(overlapping)))
+                .isInstanceOf(TripConflictException.class);
+    }
+
+    @Test void createdVehicleTimestampIsVietnamTime() throws Exception {
+        String result = mvc.perform(post("/api/admin/vehicles").header("Authorization", token(admin))
+                        .contentType(APPLICATION_JSON).content("""
+                            {"operatorId":%d,"licensePlate":"%s","vehicleType":"SLEEPER","seatCapacity":20}
+                            """.formatted(operator, "29B" + suffix.substring(0, 6).toUpperCase())))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long id = json.readTree(result).get("id").asLong();
+
+        assertThat(jdbc.queryForObject(
+                "SELECT abs(extract(epoch FROM created_at - LOCALTIMESTAMP)) FROM vehicles WHERE id = ?",
+                Double.class, id)).isLessThan(60);
     }
 
     @Test void aSoldTripKeepsItsDepartureAndArrival() throws Exception {

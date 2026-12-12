@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.UUID;
 import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -22,6 +23,7 @@ class LocationManagementIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwt;
+    @Autowired com.example.busbooking.business.port.repository.LocationRepository locations;
     String suffix;
     Long admin;
     Long user;
@@ -128,6 +130,14 @@ class LocationManagementIntegrationTest {
         } finally {
             pool.shutdownNow();
         }
+    }
+
+    @Test void checkViolationsAreNotReportedAsDuplicates() {
+        var malformed = new com.example.busbooking.domain.model.Location(null, "  Unnormalized   " + suffix,
+                "Test", "Test");
+
+        assertThatThrownBy(() -> locations.save(malformed))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
     }
 
     private Long insertUser(String role, String prefix) {

@@ -1,7 +1,8 @@
 package com.example.busbooking.data.entity;
 
 import jakarta.persistence.*;
-import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.Generated;
+import org.hibernate.generator.EventType;
 import java.time.LocalDateTime;
 
 @Entity
@@ -23,8 +24,8 @@ public class VehicleEntity {
     private int seatCapacity;
     @Column(nullable = false, length = 20)
     private String status;
-    @CreationTimestamp
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Generated(event = EventType.INSERT)
+    @Column(name = "created_at", nullable = false, insertable = false, updatable = false)
     private LocalDateTime createdAt;
     protected VehicleEntity() {}
     public VehicleEntity(Long operatorId, String licensePlate, String vehicleType,

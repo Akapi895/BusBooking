@@ -64,7 +64,7 @@ src/main/java/com/example/busbooking/
 | Thành phần | Công nghệ và cách sử dụng |
 |---|---|
 | Backend | **Java 21, Spring Boot**, build/chạy bằng Maven Wrapper |
-| Database | **PostgreSQL + Spring Data JPA**; **Flyway V1–V27** quản lý phiên bản schema (dữ liệu demo: danh mục và chuyến ở `db/catalogue`, dùng cho `dev` và cấu hình deploy cloud; tài khoản và vé demo ở `db/seed`, chỉ `dev`) |
+| Database | **PostgreSQL + Spring Data JPA**; **Flyway V1–V20** quản lý phiên bản schema (V1–V16 Phase 1, V17–V20 Phase 2; [so sánh](docs-improvement/phase-2/db/01-upstream-vs-current.md)) (dữ liệu demo: danh mục và chuyến ở `db/catalogue`, dùng cho `dev` và cấu hình deploy cloud; tài khoản và vé demo ở `db/seed`, chỉ `dev`) |
 | Bảo mật | **Spring Security, JWT, BCrypt**, email OTP; phân quyền theo vai trò |
 | Tích hợp | **SMTP** gửi OTP; **Mailpit** hỗ trợ kiểm tra email khi phát triển |
 | API và kiểm thử | REST/JSON, Springdoc OpenAPI/Swagger, JUnit, Mockito, Locust |
@@ -109,6 +109,7 @@ Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailp
 | [4 Thiết kế API](docs-improvement/04-api-design.md) | Các API, phân quyền và hợp đồng |
 | [5 Tổ chức mã nguồn](docs-improvement/05-source-code-design.md) | Tổ chức packages, services, ports và adapters |
 | [6 Hướng dẫn chạy](docs-improvement/06-running-guide.md) | Cấu hình, khởi chạy, kiểm tra và xử lý lỗi |
+| [Phase 2 — Database](docs-improvement/phase-2/db/README.md) | Schema upstream và hiện tại, bản đồ migration, đồng bộ code ↔ schema, truy vết yêu cầu, index và số đo `EXPLAIN ANALYZE` |
 | [Hồ sơ Phase 2](docs-improvement/phase-2/) | [Thay đổi](docs-improvement/phase-2/what-changed.md), [Kết quả & benchmark](docs-improvement/phase-2/verification-report.md), [Đối chiếu tiêu chuẩn](docs-improvement/phase-2/standards-compliance.md) |
 | [Biểu đồ hệ thống](docs-improvement/phase-2/diagrams/) | Use Case, System Architecture, ERD (Mermaid/PlantUML/DBML), Sequence và Deployment |
 | [Kiểm thử tải (Pha 2 & Pha 1)](load-tests/README.md) | Tổng quan bộ kiểm tải Pha 2, soak và link baseline Pha 1 |

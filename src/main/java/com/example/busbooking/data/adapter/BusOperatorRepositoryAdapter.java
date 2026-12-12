@@ -61,7 +61,11 @@ public class BusOperatorRepositoryAdapter implements OperatorRepository {
         try {
             return mapper.toDomain(repository.saveAndFlush(entity));
         } catch (DataIntegrityViolationException error) {
-            throw new DuplicateOperatorException();
+            if (ConstraintViolations.violates(error,
+                    "uk_bus_operators_normalized_name", "uk_bus_operators_normalized_email")) {
+                throw new DuplicateOperatorException();
+            }
+            throw error;
         }
     }
 }

@@ -42,7 +42,7 @@ flowchart TB
 | Security | `security`, `security/ratelimit` | Xác thực JWT (HS256, claim `ver`), mã hóa mật khẩu, HMAC OTP, mã hóa AES-GCM nội dung outbox, giới hạn tần suất, audit đổi role và xử lý lỗi truy cập |
 | Notification | `notification` | Adapter SMTP gửi email xác minh và mã đặt lại mật khẩu; worker gửi outbox xác minh và thông báo hủy chuyến |
 | Cross-cutting | `config`, `exception` | Cấu hình ứng dụng, OpenAPI, `Clock`, biểu diễn lỗi HTTP và xử lý exception tập trung |
-| Persistence schema | `src/main/resources/db/migration` | Các migration Flyway V1–V27 cho PostgreSQL |
+| Persistence schema | `src/main/resources/db/migration` | Các migration Flyway V1–V20 cho PostgreSQL (V1–V16 Phase 1, V17–V20 Phase 2) |
 
 ### API layer
 
@@ -241,7 +241,7 @@ stateDiagram-v2
 
 `TripService.advanceTripLifecycle` chạy định kỳ (mặc định 30 giây, `booking.lifecycle.interval-ms`) và chuyển trạng thái bằng một câu `UPDATE` so với giờ Việt Nam hiện tại.
 
-Khi admin hủy chuyến (`TripService.cancel`), trong cùng transaction: các booking `HELD` bị hủy, các booking `CONFIRMED` chuyển sang `REFUND_PENDING` kèm thời điểm cần gửi thông báo, và ghế được trả lại chuyến. `TripCancellationNoticeWorker` nhận từng thông báo tới hạn qua `TripCancellationNotices` (`SKIP LOCKED` và lease) rồi gửi email cho khách; gửi lỗi thì thông báo tới hạn lại khi hết lease. Sau khi hoàn tiền ngoài hệ thống, admin gọi `POST /api/admin/bookings/{id}/refund` để chuyển booking sang `REFUNDED` (V25).
+Khi admin hủy chuyến (`TripService.cancel`), trong cùng transaction: các booking `HELD` bị hủy, các booking `CONFIRMED` chuyển sang `REFUND_PENDING` kèm thời điểm cần gửi thông báo, và ghế được trả lại chuyến. `TripCancellationNoticeWorker` nhận từng thông báo tới hạn qua `TripCancellationNotices` (`SKIP LOCKED` và lease) rồi gửi email cho khách; gửi lỗi thì thông báo tới hạn lại khi hết lease. Sau khi hoàn tiền ngoài hệ thống, admin gọi `POST /api/admin/bookings/{id}/refund` để chuyển booking sang `REFUNDED` (V17).
 
 ```mermaid
 stateDiagram-v2
@@ -261,7 +261,7 @@ Cây source có `BootstrapSuperAdminService` và `RoleManagementService`; chi ti
 ### Authentication & Authorization
 
 - `SecurityConfig` tổ chức các thành phần Spring Security và quy tắc truy cập HTTP.
-- `JwtAuthenticationFilter`, `JwtService` và `CurrentUserLoader` tham gia xử lý request có Bearer token. JWT ký HS256 (chỉ chấp nhận HS256) và mang claim `ver`; `CurrentUserLoader` từ chối token khi `ver` khác `users.token_version` (V23). Đăng xuất, đổi mật khẩu và đặt lại mật khẩu tăng `token_version`, nên mọi token cũ bị thu hồi ngay.
+- `JwtAuthenticationFilter`, `JwtService` và `CurrentUserLoader` tham gia xử lý request có Bearer token. JWT ký HS256 (chỉ chấp nhận HS256) và mang claim `ver`; `CurrentUserLoader` từ chối token khi `ver` khác `users.token_version` (V18). Đăng xuất, đổi mật khẩu và đặt lại mật khẩu tăng `token_version`, nên mọi token cũ bị thu hồi ngay. Đăng nhập trả thêm refresh token opaque 7 ngày: `refresh_tokens` (V18) chỉ lưu SHA-256 của token cùng `token_version` lúc cấp; `POST /api/auth/refresh` thu hồi token cũ và cấp token mới, dùng lại token đã thu hồi thì mọi phiên của user bị thu hồi. Tài khoản `ADMIN`/`SUPER_ADMIN` có thể bật TOTP 2FA (RFC 6238): secret mã hóa AES-256-GCM trong `users.totp_secret_encrypted`, `totp_last_step` chặn dùng lại một mã.
 - `BCryptPasswordHasher`, `HmacVerificationCodeProvider` tương ứng với mật khẩu và mã OTP; `VerificationPayloadCipher` mã hóa AES-GCM mã OTP nằm chờ trong outbox.
 - `AuthRateLimitFilter` giới hạn theo IP và endpoint cho register, login, verify-email, resend-verification, forgot-password và reset-password; `AuthController` giới hạn thêm số lần đăng nhập theo tài khoản (khóa là SHA-256 của email), vì giới hạn theo IP không chặn được dò một tài khoản từ nhiều địa chỉ. Filter dùng địa chỉ client do Tomcat xác định. Compose cấu hình chỉ tin IP của Nginx, và Nginx ghi lại địa chỉ client từ kết nối. Bộ giới hạn local (`AuthRequestRateLimiter`) dùng bộ nhớ; chế độ Redis (`RedisAuthRateLimiter`, `AUTH_RATE_LIMIT_BACKEND=redis`) dùng chung quota trên các instance.
 - Role nghiệp vụ được biểu diễn bằng `RoleName`; code hiện có các thành phần quản lý role/SUPER_ADMIN. Quyền truy cập cụ thể phải lấy từ `SecurityConfig` và service tương ứng.
@@ -304,9 +304,9 @@ Việc ánh xạ lỗi sang HTTP 400/401/403/404/409 phải căn cứ vào handl
 
 ### Database
 
-Ứng dụng dùng PostgreSQL qua Spring Data JPA và JdbcTemplate. Các adapter dùng JDBC cho giữ ghế, idempotency, outbox, xác minh email, đặt lại mật khẩu, thông báo hủy chuyến và quản lý role; hết hạn hold, hoàn tiền khi hủy chuyến và vòng đời chuyến dùng native query của Spring Data. Flyway quản lý schema qua V1–V27.
+Ứng dụng dùng PostgreSQL qua Spring Data JPA và JdbcTemplate. Các adapter dùng JDBC cho giữ ghế, idempotency, outbox, xác minh email, đặt lại mật khẩu, thông báo hủy chuyến và quản lý role; hết hạn hold, hoàn tiền khi hủy chuyến và vòng đời chuyến dùng native query của Spring Data. Flyway quản lý schema qua V1–V20.
 
-**Giờ Việt Nam:** các cột `TIMESTAMP` không múi giờ (giờ đi/đến, `booked_at`, `hold_expires_at`…) lưu giờ Việt Nam (V27). Bean `Clock` là UTC; `business/service/TravelTime` quy đổi sang `Asia/Ho_Chi_Minh` cho mọi so sánh nghiệp vụ và định dạng giờ trong email. Mỗi connection Hikari chạy `SET TIME ZONE 'Asia/Ho_Chi_Minh'`, và container đặt `TZ`/`-Duser.timezone` cùng múi giờ.
+**Giờ Việt Nam:** các cột `TIMESTAMP` không múi giờ (giờ đi/đến, `booked_at`, `hold_expires_at`…) lưu giờ Việt Nam (V20). Bean `Clock` là UTC; `business/service/TravelTime` quy đổi sang `Asia/Ho_Chi_Minh` cho mọi so sánh nghiệp vụ và định dạng giờ trong email. Mỗi connection Hikari chạy `SET TIME ZONE 'Asia/Ho_Chi_Minh'`, và container đặt `TZ`/`-Duser.timezone` cùng múi giờ.
 
 Tài liệu thiết kế bảng, khóa ngoại, constraint và index: [`02-database-design.md`](02-database-design.md).
 

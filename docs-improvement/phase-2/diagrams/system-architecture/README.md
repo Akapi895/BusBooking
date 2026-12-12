@@ -11,7 +11,7 @@ flowchart LR
     api["API Layer<br/>Controllers, DTOs, BookingAdmission"]
     business["Business & Domain Layer<br/>Services, Rules, Models, Schedulers"]
     ports["Outbound Ports<br/>Repository, Security, Notification"]
-    data_adp["Data & Security Adapters<br/>Spring Data JPA, JdbcTemplate, Flyway V1-V29,<br/>JWT, SHA256+BCrypt, HMAC, TOTP, AES-GCM"]
+    data_adp["Data & Security Adapters<br/>Spring Data JPA, JdbcTemplate, Flyway V1-V20,<br/>JWT, SHA256+BCrypt, HMAC, TOTP, AES-GCM"]
     notif_adp["Notification Adapters & Workers<br/>VerificationOutboxWorker,<br/>TripCancellationNoticeWorker, SMTP Senders"]
     swagger["OpenAPI / Swagger<br/>:8085 /v3/api-docs (dev)"]
     actuator["Spring Boot Actuator<br/>:8081 loopback /actuator"]

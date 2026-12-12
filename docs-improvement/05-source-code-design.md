@@ -55,7 +55,7 @@ src/
 │       ├── application.properties
 │       ├── application-dev.properties
 │       ├── application-test.properties
-│       └── db/migration/       # Flyway V1–V27
+│       └── db/migration/       # Flyway V1–V20
 └── test/java/com/example/busbooking/
     ├── api/
     ├── business/
@@ -225,7 +225,7 @@ Source có `RoleManagementController`/`RoleManagementService` và `BootstrapSupe
 
 - `config/`: `AuthConfig`, `EmailVerificationConfig`, `UserConfig`, `OpenApiConfig`, `TimeConfig`, `BootstrapSuperAdminProperties`.
 - `exception/`: `GlobalExceptionHandler`, `ErrorResponse`, `ApiErrorController`, `ApiErrorWriter`.
-- `resources/` chứa cấu hình Spring Boot và migration Flyway V1–V27. Actuator chạy trên cổng quản trị riêng `8081`, mặc định chỉ lắng nghe loopback.
+- `resources/` chứa cấu hình Spring Boot và migration Flyway V1–V20. Actuator chạy trên cổng quản trị riêng `8081`, mặc định chỉ lắng nghe loopback.
 
 **Hai nhóm exception khác nhau:** `domain/exception` mô tả lỗi nghiệp vụ; `exception/` chuyển lỗi phù hợp thành phản hồi HTTP/JSON. Lỗi bị Spring Security từ chối trước controller được xử lý qua các handler/filter liên quan.
 

@@ -35,7 +35,7 @@ public class TripCancellationNotices {
                           t.departure_time, b.total_amount
                 """, (row, index) -> new Notice(row.getLong(1), row.getString(2), row.getString(3),
                         row.getString(4), row.getString(5), row.getString(6),
-                        row.getTimestamp(7).toLocalDateTime(), row.getBigDecimal(8)),
+                        row.getObject(7, LocalDateTime.class), row.getBigDecimal(8)),
                 Timestamp.from(now), MAX_ATTEMPTS, Timestamp.from(now.plus(LEASE))).stream().findFirst();
     }
 

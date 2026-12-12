@@ -62,7 +62,7 @@ docker compose config --services
 
 Nếu repository chưa có `compose.yaml` hoặc lệnh kiểm tra báo lỗi, **không tiếp tục với lệnh khởi chạy**; kiểm tra lại bản bàn giao và cấu hình cần thiết.
 
-**Bước 2.** Build và khởi động các service. Compose cấu hình Mailpit làm SMTP cho backend. Khi nâng cấp DB cũ, chạy truy vấn kiểm tra lịch xe trùng trước khi Flyway áp dụng V18. Xem [Thiết kế database](02-database-design.md#26-migration-phase-2).
+**Bước 2.** Build và khởi động các service. Compose cấu hình Mailpit làm SMTP cho backend. Khi nâng cấp DB cũ, chạy truy vấn kiểm tra lịch xe trùng trước khi Flyway áp dụng V17. Xem [Thiết kế database](02-database-design.md#26-migration-phase-2).
 
 ```powershell
 docker compose up -d --build
@@ -273,7 +273,7 @@ Baseline hiệu năng GET Trip / POST Booking Pha 1 trên Kaggle CPU, script Loc
 | Hiện tượng | Kiểm tra / xử lý |
 |---|---|
 | `Connection refused` PostgreSQL | `docker compose ps` hoặc `docker ps`; kiểm tra đúng **cổng host**, database, user, password và network |
-| Flyway checksum mismatch / missing table | Đối chiếu migration V1–V27 (và `R__demo_catalogue.sql`, `R__dev_seed_data.sql` khi bật dữ liệu demo) với lịch sử DB. |
+| Flyway checksum mismatch / missing table | Đối chiếu migration V1–V20 (và `R__demo_catalogue.sql`, `R__dev_seed_data.sql` khi bật dữ liệu demo) với lịch sử DB. |
 | PostgreSQL từ chối múi giờ `Asia/Saigon` | Đặt JVM option `-Duser.timezone=Asia/Ho_Chi_Minh` khi chạy từ IDE hoặc JAR trực tiếp. |
 | Backend không lên vì JWT/OTP secret | Kiểm tra ba secret Base64 độc lập. JWT và HMAC OTP cần ít nhất 32 byte, còn khóa outbox cần đúng 32 byte sau giải mã. |
 | Không nhận OTP | Kiểm tra SMTP, Mailpit và log worker. Khi chạy backend trên host, dùng cổng SMTP publish ra host. Worker thử lại với giãn cách tăng dần, tối đa 8 lần trong thời hạn OTP. |
@@ -294,4 +294,28 @@ Chạy riêng bằng lệnh dưới đây, hoặc chạy `.\mvnw.cmd -B verify` 
 ```
 
 Dùng PostgreSQL 16 dành riêng cho kiểm thử (container `busbooking-test-db` ở mục 6.7 là đủ). Tài khoản `TEST_DB_USERNAME` cần quyền CREATEDB để suite tạo và dọn các DB kiểm thử riêng trong cùng cụm.
-Suite kiểm tra cài schema trên DB trống, nâng cấp dữ liệu V16 và xác nhận chạy lại migration không làm mất dữ liệu.
+Suite kiểm tra cài schema trên DB trống, nâng cấp dữ liệu V16 và xác nhận chạy lại migration không làm mất dữ liệu. Suite còn dựng một DB bằng 13 file Phase 2 cũ (`src/test/resources/db/legacy-phase2/`) để kiểm tra bốn file V17–V20 tạo ra đúng cùng một schema, và kiểm tra script nắn lịch sử ở mục dưới.
+
+### Gom migration Phase 2
+
+Phase 2 ban đầu gồm 13 file V17–V29; nay được gom thành 4 file V17–V20 với schema không đổi (bảng ánh xạ ở [Thiết kế database](02-database-design.md#26-migration-phase-2)). Phân biệt hai trường hợp:
+
+- **DB mới hoặc DB đang ở V16 trở xuống:** không cần làm gì, Flyway chạy V17–V20 như bình thường.
+- **DB đã chạy V17–V29 cũ** (DB dev local cũ, Neon, Render): Flyway sẽ báo lỗi validate vì lịch sử không khớp file. Nắn lại lịch sử **một lần** trước khi chạy bản mới:
+
+1. Dừng mọi backend đang trỏ vào DB.
+2. Sao lưu DB. Với Neon, tạo một branch từ branch hiện tại để có điểm quay lại.
+3. Chạy script (cùng tài khoản đã chạy Flyway):
+
+   ```powershell
+   psql "<connection-string>" -X -v ON_ERROR_STOP=1 -f deploy/flyway/realign-phase2-history.sql
+   ```
+
+   Script chỉ sửa bảng `flyway_schema_history`, trong một transaction: kiểm tra DB có đủ 13 migration cũ V17–V29 thành công, chép các dòng đó sang `flyway_schema_history_backup_phase2`, rồi thay bằng 4 dòng V17–V20 mới. Nếu DB không đúng trạng thái trên, script dừng và không đổi gì; chạy lại lần hai cũng bị từ chối.
+4. Khởi động backend bản mới. Log Flyway phải báo `Schema "public" is up to date` và không chạy migration nào.
+
+Nếu cần quay lại bản code cũ, khôi phục lịch sử từ bảng sao lưu (xóa các dòng version 17–20 rồi chèn lại các dòng trong `flyway_schema_history_backup_phase2`).
+
+### Đo hiệu quả index trên DB scratch
+
+`load-tests/sql/explain-phase2-indexes.sql` chạy các truy vấn nóng của ứng dụng bằng `EXPLAIN (ANALYZE, BUFFERS)`, lần đầu với index Phase 2, lần sau bỏ các index đó trong cùng transaction rồi `ROLLBACK`. Script khóa bảng tới khi kết thúc nên chỉ chạy trên DB scratch, ví dụ DB tạo trong container `busbooking-test-db`. Để có kế hoạch thực thi giống DB lớn, nạp dữ liệu demo rồi chạy thêm `load-tests/sql/scale-explain-data.sql` (khoảng 50.000 chuyến, 200.000 vé). Script [`explain-admin-and-fk-queries.sql`](../load-tests/sql/explain-admin-and-fk-queries.sql) đo thêm các truy vấn quản trị và kiểm tra khóa ngoại (chỉ đọc). Kết quả đo ở [Phase 2 — Index và hiệu năng](phase-2/db/05-index-performance.md).

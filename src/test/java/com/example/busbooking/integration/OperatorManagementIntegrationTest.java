@@ -11,6 +11,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.UUID;
 import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -22,6 +23,7 @@ class OperatorManagementIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwt;
+    @Autowired com.example.busbooking.business.port.repository.OperatorRepository operators;
     String suffix;
     Long admin;
     Long user;
@@ -146,6 +148,25 @@ class OperatorManagementIntegrationTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(get("/api/admin/operators").header("Authorization", token(admin)).param("q", "x".repeat(101)))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test void checkViolationsAreNotReportedAsDuplicates() {
+        var malformed = new com.example.busbooking.domain.model.Operator(null, "  Unnormalized   " + suffix,
+                "Test", "0901234567", "malformed." + suffix + "@example.com",
+                com.example.busbooking.domain.enums.OperatorStatus.ACTIVE, null);
+
+        assertThatThrownBy(() -> operators.save(malformed))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test void createdOperatorTimestampIsVietnamTime() throws Exception {
+        mvc.perform(post("/api/admin/operators").header("Authorization", token(admin))
+                        .contentType(APPLICATION_JSON).content(createBody("Clock " + suffix, "clock." + suffix + "@example.com")))
+                .andExpect(status().isCreated());
+
+        assertThat(jdbc.queryForObject(
+                "SELECT abs(extract(epoch FROM created_at - LOCALTIMESTAMP)) FROM bus_operators WHERE name = ?",
+                Double.class, "Clock " + suffix)).isLessThan(60);
     }
 
     private Long insertUser(String role, String prefix) {

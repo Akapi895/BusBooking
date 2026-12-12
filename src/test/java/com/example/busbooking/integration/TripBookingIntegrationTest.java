@@ -352,6 +352,16 @@ class TripBookingIntegrationTest {
     }
 
     @Test
+    void cancellingAHoldClearsItsExpiry() {
+        var hold = bookingService.create(userId, tripId, "Cancelled Hold", "0901234567", 1, null);
+
+        bookingService.cancel(userId, false, hold.getId());
+
+        assertThat(jdbc.queryForObject("SELECT status FROM bookings WHERE id = ?", String.class, hold.getId())).isEqualTo("CANCELLED");
+        assertThat(jdbc.queryForObject("SELECT hold_expires_at FROM bookings WHERE id = ?", LocalDateTime.class, hold.getId())).isNull();
+    }
+
+    @Test
     void lapsedHoldExpiresReturnsSeatsAndCannotBeConfirmed() throws Exception {
         int before = jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId);
         var hold = bookingService.create(userId, tripId, "Expiring Hold", "0901234567", 1, null);

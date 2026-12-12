@@ -1,6 +1,6 @@
 # Standards Compliance Matrix
 
-Scope: BusBooking Backend, Frontend, Deployment & Load-Test Suite · Branch: `dev` · Schema: Flyway `V1`–`V29`
+Scope: BusBooking Backend, Frontend, Deployment & Load-Test Suite · Branch: `dev` · Schema: Flyway `V1`–`V20`
 
 Status: `✅ Compliant` · `🟡 Partial` · `➖ N/A`
 
@@ -10,13 +10,13 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 
 | Characteristic | Status | Evidence |
 |---|---|---|
-| Functional Suitability | ✅ Compliant | 332 default JUnit tests (`src/test/java/com/example/busbooking/`), 3 `*IT` live smoke tests, 24 frontend tests (`frontend/app.test.cjs`). |
-| Performance Efficiency | 🟡 Partial | SLOs in [`acceptance.yaml`](../../load-tests/config/acceptance.yaml) & [`ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md); benchmarks in [`phase2-before-after.json`](../../load-tests/results/phase2-before-after.json) and [`soak/`](../../load-tests/results/soak/). Pending post-`V28`–`V29` acceptance run. |
+| Functional Suitability | ✅ Compliant | 345 JUnit tests in `mvn verify` (`src/test/java/com/example/busbooking/`, run 2026-12-09; includes migration-equivalence and code ↔ schema tests, see [`db/03`](db/03-code-schema-sync.md)), 3 `*IT` live smoke tests, 24 frontend tests (`frontend/app.test.cjs`). |
+| Performance Efficiency | 🟡 Partial | SLOs in [`acceptance.yaml`](../../load-tests/config/acceptance.yaml) & [`ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md); benchmarks in [`phase2-before-after.json`](../../load-tests/results/phase2-before-after.json) and [`soak/`](../../load-tests/results/soak/). Query plans for every customer and background-job query use `V19` indexes (15–230× faster at 50k trips, [`db/05`](db/05-index-performance.md)). Post-`V18` smoke: 40 users meet all SLOs, 100 users exceed p95 on a Docker Desktop volume with ~140 ms `fsync` per commit ([`db/04`](db/04-requirements-traceability.md#43-lượt-tải-ngắn-so-với-slo)). Full acceptance run still pending. |
 | Compatibility | ✅ Compliant | REST/JSON API with synced OpenAPI 3 spec ([`openapi.json`](../openapi.json)); containerized stacks in `compose.yaml` & `deploy/`. |
 | Interaction Capability | ✅ Compliant | Static UI (`frontend/`) covering search, seat holds (HTTP `Date` countdown sync), booking history/cancel, auth + TOTP 2FA, profile update, password change; WCAG 2.1 AA semantics (skip-link, landmarks, `aria-current`, modal ARIA + `role="alert"`, `aria-busy`, `aria-pressed`, `prefers-reduced-motion`, AA contrast); 24 tests in `frontend/app.test.cjs`. |
-| Reliability | ✅ Compliant | `Idempotency-Key` (`V17`), PostgreSQL GiST schedule exclusion (`V18`), transactional OTP outbox with `FOR UPDATE SKIP LOCKED` (`V19`), cancellation refund workflow (`V25`), seat holds `HELD -> CONFIRMED/EXPIRED` (`V26`); zero seat/revenue drift in oracle check. |
-| Security | ✅ Compliant | `202` anti-enumeration registration, 15-min JWTs + 7-day refresh token rotation/reuse revocation (`V28`), per-user seat cap, 128-char Unicode password hashing, Loki/Promtail + 90-day audit logs, RFC 6238 TOTP 2FA for `ADMIN`/`SUPER_ADMIN` (`V29`), TLS/header hardening. |
-| Maintainability | ✅ Compliant | Layered + Ports & Adapters (`api` → `business` → `business/port` ← `data`/`security`/`notification`), 29 Flyway migrations (`V1`–`V29`), system diagrams in [`diagrams/`](diagrams/). |
+| Reliability | ✅ Compliant | `Idempotency-Key`, PostgreSQL GiST schedule exclusion, cancellation refund workflow and seat holds `HELD -> CONFIRMED/EXPIRED` (`V17`), transactional OTP outbox with `FOR UPDATE SKIP LOCKED` (`V18`); zero seat/revenue drift in oracle check. |
+| Security | ✅ Compliant | `202` anti-enumeration registration, 15-min JWTs + 7-day refresh token rotation/reuse revocation (`V18`), per-user seat cap, 128-char Unicode password hashing, Loki/Promtail + 90-day audit logs, RFC 6238 TOTP 2FA for `ADMIN`/`SUPER_ADMIN` (`V18`), TLS/header hardening. |
+| Maintainability | ✅ Compliant | Layered + Ports & Adapters (`api` → `business` → `business/port` ← `data`/`security`/`notification`), 20 Flyway migrations (`V1`–`V20`; Phase 2 grouped by theme), system diagrams in [`diagrams/`](diagrams/). |
 | Flexibility | ✅ Compliant | Env-driven config (`.env.example`, `.env.docker.example`), pluggable `local`/`redis` rate-limit backend, Compose overlays (`deploy/compose.scale.yaml`, `deploy/compose.tls.yaml`), `render.yaml`, loopback Actuator port. |
 | Safety | ➖ N/A | Web ticket reservation software; no physical or safety-critical actuation. |
 
@@ -25,7 +25,7 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 | Category | Status | Evidence |
 |---|---|---|
 | API1: Broken Object Level Authorization | ✅ Compliant | Ownership checks in `BookingService` (`get`, `confirm`, `cancel`) → `403` (`ForbiddenOperationException`); verified in `TripBookingIntegrationTest`, `BookingServiceTest`. |
-| API2: Broken Authentication | ✅ Compliant | HS256 JWT verified against DB state and `token_version` per request (`CurrentUserLoader`, `V23`), per-IP/per-account rate limits, 7-day opaque refresh token rotation + reuse revocation (`V28`), constant-time login comparison, `202` registration anti-enumeration. |
+| API2: Broken Authentication | ✅ Compliant | HS256 JWT verified against DB state and `token_version` per request (`CurrentUserLoader`, `V18`), per-IP/per-account rate limits, 7-day opaque refresh token rotation + reuse revocation (`V18`), constant-time login comparison, `202` registration anti-enumeration. |
 | API3: Broken Object Property Level Authorization | ✅ Compliant | DTOs reject unknown properties (`@JsonAnySetter rejectUnknown`, `additionalProperties = FALSE`); Jackson rejects enum ordinals (`fail-on-numbers-for-enums=true`); role mutation restricted to `SUPER_ADMIN`. |
 | API4: Unrestricted Resource Consumption | ✅ Compliant | `PageQuery` max size `100`, `AuthRateLimitFilter` across all public auth endpoints (including `/api/auth/refresh`), `BookingAdmission` concurrency caps, Nginx `client_max_body_size 1m`. |
 | API5: Broken Function Level Authorization | ✅ Compliant | Explicit method/path RBAC in `SecurityConfig` (`USER`, `ADMIN`, `SUPER_ADMIN`), `/api/auth/2fa/**` (`ADMIN`/`SUPER_ADMIN`), `/api/admin/users/{userId}/role` (`SUPER_ADMIN`), fallback `anyRequest().denyAll()`. |
@@ -40,8 +40,8 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 | Chapter | Status | Evidence |
 |---|---|---|
 | V1: Architecture, Design & Threat Modeling | ✅ Compliant | Layered + Ports & Adapters (`api` → `business` → `business/port` ← adapters); bytecode constant-pool check confirms 0 infrastructure imports in business classes. |
-| V2: Authentication | ✅ Compliant | `$sha256-bcrypt$` hashing (`BCryptPasswordHasher`), dummy-hash timing equalization on login, `202` anti-enumeration (`AuthService`, `SmtpEmailVerificationSender`), 6-digit HMAC OTPs (10-min TTL, 5 attempts), RFC 6238 TOTP 2FA for `ADMIN`/`SUPER_ADMIN` (`V29`). |
-| V3: Session Management | ✅ Compliant | 15-min HS256 JWTs + 7-day opaque refresh tokens (`V28`); logout, password change, and reset increment `users.token_version` (`V23`) and revoke all `refresh_tokens`; rotated refresh token reuse revokes all user sessions (`AuthServiceTest`, `JwtAuthIntegrationTest`). |
+| V2: Authentication | ✅ Compliant | `$sha256-bcrypt$` hashing (`BCryptPasswordHasher`), dummy-hash timing equalization on login, `202` anti-enumeration (`AuthService`, `SmtpEmailVerificationSender`), 6-digit HMAC OTPs (10-min TTL, 5 attempts), RFC 6238 TOTP 2FA for `ADMIN`/`SUPER_ADMIN` (`V18`). |
+| V3: Session Management | ✅ Compliant | 15-min HS256 JWTs + 7-day opaque refresh tokens (`V18`); logout, password change, and reset increment `users.token_version` (`V18`) and revoke all `refresh_tokens`; rotated refresh token reuse revokes all user sessions (`AuthServiceTest`, `JwtAuthIntegrationTest`). |
 | V4: Access Control | ✅ Compliant | `CurrentUserLoader` checks active status, verification state, role, and `token_version` per request; deny-by-default `SecurityConfig` and `BookingService` ownership checks. |
 | V5: Validation, Sanitization & Encoding | ✅ Compliant | `AuthFieldValidator`, `AuthInputPolicy`, Bean Validation on DTOs, `@JsonAnySetter` unknown-field rejection, parameterized SQL/JPA queries. |
 | V6: Stored Cryptography | ✅ Compliant | `SecureRandom` for OTPs/refresh tokens/TOTP seeds; SHA-256 + BCrypt for passwords; HMAC-SHA256 for OTP digests; SHA-256 for refresh tokens; AES-256-GCM (`VerificationPayloadCipher`) for outbox OTPs and TOTP secrets at rest. |
@@ -49,7 +49,7 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 | V8: Data Protection | ✅ Compliant | `Cache-Control: no-store` on auth responses; `toString()` redaction on auth commands/DTOs/`JwtProperties`; PostgreSQL `logServerErrorDetail=false`. |
 | V9: Communication | ✅ Compliant | TLS 1.2/1.3 AEAD, `ssl_session_tickets off`, HSTS `includeSubDomains` (`deploy/nginx/nginx-tls.conf`); SMTP STARTTLS required by default (`spring.mail.properties.mail.smtp.starttls.*=true`). |
 | V10: Malicious Code | ✅ Compliant | Pinned base images (`eclipse-temurin:21-jre`, `postgres:16`, `nginx:1.27-alpine`, `grafana/loki:3.2.1`); non-root `USER app` in `Dockerfile`. |
-| V11: Business Logic | ✅ Compliant | `Idempotency-Key` (`V17`), atomic `UPDATE ... RETURNING` seat reservation, `BookingAdmission`, GiST overlap exclusion (`V18`), seat-hold expiration (`V26`), per-user seat cap, refund state machine (`V25`). |
+| V11: Business Logic | ✅ Compliant | `Idempotency-Key`, GiST overlap exclusion, seat-hold expiration and refund state machine (`V17`), atomic `UPDATE ... RETURNING` seat reservation, `BookingAdmission`, per-user seat cap. |
 | V12: Files & Resources | ➖ N/A | No file upload or user-supplied file serving. |
 | V13: API & Web Service | ✅ Compliant | `415 Unsupported Media Type` on non-JSON bodies, explicit CORS, `client_max_body_size 1m`, `AuthRateLimitFilter`, synced [`openapi.json`](../openapi.json). |
 | V14: Configuration | ✅ Compliant | Swagger off by default, Actuator on `127.0.0.1:8081`, startup fail-fast validation on missing/weak `JWT_SECRET`, `EMAIL_OTP_SECRET`, `OTP_OUTBOX_SECRET`, or wildcard CORS. |
@@ -65,8 +65,8 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 | Authentication throttling | ✅ Compliant | Per-IP and per-account limits (`AUTH_RATE_LOGIN_ACCOUNT_LIMIT`) across login, password change, OTP verify, and refresh (`AuthRateLimitFilter`, `AuthController`). |
 | No arbitrary password expiration | ✅ Compliant | No forced periodic password rotation. |
 | Out-of-band OTP controls | ✅ Compliant | 6-digit `SecureRandom` codes, 10-min TTL, max 5 attempts, HMAC-SHA256 digests with constant-time compare (`EmailVerificationRepositoryAdapter`, `PasswordResetRepositoryAdapter`). |
-| MFA (AAL2) for privileged accounts | ✅ Compliant | RFC 6238 TOTP (6 digits, 30s period, ±1 step) for `ADMIN`/`SUPER_ADMIN` (`V29`, `Rfc6238TotpProvider`, `TotpService`), AES-256-GCM storage, atomic `totp_last_step` replay guard, `/api/auth/2fa/{setup,enable,disable}`, RFC 6238 Appendix B test vectors in `TotpServiceTest`. |
-| Session timeouts & TLS transport | ✅ Compliant | 15-min access token + 7-day absolute refresh expiry (`V28`) with revocation on logout/reset; TLS 1.2/1.3 + HSTS (`deploy/compose.tls.yaml`). |
+| MFA (AAL2) for privileged accounts | ✅ Compliant | RFC 6238 TOTP (6 digits, 30s period, ±1 step) for `ADMIN`/`SUPER_ADMIN` (`V18`, `Rfc6238TotpProvider`, `TotpService`), AES-256-GCM storage, atomic `totp_last_step` replay guard, `/api/auth/2fa/{setup,enable,disable}`, RFC 6238 Appendix B test vectors in `TotpServiceTest`. |
+| Session timeouts & TLS transport | ✅ Compliant | 15-min access token + 7-day absolute refresh expiry (`V18`) with revocation on logout/reset; TLS 1.2/1.3 + HSTS (`deploy/compose.tls.yaml`). |
 
 ## 5. RFC 7519, RFC 8725, RFC 6238 & RFC 9110 (8/8)
 
@@ -76,7 +76,7 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 | Signing key entropy (RFC 7518 / 8725) | ✅ Compliant | `JwtProperties.validatedSigningKey` requires Base64 key decoding to ≥ 32 bytes (256 bits) at startup (`JwtPropertiesTest`). |
 | Claim validation (RFC 7519) | ✅ Compliant | `JwtService.verify` validates `iss`, positive numeric `sub`, `iat <= now`, and strict `now < exp` (0 clock skew). |
 | Minimal JWT payload (RFC 8725) | ✅ Compliant | Claims restricted to `sub`, `iss`, `iat`, `exp`, `ver` (`JwtServiceTest.issuesOnlyIdentityAndRequiredClaimsWithTtlInSeconds`). |
-| Short TTL & revocation (RFC 8725) | ✅ Compliant | 15-min default JWT (`jwt.expiration-ms=900000`), `ver` checked against `users.token_version` (`V23`), 7-day rotatable opaque refresh tokens (`V28`, `POST /api/auth/refresh`). |
+| Short TTL & revocation (RFC 8725) | ✅ Compliant | 15-min default JWT (`jwt.expiration-ms=900000`), `ver` checked against `users.token_version`, 7-day rotatable opaque refresh tokens (`V18`, `POST /api/auth/refresh`). |
 | Audience `aud` (RFC 7519 / 8725) | ➖ N/A | Single service acts as both issuer and sole resource server. |
 | TOTP (RFC 6238) | ✅ Compliant | `Rfc6238TotpProvider` (HMAC-SHA1, 6 digits, 30s step, ±1 window) + atomic `totp_last_step` replay check; verified against Appendix B vectors in `TotpServiceTest`. |
 | HTTP semantics & caching (RFC 9110) | ✅ Compliant | Semantic status codes (`200`/`201`/`202`/`204`/`400`/`401`/`403`/`409`/`429`/`503`), `Retry-After` on `429`/`503`, `Date` exposed in CORS, `409` on `Idempotency-Key` payload conflict, `Cache-Control: no-store` on auth responses (`AuthController`). |
@@ -94,4 +94,5 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 
 | # | Action | Standard | Priority |
 |---:|---|---|---|
-| 1 | Run `./mvnw verify` and the load-test acceptance suite against Docker PostgreSQL/Redis to verify migrations `V28`–`V29` and post-hardening SLOs. | ISO/IEC 25010 (Performance Efficiency) | Medium |
+| 1 | Run the full load-test acceptance suite (50k trips, multiple backends) on PostgreSQL with real disk I/O (not a Docker Desktop volume) to confirm post-`V18` SLOs at 100+ users. `mvn verify` (345 tests) and a 1-backend smoke were done on 2026-12-09. | ISO/IEC 25010 (Performance Efficiency) | Medium |
+| 2 | Paginate `GET /api/admin/trips` (currently returns every trip unpaged, ~153 ms DB time at 50k trips) and add refresh/2FA endpoints to the load-test endpoint inventory (`contracts.ENDPOINTS`). | ISO/IEC 25010 (Performance Efficiency, Functional Completeness) | Low |

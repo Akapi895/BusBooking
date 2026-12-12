@@ -43,7 +43,7 @@ public class TripEntity {
     private int availableSeats;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 30)
     private TripStatus status;
 
     public TripEntity() {

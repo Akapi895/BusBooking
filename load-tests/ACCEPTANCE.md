@@ -62,7 +62,7 @@ Cập nhật dataset bằng kit mới và import notebook mới trước khi ch�
 |---|---|
 | Architecture | Đọc constant pool class trong JAR để phát hiện business tham chiếu API/data/security/notification/JPA/Servlet; không load target class |
 | Schema | Flyway migrate DB rỗng, checksum/version migration trong manifest, Hibernate validate khi app khởi động |
-| API | Quan sát thành công toàn bộ 38 method–path của controller hiện tại; CRUD catalog/trip, profile, auth (đổi/đặt lại mật khẩu, logout), booking, hoàn tiền và đổi role |
+| API | Quan sát thành công 38 method–path trong `contracts.ENDPOINTS` (controller hiện có 42; `POST /api/auth/refresh` và `/api/auth/2fa/{setup,enable,disable}` chưa nằm trong inventory); CRUD catalog/trip, profile, auth (đổi/đặt lại mật khẩu, logout), booking, hoàn tiền và đổi role |
 | Business | Lọc ngày/tuyến, dữ liệu rỗng/sai, giá × quantity, history, ownership, hủy booking/hủy chuyến đúng chính sách hiện tại |
 | Security | Thiếu token/sai role trên admin surface, USER-only booking/history, role đổi có hiệu lực với token cũ, inactive bị từ chối, profile không tự nâng role |
 | Rate limit | Giữ nguyên default: 10 login sai rồi request thứ 11 nhận 429; không tăng giới hạn để làm đẹp baseline |
@@ -75,7 +75,7 @@ Cập nhật dataset bằng kit mới và import notebook mới trước khi ch�
 | DB chậm/lock | Giữ root trip lock, phát 50 booking qua HTTP, quan sát nhiều DB waiters và hoàn tất sau release; không đoán kích thước/occupancy pool |
 | Performance | Read/write/mixed/hotspot, tìm thô → refine → probe cao hơn → xác nhận hai đầu tối thiểu 3 lần; diagnostic JFR riêng |
 | Endurance | Spike low→peak→low trong một tiến trình; kiểm tra target VU thực đạt; soak 1 giờ ở 65% mức low đã xác nhận |
-| Data | Ghế không âm/vượt capacity; ghế + vé CONFIRMED = capacity; chuyến đã hủy không còn vé CONFIRMED; tiền đúng; ID/owner của booking đã ACK tồn tại trong DB |
+| Data | Ghế không âm/vượt capacity; ghế còn + vé HELD/CONFIRMED = capacity; chuyến đã hủy không còn vé HELD/CONFIRMED; tiền đúng; ID/owner của booking đã ACK tồn tại trong DB |
 
 Hủy chuyến có vé CONFIRMED thành công: vé chuyển sang `REFUND_PENDING`, ghế được trả lại, khách nhận email và admin đánh dấu `REFUNDED`. Hủy booking lặp lại trả `200` và chỉ hoàn ghế một lần. Đổi mật khẩu, đặt lại mật khẩu và logout thu hồi mọi token cũ. Yêu cầu gửi lại OTP trả **202** và xác minh thành công trả **204**. Khi kiểm thử hotspot, `409 INSUFFICIENT_SEATS` và `503 SERVICE_UNAVAILABLE` kèm `Retry-After` được đếm là từ chối dự kiến. Các workload thông thường vẫn tính `503` vào tỷ lệ lỗi. Mỗi JVM chỉ xử lý tối đa 8 booking cùng lúc (`booking.max-in-flight-total`), nên ngưỡng `write`/`mixed` thường dừng ở giới hạn này: đó là kết quả cần báo cáo, không phải lỗi harness.
 

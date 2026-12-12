@@ -50,7 +50,10 @@ public class LocationRepositoryAdapter implements LocationRepository {
         try {
             return mapper.toDomain(repository.saveAndFlush(entity));
         } catch (DataIntegrityViolationException error) {
-            throw new DuplicateLocationException();
+            if (ConstraintViolations.violates(error, "uk_locations_normalized_identity")) {
+                throw new DuplicateLocationException();
+            }
+            throw error;
         }
     }
 }

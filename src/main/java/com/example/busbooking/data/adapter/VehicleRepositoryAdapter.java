@@ -71,15 +71,9 @@ public class VehicleRepositoryAdapter implements VehicleRepository {
             entityManager.refresh(entity);
             return repository.findDetailedById(entity.getId()).map(mapper::toDomain).orElseThrow();
         } catch (DataIntegrityViolationException error) {
-            if (hasConstraint(error, "uk_vehicles_license_plate")) throw new DuplicateVehicleException();
+            if (ConstraintViolations.violates(error, "uk_vehicles_license_plate")) throw new DuplicateVehicleException();
             throw error;
         }
     }
 
-    private boolean hasConstraint(Throwable error, String constraint) {
-        for (Throwable current = error; current != null; current = current.getCause()) {
-            if (current.getMessage() != null && current.getMessage().contains(constraint)) return true;
-        }
-        return false;
-    }
 }
