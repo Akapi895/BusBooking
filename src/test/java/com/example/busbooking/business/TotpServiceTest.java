@@ -1,24 +1,24 @@
 package com.example.busbooking.business;
 
-import com.example.busbooking.business.command.LoginCommand;
-import com.example.busbooking.business.port.repository.RoleRepository;
-import com.example.busbooking.business.port.repository.TotpRepository;
-import com.example.busbooking.business.port.repository.UserRepository;
-import com.example.busbooking.business.port.security.PasswordHasher;
-import com.example.busbooking.business.port.security.TokenProvider;
-import com.example.busbooking.business.result.IssuedToken;
-import com.example.busbooking.business.service.AuthService;
-import com.example.busbooking.business.service.EmailVerificationService;
-import com.example.busbooking.business.service.TotpService;
-import com.example.busbooking.domain.enums.RoleName;
-import com.example.busbooking.domain.enums.UserStatus;
-import com.example.busbooking.domain.exception.ForbiddenOperationException;
-import com.example.busbooking.domain.exception.InvalidCredentialsException;
-import com.example.busbooking.domain.exception.TotpRequiredException;
-import com.example.busbooking.domain.model.Role;
-import com.example.busbooking.domain.model.User;
-import com.example.busbooking.security.Rfc6238TotpProvider;
-import com.example.busbooking.security.VerificationPayloadCipher;
+import com.example.busbooking.identity.internal.application.AuthService;
+import com.example.busbooking.identity.internal.application.EmailVerificationService;
+import com.example.busbooking.platform.api.ForbiddenOperationException;
+import com.example.busbooking.identity.internal.domain.InvalidCredentialsException;
+import com.example.busbooking.identity.internal.application.IssuedToken;
+import com.example.busbooking.identity.internal.application.LoginCommand;
+import com.example.busbooking.identity.internal.port.PasswordHasher;
+import com.example.busbooking.identity.internal.security.Rfc6238TotpProvider;
+import com.example.busbooking.identity.internal.domain.Role;
+import com.example.busbooking.identity.internal.domain.RoleName;
+import com.example.busbooking.identity.internal.port.RoleRepository;
+import com.example.busbooking.identity.internal.port.TokenProvider;
+import com.example.busbooking.identity.internal.port.TotpRepository;
+import com.example.busbooking.identity.internal.domain.TotpRequiredException;
+import com.example.busbooking.identity.internal.application.TotpService;
+import com.example.busbooking.identity.internal.domain.User;
+import com.example.busbooking.identity.internal.port.UserRepository;
+import com.example.busbooking.identity.internal.domain.UserStatus;
+import com.example.busbooking.platform.api.PayloadCipher;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
@@ -46,12 +46,12 @@ class TotpServiceTest {
     }
 
     @Test
-    void restrictsSetupToAdminAndSuperAdmin() {
+    void restrictsSetupToAdmins() {
         var users = mock(UserRepository.class);
         var repo = mock(TotpRepository.class);
         var passwords = mock(PasswordHasher.class);
-        var provider = new Rfc6238TotpProvider(new VerificationPayloadCipher(TEST_AES_KEY), "busbooking");
-        var service = new TotpService(users, repo, provider, passwords, Clock.fixed(Instant.ofEpochSecond(1_800_000_000L), ZoneOffset.UTC));
+        var provider = new Rfc6238TotpProvider(new PayloadCipher(TEST_AES_KEY), "busbooking");
+        var service = new TotpService(users, repo, provider, passwords, Clock.fixed(Instant.ofEpochSecond(1_800_000_000L), ZoneOffset.UTC), mock(com.example.busbooking.audit.api.AuditRecorder.class));
 
         User regularUser = new User(5L, "Regular", "user@example.com", "hash", "0901234567",
                 new Role(1L, RoleName.USER), UserStatus.ACTIVE, true, null, null);
@@ -71,8 +71,8 @@ class TotpServiceTest {
         var verification = mock(EmailVerificationService.class);
         Instant now = Instant.ofEpochSecond(1_800_000_000L);
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
-        var provider = new Rfc6238TotpProvider(new VerificationPayloadCipher(TEST_AES_KEY), "busbooking");
-        var totpService = new TotpService(users, repo, provider, passwords, clock);
+        var provider = new Rfc6238TotpProvider(new PayloadCipher(TEST_AES_KEY), "busbooking");
+        var totpService = new TotpService(users, repo, provider, passwords, clock, mock(com.example.busbooking.audit.api.AuditRecorder.class));
         when(passwords.hash(anyString())).thenReturn("dummy");
         var authService = new AuthService(users, roles, passwords, tokens, verification, null, totpService, clock, 604_800L);
 

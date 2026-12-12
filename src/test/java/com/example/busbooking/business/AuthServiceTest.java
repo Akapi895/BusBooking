@@ -1,20 +1,22 @@
 package com.example.busbooking.business;
 
-import com.example.busbooking.business.command.LoginCommand;
-import com.example.busbooking.business.command.RegisterCommand;
-import com.example.busbooking.business.port.repository.RefreshTokenRepository;
-import com.example.busbooking.business.port.repository.RoleRepository;
-import com.example.busbooking.business.port.repository.UserRepository;
-import com.example.busbooking.business.port.security.PasswordHasher;
-import com.example.busbooking.business.port.security.TokenProvider;
-import com.example.busbooking.business.result.IssuedToken;
-import com.example.busbooking.business.service.AuthService;
-import com.example.busbooking.business.service.EmailVerificationService;
-import com.example.busbooking.domain.enums.RoleName;
-import com.example.busbooking.domain.enums.UserStatus;
-import com.example.busbooking.domain.exception.*;
-import com.example.busbooking.domain.model.Role;
-import com.example.busbooking.domain.model.User;
+import com.example.busbooking.identity.internal.application.AuthService;
+import com.example.busbooking.identity.internal.domain.EmailNotVerifiedException;
+import com.example.busbooking.identity.internal.application.EmailVerificationService;
+import com.example.busbooking.identity.internal.domain.InvalidAuthInputException;
+import com.example.busbooking.identity.internal.domain.InvalidCredentialsException;
+import com.example.busbooking.identity.internal.application.IssuedToken;
+import com.example.busbooking.identity.internal.application.LoginCommand;
+import com.example.busbooking.identity.internal.port.PasswordHasher;
+import com.example.busbooking.identity.internal.port.RefreshTokenRepository;
+import com.example.busbooking.identity.internal.application.RegisterCommand;
+import com.example.busbooking.identity.internal.domain.Role;
+import com.example.busbooking.identity.internal.domain.RoleName;
+import com.example.busbooking.identity.internal.port.RoleRepository;
+import com.example.busbooking.identity.internal.port.TokenProvider;
+import com.example.busbooking.identity.internal.domain.User;
+import com.example.busbooking.identity.internal.port.UserRepository;
+import com.example.busbooking.identity.internal.domain.UserStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -180,7 +182,7 @@ class AuthServiceTest {
     void sensitiveCommandsAndTokenResultsAreRedacted() {
         assertThat(validRegistration().toString()).doesNotContain("BusTrip2026");
         assertThat(new LoginCommand("hoang@example.com", "BusTrip2026").toString()).doesNotContain("BusTrip2026");
-        assertThat(new com.example.busbooking.business.command.VerifyEmailCommand("hoang@example.com", "123456").toString())
+        assertThat(new com.example.busbooking.identity.internal.application.VerifyEmailCommand("hoang@example.com", "123456").toString())
                 .doesNotContain("123456");
         assertThat(new IssuedToken("secret-token", 60).toString()).doesNotContain("secret-token");
     }

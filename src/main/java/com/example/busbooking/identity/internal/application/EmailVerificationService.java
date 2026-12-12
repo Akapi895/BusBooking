@@ -1,0 +1,81 @@
+package com.example.busbooking.identity.internal.application;
+
+import com.example.busbooking.identity.internal.domain.InvalidVerificationCodeException;
+import com.example.busbooking.identity.internal.domain.User;
+import com.example.busbooking.identity.internal.domain.VerificationRateLimitException;
+import com.example.busbooking.identity.internal.port.EmailVerificationRepository;
+import com.example.busbooking.identity.internal.port.EmailVerificationRepository.ResendResult;
+import com.example.busbooking.identity.internal.port.VerificationCodeProvider;
+import com.example.busbooking.notification.api.NotificationCommands;
+import com.example.busbooking.notification.api.NotificationRequest;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+
+/**
+ * Identity owns the verification challenge (email_verifications); Notification only delivers the code.
+ * The challenge and its email request are written in one transaction, so neither exists without the other.
+ */
+public class EmailVerificationService {
+    public static final Duration CODE_TTL = Duration.ofMinutes(10);
+    public static final Duration RESEND_COOLDOWN = Duration.ofSeconds(60);
+    public static final int MAX_ATTEMPTS = 5;
+
+    private final EmailVerificationRepository repository;
+    private final VerificationCodeProvider codes;
+    private final NotificationCommands notifications;
+    private final Clock clock;
+
+    public EmailVerificationService(EmailVerificationRepository repository, VerificationCodeProvider codes,
+                                    NotificationCommands notifications, Clock clock) {
+        this.repository = repository;
+        this.codes = codes;
+        this.notifications = notifications;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public User register(User pendingUser) {
+        String code = codes.generate();
+        Instant now = clock.instant();
+        Instant expiresAt = now.plus(CODE_TTL);
+        User saved = repository.createPending(pendingUser, codes.digest(pendingUser.getEmail(), code), now, expiresAt);
+        notifications.enqueue(NotificationRequest.verifyEmail(saved.getId(), saved.getEmail(), code, expiresAt));
+        return saved;
+    }
+
+    @Transactional
+    public void notifyExistingAccount(String email) {
+        notifications.enqueue(NotificationRequest.registrationNotice(email));
+    }
+
+    public void verify(VerifyEmailCommand command) {
+        if (command == null || command.code() == null || !command.code().matches("[0-9]{6}")) {
+            throw new InvalidVerificationCodeException();
+        }
+        String email = AuthInputPolicy.email(command.email());
+        // Repository returns an outcome so incorrect-attempt increments commit before throwing.
+        if (!repository.verify(email, codes.digest(email, command.code()), clock, MAX_ATTEMPTS)) {
+            throw new InvalidVerificationCodeException();
+        }
+    }
+
+    @Transactional
+    public void resend(String rawEmail) {
+        String email = AuthInputPolicy.email(rawEmail);
+        Instant now = clock.instant();
+        String code = codes.generate();
+        Instant expiresAt = now.plus(CODE_TTL);
+        var reissue = repository.replace(email, codes.digest(email, code), now, expiresAt, RESEND_COOLDOWN);
+        if (reissue.result() == ResendResult.TOO_SOON) {
+            throw new VerificationRateLimitException();
+        }
+        if (reissue.result() == ResendResult.REPLACED) {
+            // Supersedes the earlier, undelivered code email for this account.
+            notifications.enqueue(NotificationRequest.verifyEmail(reissue.userId(), email, code, expiresAt));
+        }
+        // Unknown/verified/inactive accounts receive the same successful outward response.
+    }
+}

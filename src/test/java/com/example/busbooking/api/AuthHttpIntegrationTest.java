@@ -1,10 +1,13 @@
 package com.example.busbooking.api;
 
-import com.example.busbooking.business.port.notification.EmailVerificationSender;
-import com.example.busbooking.business.service.AuthService;
-import com.example.busbooking.data.adapter.UserRepositoryAdapter;
-import com.example.busbooking.domain.exception.EmailDeliveryException;
-import com.example.busbooking.security.*;
+import com.example.busbooking.identity.internal.security.ratelimit.AuthRateLimitFilter;
+import com.example.busbooking.identity.internal.application.AuthService;
+import com.example.busbooking.notification.internal.EmailDeliveryException;
+import com.example.busbooking.notification.internal.EmailVerificationSender;
+import com.example.busbooking.identity.internal.security.JwtAuthenticationFilter;
+import com.example.busbooking.identity.internal.security.JwtProperties;
+import com.example.busbooking.identity.internal.security.JwtService;
+import com.example.busbooking.identity.internal.persistence.UserRepositoryAdapter;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.*;
@@ -19,7 +22,6 @@ import org.springframework.test.context.bean.override.mockito.*;
 import org.springframework.test.web.servlet.*;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.context.ApplicationContext;
-import com.example.busbooking.security.ratelimit.AuthRateLimitFilter;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.ObjectMapper;
 import java.time.*;
@@ -332,7 +334,7 @@ class AuthHttpIntegrationTest {
     @Test
     void accountRaceBetweenFilterAndMeQueryIs401RatherThanNullPointer() throws Exception {
         String token = verifiedToken();
-        doThrow(new com.example.busbooking.domain.exception.InvalidCredentialsException()).when(auth).currentUser(anyLong());
+        doThrow(new com.example.busbooking.identity.internal.domain.InvalidCredentialsException()).when(auth).currentUser(anyLong());
         me(token).andExpect(status().isUnauthorized());
     }
 
@@ -360,8 +362,7 @@ class AuthHttpIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/auth/logout'].post.security[0].bearerAuth").isArray())
                 .andExpect(jsonPath("$.paths['/api/users/me'].get.security[0].bearerAuth").isArray())
                 .andExpect(jsonPath("$.paths['/api/users/me'].put.security[0].bearerAuth").isArray())
-                .andExpect(jsonPath("$.paths['/api/admin/users/{userId}/role'].put.security[0].bearerAuth").isArray())
-                .andExpect(jsonPath("$.paths['/api/admin/users/{userId}/role'].put.responses['409']").exists())
+                .andExpect(jsonPath("$.paths['/api/admin/users/{userId}/role']").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/auth/login'].post.security").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/auth/register'].post.responses['202']").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/verify-email'].post.responses['204']").exists())

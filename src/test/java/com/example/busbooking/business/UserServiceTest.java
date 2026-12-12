@@ -1,11 +1,14 @@
 package com.example.busbooking.business;
 
-import com.example.busbooking.business.command.UpdateProfileCommand;
-import com.example.busbooking.business.port.repository.UserRepository;
-import com.example.busbooking.business.service.UserService;
-import com.example.busbooking.domain.enums.*;
-import com.example.busbooking.domain.exception.*;
-import com.example.busbooking.domain.model.*;
+import com.example.busbooking.identity.internal.domain.InvalidAuthInputException;
+import com.example.busbooking.identity.internal.domain.InvalidCredentialsException;
+import com.example.busbooking.identity.internal.domain.Role;
+import com.example.busbooking.identity.internal.domain.RoleName;
+import com.example.busbooking.identity.internal.application.UpdateProfileCommand;
+import com.example.busbooking.identity.internal.domain.User;
+import com.example.busbooking.identity.internal.port.UserRepository;
+import com.example.busbooking.identity.internal.application.UserService;
+import com.example.busbooking.identity.internal.domain.UserStatus;
 import org.junit.jupiter.api.Test;
 import java.util.Optional;
 import static org.assertj.core.api.Assertions.*;
@@ -13,7 +16,7 @@ import static org.mockito.Mockito.*;
 
 class UserServiceTest {
     private final UserRepository users = mock(UserRepository.class);
-    private final UserService service = new UserService(users, mock(com.example.busbooking.business.port.security.PasswordHasher.class));
+    private final UserService service = new UserService(users, mock(com.example.busbooking.identity.internal.port.PasswordHasher.class), mock(com.example.busbooking.audit.api.AuditRecorder.class));
 
     @Test
     void updatesOnlyNameAndPhoneThroughTheDedicatedPort() {

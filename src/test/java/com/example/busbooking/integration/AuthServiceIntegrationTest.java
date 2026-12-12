@@ -1,14 +1,26 @@
 package com.example.busbooking.integration;
 
-import com.example.busbooking.business.command.*;
-import com.example.busbooking.business.port.notification.EmailVerificationSender;
-import com.example.busbooking.business.port.repository.*;
-import com.example.busbooking.business.port.security.*;
-import com.example.busbooking.business.result.IssuedToken;
-import com.example.busbooking.business.service.*;
-import com.example.busbooking.domain.enums.*;
-import com.example.busbooking.domain.exception.*;
-import com.example.busbooking.domain.model.*;
+import com.example.busbooking.identity.internal.application.AuthService;
+import com.example.busbooking.notification.internal.EmailDeliveryException;
+import com.example.busbooking.identity.internal.domain.EmailNotVerifiedException;
+import com.example.busbooking.identity.internal.port.EmailVerificationRepository;
+import com.example.busbooking.notification.internal.EmailVerificationSender;
+import com.example.busbooking.notification.api.NotificationCommands;
+import com.example.busbooking.identity.internal.application.EmailVerificationService;
+import com.example.busbooking.identity.internal.domain.InvalidCredentialsException;
+import com.example.busbooking.identity.internal.domain.InvalidVerificationCodeException;
+import com.example.busbooking.identity.internal.application.IssuedToken;
+import com.example.busbooking.identity.internal.application.LoginCommand;
+import com.example.busbooking.identity.internal.port.PasswordHasher;
+import com.example.busbooking.identity.internal.application.RegisterCommand;
+import com.example.busbooking.identity.internal.domain.RoleName;
+import com.example.busbooking.identity.internal.port.RoleRepository;
+import com.example.busbooking.identity.internal.domain.User;
+import com.example.busbooking.identity.internal.port.UserRepository;
+import com.example.busbooking.identity.internal.domain.UserStatus;
+import com.example.busbooking.identity.internal.port.VerificationCodeProvider;
+import com.example.busbooking.identity.internal.domain.VerificationRateLimitException;
+import com.example.busbooking.identity.internal.application.VerifyEmailCommand;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -144,7 +156,7 @@ class AuthServiceIntegrationTest {
             public String digest(String email, String code) { return codes.digest(email, code); }
         };
         var resendService = new EmailVerificationService(verificationRepository, replacementCodes,
-                (email, code, expiry) -> deliveries.add(new Delivery(email, code, expiry)), clock);
+                deliverNow((email, code, expiry) -> deliveries.add(new Delivery(email, code, expiry))), clock);
         resendService.resend(" AUTH.PHASE1.USER@EXAMPLE.COM ");
         assertThat(deliveries).hasSize(2);
         assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, oldCode)))
@@ -249,10 +261,10 @@ class AuthServiceIntegrationTest {
             @Override public void revokeTokens(Long userId) { users.revokeTokens(userId); }
             @Override public boolean changePassword(Long userId, String hash) { return users.changePassword(userId, hash); }
             public Optional<User> findById(Long id) { return users.findById(id); }
+            @Override public java.util.Map<Long, String> emailsOf(java.util.Collection<Long> ids) { return users.emailsOf(ids); }
             public Optional<User> findByEmail(String email) { return users.findByEmail(email); }
             public User save(User user) { return users.save(user); }
             public Optional<User> updateProfile(Long id, String name, String phone) { return users.updateProfile(id, name, phone); }
-            public Optional<User> findSuperAdmin() { return users.findSuperAdmin(); }
             public boolean existsByEmail(String email) {
                 boolean result = users.existsByEmail(email);
                 await(bothChecked);
@@ -286,7 +298,19 @@ class AuthServiceIntegrationTest {
     }
 
     private EmailVerificationService verification(EmailVerificationSender sender) {
-        return new EmailVerificationService(verificationRepository, codes, sender, clock);
+        return new EmailVerificationService(verificationRepository, codes, deliverNow(sender), clock);
+    }
+
+    /** Sends at once (no transaction here), like the direct delivery mode does after commit. */
+    private static NotificationCommands deliverNow(EmailVerificationSender sender) {
+        return request -> {
+            switch (request.kind()) {
+                case VERIFY_EMAIL -> sender.send(request.recipient(), request.data().get("code"),
+                        java.time.Instant.parse(request.data().get("expiresAt")));
+                case REGISTRATION_NOTICE -> sender.sendDuplicateNotice(request.recipient());
+                default -> throw new IllegalArgumentException(request.toString());
+            }
+        };
     }
 
     private RegisterCommand command(String email) {
