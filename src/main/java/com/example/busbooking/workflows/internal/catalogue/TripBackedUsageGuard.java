@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 import java.util.Collection;
 
 /**
- * T06: gives Catalogue the trip-usage facts it needs to refuse in-use changes. Catalogue calls this after
+ * Gives Catalogue the trip-usage facts it needs to refuse in-use changes. Catalogue calls this after
  * locking the row it is changing; trip assignment locks that same row first, so check and change are atomic.
  */
 @Component

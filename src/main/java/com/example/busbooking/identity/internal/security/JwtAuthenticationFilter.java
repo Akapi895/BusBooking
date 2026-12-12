@@ -16,7 +16,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
 
-// Construct in the SecurityFilterChain in phase 3, not as an auto-registered servlet filter.
+// Built by SecurityConfig inside the security filter chain; not a bean, so the servlet container does not run it twice.
 public final class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final Pattern BEARER = Pattern.compile("Bearer ([^\\s]+)", Pattern.CASE_INSENSITIVE);
     private final JwtService jwt;

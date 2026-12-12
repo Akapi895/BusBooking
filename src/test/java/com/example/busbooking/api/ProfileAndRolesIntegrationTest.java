@@ -12,11 +12,6 @@ import com.example.busbooking.identity.internal.domain.User;
 import com.example.busbooking.identity.internal.port.UserRepository;
 import com.example.busbooking.identity.internal.application.VerifyEmailCommand;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -49,7 +44,6 @@ class ProfileAndRolesIntegrationTest {
     @Autowired UserRepository users;
     @Autowired RoleRepository roles;
     @Autowired JdbcTemplate jdbc;
-    @Autowired PlatformTransactionManager transactions;
     @MockitoBean EmailVerificationSender sender;
     private final Map<String, String> codes = new ConcurrentHashMap<>();
 

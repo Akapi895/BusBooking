@@ -10,7 +10,6 @@ import com.example.busbooking.core.internal.booking.BookingService;
 import com.example.busbooking.platform.api.ForbiddenOperationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;

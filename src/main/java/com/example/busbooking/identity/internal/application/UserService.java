@@ -18,10 +18,6 @@ public class UserService {
     private final AuditRecorder audit;
     private final TransactionOperations transactions;
 
-    public UserService(UserRepository users, PasswordHasher passwords, AuditRecorder audit) {
-        this(users, passwords, audit, TransactionOperations.withoutTransaction());
-    }
-
     public UserService(UserRepository users, PasswordHasher passwords, AuditRecorder audit,
                        TransactionOperations transactions) {
         this.users = users; this.passwords = passwords; this.audit = audit; this.transactions = transactions;

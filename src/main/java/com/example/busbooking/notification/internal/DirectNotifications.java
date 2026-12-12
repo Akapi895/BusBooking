@@ -11,7 +11,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 /**
  * Delivery without the queue (auth.email-outbox.enabled=false, used by tests and single-node demos): sends
  * right after the caller's transaction commits. A failed verification or reset email surfaces to the caller
- * as 503, as before the queue existed; other kinds are best effort and only logged.
+ * as 503 so the user can ask for a new code; other kinds are best effort and only logged.
  */
 class DirectNotifications implements NotificationCommands {
     private static final Logger LOG = LoggerFactory.getLogger(DirectNotifications.class);

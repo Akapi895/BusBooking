@@ -2,6 +2,7 @@ package com.example.busbooking.business;
 
 import com.example.busbooking.identity.internal.application.AuthService;
 import com.example.busbooking.identity.internal.application.EmailVerificationService;
+import com.example.busbooking.identity.internal.port.RefreshTokenRepository;
 import com.example.busbooking.platform.api.ForbiddenOperationException;
 import com.example.busbooking.identity.internal.domain.InvalidCredentialsException;
 import com.example.busbooking.identity.internal.application.IssuedToken;
@@ -20,6 +21,7 @@ import com.example.busbooking.identity.internal.port.UserRepository;
 import com.example.busbooking.identity.internal.domain.UserStatus;
 import com.example.busbooking.platform.api.PayloadCipher;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -74,7 +76,9 @@ class TotpServiceTest {
         var provider = new Rfc6238TotpProvider(new PayloadCipher(TEST_AES_KEY), "busbooking");
         var totpService = new TotpService(users, repo, provider, passwords, clock, mock(com.example.busbooking.audit.api.AuditRecorder.class));
         when(passwords.hash(anyString())).thenReturn("dummy");
-        var authService = new AuthService(users, roles, passwords, tokens, verification, null, totpService, clock, 604_800L);
+        var authService = new AuthService(users, roles, passwords, tokens, verification,
+                mock(RefreshTokenRepository.class), totpService, clock, 604_800L,
+                mock(com.example.busbooking.audit.api.AuditRecorder.class), TransactionOperations.withoutTransaction());
 
         User admin = new User(2L, "Admin", "admin@example.com", "admin-hash", "0901234567",
                 new Role(2L, RoleName.ADMIN), UserStatus.ACTIVE, true, null, null);

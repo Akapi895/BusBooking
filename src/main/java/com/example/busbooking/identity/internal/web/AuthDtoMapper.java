@@ -21,9 +21,7 @@ public class AuthDtoMapper {
         return new CurrentUserResponse(user.id(), user.fullName(), user.email(), user.phone(), user.role(), user.emailVerified());
     }
     public LoginResponse login(LoginResult result) {
-        var refresh = result.refreshToken();
         return new LoginResponse(result.token().value(), "Bearer", result.token().expiresInSeconds(),
-                refresh == null ? null : refresh.expiresInSeconds(),
-                user(result.user()));
+                result.refreshToken().expiresInSeconds(), user(result.user()));
     }
 }

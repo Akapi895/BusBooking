@@ -27,7 +27,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Boots Catalogue alone (spec §6.6): only its own beans, with the contracts it depends on mocked. Usage facts come
+ * Boots Catalogue alone: only its own beans, with the contracts it depends on mocked. Usage facts come
  * through the CatalogueUsageGuard SPI, so the rule "an in-use vehicle keeps its capacity" is testable without Core.
  */
 @ApplicationModuleTest

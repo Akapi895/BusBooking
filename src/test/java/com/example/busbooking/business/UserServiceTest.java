@@ -16,7 +16,8 @@ import static org.mockito.Mockito.*;
 
 class UserServiceTest {
     private final UserRepository users = mock(UserRepository.class);
-    private final UserService service = new UserService(users, mock(com.example.busbooking.identity.internal.port.PasswordHasher.class), mock(com.example.busbooking.audit.api.AuditRecorder.class));
+    private final UserService service = new UserService(users, mock(com.example.busbooking.identity.internal.port.PasswordHasher.class), mock(com.example.busbooking.audit.api.AuditRecorder.class),
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction());
 
     @Test
     void updatesOnlyNameAndPhoneThroughTheDedicatedPort() {

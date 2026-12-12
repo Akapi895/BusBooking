@@ -20,7 +20,7 @@ import java.util.Map;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * T04/T05: trip assignment and cancellation in one transaction. Route and vehicle rows are locked
+ * Trip assignment and cancellation, each in one transaction. Route and vehicle rows are locked
  * (FOR UPDATE) before the trip is written, so a concurrent catalogue deactivation, capacity change or
  * identity change either waits for this transaction or sees the new trip.
  */
@@ -54,7 +54,7 @@ public class TripScheduling {
 
     @Transactional
     public TripSnapshot update(long tripId, SaveTripCommand command) {
-        // Same order as before the split: trip row, then route, then vehicle.
+        // Trip row first, then route, then vehicle: the order every trip change uses.
         trips.lockChangeableTrip(tripId);
         command.validate();
         TripSnapshot updated = trips.update(tripId, command, assign(command));
@@ -64,7 +64,7 @@ public class TripScheduling {
     }
 
     /**
-     * T04: cancels the trip, releases holds, marks confirmed bookings refund-pending and queues one email per
+     * Cancels the trip, releases holds, marks confirmed bookings refund-pending and queues one email per
      * refund, all in one transaction. The emails are sent after commit; a rollback sends none.
      */
     @Transactional

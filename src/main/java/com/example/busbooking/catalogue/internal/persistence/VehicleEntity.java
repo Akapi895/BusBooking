@@ -32,7 +32,6 @@ public class VehicleEntity {
         updateDetails(operatorId, licensePlate, vehicleType, seatCapacity, status);
     }
     public Long getId() { return id; }
-    public Long getOperatorId() { return operatorId; }
     public String getLicensePlate() { return licensePlate; }
     public String getStatus() { return status; }
     public String getVehicleType() { return vehicleType; }

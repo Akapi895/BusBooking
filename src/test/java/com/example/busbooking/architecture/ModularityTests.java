@@ -9,7 +9,7 @@ import org.springframework.modulith.docs.Documenter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Structural gate (Cổng S): the application must decompose into exactly the six business modules plus the
+ * Structural gate: the application must decompose into exactly the six business modules plus the
  * workflows and platform support modules, and every cross-module reference must go through an allowed
  * named interface. A failure here blocks the build.
  */

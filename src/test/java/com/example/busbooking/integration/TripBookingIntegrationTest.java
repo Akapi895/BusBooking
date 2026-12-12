@@ -240,7 +240,7 @@ class TripBookingIntegrationTest {
     }
 
     /**
-     * AT17: the expiry job runs on every replica with no leader. Three "instances" run it at once while owners try
+     * The expiry job runs on every replica with no leader. Three "instances" run it at once while owners try
      * to confirm holds on both sides of their deadline. Every hold must end either CONFIRMED (seat kept) or EXPIRED
      * (seat returned exactly once), and a hold that had already lapsed is never confirmed.
      */
@@ -387,7 +387,7 @@ class TripBookingIntegrationTest {
 
     @Test
     void tripDepartingWithinTheHourCanBeBookedAndKeepsItsVietnamTime() {
-        // Stored times are Vietnam wall clock: a trip one hour away is bookable (it was not while they were UTC).
+        // Stored times are Vietnam wall clock: a trip one hour away is bookable.
         LocalDateTime departure = LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).plusHours(1).withNano(0);
         Long soon = insertTrip(departure, 3, "SCHEDULED");
 

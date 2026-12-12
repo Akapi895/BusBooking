@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @ActiveProfiles("test")
 class AuthPersistenceIntegrationTest {
     private static final String EMAIL = "day1.user@example.com";
-    // Fixture only: password hashing belongs to the next implementation day.
+    // Persistence stores the hash as given; hashing is not under test here.
     private static final String HASH_FIXTURE = "test-only-hash-placeholder";
 
     @Autowired private UserRepository users;

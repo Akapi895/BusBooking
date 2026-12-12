@@ -44,35 +44,6 @@ public class AuthService {
     private final String dummyHash;
     private final AuditRecorder audit;
     private final TransactionOperations transactions;
-    private static final AuditRecorder NOT_AUDITED = new AuditRecorder() {
-        @Override public void record(AuditEvent event) { }
-        @Override public void recordOutcome(AuditEvent event) { }
-    };
-
-    public AuthService(UserRepository users, RoleRepository roles, PasswordHasher passwords,
-                       TokenProvider tokens, EmailVerificationService verification) {
-        this(users, roles, passwords, tokens, verification, null, null, Clock.systemUTC(), 604_800L);
-    }
-
-    public AuthService(UserRepository users, RoleRepository roles, PasswordHasher passwords,
-                       TokenProvider tokens, EmailVerificationService verification,
-                       RefreshTokenRepository refreshTokens, Clock clock, long refreshTtlSeconds) {
-        this(users, roles, passwords, tokens, verification, refreshTokens, null, clock, refreshTtlSeconds);
-    }
-
-    public AuthService(UserRepository users, RoleRepository roles, PasswordHasher passwords,
-                       TokenProvider tokens, EmailVerificationService verification,
-                       RefreshTokenRepository refreshTokens, TotpService totp, Clock clock, long refreshTtlSeconds) {
-        this(users, roles, passwords, tokens, verification, refreshTokens, totp, clock, refreshTtlSeconds, NOT_AUDITED);
-    }
-
-    public AuthService(UserRepository users, RoleRepository roles, PasswordHasher passwords,
-                       TokenProvider tokens, EmailVerificationService verification,
-                       RefreshTokenRepository refreshTokens, TotpService totp, Clock clock, long refreshTtlSeconds,
-                       AuditRecorder audit) {
-        this(users, roles, passwords, tokens, verification, refreshTokens, totp, clock, refreshTtlSeconds, audit,
-                TransactionOperations.withoutTransaction());
-    }
 
     public AuthService(UserRepository users, RoleRepository roles, PasswordHasher passwords,
                        TokenProvider tokens, EmailVerificationService verification,
@@ -162,7 +133,7 @@ public class AuthService {
                 .with("reason", "throttled"));
     }
 
-    /** Phase 1, outside any transaction. Refusals keep their old order: credentials first, then email. */
+    /** Phase 1, outside any transaction. Wrong credentials are refused before an unverified email is reported. */
     private User checkPassword(LoginCommand command) {
         if (command == null) { throw new InvalidCredentialsException(); }
         String email;
@@ -187,7 +158,7 @@ public class AuthService {
             throw new SecurityStateChangedException();
         }
         // 2FA settings live on the locked row, so the state read here cannot change before commit.
-        if (totp != null && !totp.verifyLogin(current.getId(), totpCode)) {
+        if (!totp.verifyLogin(current.getId(), totpCode)) {
             throw new InvalidCredentialsException();
         }
         Instant now = clock.instant();
@@ -272,32 +243,28 @@ public class AuthService {
     }
 
     private boolean canUseRefreshToken(String token) {
-        return refreshTokens != null && token != null && !token.isBlank() && token.length() <= 512;
+        return token != null && !token.isBlank() && token.length() <= 512;
     }
 
     private void revokeSessions(Long userId, Instant now) {
         users.revokeTokens(userId);
-        if (refreshTokens != null) refreshTokens.revokeAllForUser(userId, now);
+        refreshTokens.revokeAllForUser(userId, now);
     }
 
     @Scheduled(fixedDelayString = "${auth.refresh-cleanup-interval-ms:60000}")
     public void expireRefreshTokens() {
-        if (refreshTokens != null) refreshTokens.deleteExpired(clock.instant());
+        refreshTokens.deleteExpired(clock.instant());
     }
 
     private LoginResult issueSession(User user, Instant now, Instant expiresAt) {
         IssuedToken access = tokens.issue(user.getId(), user.getTokenVersion());
-        IssuedToken refresh = null;
-        if (refreshTokens != null) {
-            byte[] raw = new byte[32];
-            RANDOM.nextBytes(raw);
-            String opaque = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
-            refreshTokens.save(sha256(opaque), user.getId(), user.getTokenVersion(), now, expiresAt);
-            var remaining = Duration.between(now, expiresAt);
-            long seconds = remaining.getSeconds() + (remaining.getNano() == 0 ? 0 : 1);
-            refresh = new IssuedToken(opaque, seconds);
-        }
-        return new LoginResult(access, refresh, AuthenticatedUser.from(user));
+        byte[] raw = new byte[32];
+        RANDOM.nextBytes(raw);
+        String opaque = Base64.getUrlEncoder().withoutPadding().encodeToString(raw);
+        refreshTokens.save(sha256(opaque), user.getId(), user.getTokenVersion(), now, expiresAt);
+        var remaining = Duration.between(now, expiresAt);
+        long seconds = remaining.getSeconds() + (remaining.getNano() == 0 ? 0 : 1);
+        return new LoginResult(access, new IssuedToken(opaque, seconds), AuthenticatedUser.from(user));
     }
 
     private static final class RefreshTokenReusedException extends InvalidCredentialsException { }

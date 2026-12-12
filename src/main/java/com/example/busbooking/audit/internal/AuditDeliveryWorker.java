@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * application transaction open. Safe on every instance (SKIP LOCKED + lease); duplicates are ignored by the
  * sink, so a crash between writing and deleting only causes a harmless resend.
  * <p>
- * Delivery failures are an operations event (spec §2.6): the first failure of an outage and the recovery are
+ * Delivery failures are an operations event: the first failure of an outage and the recovery are
  * staged as audit events themselves (shipped once the sink is back), and the failure counter and staging backlog
  * are exported for alerting.
  */

@@ -6,9 +6,9 @@ import java.util.Optional;
 public interface BookingRepository {
     record Ownership(Long tripId, Long userId) { }
 
-    /** Seats a trip has given out: confirmed bookings plus unexpired holds. */
+    /** Seats a trip has given out: confirmed bookings plus holds the expiry job has not released yet. */
     long countTakenSeats(Long tripId);
-    default long countUserTakenSeats(Long userId, Long tripId) { return 0; }
+    long countUserTakenSeats(Long userId, Long tripId);
     List<Booking> findForAdmin(Long userId, Long tripId, com.example.busbooking.core.internal.booking.BookingStatus status);
     List<Booking> findForAdmin(Long userId, Long tripId, com.example.busbooking.core.internal.booking.BookingStatus status,
                                int page, int size);

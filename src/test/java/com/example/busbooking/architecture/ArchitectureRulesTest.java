@@ -29,7 +29,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Rules Spring Modulith does not check by itself (Cổng S, MM06–MM10). */
+/** Module rules Spring Modulith does not check by itself. */
 class ArchitectureRulesTest {
     static final String ROOT = "com.example.busbooking";
     static final JavaClasses MAIN = new ClassFileImporter()
@@ -46,7 +46,7 @@ class ArchitectureRulesTest {
                 .check(MAIN);
     }
 
-    /** The root package is bootstrap only: business code belongs to a module (spec §6.6). */
+    /** The root package is bootstrap only: business code belongs to a module. */
     static com.tngtech.archunit.lang.ArchRule rootHoldsOnly(String root, String bootstrapClass) {
         return classes().that().resideInAPackage(root)
                 .should().haveNameMatching(Pattern.quote(root + "." + bootstrapClass) + "(\\$.*)?")

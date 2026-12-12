@@ -27,8 +27,6 @@ public class RouteEntity {
         updateDetails(originId, destinationId, estimatedDurationMinutes, status);
     }
     public Long getId() { return id; }
-    public Long getOriginId() { return originId; }
-    public Long getDestinationId() { return destinationId; }
     public String getStatus() { return status; }
     public LocationEntity getOrigin() { return origin; }
     public LocationEntity getDestination() { return destination; }

@@ -14,8 +14,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Public search and detail. Composes Core and Catalogue read contracts with a fixed number of queries:
- * matching route IDs, one page of trips, then route and vehicle details in batch.
+ * Public search and detail. Composes Core and Catalogue read contracts with no per-trip lookups: matching
+ * route IDs, one page of trips, then route and vehicle details in batch.
  */
 @Service
 public class TripDiscovery implements TripViews {

@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** Boots Discovery alone (spec §6.6): it runs on nothing but the core::read and catalogue::read contracts. */
+/** Boots Discovery alone: it runs on nothing but the core::read and catalogue::read contracts. */
 @ApplicationModuleTest
 @ActiveProfiles("test")
 class DiscoveryModuleTest {

@@ -45,6 +45,8 @@ class AuthServiceIntegrationTest {
     @Autowired private EmailVerificationRepository verificationRepository;
     @Autowired private PasswordHasher passwords;
     @Autowired private VerificationCodeProvider codes;
+    @Autowired private com.example.busbooking.identity.internal.port.RefreshTokenRepository refreshTokens;
+    @Autowired private com.example.busbooking.identity.internal.application.TotpService totp;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DataSource dataSource;
     @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
@@ -300,7 +302,7 @@ class AuthServiceIntegrationTest {
         return new AuthService(repository, roles, passwords, (id, version) -> {
             issued.incrementAndGet();
             return new IssuedToken("unit-test-only-token", 3600);
-        }, verifier, null, null, clock, 604_800L, notAudited,
+        }, verifier, refreshTokens, totp, clock, 604_800L, notAudited,
                 new org.springframework.transaction.support.TransactionTemplate(transactionManager));
     }
 

@@ -42,7 +42,7 @@ public class AuthConfig {
     public TotpProvider totpProvider(@Value("${auth.email-outbox.enabled:true}") boolean outboxEnabled,
                                      @Value("${auth.email-outbox.secret:}") String outboxSecret,
                                      JwtProperties jwtProperties) {
-        // Same key as before the module split, so stored TOTP secrets stay readable: OTP_OUTBOX_SECRET when the
+        // Stored TOTP secrets are encrypted with this key, so it must stay stable: OTP_OUTBOX_SECRET when the
         // email queue is on, otherwise a key derived from the JWT signing key.
         PayloadCipher cipher = outboxEnabled ? new PayloadCipher(outboxSecret) : deriveTotpCipher(jwtProperties);
         return new Rfc6238TotpProvider(cipher, jwtProperties.getIssuer());

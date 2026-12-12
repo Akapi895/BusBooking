@@ -136,7 +136,7 @@ class AdminTripServiceTest {
         when(trips.save(any())).thenAnswer(call -> call.getArgument(0));
         assertThat(service.update(3L, command()).availableSeats()).isEqualTo(15);
         verify(trips).save(argThat(saved -> saved.getSeatCapacity() == 30));
-        // Lock order is unchanged by the split: trip, then route, then vehicle.
+        // Lock order: trip, then route, then vehicle.
         var order = inOrder(trips, catalogue, bookings);
         order.verify(trips, calls(1)).findByIdForUpdate(3L);
         order.verify(catalogue).lockRoute(1L);

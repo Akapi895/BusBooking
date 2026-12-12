@@ -3,8 +3,8 @@ package com.example.busbooking.core.api.commands;
 import com.example.busbooking.core.api.read.TripSnapshot;
 
 /**
- * Trip mutations. Every method joins the caller's transaction; the caller locks catalogue rows first when it
- * needs them, so the lock order stays catalogue row, then trip row, then booking rows.
+ * Trip mutations. Every method joins the caller's transaction. Creating a trip locks its route and vehicle
+ * first; changing one locks the trip row first, then route and vehicle. Booking rows always come after their trip.
  */
 public interface TripCommands {
     /** Locks a trip that may still change and fails with 404 or 409 otherwise. */
