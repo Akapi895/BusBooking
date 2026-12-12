@@ -38,12 +38,12 @@ class Fixtures:
                     "VALUES(%s,%s,120,'ACTIVE') RETURNING id", (locations[i], locations[i + 1])).fetchone()[0])
                 vehicles.append(conn.execute("INSERT INTO vehicles(operator_id,license_plate,vehicle_type,seat_capacity,status) "
                     "VALUES(%s,%s,'BUS',%s,'ACTIVE') RETURNING id", (operator, f"LT-{i:05d}", f["capacity"])).fetchone()[0])
-            trips = conn.execute("INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,available_seats,status) "
+            trips = conn.execute("INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,seat_capacity,available_seats,status) "
                 "SELECT (%s::bigint[])[1+(g-1)%%100],(%s::bigint[])[1+(g-1)%%100],"
                 "date_trunc('day',now())+interval '30 days'+((g-1)/100)*interval '4 hours',"
                 "date_trunc('day',now())+interval '30 days'+((g-1)/100)*interval '4 hours'+interval '2 hours',"
-                "150000,%s,'SCHEDULED' FROM generate_series(1,%s) g RETURNING id,route_id,departure_time",
-                (routes, vehicles, f["capacity"], f["trips"])).fetchall()
+                "150000,%s,%s,'SCHEDULED' FROM generate_series(1,%s) g RETURNING id,route_id,departure_time",
+                (routes, vehicles, f["capacity"], f["capacity"], f["trips"])).fetchall()
             self.data = {"principals": principals, "users": users, "locations": locations, "operator": operator,
                          "routes": routes, "vehicles": vehicles, "capacity": f["capacity"],
                          "trips": [{"id": tid, "route": route, "origin": locations[routes.index(route)],
@@ -72,9 +72,9 @@ class Fixtures:
     def new_trip(self, capacity=40):
         vehicle = self.new_vehicle(capacity)
         with self.rt.connect() as conn:
-            trip = conn.execute("INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,available_seats,status) "
-                "VALUES(%s,%s,now()+interval '60 days',now()+interval '60 days 2 hours',150000,%s,'SCHEDULED') RETURNING id",
-                (self.data["routes"][0], vehicle, capacity)).fetchone()[0]
+            trip = conn.execute("INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,seat_capacity,available_seats,status) "
+                "VALUES(%s,%s,now()+interval '60 days',now()+interval '60 days 2 hours',150000,%s,%s,'SCHEDULED') RETURNING id",
+                (self.data["routes"][0], vehicle, capacity, capacity)).fetchone()[0]
         return trip, vehicle
 
     def trip_body(self, vehicle):
@@ -89,9 +89,9 @@ class Fixtures:
             # Aggregate once, outside the measured window. Include cancelled and untouched trips.
             inconsistent = conn.execute("WITH seats AS (SELECT trip_id,sum(quantity) qty FROM bookings "
                 "WHERE status IN ('HELD','CONFIRMED') GROUP BY trip_id) SELECT count(*) FROM trips t "
-                "JOIN vehicles v ON v.id=t.vehicle_id LEFT JOIN seats s ON s.trip_id=t.id "
-                "WHERE t.available_seats<0 OR t.available_seats>v.seat_capacity "
-                "OR t.available_seats+coalesce(s.qty,0)<>v.seat_capacity").fetchone()[0]
+                "LEFT JOIN seats s ON s.trip_id=t.id "
+                "WHERE t.available_seats<0 OR t.available_seats>t.seat_capacity "
+                "OR t.available_seats+coalesce(s.qty,0)<>t.seat_capacity").fetchone()[0]
             bad_money = conn.execute("SELECT count(*) FROM bookings WHERE total_amount<>unit_price*quantity").fetchone()[0]
             # A cancelled trip cancels its holds and refunds its confirmed bookings in the same transaction.
             inconsistent += conn.execute("SELECT count(*) FROM bookings b JOIN trips t ON t.id=b.trip_id "

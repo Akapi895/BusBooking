@@ -21,7 +21,7 @@ async function setup(t, role = 'ADMIN', initial = 'admin.html') {
   const browser = await chromium.launch({ headless: true, ...(process.env.CHROME_PATH ? { executablePath:process.env.CHROME_PATH } : {}) });
   t.after(() => browser.close());
   const context = await browser.newContext({ viewport: { width:1280,height:900 } });
-  if (role) await context.addInitScript((r) => { if (!sessionStorage.getItem('fixtureInitialized')) { sessionStorage.setItem('token','access-'+r); sessionStorage.setItem('refreshToken','refresh-'+r); sessionStorage.setItem('fixtureInitialized','1'); } },role);
+  if (role) await context.addInitScript((r) => { if (!sessionStorage.getItem('fixtureInitialized')) { sessionStorage.setItem('token','access-'+r); sessionStorage.setItem('fixtureInitialized','1'); } },role);
   const page = await context.newPage(); page.setDefaultTimeout(10000);
   const scriptErrors = [];
   page.on('pageerror',(error) => scriptErrors.push(error.message));
@@ -47,9 +47,12 @@ async function setup(t, role = 'ADMIN', initial = 'admin.html') {
     const error=(status,message,error)=>{code=status;body={message,error};};
     const paged=(items)=>{const p=Number(url.searchParams.get('page')||0),size=Number(url.searchParams.get('size')||20); Object.assign(headers,{'X-Page':String(p),'X-Page-Size':String(size),'X-Total-Count':String(items.length),'X-Total-Pages':String(Math.ceil(items.length/size))});return items.slice(p*size,(p+1)*size);};
     if (state.fail && path===state.fail.path) { error(state.fail.status,state.fail.message,state.fail.code); state.fail=null;return send(); }
-    if (path==='/api/auth/refresh') { state.refreshes++; if(state.refreshFails)error(401,'Session expired','UNAUTHORIZED'); else {state.expired=false;body={token:'access-ADMIN-rotated',refreshToken:'refresh-ADMIN-rotated'};} return send(); }
+    if (path==='/api/auth/csrf') { body={token:'csrf-fixture'};return send(); }
+    // Refresh and logout run on the session cookie, so both must carry the CSRF token.
+    if (['/api/auth/refresh','/api/auth/logout'].includes(path) && request.headers()['x-xsrf-token']!=='csrf-fixture') { error(403,'CSRF token required','FORBIDDEN');return send(); }
+    if (path==='/api/auth/refresh') { state.refreshes++; if(state.refreshFails)error(401,'Session expired','UNAUTHORIZED'); else {state.expired=false;body={token:'access-ADMIN-rotated'};} return send(); }
     if (state.expired && r) { error(401,'Access expired','UNAUTHORIZED');return send(); }
-    if (path==='/api/auth/login') { const data=request.postDataJSON(); r=data.email.startsWith('admin')?'ADMIN':'USER';body={token:'access-'+r,refreshToken:'refresh-'+r};return send(); }
+    if (path==='/api/auth/login') { const data=request.postDataJSON(); r=data.email.startsWith('admin')?'ADMIN':'USER';body={token:'access-'+r};return send(); }
     if (path==='/api/auth/logout') { code=204; return send(); }
     if (path.startsWith('/api/admin/') && r!=='ADMIN') {error(r?403:401,'Forbidden','FORBIDDEN');return send();}
     if (path.startsWith('/api/auth/2fa') && r!=='ADMIN') {error(r?403:401,'Forbidden','FORBIDDEN');return send();}
@@ -140,6 +143,8 @@ test('admin browser: booking pagination, details, cancellation and manual refund
 });
 test('admin browser: account, password editing, TOTP and responsive navigation',options,async t=>{
   const {page,state}=await setup(t);await navigate(page,'account');
+  // The account data arrives after navigation; filling earlier would be overwritten by it.
+  await page.waitForFunction(()=>document.querySelector('#admin-profile-form [name="email"]').value!=='');
   await page.locator('#admin-profile-form [name="fullName"]').fill('Quản trị cập nhật');await page.locator('#admin-profile-form button.primary').click();await page.waitForFunction(()=>document.querySelector('#admin-who').textContent==='Quản trị cập nhật');
   const password=page.locator('#admin-password-form [name="newPassword"]');await password.fill('short');assert.equal(await page.locator('#admin-password-form button.primary').isDisabled(),true);await password.fill('AdminStrong2026!');assert.equal(await page.locator('#admin-password-form button.primary').isDisabled(),false);
   await password.press(process.platform==='darwin'?'Meta+A':'Control+A');await password.press('Backspace');assert.equal(await password.inputValue(),'');

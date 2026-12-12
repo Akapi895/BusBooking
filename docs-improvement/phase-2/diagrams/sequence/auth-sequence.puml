@@ -11,7 +11,7 @@ alt Missing enabled factor
   UI --> Person : Request authenticator code
 else Valid credentials and factor
   Auth -> DB : Save hashed refresh token
-  Auth --> UI : Access JWT + refresh token + current user
+  Auth --> UI : Access JWT + current user, refresh token in HttpOnly cookie
   UI -> Auth : GET /api/auth/me
   Auth -> DB : Current role / status / verified / token_version
   Auth --> UI : Current principal

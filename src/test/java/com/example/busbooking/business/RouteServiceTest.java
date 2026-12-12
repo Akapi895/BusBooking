@@ -1,15 +1,22 @@
 package com.example.busbooking.business;
 
-import com.example.busbooking.business.command.SaveRouteCommand;
-import com.example.busbooking.business.port.repository.LocationRepository;
-import com.example.busbooking.business.port.repository.RouteRepository;
-import com.example.busbooking.business.service.RouteService;
-import com.example.busbooking.domain.enums.RouteStatus;
-import com.example.busbooking.domain.exception.*;
-import com.example.busbooking.domain.model.Location;
-import com.example.busbooking.domain.model.Route;
+import com.example.busbooking.platform.api.BusinessException;
+import com.example.busbooking.catalogue.internal.domain.DuplicateRouteException;
+import com.example.busbooking.catalogue.internal.domain.Location;
+import com.example.busbooking.catalogue.internal.port.LocationRepository;
+import com.example.busbooking.platform.api.ResourceNotFoundException;
+import com.example.busbooking.catalogue.internal.domain.Route;
+import com.example.busbooking.catalogue.internal.domain.RouteEndpointsLockedException;
+import com.example.busbooking.catalogue.internal.domain.RouteInUseException;
+import com.example.busbooking.catalogue.internal.port.RouteRepository;
+import com.example.busbooking.catalogue.internal.application.RouteService;
+import com.example.busbooking.catalogue.internal.domain.RouteStatus;
+import com.example.busbooking.catalogue.internal.application.SaveRouteCommand;
+import com.example.busbooking.catalogue.api.coordination.CatalogueUsageGuard;
 import org.junit.jupiter.api.BeforeEach;
+import com.example.busbooking.catalogue.api.coordination.CatalogueUsageGuard;
 import org.junit.jupiter.api.Test;
+import com.example.busbooking.catalogue.api.coordination.CatalogueUsageGuard;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -21,12 +28,14 @@ import static org.mockito.Mockito.*;
 class RouteServiceTest {
     @Mock RouteRepository routes;
     @Mock LocationRepository locations;
+    @Mock CatalogueUsageGuard usage;
+    @Mock com.example.busbooking.audit.api.AuditRecorder audit;
     RouteService service;
     Location origin = new Location(1L, "Origin", "Province A", "Address A");
     Location destination = new Location(2L, "Destination", "Province B", "Address B");
 
     @BeforeEach void setUp() {
-        service = new RouteService(routes, locations);
+        service = new RouteService(routes, locations, usage, audit, mock(com.example.busbooking.catalogue.internal.application.CatalogueSnapshot.class));
     }
 
     SaveRouteCommand command(Long originId, Long destinationId, Integer duration, RouteStatus status) {
@@ -77,7 +86,7 @@ class RouteServiceTest {
         Route updated = service.update(7L, command(1L, 2L, 180, RouteStatus.ACTIVE));
         assertThat(updated.estimatedDurationMinutes()).isEqualTo(180);
         assertThat(updated.status()).isEqualTo(RouteStatus.ACTIVE);
-        verify(routes, never()).hasAnyTrips(7L);
+        verify(usage, never()).routeHasAnyTrips(7L);
     }
 
     @Test void endpointChangeIsBlockedAfterAnyTrip() {
@@ -85,7 +94,7 @@ class RouteServiceTest {
         when(routes.findByIdForUpdate(7L)).thenReturn(Optional.of(current(RouteStatus.ACTIVE)));
         when(locations.findById(3L)).thenReturn(Optional.of(replacement));
         when(locations.findById(2L)).thenReturn(Optional.of(destination));
-        when(routes.hasAnyTrips(7L)).thenReturn(true);
+        when(usage.routeHasAnyTrips(7L)).thenReturn(true);
         assertThatThrownBy(() -> service.update(7L, command(3L, 2L, 120, RouteStatus.ACTIVE)))
                 .isInstanceOf(RouteEndpointsLockedException.class);
         verify(routes, never()).save(any());
@@ -98,13 +107,13 @@ class RouteServiceTest {
         when(locations.findById(2L)).thenReturn(Optional.of(destination));
         when(routes.save(any())).thenAnswer(call -> call.getArgument(0));
         assertThat(service.update(7L, command(3L, 2L, 120, RouteStatus.ACTIVE)).origin()).isEqualTo(replacement);
-        verify(routes).hasAnyTrips(7L);
+        verify(usage).routeHasAnyTrips(7L);
     }
 
     @Test void deactivationIsBlockedOnlyByOperationalTrips() {
         locationsExist();
         when(routes.findByIdForUpdate(7L)).thenReturn(Optional.of(current(RouteStatus.ACTIVE)));
-        when(routes.hasOperationalTrips(7L)).thenReturn(true);
+        when(usage.routeHasOperationalTrips(7L)).thenReturn(true);
         assertThatThrownBy(() -> service.update(7L, command(1L, 2L, 120, RouteStatus.INACTIVE)))
                 .isInstanceOf(RouteInUseException.class);
         verify(routes, never()).save(any());

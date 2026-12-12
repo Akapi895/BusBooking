@@ -1,5 +1,7 @@
 package com.example.busbooking.security.ratelimit;
 
+import com.example.busbooking.identity.internal.security.ratelimit.AuthRateLimitProperties;
+import com.example.busbooking.identity.internal.security.ratelimit.AuthRequestRateLimiter;
 import org.junit.jupiter.api.Test;
 import java.time.*;
 import java.util.*;

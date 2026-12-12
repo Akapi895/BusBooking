@@ -6,7 +6,6 @@ actor "Guest" as guest
 actor "USER (Passenger)" as user
 actor "ADMIN" as admin
 
-
 rectangle "BusBooking System" {
     usecase "Browse locations" as UC_locations
     usecase "Search & view trips" as UC_trips
@@ -26,7 +25,6 @@ rectangle "BusBooking System" {
     usecase "Manage locations & routes" as UC_manage_routes
     usecase "Manage & cancel trips" as UC_manage_trips
     usecase "Inspect bookings & refund" as UC_admin_bookings
-    usecase "Admin Dashboard" as UC_dashboard
 }
 
 guest --> UC_locations
@@ -61,8 +59,6 @@ admin --> UC_manage_operators
 admin --> UC_manage_routes
 admin --> UC_manage_trips
 admin --> UC_admin_bookings
-admin --> UC_dashboard
-
 
 UC_hold ..> UC_login : <<include>>
 UC_confirm ..> UC_login : <<include>>

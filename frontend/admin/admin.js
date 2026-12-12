@@ -274,7 +274,11 @@
   });
   $('#admin-menu').addEventListener('click', () => { const open = $('#admin-sidebar').classList.toggle('open'); $('#admin-menu').setAttribute('aria-expanded', open); });
   $('#overview-refresh').addEventListener('click', () => { void overview(); });
-  $('#admin-logout').addEventListener('click', async () => { clearSecret(); await client.logout(); window.location.replace('/?login=1'); });
+  $('#admin-logout').addEventListener('click', async () => {
+    clearSecret();
+    try { await client.logout(); window.location.replace('/?login=1'); }
+    catch { notify('Không thể đăng xuất. Vui lòng thử lại.', true); }
+  });
   client.onExpired = () => { clearSecret(); window.location.replace('/?login=1'); };
   window.addEventListener('hashchange', () => { clearSecret(); if (me?.role === 'ADMIN') void navigate(); });
   async function boot() {

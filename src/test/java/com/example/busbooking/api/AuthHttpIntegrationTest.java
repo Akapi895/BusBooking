@@ -1,11 +1,15 @@
 package com.example.busbooking.api;
 
-import com.example.busbooking.business.port.notification.EmailVerificationSender;
-import com.example.busbooking.business.service.AuthService;
-import com.example.busbooking.data.adapter.UserRepositoryAdapter;
-import com.example.busbooking.domain.exception.EmailDeliveryException;
-import com.example.busbooking.security.*;
+import com.example.busbooking.identity.internal.security.ratelimit.AuthRateLimitFilter;
+import com.example.busbooking.identity.internal.application.AuthService;
+import com.example.busbooking.notification.internal.EmailDeliveryException;
+import com.example.busbooking.notification.internal.EmailVerificationSender;
+import com.example.busbooking.identity.internal.security.JwtAuthenticationFilter;
+import com.example.busbooking.identity.internal.security.JwtProperties;
+import com.example.busbooking.identity.internal.security.JwtService;
+import com.example.busbooking.identity.internal.persistence.UserRepositoryAdapter;
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,7 +22,6 @@ import org.springframework.test.context.bean.override.mockito.*;
 import org.springframework.test.web.servlet.*;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.context.ApplicationContext;
-import com.example.busbooking.security.ratelimit.AuthRateLimitFilter;
 import org.springframework.web.bind.annotation.*;
 import tools.jackson.databind.ObjectMapper;
 import java.time.*;
@@ -36,12 +39,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
         "auth.rate-limit.register-limit=500", "auth.rate-limit.login-limit=500", "auth.rate-limit.login-account-limit=500",
         "auth.rate-limit.verify-limit=500", "auth.rate-limit.resend-limit=500",
-        "auth.cors.allowed-origins=https://client.example"})
+        "auth.cors.allowed-origins=https://client.example", "auth.session-cookie.secure=true"})
 @ActiveProfiles("test")
 @AutoConfigureMockMvc
 @Import(AuthHttpIntegrationTest.FixtureController.class)
 class AuthHttpIntegrationTest {
     private static final String EMAIL = "http.phase3.hoang@example.com";
+    private static final String REFRESH_COOKIE = "__Host-busbooking-refresh";
+    private static final String CSRF_COOKIE = "__Host-busbooking-csrf";
+    private static final String CSRF_HEADER = "X-XSRF-TOKEN";
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
@@ -83,7 +89,7 @@ class AuthHttpIntegrationTest {
         var login = postJson("/api/auth/login", loginBody()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.expiresIn").value(900))
-                .andExpect(jsonPath("$.refreshToken").isString())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
                 .andExpect(jsonPath("$.refreshExpiresIn").value(604800))
                 .andExpect(jsonPath("$.user.emailVerified").value(true)).andReturn();
         String token = json.readTree(login.getResponse().getContentAsString()).get("token").asString();
@@ -97,6 +103,73 @@ class AuthHttpIntegrationTest {
         assertThat(jwt.verify(token).userId()).isPositive();
         postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get()))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERIFICATION_CODE"));
+    }
+
+    @Test
+    void rotatesHttpOnlyCookieAndLogsOutWithCsrfWithoutAnAccessToken() throws Exception {
+        register().andExpect(status().isAccepted());
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get())).andExpect(status().isNoContent());
+        var login = postJson("/api/auth/login", loginBody()).andExpect(status().isOk())
+                .andExpect(cookie().httpOnly(REFRESH_COOKIE, true))
+                .andExpect(cookie().secure(REFRESH_COOKIE, true))
+                .andExpect(cookie().path(REFRESH_COOKIE, "/"))
+                .andExpect(cookie().maxAge(REFRESH_COOKIE, 604800))
+                .andExpect(cookie().attribute(REFRESH_COOKIE, "SameSite", "Strict"))
+                .andExpect(header().string("Set-Cookie", not(containsString("Domain="))))
+                .andReturn().getResponse();
+        Cookie refresh = login.getCookie(REFRESH_COOKIE);
+        var csrfResponse = mvc.perform(get("/api/auth/csrf")).andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andExpect(cookie().httpOnly(CSRF_COOKIE, true))
+                .andExpect(cookie().secure(CSRF_COOKIE, true))
+                .andExpect(cookie().path(CSRF_COOKIE, "/"))
+                .andExpect(cookie().attribute(CSRF_COOKIE, "SameSite", "Strict"))
+                .andReturn().getResponse();
+        Cookie csrf = csrfResponse.getCookie(CSRF_COOKIE);
+        String csrfToken = json.readTree(csrfResponse.getContentAsString()).get("token").asString();
+        assertThat(csrfToken).isNotEqualTo(csrf.getValue());
+        for (String path : List.of("/api/auth/refresh", "/api/auth/logout")) {
+            mvc.perform(post(path).cookie(refresh, csrf)).andExpect(status().isForbidden());
+            mvc.perform(post(path).cookie(refresh, csrf).header(CSRF_HEADER, "invalid"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(path).cookie(refresh).header(CSRF_HEADER, csrfToken))
+                    .andExpect(status().isForbidden());
+        }
+        mvc.perform(post("/api/auth/refresh").cookie(csrf).header(CSRF_HEADER, csrfToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("refreshToken", refresh.getValue()))))
+                .andExpect(status().isUnauthorized());
+        var refreshed = mvc.perform(post("/api/auth/refresh").cookie(refresh, csrf).header(CSRF_HEADER, csrfToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andExpect(header().string("Cache-Control", containsString("no-store")))
+                .andReturn().getResponse();
+        Cookie rotated = refreshed.getCookie(REFRESH_COOKIE);
+        assertThat(rotated.getValue()).isNotEqualTo(refresh.getValue());
+        assertThat(rotated.getMaxAge()).isPositive().isLessThanOrEqualTo(refresh.getMaxAge());
+        String access = json.readTree(refreshed.getContentAsString()).get("token").asString();
+        mvc.perform(post("/api/auth/logout").cookie(rotated, csrf).header("Authorization", "Bearer " + access))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/auth/logout").cookie(rotated, csrf).header(CSRF_HEADER, csrfToken))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().value(REFRESH_COOKIE, ""))
+                .andExpect(cookie().maxAge(REFRESH_COOKIE, 0))
+                .andExpect(cookie().path(REFRESH_COOKIE, "/"));
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + access))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post("/api/auth/refresh").cookie(rotated, csrf).header(CSRF_HEADER, csrfToken))
+                .andExpect(status().isUnauthorized()).andExpect(cookie().maxAge(REFRESH_COOKIE, 0));
+        mvc.perform(post("/api/auth/logout").cookie(csrf).header(CSRF_HEADER, csrfToken))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void allowsExplicitBearerLogoutWithoutCookie() throws Exception {
+        register().andExpect(status().isAccepted());
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get())).andExpect(status().isNoContent());
+        var login = postJson("/api/auth/login", loginBody()).andExpect(status().isOk()).andReturn();
+        String access = json.readTree(login.getResponse().getContentAsString()).get("token").asString();
+        mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + access)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + access)).andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -120,10 +193,10 @@ class AuthHttpIntegrationTest {
     @Test
     void acceptsTrimmedEmailAndBoundaryUnicodePasswordWithoutTrimmingThePassword() throws Exception {
         var body = changed("email", " HTTP.PHASE3.HOANG@EXAMPLE.COM ");
-        body.put("password", ("ắ".repeat(24) + "A!"));
+        body.put("password", "ắ".repeat(24) + "A!");
         postJson("/api/auth/register", body).andExpect(status().isAccepted());
         postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get())).andExpect(status().isNoContent());
-        postJson("/api/auth/login", Map.of("email", EMAIL, "password", ("ắ".repeat(24) + "A!"))).andExpect(status().isOk());
+        postJson("/api/auth/login", Map.of("email", EMAIL, "password", "ắ".repeat(24) + "A!")).andExpect(status().isOk());
     }
 
     @Test
@@ -261,7 +334,7 @@ class AuthHttpIntegrationTest {
     @Test
     void accountRaceBetweenFilterAndMeQueryIs401RatherThanNullPointer() throws Exception {
         String token = verifiedToken();
-        doThrow(new com.example.busbooking.domain.exception.InvalidCredentialsException()).when(auth).currentUser(anyLong());
+        doThrow(new com.example.busbooking.identity.internal.domain.InvalidCredentialsException()).when(auth).currentUser(anyLong());
         me(token).andExpect(status().isUnauthorized());
     }
 
@@ -290,7 +363,6 @@ class AuthHttpIntegrationTest {
                 .andExpect(jsonPath("$.paths['/api/users/me'].get.security[0].bearerAuth").isArray())
                 .andExpect(jsonPath("$.paths['/api/users/me'].put.security[0].bearerAuth").isArray())
                 .andExpect(jsonPath("$.paths['/api/admin/users/{userId}/role']").doesNotExist())
-                .andExpect(jsonPath("$.paths['/api/auth/2fa'].get.security[0].bearerAuth").isArray())
                 .andExpect(jsonPath("$.paths['/api/auth/login'].post.security").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/auth/register'].post.responses['202']").exists())
                 .andExpect(jsonPath("$.paths['/api/auth/verify-email'].post.responses['204']").exists())

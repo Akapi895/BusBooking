@@ -26,7 +26,7 @@ class OpenApiConsoleContractTest {
         assertThat(paths.has("/api/admin/users/{userId}/role")).isFalse();
         int operations=0;
         for (var path:paths) for (var method:Set.of("get","post","put","delete","patch")) if(path.has(method)) operations++;
-        assertThat(operations).isEqualTo(42);
+        assertThat(operations).isEqualTo(43);
         for (String resource:Set.of("locations","operators","routes","vehicles")) {
             assertThat(paths.get("/api/admin/"+resource).get("post").get("responses").has("201")).isTrue();
         }

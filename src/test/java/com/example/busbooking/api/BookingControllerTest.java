@@ -1,16 +1,15 @@
 package com.example.busbooking.api;
 
-import com.example.busbooking.api.controller.BookingController;
-import com.example.busbooking.api.dto.booking.BookingHistoryResponse;
-import com.example.busbooking.api.dto.booking.BookingRequest;
-import com.example.busbooking.api.dto.booking.BookingResponse;
-import com.example.busbooking.api.mapper.BookingDtoMapper;
-import com.example.busbooking.business.service.BookingService;
-import com.example.busbooking.domain.exception.ForbiddenOperationException;
-import com.example.busbooking.domain.model.Booking;
+import com.example.busbooking.core.internal.booking.Booking;
+import com.example.busbooking.core.internal.web.BookingController;
+import com.example.busbooking.core.internal.web.BookingDtoMapper;
+import com.example.busbooking.core.internal.web.BookingHistoryResponse;
+import com.example.busbooking.core.internal.web.BookingRequest;
+import com.example.busbooking.core.internal.web.BookingResponse;
+import com.example.busbooking.core.internal.booking.BookingService;
+import com.example.busbooking.platform.api.ForbiddenOperationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
@@ -33,10 +32,15 @@ class BookingControllerTest {
     @Mock
     private BookingDtoMapper mapper;
 
-    @org.mockito.Spy com.example.busbooking.api.controller.BookingAdmission admission = new com.example.busbooking.api.controller.BookingAdmission(8, 8);
+    @org.mockito.Spy com.example.busbooking.core.internal.booking.BookingAdmission admission = new com.example.busbooking.core.internal.booking.BookingAdmission(8, 8, 0, 0);
 
-    @InjectMocks
     private BookingController bookingController;
+
+    @org.junit.jupiter.api.BeforeEach
+    void wire() {
+        bookingController = new BookingController(bookingService, mapper,
+                new com.example.busbooking.core.internal.booking.BookingHolds(admission, bookingService));
+    }
 
     private Authentication authentication(String userId, String... roles) {
         var authorities = java.util.Arrays.stream(roles)
@@ -111,7 +115,7 @@ class BookingControllerTest {
         BookingHistoryResponse response1 = mock(BookingHistoryResponse.class);
         BookingHistoryResponse response2 = mock(BookingHistoryResponse.class);
         when(bookingService.historyPage(7L, null, 0, 20)).thenReturn(
-                new com.example.busbooking.business.result.PageResult<>(List.of(booking1, booking2), 0, 20, 2));
+                new com.example.busbooking.platform.api.PageResult<>(List.of(booking1, booking2), 0, 20, 2));
         when(mapper.toHistoryResponse(booking1)).thenReturn(response1);
         when(mapper.toHistoryResponse(booking2)).thenReturn(response2);
 

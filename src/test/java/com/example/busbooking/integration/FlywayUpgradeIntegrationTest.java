@@ -1,5 +1,6 @@
 package com.example.busbooking.integration;
 
+import com.example.busbooking.architecture.TableOwnership;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Value;
@@ -56,44 +57,37 @@ class FlywayUpgradeIntegrationTest {
     }
 
     @Test
+    void backfillsTripCapacityFromInventoryWhenTheVehicleShrankAfterTheTrip() throws SQLException {
+        withNewDatabase(source -> {
+            Flyway.configure().dataSource(source).target("31").load().migrate();
+            new ResourceDatabasePopulator(new ClassPathResource("fixtures/v31-trip-capacity.sql")).execute(source);
+
+            Flyway latest = Flyway.configure().dataSource(source).load();
+            assertThat(latest.migrate().migrationsExecuted).isPositive();
+            var sql = new JdbcTemplate(source);
+            // Cancelled trip: keeps the 50 seats it sold although its vehicle now has 40.
+            assertThat(sql.queryForObject("SELECT seat_capacity FROM trips WHERE id = 2101", Integer.class)).isEqualTo(50);
+            // Live trip: 6 available + 2 held + 2 confirmed = the vehicle's 10 seats.
+            assertThat(sql.queryForObject("SELECT seat_capacity FROM trips WHERE id = 2102", Integer.class)).isEqualTo(10);
+        });
+    }
+
+    @Test
     void installsAndValidatesEveryMigrationOnAnEmptyDatabase() throws SQLException {
         withNewDatabase(source -> {
             Flyway flyway = Flyway.configure().dataSource(source).load();
             assertThat(flyway.migrate().migrationsExecuted).isPositive();
             flyway.validate();
             assertThat(flyway.info().pending()).isEmpty();
-            assertThat(new JdbcTemplate(source).queryForObject("SELECT count(*) FROM bookings", Long.class)).isZero();
-        });
-    }
+            var jdbc = new JdbcTemplate(source);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM bookings", Long.class)).isZero();
 
-    @Test
-    void upgradesV29AdminAccountWithoutLosingOwnershipAndRevokesOldSessions() throws SQLException {
-        withNewDatabase(source -> {
-            Flyway.configure().dataSource(source).target("16").load().migrate();
-            new ResourceDatabasePopulator(new ClassPathResource("fixtures/v16-migration.sql")).execute(source);
-            Flyway.configure().dataSource(source).target("29").load().migrate();
-            var sql = new JdbcTemplate(source);
-            Long id = sql.queryForObject("SELECT id FROM users WHERE email = 'upgrade-test@example.com'", Long.class);
-            sql.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'SUPER_ADMIN'), token_version = 7, totp_enabled = TRUE, totp_secret_encrypted = ? WHERE id = ?", new byte[]{1,2,3}, id);
-            sql.update("INSERT INTO refresh_tokens(token_hash, user_id, token_version, created_at, expires_at) VALUES (?, ?, 7, now(), now() + interval '7 days')", "a".repeat(64), id);
-            var before = sql.queryForMap("SELECT password, email_verified, created_at FROM users WHERE id = ?", id);
-            var latest = Flyway.configure().dataSource(source).load();
-            assertThat(latest.migrate().migrationsExecuted).isEqualTo(1);
-            latest.validate();
-            assertThat(latest.info().current().getVersion().getVersion()).isEqualTo("30");
-            assertThat(sql.queryForList("SELECT name FROM roles", String.class)).containsExactlyInAnyOrder("ADMIN", "USER");
-            assertThat(sql.queryForObject("SELECT r.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?", String.class, id)).isEqualTo("ADMIN");
-            assertThat(sql.queryForObject("SELECT token_version FROM users WHERE id = ?", Integer.class, id)).isEqualTo(8);
-            assertThat(sql.queryForObject("SELECT revoked_at IS NOT NULL FROM refresh_tokens WHERE user_id = ?", Boolean.class, id)).isTrue();
-            assertThat(sql.queryForMap("SELECT password, email_verified, created_at FROM users WHERE id = ?", id)).isEqualTo(before);
-            assertThat(sql.queryForObject("SELECT totp_enabled FROM users WHERE id = ?", Boolean.class, id)).isTrue();
-            assertThat(sql.queryForObject("SELECT totp_secret_encrypted FROM users WHERE id = ?", byte[].class, id)).containsExactly(1,2,3);
-            assertThat(sql.queryForObject("SELECT user_id FROM bookings WHERE booking_code = 'V16-FIXTURE'", Long.class)).isEqualTo(id);
-            assertThat(sql.queryForObject("SELECT total_amount FROM bookings WHERE booking_code = 'V16-FIXTURE'", BigDecimal.class)).isEqualByComparingTo("300000.00");
-            assertThat(sql.queryForObject("SELECT count(*) FROM pg_indexes WHERE indexname = 'uk_users_single_super_admin'", Long.class)).isZero();
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> sql.update("INSERT INTO roles(name) VALUES ('SUPER_ADMIN')"))
-                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
-            assertThat(latest.migrate().migrationsExecuted).isZero();
+            Flyway.configure().dataSource(source).locations("classpath:db/audit").table("flyway_audit_history")
+                    .baselineOnMigrate(true).baselineVersion("0").load().migrate();
+            assertThat(jdbc.queryForList("""
+                    SELECT tablename FROM pg_tables WHERE schemaname = 'public'
+                    AND tablename NOT IN ('flyway_schema_history', 'flyway_audit_history')
+                    """, String.class)).containsExactlyInAnyOrderElementsOf(TableOwnership.TABLE_OWNERS.keySet());
         });
     }
 

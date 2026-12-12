@@ -6,7 +6,7 @@
 --
 -- Accounts, all with password matkhau123 and a verified email:
 --   demo@busbooking.local   USER, about 70 bookings in every status
---   ADMIN accounts are provisioned explicitly; no fixed-password administrator is seeded.
+--   admin@busbooking.local  ADMIN
 --   khach001..khach150@busbooking.local  USER, booking history spread over the catalogue
 
 -- Stable pseudo-random number in [0, n) for a key, so reruns pick the same values.
@@ -26,7 +26,9 @@ CREATE OR REPLACE FUNCTION pg_temp.vn_today() RETURNS date
 INSERT INTO users (full_name, email, password, phone, role_id, status, email_verified)
 VALUES
     ('Nguyễn Minh Anh', 'demo@busbooking.local', '$2b$10$O5k6uCPCvyzwWnY3VJS0f.bdg8EQvTx4XkuA/ohLTN1WgLw3bulOG',
-     '0912345678', (SELECT id FROM roles WHERE name = 'USER'), 'ACTIVE', TRUE)
+     '0912345678', (SELECT id FROM roles WHERE name = 'USER'), 'ACTIVE', TRUE),
+    ('Quản trị viên', 'admin@busbooking.local', '$2b$10$O5k6uCPCvyzwWnY3VJS0f.bdg8EQvTx4XkuA/ohLTN1WgLw3bulOG',
+     '0987000111', (SELECT id FROM roles WHERE name = 'ADMIN'), 'ACTIVE', TRUE)
 ON CONFLICT (email) DO NOTHING;
 
 INSERT INTO users (full_name, email, password, phone, role_id, status, email_verified)

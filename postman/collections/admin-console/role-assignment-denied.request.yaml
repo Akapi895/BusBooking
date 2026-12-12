@@ -11,4 +11,4 @@ order: 5000
 scripts:
   - type: afterResponse
     code: |-
-      pm.test('ADMIN has no HTTP privilege-granting API', () => pm.response.to.have.status(403));
+      pm.test('There is no HTTP privilege-granting API', () => pm.response.to.have.status(404));

@@ -1,21 +1,25 @@
 # System Architecture Diagram
 
-Kiến trúc tổng thể: static frontend, Nginx reverse proxy, backend Java 21 / Spring Boot 4.0.8 (Layered + Ports & Adapters), PostgreSQL 16, Redis 7 (optional shared rate limit) và SMTP / Mailpit. Chi tiết xem [System Architecture](../../../03-system-architecture.md).
+Kiến trúc tổng thể: static frontend, Nginx reverse proxy, backend Java 21 / Spring Boot 4.0.8 tổ chức thành modular monolith 8 module (mũi tên giữa các module là phụ thuộc được phép), PostgreSQL 16, PostgreSQL audit riêng, Redis 7 (optional shared rate limit) và SMTP / Mailpit. Chi tiết xem [System Architecture](../../../03-system-architecture.md).
 
 ```mermaid
 flowchart LR
     browser["Browser / API Client"]
-    frontend["Static Frontend<br/>USER index.html + ADMIN admin.html<br/>Shared session / API client"]
+    frontend["Static Frontend<br/>HTML / JS / CSS"]
     nginx["Frontend Nginx<br/>Local / TLS / Scale proxy"]
-    security["Spring Security & HTTP Filters<br/>CORS, Rate Limit, JWT, Boundary"]
-    api["API Layer<br/>Controllers, DTOs, BookingAdmission"]
-    business["Business & Domain Layer<br/>Services, Rules, Models, Schedulers"]
-    ports["Outbound Ports<br/>Repository, Security, Notification"]
-    data_adp["Data & Security Adapters<br/>Spring Data JPA, JdbcTemplate, Flyway V1-V30,<br/>JWT, SHA256+BCrypt, HMAC, TOTP, AES-GCM"]
-    notif_adp["Notification Adapters & Workers<br/>VerificationOutboxWorker,<br/>TripCancellationNoticeWorker, SMTP Senders"]
+    security["identity: Spring Security & HTTP Filters<br/>CORS, Rate Limit, JWT, CSRF"]
+    workflows["workflows<br/>Admin trip create / update / cancel"]
+    discovery["discovery<br/>Public trip search & detail"]
+    core["core<br/>Trips, seat counter, bookings,<br/>idempotency, hold-expiry & lifecycle jobs"]
+    catalogue["catalogue<br/>Locations, routes, operators, vehicles,<br/>in-memory catalogue snapshot"]
+    identity["identity<br/>Accounts, sessions, OTP, TOTP"]
+    notification["notification<br/>notification_jobs queue + SMTP worker"]
+    audit["audit<br/>audit_events staging + delivery worker"]
+    platform["platform<br/>Errors, time, paging, cipher, request id"]
     swagger["OpenAPI / Swagger<br/>:8085 /v3/api-docs (dev)"]
     actuator["Spring Boot Actuator<br/>:8081 loopback /actuator"]
-    postgres[("PostgreSQL 16")]
+    postgres[("PostgreSQL 16<br/>Flyway V1-V34")]
+    auditdb[("Audit PostgreSQL 16<br/>audit_log, append-only")]
     redis[("Redis 7<br/>Optional shared auth rate limit")]
     smtp["SMTP Server / Mailpit<br/>OTP, password reset, trip notices"]
 
@@ -25,26 +29,29 @@ flowchart LR
     frontend -->|"direct HTTPS + CORS (cloud)"| security
     browser -->|"direct API (local / Postman)"| security
 
-    security --> api
+    security --> workflows & discovery & core & catalogue & identity
     security -.->|"AUTH_RATE_LIMIT_BACKEND=redis"| redis
-    api --> business
-    business --> ports
-    api --> swagger
-    actuator -.->|"health, metrics, Prometheus"| business
+    workflows --> core & catalogue & identity & notification & audit
+    discovery --> core & catalogue
+    identity --> notification & audit
+    core --> audit
+    catalogue --> audit
+    swagger -.-> security
+    actuator -.->|"health, metrics, Prometheus"| core
 
-    data_adp -.->|implements| ports
-    notif_adp -.->|implements| ports
-    data_adp --> postgres
-    notif_adp -->|"SKIP LOCKED outbox / notices"| postgres
-    notif_adp --> smtp
+    core & catalogue & identity --> postgres
+    notification -->|"SKIP LOCKED + lease"| postgres
+    audit -->|"staging, SKIP LOCKED + lease"| postgres
+    audit -->|"separate pool, after commit"| auditdb
+    notification --> smtp
 
     classDef client fill:#e8f1ff,stroke:#2563eb,color:#111827
     classDef backend fill:#eafaf1,stroke:#16a34a,color:#111827
     classDef data fill:#fff7ed,stroke:#ea580c,color:#111827
     classDef external fill:#f3e8ff,stroke:#7c3aed,color:#111827
     class browser,frontend,nginx client
-    class security,api,business,ports,data_adp,notif_adp,swagger,actuator backend
-    class postgres,redis data
+    class security,workflows,discovery,core,catalogue,identity,notification,audit,platform,swagger,actuator backend
+    class postgres,auditdb,redis data
     class smtp external
 ```
 

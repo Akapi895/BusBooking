@@ -1,25 +1,27 @@
 package com.example.busbooking.business;
 
-import com.example.busbooking.business.command.LoginCommand;
-import com.example.busbooking.business.port.repository.RoleRepository;
-import com.example.busbooking.business.port.repository.TotpRepository;
-import com.example.busbooking.business.port.repository.UserRepository;
-import com.example.busbooking.business.port.security.PasswordHasher;
-import com.example.busbooking.business.port.security.TokenProvider;
-import com.example.busbooking.business.result.IssuedToken;
-import com.example.busbooking.business.service.AuthService;
-import com.example.busbooking.business.service.EmailVerificationService;
-import com.example.busbooking.business.service.TotpService;
-import com.example.busbooking.domain.enums.RoleName;
-import com.example.busbooking.domain.enums.UserStatus;
-import com.example.busbooking.domain.exception.ForbiddenOperationException;
-import com.example.busbooking.domain.exception.InvalidCredentialsException;
-import com.example.busbooking.domain.exception.TotpRequiredException;
-import com.example.busbooking.domain.model.Role;
-import com.example.busbooking.domain.model.User;
-import com.example.busbooking.security.Rfc6238TotpProvider;
-import com.example.busbooking.security.VerificationPayloadCipher;
+import com.example.busbooking.identity.internal.application.AuthService;
+import com.example.busbooking.identity.internal.application.EmailVerificationService;
+import com.example.busbooking.identity.internal.port.RefreshTokenRepository;
+import com.example.busbooking.platform.api.ForbiddenOperationException;
+import com.example.busbooking.identity.internal.domain.InvalidCredentialsException;
+import com.example.busbooking.identity.internal.application.IssuedToken;
+import com.example.busbooking.identity.internal.application.LoginCommand;
+import com.example.busbooking.identity.internal.port.PasswordHasher;
+import com.example.busbooking.identity.internal.security.Rfc6238TotpProvider;
+import com.example.busbooking.identity.internal.domain.Role;
+import com.example.busbooking.identity.internal.domain.RoleName;
+import com.example.busbooking.identity.internal.port.RoleRepository;
+import com.example.busbooking.identity.internal.port.TokenProvider;
+import com.example.busbooking.identity.internal.port.TotpRepository;
+import com.example.busbooking.identity.internal.domain.TotpRequiredException;
+import com.example.busbooking.identity.internal.application.TotpService;
+import com.example.busbooking.identity.internal.domain.User;
+import com.example.busbooking.identity.internal.port.UserRepository;
+import com.example.busbooking.identity.internal.domain.UserStatus;
+import com.example.busbooking.platform.api.PayloadCipher;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -46,18 +48,18 @@ class TotpServiceTest {
     }
 
     @Test
-    void restrictsSetupToAdmin() {
+    void restrictsSetupToAdmins() {
         var users = mock(UserRepository.class);
         var repo = mock(TotpRepository.class);
         var passwords = mock(PasswordHasher.class);
-        var provider = new Rfc6238TotpProvider(new VerificationPayloadCipher(TEST_AES_KEY), "busbooking");
-        var service = new TotpService(users, repo, provider, passwords, Clock.fixed(Instant.ofEpochSecond(1_800_000_000L), ZoneOffset.UTC));
+        var provider = new Rfc6238TotpProvider(new PayloadCipher(TEST_AES_KEY), "busbooking");
+        var service = new TotpService(users, repo, provider, passwords, Clock.fixed(Instant.ofEpochSecond(1_800_000_000L), ZoneOffset.UTC), mock(com.example.busbooking.audit.api.AuditRecorder.class));
 
         User regularUser = new User(5L, "Regular", "user@example.com", "hash", "0901234567",
                 new Role(1L, RoleName.USER), UserStatus.ACTIVE, true, null, null);
         when(users.findById(5L)).thenReturn(Optional.of(regularUser));
 
-        assertThatThrownBy(() -> service.setup(5L)).isInstanceOf(ForbiddenOperationException.class);
+        assertThatThrownBy(() -> service.setup(5L, null, null)).isInstanceOf(ForbiddenOperationException.class);
         verifyNoInteractions(repo);
     }
 
@@ -71,35 +73,39 @@ class TotpServiceTest {
         var verification = mock(EmailVerificationService.class);
         Instant now = Instant.ofEpochSecond(1_800_000_000L);
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
-        var provider = new Rfc6238TotpProvider(new VerificationPayloadCipher(TEST_AES_KEY), "busbooking");
-        var totpService = new TotpService(users, repo, provider, passwords, clock);
+        var provider = new Rfc6238TotpProvider(new PayloadCipher(TEST_AES_KEY), "busbooking");
+        var totpService = new TotpService(users, repo, provider, passwords, clock, mock(com.example.busbooking.audit.api.AuditRecorder.class));
         when(passwords.hash(anyString())).thenReturn("dummy");
-        var authService = new AuthService(users, roles, passwords, tokens, verification, null, totpService, clock, 604_800L);
+        var authService = new AuthService(users, roles, passwords, tokens, verification,
+                mock(RefreshTokenRepository.class), totpService, clock, 604_800L,
+                mock(com.example.busbooking.audit.api.AuditRecorder.class), TransactionOperations.withoutTransaction());
 
         User admin = new User(2L, "Admin", "admin@example.com", "admin-hash", "0901234567",
                 new Role(2L, RoleName.ADMIN), UserStatus.ACTIVE, true, null, null);
         when(users.findById(2L)).thenReturn(Optional.of(admin));
         when(users.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+        when(users.lockForUpdate(2L)).thenReturn(Optional.of(admin));
         when(passwords.matches("AdminPass123", "admin-hash")).thenReturn(true);
         when(tokens.issue(2L, 0)).thenReturn(new IssuedToken("access-admin", 900));
 
         var savedSecret = new AtomicReference<byte[]>();
-        doAnswer(call -> { savedSecret.set(call.getArgument(1)); return true; })
-                .when(repo).savePendingSecret(eq(2L), any());
+        when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(null, null, null)));
+        when(repo.savePendingSecret(eq(2L), isNull(), isNull(), any(), any()))
+                .thenAnswer(call -> { savedSecret.set(call.getArgument(3)); return true; });
 
-        var setup = totpService.setup(2L);
+        var setup = totpService.setup(2L, null, null);
         assertThat(setup.otpauthUri()).startsWith("otpauth://totp/busbooking:admin%40example.com?secret=" + setup.secret());
 
         long step = Math.floorDiv(now.getEpochSecond(), 30L);
         String code = Rfc6238TotpProvider.generateCode(Rfc6238TotpProvider.decodeBase32(setup.secret()), step);
 
-        when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(savedSecret.get(), false, null)));
-        when(repo.enable(eq(2L), any(byte[].class), eq(step))).thenReturn(true);
+        when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(null, savedSecret.get(), now.plusSeconds(600))));
+        when(repo.enable(2L, savedSecret.get(), step, now)).thenReturn(true);
         totpService.enable(2L, code);
-        verify(repo).enable(eq(2L), any(byte[].class), eq(step));
+        verify(repo).enable(2L, savedSecret.get(), step, now);
 
-        when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(savedSecret.get(), true, step - 1)));
-        when(repo.recordUsedStep(2L, step)).thenReturn(true, false);
+        when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(savedSecret.get(), null, null)));
+        when(repo.recordUsedStep(2L, savedSecret.get(), step)).thenReturn(true, false);
 
         String wrongCode = code.equals("000000") ? "111111" : "000000";
         assertThatThrownBy(() -> authService.login(new LoginCommand("admin@example.com", "AdminPass123")))
