@@ -17,9 +17,18 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.example.busbooking.core.internal.booking.HoldExpiredException;
+import com.example.busbooking.platform.api.TravelTime;
+
 import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.*;
 
@@ -228,6 +237,79 @@ class TripBookingIntegrationTest {
                 .isEqualTo("EXPIRED");
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId))
                 .isEqualTo(4);
+    }
+
+    /**
+     * AT17: the expiry job runs on every replica with no leader. Three "instances" run it at once while owners try
+     * to confirm holds on both sides of their deadline. Every hold must end either CONFIRMED (seat kept) or EXPIRED
+     * (seat returned exactly once), and a hold that had already lapsed is never confirmed.
+     */
+    @Test
+    void expiryOnSeveralInstancesRacingConfirmationsReleasesEachLapsedHoldOnce() throws Exception {
+        Long secondTripId = insertTrip(day.plusDays(1).atTime(8, 0), 4, "SCHEDULED");
+        List<Long> holds = new ArrayList<>();
+        for (Long trip : List.of(tripId, secondTripId)) {
+            for (int i = 0; i < 4; i++) {
+                holds.add(bookingService.create(userId, trip, "Race " + i, "0901234567", 1, null).getId());
+            }
+        }
+        // Even holds lapsed long ago; odd holds lapse while the confirmations are still arriving.
+        LocalDateTime deadline = TravelTime.now(Clock.systemUTC()).plus(Duration.ofMillis(150));
+        Set<Long> lapsedBeforeStart = new HashSet<>();
+        for (int i = 0; i < holds.size(); i++) {
+            boolean lapsed = i % 2 == 0;
+            if (lapsed) lapsedBeforeStart.add(holds.get(i));
+            jdbc.update("UPDATE bookings SET hold_expires_at = ? WHERE id = ?",
+                    lapsed ? deadline.minusHours(1) : deadline, holds.get(i));
+        }
+
+        var start = new CountDownLatch(1);
+        Set<Long> confirmed = ConcurrentHashMap.newKeySet();
+        try (var pool = Executors.newFixedThreadPool(holds.size() + 3)) {
+            List<Future<?>> work = new ArrayList<>();
+            for (int instance = 0; instance < 3; instance++) {
+                work.add(pool.submit(() -> {
+                    start.await();
+                    for (int tick = 0; tick < 15; tick++) {
+                        bookingService.expireHolds();
+                        Thread.sleep(20);
+                    }
+                    return null;
+                }));
+            }
+            for (int i = 0; i < holds.size(); i++) {
+                Long id = holds.get(i);
+                long delay = i * 40L;
+                work.add(pool.submit(() -> {
+                    start.await();
+                    Thread.sleep(delay);
+                    try {
+                        bookingService.confirm(userId, false, id);
+                        confirmed.add(id);
+                    } catch (HoldExpiredException lapsed) {
+                        // the other legitimate outcome
+                    }
+                    return null;
+                }));
+            }
+            start.countDown();
+            for (var task : work) task.get(30, TimeUnit.SECONDS);
+        }
+        while (!TravelTime.now(Clock.systemUTC()).isAfter(deadline)) Thread.sleep(20);
+        bookingService.expireHolds();
+
+        assertThat(confirmed).doesNotContainAnyElementsOf(lapsedBeforeStart);
+        for (Long id : holds) {
+            String status = jdbc.queryForObject("SELECT status FROM bookings WHERE id = ?", String.class, id);
+            assertThat(status).as("booking %d", id).isEqualTo(confirmed.contains(id) ? "CONFIRMED" : "EXPIRED");
+        }
+        for (Long trip : List.of(tripId, secondTripId)) {
+            Integer kept = jdbc.queryForObject(
+                    "SELECT COALESCE(sum(quantity), 0)::int FROM bookings WHERE trip_id = ? AND status = 'CONFIRMED'",
+                    Integer.class, trip);
+            assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, trip))
+                    .as("trip %d", trip).isEqualTo(4 - kept);
+        }
     }
 
     @Test
