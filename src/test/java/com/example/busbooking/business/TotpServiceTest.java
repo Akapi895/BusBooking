@@ -80,6 +80,7 @@ class TotpServiceTest {
                 new Role(2L, RoleName.ADMIN), UserStatus.ACTIVE, true, null, null);
         when(users.findById(2L)).thenReturn(Optional.of(admin));
         when(users.findByEmail("admin@example.com")).thenReturn(Optional.of(admin));
+        when(users.lockForUpdate(2L)).thenReturn(Optional.of(admin));
         when(passwords.matches("AdminPass123", "admin-hash")).thenReturn(true);
         when(tokens.issue(2L, 0)).thenReturn(new IssuedToken("access-admin", 900));
 

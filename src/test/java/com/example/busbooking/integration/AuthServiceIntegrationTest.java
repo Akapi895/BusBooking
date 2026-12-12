@@ -47,6 +47,7 @@ class AuthServiceIntegrationTest {
     @Autowired private VerificationCodeProvider codes;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private DataSource dataSource;
+    @Autowired private org.springframework.transaction.PlatformTransactionManager transactionManager;
     private final MutableClock clock = new MutableClock();
     private final List<Delivery> deliveries = new CopyOnWriteArrayList<>();
     private final AtomicInteger issued = new AtomicInteger();
@@ -259,6 +260,7 @@ class AuthServiceIntegrationTest {
         UserRepository synchronizedUsers = new UserRepository() {
             public Optional<Principal> findActiveVerifiedPrincipal(Long id) { return users.findActiveVerifiedPrincipal(id); }
             @Override public void revokeTokens(Long userId) { users.revokeTokens(userId); }
+            @Override public Optional<User> lockForUpdate(Long id) { return users.lockForUpdate(id); }
             @Override public boolean changePassword(Long userId, String hash) { return users.changePassword(userId, hash); }
             public Optional<User> findById(Long id) { return users.findById(id); }
             @Override public java.util.Map<Long, String> emailsOf(java.util.Collection<Long> ids) { return users.emailsOf(ids); }
@@ -291,10 +293,15 @@ class AuthServiceIntegrationTest {
     }
 
     private AuthService auth(UserRepository repository, EmailVerificationService verifier) {
+        var notAudited = new com.example.busbooking.audit.api.AuditRecorder() {
+            @Override public void record(com.example.busbooking.audit.api.AuditEvent event) { }
+            @Override public void recordOutcome(com.example.busbooking.audit.api.AuditEvent event) { }
+        };
         return new AuthService(repository, roles, passwords, (id, version) -> {
             issued.incrementAndGet();
             return new IssuedToken("unit-test-only-token", 3600);
-        }, verifier);
+        }, verifier, null, null, clock, 604_800L, notAudited,
+                new org.springframework.transaction.support.TransactionTemplate(transactionManager));
     }
 
     private EmailVerificationService verification(EmailVerificationSender sender) {

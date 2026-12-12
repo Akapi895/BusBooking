@@ -21,11 +21,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import com.example.busbooking.audit.api.AuditEvent;
 import com.example.busbooking.audit.api.AuditRecorder;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionOperations;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Objects;
 import java.util.Optional;
 
 public class AuthService {
@@ -41,6 +43,7 @@ public class AuthService {
     private final long refreshTtlSeconds;
     private final String dummyHash;
     private final AuditRecorder audit;
+    private final TransactionOperations transactions;
     private static final AuditRecorder NOT_AUDITED = new AuditRecorder() {
         @Override public void record(AuditEvent event) { }
         @Override public void recordOutcome(AuditEvent event) { }
@@ -67,7 +70,16 @@ public class AuthService {
                        TokenProvider tokens, EmailVerificationService verification,
                        RefreshTokenRepository refreshTokens, TotpService totp, Clock clock, long refreshTtlSeconds,
                        AuditRecorder audit) {
+        this(users, roles, passwords, tokens, verification, refreshTokens, totp, clock, refreshTtlSeconds, audit,
+                TransactionOperations.withoutTransaction());
+    }
+
+    public AuthService(UserRepository users, RoleRepository roles, PasswordHasher passwords,
+                       TokenProvider tokens, EmailVerificationService verification,
+                       RefreshTokenRepository refreshTokens, TotpService totp, Clock clock, long refreshTtlSeconds,
+                       AuditRecorder audit, TransactionOperations transactions) {
         this.audit = audit;
+        this.transactions = transactions;
         this.users = users;
         this.roles = roles;
         this.passwords = passwords;
@@ -114,22 +126,29 @@ public class AuthService {
     }
 
     /**
-     * Every outcome is audited. A success is staged in the transaction that issues the session, so a session
-     * never exists without its event; refusals are recorded after the rollback even though the request fails.
+     * Two phases, so no database connection is held while BCrypt runs (it only needs CPU):
+     * <ol>
+     *   <li>No transaction: read the account (the read returns its connection at once) and check the password.</li>
+     *   <li>One short transaction: lock the account row, make sure its security state is still the one the password
+     *       was checked against, verify the TOTP code under that lock (a code succeeds once even under concurrent
+     *       requests), then issue the session and stage its audit event. The tokens are returned only after commit.</li>
+     * </ol>
+     * Every outcome is audited: a success in the transaction that issues the session (no session without its
+     * event), a refusal after the rollback.
      */
-    @Transactional
     public LoginResult login(LoginCommand command) {
         String account = AccountRef.of(command == null ? null : command.email());
         try {
-            LoginResult result = authenticate(command);
-            Long userId = result.user().id();
-            audit.record(AuditEvent.succeeded("auth.login", "user", userId).by(userId));
-            return result;
+            User checked = checkPassword(command);
+            return transactions.execute(status -> completeLogin(checked, command.totpCode()));
         } catch (EmailNotVerifiedException refused) {
             audit.recordOutcome(AuditEvent.denied("auth.login", "account", account).with("reason", "email_unverified"));
             throw refused;
         } catch (TotpRequiredException refused) {
             audit.recordOutcome(AuditEvent.denied("auth.login", "account", account).with("reason", "totp_required"));
+            throw refused;
+        } catch (SecurityStateChangedException refused) {
+            audit.recordOutcome(AuditEvent.denied("auth.login", "account", account).with("reason", "security_state_changed"));
             throw refused;
         } catch (InvalidCredentialsException refused) {
             audit.recordOutcome(AuditEvent.denied("auth.login", "account", account).with("reason", "invalid_credentials"));
@@ -143,7 +162,8 @@ public class AuthService {
                 .with("reason", "throttled"));
     }
 
-    private LoginResult authenticate(LoginCommand command) {
+    /** Phase 1, outside any transaction. Refusals keep their old order: credentials first, then email. */
+    private User checkPassword(LoginCommand command) {
         if (command == null) { throw new InvalidCredentialsException(); }
         String email;
         try { email = AuthInputPolicy.email(command.email()); }
@@ -153,15 +173,34 @@ public class AuthService {
         if (!matches || user.isEmpty() || user.get().getStatus() != UserStatus.ACTIVE) {
             throw new InvalidCredentialsException();
         }
-        User authenticated = user.get();
-        if (!authenticated.isEmailVerified()) {
+        if (!user.get().isEmailVerified()) {
             throw new EmailNotVerifiedException();
         }
-        if (totp != null && !totp.verifyLogin(authenticated.getId(), command.totpCode())) {
+        return user.get();
+    }
+
+    /** Phase 2, inside the login transaction. */
+    private LoginResult completeLogin(User checked, String totpCode) {
+        User current = users.lockForUpdate(checked.getId()).orElseThrow(SecurityStateChangedException::new);
+        if (!sameSecurityState(checked, current)) {
+            // Password, token version (password change/reset, logout everywhere) or status changed meanwhile.
+            throw new SecurityStateChangedException();
+        }
+        // 2FA settings live on the locked row, so the state read here cannot change before commit.
+        if (totp != null && !totp.verifyLogin(current.getId(), totpCode)) {
             throw new InvalidCredentialsException();
         }
         Instant now = clock.instant();
-        return issueSession(authenticated, now, now.plusSeconds(refreshTtlSeconds));
+        LoginResult result = issueSession(current, now, now.plusSeconds(refreshTtlSeconds));
+        audit.record(AuditEvent.succeeded("auth.login", "user", current.getId()).by(current.getId()));
+        return result;
+    }
+
+    private static boolean sameSecurityState(User checked, User current) {
+        return current.getStatus() == UserStatus.ACTIVE && current.isEmailVerified()
+                && current.getRole() != null && current.getRole().getName() != null
+                && current.getTokenVersion() == checked.getTokenVersion()
+                && Objects.equals(current.getPasswordHash(), checked.getPasswordHash());
     }
 
     // A replay revokes the account's sessions even though the request returns 401.
@@ -262,6 +301,9 @@ public class AuthService {
     }
 
     private static final class RefreshTokenReusedException extends InvalidCredentialsException { }
+
+    /** Same 401 as a wrong password: the caller learns nothing, the audit trail records why. */
+    private static final class SecurityStateChangedException extends InvalidCredentialsException { }
 
     private static String sha256(String value) {
         try {

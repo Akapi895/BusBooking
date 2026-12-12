@@ -7,6 +7,7 @@ import com.example.busbooking.identity.internal.domain.UserStatus;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.EntityManager;
 import java.util.Locale;
@@ -58,6 +59,17 @@ public class UserRepositoryAdapter implements UserRepository {
     @Transactional
     public void revokeTokens(Long userId) {
         repository.incrementTokenVersion(userId);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<User> lockForUpdate(Long id) {
+        if (repository.lockById(id).isEmpty()) return Optional.empty();
+        // Read after the lock is granted: under READ COMMITTED this sees the last committed state of the row, not a
+        // copy cached earlier in this persistence context.
+        entityManager.flush();
+        entityManager.clear();
+        return repository.findById(id).map(mapper::toDomain);
     }
 
     @Override

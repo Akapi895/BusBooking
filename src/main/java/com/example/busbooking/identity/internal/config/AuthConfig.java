@@ -20,6 +20,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
@@ -56,9 +58,10 @@ public class AuthConfig {
     public AuthService authService(UserRepository users, RoleRepository roles, PasswordHasher passwords,
                                    TokenProvider tokens, EmailVerificationService verification,
                                    RefreshTokenRepository refreshTokens, TotpService totp,
-                                   Clock clock, JwtProperties jwtProperties, AuditRecorder audit) {
+                                   Clock clock, JwtProperties jwtProperties, AuditRecorder audit,
+                                   PlatformTransactionManager transactions) {
         return new AuthService(users, roles, passwords, tokens, verification, refreshTokens, totp, clock,
-                jwtProperties.getRefreshExpirationMs() / 1000, audit);
+                jwtProperties.getRefreshExpirationMs() / 1000, audit, new TransactionTemplate(transactions));
     }
 
     private static PayloadCipher deriveTotpCipher(JwtProperties jwtProperties) {

@@ -43,6 +43,8 @@ class AuthServiceTest {
         when(passwords.hash(anyString())).thenReturn("hash-fixture");
         auth = new AuthService(users, roles, passwords, tokens, verification);
         when(roles.findByName(RoleName.USER)).thenReturn(Optional.of(role));
+        // Unless a test says otherwise, the account row is unchanged when login locks it in its second phase.
+        when(users.lockForUpdate(10L)).thenAnswer(call -> users.findByEmail("hoang@example.com"));
     }
 
     @Test
@@ -116,6 +118,30 @@ class AuthServiceTest {
         assertThat(result.user().id()).isEqualTo(10L);
         assertThat(result.toString()).doesNotContain("test-only-token", "hash-fixture");
         verify(tokens).issue(10L, 0);
+    }
+
+    @Test
+    void refusesLoginWhenTheSecurityStateChangedAfterThePasswordCheck() {
+        when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(user(UserStatus.ACTIVE, true)));
+        when(passwords.matches("BusTrip2026", "hash-fixture")).thenReturn(true);
+        var refreshRepo = mock(RefreshTokenRepository.class);
+        var audit = mock(com.example.busbooking.audit.api.AuditRecorder.class);
+        var guarded = new AuthService(users, roles, passwords, tokens, verification, refreshRepo, null,
+                Clock.systemUTC(), 604_800L, audit);
+        User passwordChanged = new User(10L, "Hoang", "hoang@example.com", "other-hash", "0901234567",
+                role, UserStatus.ACTIVE, true, null, null);
+        User revoked = new User(10L, "Hoang", "hoang@example.com", "hash-fixture", "0901234567",
+                role, UserStatus.ACTIVE, true, null, null, 1);
+        for (var changed : java.util.List.of(Optional.<User>empty(), Optional.of(passwordChanged), Optional.of(revoked),
+                Optional.of(user(UserStatus.INACTIVE, true)), Optional.of(user(UserStatus.ACTIVE, false)))) {
+            doReturn(changed).when(users).lockForUpdate(10L);
+            assertThatThrownBy(() -> guarded.login(new LoginCommand("hoang@example.com", "BusTrip2026")))
+                    .isInstanceOf(InvalidCredentialsException.class).hasMessage("Invalid email or password");
+        }
+        verifyNoInteractions(tokens, refreshRepo);
+        verify(audit, never()).record(any());
+        verify(audit, times(5)).recordOutcome(argThat(event ->
+                "security_state_changed".equals(event.metadata().get("reason"))));
     }
 
     @Test

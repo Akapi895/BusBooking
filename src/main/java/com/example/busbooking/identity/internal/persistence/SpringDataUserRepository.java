@@ -22,6 +22,10 @@ public interface SpringDataUserRepository extends JpaRepository<UserEntity, Long
         """)
     Optional<com.example.busbooking.identity.internal.port.UserRepository.Principal> findActiveVerifiedPrincipal(Long id);
 
+    // NO KEY UPDATE: blocks every other UPDATE of the row but not inserts that reference it (bookings, refresh tokens).
+    @Query(value = "SELECT id FROM users WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
+    Optional<Long> lockById(@Param("id") Long id);
+
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update UserEntity u set u.tokenVersion = u.tokenVersion + 1 where u.id = :id")
     int incrementTokenVersion(Long id);
