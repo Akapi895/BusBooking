@@ -74,6 +74,8 @@ docker compose ps
 
 **Bước 3.** Xem log khởi động để kiểm tra kết nối database và Flyway:
 
+Ứng dụng kiểm tra kết nối và quyền của cả hai PostgreSQL trước khi chạy migration. Tài khoản migration cần `USAGE` và `CREATE` trên schema `public`, đồng thời phải có quyền sở hữu bảng lịch sử Flyway nếu bảng đã tồn tại. Tài khoản ghi audit cần `SELECT` và `INSERT` trên `audit_log`. Với DB audit mới, cấp quyền đó bằng `ALTER DEFAULT PRIVILEGES FOR ROLE audit_owner IN SCHEMA public GRANT SELECT, INSERT ON TABLES TO audit_writer` trước lần deploy đầu. Khi kiểm tra thành công, log có dòng `Database migration preflight passed for application and audit databases`. Nếu cấu hình hoặc quyền không đạt, kiểm tra thông báo `preflight failed` để biết kết nối nào cần sửa.
+
 ```powershell
 docker compose logs --tail=100
 docker compose logs -f

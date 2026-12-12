@@ -8,12 +8,16 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.flyway.autoconfigure.FlywayMigrationStrategy;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 
+import javax.sql.DataSource;
 import java.time.Clock;
+import java.util.Properties;
 
 /**
  * The audit database is reached through a private connection pool that is deliberately not a Spring
@@ -22,6 +26,7 @@ import java.time.Clock;
 @Configuration
 class AuditConfig implements DisposableBean {
     private final HikariDataSource auditDatabase;
+    private final DataSource auditMigrationDatabase;
 
     AuditConfig(@Value("${audit.datasource.url:}") String url,
                 @Value("${audit.datasource.username:}") String username,
@@ -32,12 +37,13 @@ class AuditConfig implements DisposableBean {
         if (url.isBlank()) {
             throw new IllegalStateException("AUDIT_DB_URL is required: audit events are stored in their own database");
         }
-        // Schema changes run with the owner account when one is given; the runtime account only appends.
-        var flyway = Flyway.configure().locations("classpath:db/audit").table("flyway_audit_history")
-                .baselineOnMigrate(true).baselineVersion("0");
-        if (migrationUsername.isBlank()) flyway.dataSource(url, username, password);
-        else flyway.dataSource(url, migrationUsername, migrationPassword);
-        flyway.load().migrate();
+        var migrationSource = migrationUsername.isBlank()
+                ? new DriverManagerDataSource(url, username, password)
+                : new DriverManagerDataSource(url, migrationUsername, migrationPassword);
+        var connectionProperties = new Properties();
+        connectionProperties.setProperty("connectTimeout", "5");
+        migrationSource.setConnectionProperties(connectionProperties);
+        auditMigrationDatabase = migrationSource;
 
         var config = new HikariConfig();
         config.setPoolName("audit");
@@ -48,9 +54,20 @@ class AuditConfig implements DisposableBean {
         config.setMinimumIdle(0);
         config.setIdleTimeout(30_000);
         config.setConnectionTimeout(5_000);
-        // Startup needs the audit database once (migrations above); later outages only delay shipping.
+        config.addDataSourceProperty("connectTimeout", "5");
+        // The migration strategy verifies this pool before applying either migration.
         config.setInitializationFailTimeout(-1);
         this.auditDatabase = new HikariDataSource(config);
+    }
+
+    @Bean
+    FlywayMigrationStrategy checkDatabasesAndMigrate(DataSource applicationDatabase) {
+        return applicationFlyway -> {
+            var auditFlyway = Flyway.configure().dataSource(auditMigrationDatabase)
+                    .locations("classpath:db/audit").table("flyway_audit_history")
+                    .baselineOnMigrate(true).baselineVersion("0").load();
+            MigrationPreflight.migrate(applicationFlyway, applicationDatabase, auditFlyway, auditDatabase);
+        };
     }
 
     @Bean
