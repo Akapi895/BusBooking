@@ -8,6 +8,7 @@ GET /api/admin/operators
 GET /api/admin/routes
 GET /api/admin/trips
 GET /api/admin/vehicles
+GET /api/auth/2fa
 GET /api/auth/csrf
 GET /api/auth/me
 GET /api/bookings/{bookingId}

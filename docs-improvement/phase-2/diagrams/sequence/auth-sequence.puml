@@ -1,0 +1,31 @@
+@startuml
+actor Person
+participant "Shared Login / USER / ADMIN UI" as UI
+participant "AuthController + AuthService" as Auth
+database "PostgreSQL roles / users / refresh_tokens" as DB
+Person -> UI : Email / password, TOTP if enabled
+UI -> Auth : POST /api/auth/login
+Auth -> DB : Active/verified account, password, ADMIN TOTP state
+alt Missing enabled factor
+  Auth --> UI : 403 TOTP_REQUIRED
+  UI --> Person : Request authenticator code
+else Valid credentials and factor
+  Auth -> DB : Save hashed refresh token
+  Auth --> UI : Access JWT + current user, refresh token in HttpOnly cookie
+  UI -> Auth : GET /api/auth/me
+  Auth -> DB : Current role / status / verified / token_version
+  Auth --> UI : Current principal
+  alt ADMIN
+    UI --> Person : admin.html Dashboard
+  else USER
+    UI --> Person : Search and booking
+  end
+end
+note over UI,DB : Direct Admin URL is gated; backend authorizes every request
+UI -> Auth : POST /api/auth/refresh after expiry
+Auth -> DB : Consume token, check version, save successor
+Auth --> UI : Rotated session or 401
+UI -> Auth : POST /api/auth/logout
+Auth -> DB : Increment version, revoke refresh tokens
+UI --> Person : Clear session; shared login
+@enduml

@@ -55,7 +55,7 @@ Các mã **FR** mô tả khả năng nghiệp vụ, **không tương ứng một
 
 ### 1.4.1. Tài khoản, xác thực và phân quyền
 
-**FR-01 - Đăng ký tài khoản.** Người dùng cung cấp họ tên, email, số điện thoại và mật khẩu. Hệ thống kiểm tra dữ liệu hợp lệ và email không trùng; tài khoản mới có role `USER` và chưa xác minh email.
+**FR-01 - Đăng ký tài khoản.** Người dùng cung cấp họ tên, email, số điện thoại và mật khẩu. Hệ thống kiểm tra dữ liệu hợp lệ và email không trùng; tài khoản mới có role `USER` và chưa xác minh email. Mật khẩu mới (đăng ký, đổi, đặt lại) phải dài 8–128 ký tự, có ít nhất một chữ hoa A–Z và một ký tự đặc biệt.
 
 **FR-02 - Xác minh email bằng OTP.** Sau đăng ký, hệ thống gửi mã OTP qua email. Người dùng xác minh bằng email và mã OTP hợp lệ trước khi được đăng nhập. OTP không được trả về trong phản hồi API.
 
@@ -73,13 +73,13 @@ Các mã **FR** mô tả khả năng nghiệp vụ, **không tương ứng một
 
 **FR-09 - Kiểm soát truy cập.** Các endpoint yêu cầu đăng nhập phải kiểm tra JWT (gồm phiên bản token) và vai trò tương ứng. Các tài nguyên gắn với người dùng, đặc biệt booking, phải được kiểm tra quyền sở hữu ở tầng nghiệp vụ.
 
-**FR-10 - Xác thực hai lớp cho quản trị viên.** `ADMIN` có thể thiết lập, bật và tắt TOTP (RFC 6238). Thay hoặc tắt yếu tố đang dùng yêu cầu mật khẩu hiện tại và mã TOTP hợp lệ; mỗi mã chỉ dùng được một lần.
+**FR-10 - Xác thực hai lớp cho quản trị viên.** `ADMIN` có thể thiết lập, bật và tắt TOTP (RFC 6238). Thay hoặc tắt yếu tố đang dùng yêu cầu mật khẩu hiện tại và mã TOTP hợp lệ; mỗi mã chỉ dùng được một lần. `ADMIN` xem được trạng thái 2FA trên giao diện quản trị (`/admin.html`).
 
 ### 1.4.2. Địa điểm và tra cứu chuyến xe
 
 **FR-11 - Tra cứu địa điểm công khai.** Khách truy cập có thể lấy danh sách địa điểm và sử dụng điều kiện tìm kiếm được hỗ trợ để xác định điểm đi/điểm đến.
 
-**FR-12 - Tìm kiếm chuyến xe.** Khách truy cập có thể lọc chuyến theo điểm đi, điểm đến và ngày khởi hành. Kết quả là danh sách phân trang gồm các chuyến `SCHEDULED`, còn ghế và chưa khởi hành.
+**FR-12 - Tìm kiếm chuyến xe.** Khách truy cập có thể lọc chuyến theo điểm đi, điểm đến và ngày khởi hành. Kết quả là danh sách phân trang gồm các chuyến `SCHEDULED`, còn ghế và chưa khởi hành, kèm tổng số kết quả và số trang.
 
 **FR-13 - Xem chi tiết chuyến.** Hệ thống cung cấp thông tin chuyến, tuyến đường, nhà xe/phương tiện (theo dữ liệu phản hồi API), giờ khởi hành/đến, giá vé, số ghế còn trống và trạng thái.
 

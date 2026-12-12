@@ -30,6 +30,7 @@ public class AdminOperatorController {
     }
 
     @PostMapping
+    @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @Operation(summary = "Create an active bus operator")
     public ResponseEntity<OperatorResponse> create(@Valid @RequestBody CreateOperatorRequest request) {
         OperatorResponse response = mapper.toResponse(service.create(request.toCommand()));

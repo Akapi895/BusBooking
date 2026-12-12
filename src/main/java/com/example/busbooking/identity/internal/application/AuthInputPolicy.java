@@ -8,6 +8,8 @@ public final class AuthInputPolicy {
     // Deliberately a bounded ASCII email format for this application, not full RFC parsing.
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+");
     private static final Pattern PHONE = Pattern.compile("0(?:[35789][0-9]{8}|2[0-9]{9})");
+    private static final Pattern UPPERCASE = Pattern.compile("[A-Z]");
+    private static final Pattern SPECIAL = Pattern.compile("[\\p{P}\\p{S}]");
 
     // shortcut: a short built-in list of the most common 8+ character passwords; load a breach corpus if the threat model grows.
     private static final java.util.Set<String> COMMON_PASSWORDS = java.util.Set.of(
@@ -57,6 +59,10 @@ public final class AuthInputPolicy {
         }
         if (COMMON_PASSWORDS.contains(password.toLowerCase(Locale.ROOT))) {
             throw new InvalidAuthInputException("password", "Password is too common; choose a less predictable one");
+        }
+        if (!UPPERCASE.matcher(password).find() || !SPECIAL.matcher(password).find()) {
+            throw new InvalidAuthInputException("password",
+                    "Password must contain at least one uppercase letter (A-Z) and one special character");
         }
     }
 

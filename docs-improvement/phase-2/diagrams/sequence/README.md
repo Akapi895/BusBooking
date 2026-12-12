@@ -106,3 +106,40 @@ sequenceDiagram
 
 - [`api-sequence.mmd`](api-sequence.mmd) (Mermaid)
 - [`api-sequence.puml`](api-sequence.puml) (PlantUML)
+
+## Authentication / authorization hiện hành
+
+Sources: [auth-sequence.mmd](auth-sequence.mmd), [auth-sequence.puml](auth-sequence.puml). Diagram mô tả thứ tự các bước, không mô tả ranh giới transaction.
+
+```mermaid
+sequenceDiagram
+    actor Person
+    participant UI as Shared Login / USER / ADMIN UI
+    participant Auth as AuthController + AuthService
+    participant DB as PostgreSQL roles / users / refresh_tokens
+    Person->>UI: Email / password, TOTP if enabled
+    UI->>Auth: POST /api/auth/login
+    Auth->>DB: Active / verified account, password, ADMIN TOTP state
+    alt ADMIN factor enabled but code missing
+        Auth-->>UI: 403 TOTP_REQUIRED
+        UI-->>Person: Request authenticator code
+    else Valid credentials and required factor
+        Auth->>DB: Save hashed refresh token
+        Auth-->>UI: Access JWT + current user, refresh token in HttpOnly cookie
+        UI->>Auth: GET /api/auth/me
+        Auth->>DB: Current role / status / verified / token_version
+        Auth-->>UI: Current principal
+        alt ADMIN
+            UI-->>Person: admin.html Dashboard
+        else USER
+            UI-->>Person: Search and booking
+        end
+    end
+    Note over UI,DB: Direct Admin URL is gated; backend authorizes every protected request
+    UI->>Auth: GET /api/auth/csrf, then POST /api/auth/refresh (cookie + X-XSRF-TOKEN)
+    Auth->>DB: Consume hashed token; check version; save rotated successor
+    Auth-->>UI: Rotated session or 401
+    UI->>Auth: POST /api/auth/logout (cookie + X-XSRF-TOKEN)
+    Auth->>DB: Increment token version and revoke refresh tokens
+    UI-->>Person: Clear session, return shared login
+```

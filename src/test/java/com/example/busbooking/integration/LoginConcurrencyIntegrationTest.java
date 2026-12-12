@@ -78,7 +78,7 @@ class LoginConcurrencyIntegrationTest {
         Long id = idOf(email);
         var change = userService(new HookedHasher(passwords, matched -> clean.add(holdsNothing()),
                 hashed -> clean.add(holdsNothing())));
-        change.changePassword(id, PASSWORD, "BusTrip2026x");
+        change.changePassword(id, PASSWORD, "BusTrip2026x!");
 
         assertThat(clean).hasSize(3).containsOnly(true);
     }

@@ -7,7 +7,7 @@ flowchart TB
     user["User Browser / API Client"]
 
     subgraph local["Local / Self-Hosted Docker Compose (compose.yaml + deploy/)"]
-        local_fe["frontend container<br/>Nginx 1.27 Alpine + static UI<br/>HTTP :5173 (or HTTPS :80/:443 via deploy/compose.tls.yaml)"]
+        local_fe["frontend container<br/>Nginx 1.27 Alpine + USER/ADMIN UI<br/>HTTP :5173 (or HTTPS :80/:443 via deploy/compose.tls.yaml)"]
         local_be["backend container (1..N via deploy/compose.scale.yaml)<br/>Spring Boot 4.0.8 / Java 21<br/>API :8085 (127.0.0.1:8086) | Actuator :8081 (127.0.0.1:8087)"]
         local_db[("postgres container<br/>PostgreSQL 16 (127.0.0.1:5435)")]
         local_vol[("busbooking_data volume")]
@@ -29,7 +29,7 @@ flowchart TB
     end
 
     subgraph cloud["Cloud Deployment (render.yaml)"]
-        cloud_web["busbooking-web (Static Site)<br/>frontend/ + generated config.js<br/>CSP & security headers, /api/* fallback"]
+        cloud_web["busbooking-web (Static Site)<br/>frontend/ USER + ADMIN + generated config.js<br/>CSP & security headers, /api/* fallback"]
         cloud_api["busbooking-api (Docker Web Service)<br/>Dockerfile, profile prod, :8085<br/>health check /api/trips"]
         cloud_db[("External Managed PostgreSQL 16<br/>Direct JDBC sslmode=require")]
         cloud_auditdb[("Second external PostgreSQL<br/>audit database")]
@@ -57,3 +57,5 @@ flowchart TB
 
 - [`deployment.mmd`](deployment.mmd) (Mermaid)
 - [`deployment.puml`](deployment.puml) (PlantUML)
+
+Cả hai static entry points dùng cùng frontend container. Local integration được kiểm thử; cloud/TLS/scaling runtime không được suy ra PASS từ diagram hoặc Compose parse.

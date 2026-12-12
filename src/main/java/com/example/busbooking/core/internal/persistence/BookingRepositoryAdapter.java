@@ -45,6 +45,9 @@ public class BookingRepositoryAdapter implements BookingRepository {
     public List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status, int page, int size) {
         return findForAdmin(userId, tripId, status, PageRequest.of(page, size));
     }
+    public long countForAdmin(Long userId, Long tripId, BookingStatus status) {
+        return repository.countForAdmin(userId, tripId, status, userId == null, tripId == null, status == null);
+    }
     private List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status, Pageable page) {
         return repository.findForAdmin(userId, tripId, status, userId == null, tripId == null, status == null, page)
                 .stream().map(mapper::toDomain).toList();
@@ -70,6 +73,16 @@ public class BookingRepositoryAdapter implements BookingRepository {
     public Booking updateStatus(Long id, BookingStatus status) {
         repository.updateStatus(id, status);
         return repository.findById(id).map(mapper::toDomain).orElseThrow();
+    }
+    public List<Booking> findByUserId(Long userId, BookingStatus status, int page, int size) {
+        if (status == null) return findByUserId(userId, page, size);
+        return repository.findAllByUserIdAndStatusOrderByBookedAtDescIdDesc(
+                        userId, status, PageRequest.of(page, size)).stream()
+                .map(mapper::toDomain).toList();
+    }
+    public long countByUserId(Long userId, BookingStatus status) {
+        return status == null ? repository.countByUserId(userId)
+                : repository.countByUserIdAndStatus(userId, status);
     }
     public List<TripCancellation.RefundOwed> markTripRefundPending(Long tripId) {
         repository.markTripRefundPending(tripId);

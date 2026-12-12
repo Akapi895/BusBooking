@@ -27,6 +27,8 @@ public class TotpService {
         public String toString() { return "SetupResult[REDACTED]"; }
     }
 
+    public record Status(boolean enabled, boolean setupPending) { }
+
     private final UserRepository users;
     private final TotpRepository repository;
     private final TotpProvider provider;
@@ -90,6 +92,16 @@ public class TotpService {
             throw new InvalidVerificationCodeException();
         }
         audit.record(AuditEvent.succeeded("auth.totp_disabled", "user", userId).by(userId));
+    }
+
+    /** An expired enrollment is not pending: it can no longer be confirmed. */
+    public Status status(Long userId) {
+        requireAdmin(userId);
+        var now = clock.instant();
+        return repository.findByUserId(userId)
+                .map(s -> new Status(s.activeSecret() != null,
+                        s.pendingSecret() != null && now.isBefore(s.pendingExpiresAt())))
+                .orElse(new Status(false, false));
     }
 
     public boolean verifyLogin(Long userId, String code) {

@@ -86,3 +86,10 @@ Chi tiết đối chiếu tiêu chuẩn xem ở [standards-compliance.md](standa
    - `V31` chuyển tài khoản `SUPER_ADMIN` thành `ADMIN` và thu hồi phiên của họ; người dùng đó phải đăng nhập lại.
    - Ngoài profile `dev`/`test`, cấu hình DB audit: `AUDIT_DB_URL`, `AUDIT_DB_USERNAME`, `AUDIT_DB_PASSWORD` (tài khoản chỉ có `INSERT`/`SELECT`), `AUDIT_DB_MIGRATION_USERNAME`, `AUDIT_DB_MIGRATION_PASSWORD` (chủ schema). Compose có sẵn service `audit-db`; cần đặt `AUDIT_DB_PASSWORD` và `AUDIT_DB_MIGRATION_PASSWORD` trong `.env`.
    - Mọi chỗ chèn thẳng vào `trips` (script dữ liệu, fixture tải) phải có cột `seat_capacity`.
+
+## Admin Console (gộp từ nhánh `vyndm/dev`)
+
+- Giao diện quản trị tĩnh tại `/admin.html` (alias `/admin`); dùng chung `frontend/shared/api.js` với giao diện người dùng: access token trong `sessionStorage`, refresh token trong cookie HttpOnly kèm CSRF.
+- `GET /api/auth/2fa` trả trạng thái TOTP; `setup`, `enable`, `disable` giới hạn số lần theo tài khoản.
+- Mật khẩu mới phải có ít nhất một chữ hoa A–Z và một ký tự đặc biệt.
+- Tìm chuyến, lịch sử đặt vé và danh sách booking quản trị trả header `X-Page`, `X-Page-Size`, `X-Total-Count`, `X-Total-Pages`. Tìm chuyến chạy thêm một câu `COUNT` khi trang đầy; **chưa đo lại SLO đọc sau thay đổi này**.

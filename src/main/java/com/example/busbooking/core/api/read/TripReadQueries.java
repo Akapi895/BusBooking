@@ -1,5 +1,7 @@
 package com.example.busbooking.core.api.read;
 
+import com.example.busbooking.platform.api.PageResult;
+
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
@@ -12,7 +14,7 @@ public interface TripReadQueries {
      *
      * @param routeIds routes to include, or {@code null} for every route
      */
-    List<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate, int page, int size);
+    PageResult<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate, int page, int size);
 
     Optional<TripSnapshot> findTrip(long tripId);
 

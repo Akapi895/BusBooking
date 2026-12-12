@@ -1,0 +1,9 @@
+$kind: collection
+name: BusBooking ADMIN and USER authorization
+variables:
+  - key: base_url
+    value: 'http://127.0.0.1:5173'
+  - key: admin_token
+    value: ''
+  - key: user_token
+    value: ''

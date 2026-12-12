@@ -31,8 +31,9 @@ public class TripController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         var pagination = new PageQuery(page, size);
-        return ResponseEntity.ok(discovery.search(originId, destinationId, departureDate,
-                pagination.page(), pagination.size()));
+        var result = discovery.search(originId, destinationId, departureDate, pagination.page(), pagination.size());
+        return ResponseEntity.ok().headers(headers -> result.headers().forEach(headers::set))
+                .body(result.items());
     }
 
     @GetMapping("/{tripId}")

@@ -17,6 +17,8 @@ public interface TripRepository {
     /** @param routeIds routes to include, or {@code null} for every route */
     List<Trip> searchBookable(Collection<Long> routeIds, LocalDate departureDate, LocalDateTime now, int page, int size);
 
+    long countBookable(Collection<Long> routeIds, LocalDate departureDate, LocalDateTime now);
+
     Optional<Trip> findById(Long tripId);
 
     Optional<Trip> findByIdForUpdate(Long tripId);

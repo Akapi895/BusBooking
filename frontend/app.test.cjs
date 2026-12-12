@@ -3,14 +3,14 @@ const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const vm = require('node:vm');
 
-const source = readFileSync(`${__dirname}/app.js`, 'utf8');
+const source = ['shared/ui.js', 'shared/api.js', 'app.js'].map((file) => readFileSync(`${__dirname}/${file}`, 'utf8')).join('\n');
 const serverDate = 'Tue, 01 Dec 2026 03:05:00 GMT';
 const booking = {
   id: 7, bookingCode: 'BK-7', tripId: 1, quantity: 2, totalAmount: 200000,
   status: 'HELD', bookedAt: '2026-12-01T10:00:00', holdExpiresAt: '2026-12-01T10:10:00',
 };
 
-async function page(apiOrigin = '', hostname = 'localhost', stored = []) {
+async function page(apiOrigin = '', hostname = 'localhost', initialStorage = {}, initialHandler = null) {
   const elements = new Map();
   const demoNotes = [{ hidden: true }, { hidden: true }];
   const navButtons = ['search', 'bookings', 'account', 'stress'].map((view) => {
@@ -23,7 +23,7 @@ async function page(apiOrigin = '', hostname = 'localhost', stored = []) {
       getAttribute(k) { return attrs.get(k); },
     };
   });
-  const storage = new Map(stored);
+  const storage = new Map(Object.entries(initialStorage));
   const intervals = new Map();
   const requests = [];
   let elapsed = 0;
@@ -42,6 +42,8 @@ async function page(apiOrigin = '', hostname = 'localhost', stored = []) {
         focus() {},
         addEventListener(type, listener) { this.listeners.set(type, listener); },
         close() { this.open = false; this.listeners.get('close')?.(); },
+        showModal() { this.open = true; },
+        setCustomValidity(message) { this.validationMessage = message; },
       });
     }
     return elements.get(selector);
@@ -58,7 +60,7 @@ async function page(apiOrigin = '', hostname = 'localhost', stored = []) {
       setItem: (k, v) => storage.set(k, String(v)),
       removeItem: (k) => storage.delete(k),
     },
-    window: { BUSBOOKING_API: apiOrigin, location: { hostname }, scrollTo() {} },
+    window: { BUSBOOKING_API: apiOrigin, location: { hostname, replace(url) { this.href = url; } }, scrollTo() {} },
     FormData: class { constructor(form) { this.form = form; } [Symbol.iterator]() { return Object.entries(this.form.values)[Symbol.iterator](); } },
     URLSearchParams, Uint8Array, setTimeout: () => ++nextId, clearTimeout() {},
     setInterval: (fn) => { intervals.set(++nextId, fn); return nextId; },
@@ -69,10 +71,10 @@ async function page(apiOrigin = '', hostname = 'localhost', stored = []) {
         if (customHandler) return customHandler(url, options);
         return response(url, options);
       }
-      return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+      return { status: 200, ok: true, headers: new Headers({ Date: serverDate, 'X-Page': '0', 'X-Page-Size': '20', 'X-Total-Count': '0', 'X-Total-Pages': '0' }), json: async () => [] };
     },
   });
-  let customHandler = null;
+  let customHandler = initialHandler;
   let response = () => ({
     status: 201, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ ...booking }),
   });
@@ -325,20 +327,21 @@ test('show updates aria-current on nav buttons and toast switches ARIA alert sem
 
 test('updatePage hides pager for single-page results and updates prev/next state across pages', async () => {
   const p = await page();
-  p.run("updatePage('trip', 0, 5)");
+
+  p.run("updatePage('trip', { page: 0, size: 20, total: 5, totalPages: 1 })");
   assert.equal(p.element('#trip-pager').hidden, true);
 
-  p.run("updatePage('trip', 0, 20)");
+  p.run("updatePage('trip', { page: 0, size: 20, total: 40, totalPages: 2 })");
   assert.equal(p.element('#trip-pager').hidden, false);
   assert.equal(p.element('#trip-prev').disabled, true);
   assert.equal(p.element('#trip-next').disabled, false);
-  assert.equal(p.element('#trip-page').textContent, 'Trang 1');
+  assert.match(p.element('#trip-page').textContent, /^Trang 1/);
 
-  p.run("updatePage('trip', 6, 8)");
+  p.run("updatePage('trip', { page: 6, size: 20, total: 140, totalPages: 7 })");
   assert.equal(p.element('#trip-pager').hidden, false);
   assert.equal(p.element('#trip-prev').disabled, false);
   assert.equal(p.element('#trip-next').disabled, true);
-  assert.equal(p.element('#trip-page').textContent, 'Trang 7');
+  assert.match(p.element('#trip-page').textContent, /^Trang 7/);
 });
 
 test('tripCard displays full dd/mm/yyyy dates for departure and arrival', async () => {
@@ -359,7 +362,7 @@ test('loadTrips sets aria-busy while fetching and clears it afterward', async ()
   let busyDuringFetch = null;
   p.handleFetch(async () => {
     busyDuringFetch = p.element('#trips').getAttribute('aria-busy');
-    return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+    return { status: 200, ok: true, headers: new Headers({ Date: serverDate, 'X-Page': '0', 'X-Page-Size': '20', 'X-Total-Count': '0', 'X-Total-Pages': '0' }), json: async () => [] };
   });
   await p.run('loadTrips(0)');
   assert.equal(busyDuringFetch, 'true');
@@ -394,7 +397,7 @@ test('login omits 2FA field on step 1 and completes 2-step flow on 403 TOTP_REQU
     if (url.endsWith('/auth/me')) {
       return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ fullName: 'Admin', email: 'admin@example.com' }) };
     }
-    return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+    return { status: 200, ok: true, headers: new Headers({ Date: serverDate, 'X-Page': '0', 'X-Page-Size': '20', 'X-Total-Count': '0', 'X-Total-Pages': '0' }), json: async () => [] };
   });
 
   const loginForm = p.element('#login-form');
@@ -447,7 +450,7 @@ test('leaving 2FA step clears pending login credentials from memory', async () =
 
 test('profile update refreshes displayed name and password change revokes local session', async () => {
   const p = await page();
-  p.run("token = 'jwt-1'; me = { email: 'u@example.com', fullName: 'Old Name', phone: '0901111111' }");
+  p.run("session.token = 'jwt-1'; me = { email: 'u@example.com', fullName: 'Old Name', phone: '0901111111' }");
   p.storage.set('token', 'jwt-1');
   p.handleFetch(async (url, opts) => {
     if (url.endsWith('/users/me') && opts.method === 'PUT') {
@@ -456,7 +459,7 @@ test('profile update refreshes displayed name and password change revokes local 
     if (url.endsWith('/users/me/password') && opts.method === 'PUT') {
       return { status: 204, ok: true, headers: new Headers({ Date: serverDate }) };
     }
-    return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => [] };
+    return { status: 200, ok: true, headers: new Headers({ Date: serverDate, 'X-Page': '0', 'X-Page-Size': '20', 'X-Total-Count': '0', 'X-Total-Pages': '0' }), json: async () => [] };
   });
 
   const profileForm = p.element('#profile-form');
@@ -466,7 +469,9 @@ test('profile update refreshes displayed name and password change revokes local 
   assert.equal(p.element('#toast').textContent, 'Đã cập nhật thông tin cá nhân');
 
   const pwForm = p.element('#password-form');
-  pwForm.values = { currentPassword: 'old-password', newPassword: 'new-password-123' };
+  pwForm.values = { currentPassword: 'old-password', newPassword: 'New-password-123!' };
+  p.element('#new-password').value = pwForm.values.newPassword;
+  p.element('#new-password').listeners.get('input')();
   await pwForm.listeners.get('submit')({ preventDefault() {} });
   assert.equal(p.storage.get('token'), undefined);
   assert.equal(p.element('#view-auth').hidden, false);
@@ -479,7 +484,7 @@ const sessionResponse = (status, data) => ({
 });
 
 test('clears credentials stored by the old browser implementation', async () => {
-  const p = await page('', 'localhost', [['token', 'old-access'], ['refreshToken', 'old-refresh']]);
+  const p = await page('', 'localhost', { token: 'old-access', refreshToken: 'old-refresh' });
   assert.equal(p.storage.has('refreshToken'), false);
   assert.equal(p.storage.has('token'), false);
   assert.equal(p.requests.some(({ url }) => url.endsWith('/auth/refresh')), false);
@@ -489,7 +494,7 @@ test('concurrent 401s share one cookie and CSRF refresh before retrying', async 
   const expired = accessFixture('42', 'expired');
   const next = accessFixture('42', 'new');
   const p = await page();
-  p.run(`token = ${JSON.stringify(expired)}`);
+  p.run(`session.token = ${JSON.stringify(expired)}`);
   p.handleFetch(async (url, options) => {
     if (url.endsWith('/auth/csrf')) return sessionResponse(200, { token: 'csrf-proof' });
     if (url.endsWith('/auth/refresh')) return sessionResponse(200, { token: next });
@@ -508,7 +513,7 @@ test('concurrent 401s share one cookie and CSRF refresh before retrying', async 
 
 test('never retries an action with access credentials from another account', async () => {
   const p = await page();
-  p.run(`token = ${JSON.stringify(accessFixture('42', 'expired'))}`);
+  p.run(`session.token = ${JSON.stringify(accessFixture('42', 'expired'))}`);
   p.handleFetch(async (url) => {
     if (url.endsWith('/auth/csrf')) return sessionResponse(200, { token: 'csrf-proof' });
     if (url.endsWith('/auth/refresh')) return sessionResponse(200, { token: accessFixture('31', 'new') });
@@ -516,12 +521,12 @@ test('never retries an action with access credentials from another account', asy
   });
   await assert.rejects(p.run("api('/users/me')"), { status: 401 });
   assert.equal(p.requests.filter(({ url }) => url.endsWith('/users/me')).length, 1);
-  assert.equal(p.run('token'), null);
+  assert.equal(p.run('session.token'), null);
 });
 
 test('logout retains local login on failure and clears it after cookie logout succeeds', async () => {
   const p = await page();
-  p.run("token = 'expired-access'; sessionStorage.setItem('token', token)");
+  p.run("session.token = 'expired-access'; sessionStorage.setItem('token', session.token)");
   let logoutStatus = 403;
   p.handleFetch(async (url) => {
     if (url.endsWith('/auth/csrf')) return sessionResponse(200, { token: 'csrf-proof' });
@@ -591,4 +596,219 @@ test('login with wrong credentials stays on login form with generic error', asyn
   assert.equal(p.element('#verify-form').hidden, true);
   assert.equal(p.element('#login-form .form-error').hidden, false);
   assert.equal(p.element('#login-form .form-error').textContent, 'Email hoặc mật khẩu không đúng.');
+});
+
+test('X only closes the dialog; the hold and timer survive dismissal', async () => {
+  const p = await page();
+  p.hold();
+  p.element('#book-dialog').open = true;
+  const before = p.requests.length;
+  p.element('#book-close').listeners.get('click')();
+  assert.equal(p.element('#book-dialog').open, false);
+  assert.equal(p.run('activeHolds.size'), 1);
+  assert.equal(p.intervals.size, 1);
+  p.advance(60000);
+  assert.equal(p.element('#hold-countdown').textContent, '04:00');
+  assert.match(p.element('#hold-list').innerHTML, /04:00/);
+  assert.equal(p.requests.length, before);
+});
+
+test('reopening reads the existing booking and absolute deadline without posting a hold', async () => {
+  const p = await page();
+  p.run("session.token = 'jwt-1'");
+  p.hold();
+  p.element('#book-close').listeners.get('click')();
+  p.advance(60000);
+  p.handleFetch(async (url) => ({
+    status: 200, ok: true,
+    headers: new Headers({ Date: 'Tue, 01 Dec 2026 03:06:00 GMT' }),
+    json: async () => url.includes('/bookings/') ? booking : { id: 1, origin: 'Hà Nội', destination: 'Hải Phòng', departureTime: '2026-12-02T10:00:00' },
+  }));
+  await p.run('openHold(7)');
+  assert.equal(p.element('#book-dialog').open, true);
+  assert.equal(p.element('#hold-countdown').textContent, '04:00');
+  assert.equal(p.run('activeHolds.size'), 1);
+  assert.equal(p.requests.filter((r) => r.method === 'POST').length, 0);
+});
+
+const pagedResponse = (items, page = 0, total = items.length, size = 20, date = serverDate) => ({
+  status: 200, ok: true,
+  headers: new Headers({ Date: date, 'X-Page': String(page), 'X-Page-Size': String(size), 'X-Total-Count': String(total), 'X-Total-Pages': String(Math.ceil(total / size)) }),
+  json: async () => items,
+});
+
+test('F5 restores active holds from backend, keeps history consistent and never posts', async () => {
+  const handler = async (url) => {
+    if (url.endsWith('/auth/me')) return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ id: 2, fullName: 'User' }) };
+    if (url.includes('/users/me/bookings')) return pagedResponse([booking], 0, 1, 20, 'Tue, 01 Dec 2026 03:07:00 GMT');
+    if (url.includes('/trips/')) return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ id: 1, origin: 'A', destination: 'B', departureTime: '2026-12-02T10:00:00' }) };
+    return pagedResponse([]);
+  };
+  const p = await page('', 'localhost', { token: 'jwt' }, handler);
+  assert.equal(p.run('activeHolds.size'), 1);
+  assert.match(p.element('#hold-list').innerHTML, /03:00/);
+  assert.equal(p.element('#book-dialog').open, undefined);
+  await p.run('loadBookings()');
+  assert.match(p.element('#bookings').innerHTML, /BK-7/);
+  assert.match(p.element('#bookings').innerHTML, /data-hold="7"/);
+  assert.equal(p.requests.filter((r) => r.method === 'POST' || r.method === 'DELETE').length, 0);
+});
+
+test('backend expiry removes the active hold and refreshes trip and booking views', async () => {
+  const p = await page();
+  p.run("session.token = 'jwt';");
+  p.hold();
+  p.advance(300000);
+  assert.equal(p.element('#hold-confirm').disabled, true);
+  p.handleFetch(async (url) => {
+    if (url.endsWith('/bookings/7')) return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ ...booking, status: 'EXPIRED', holdExpiresAt: null }) };
+    return pagedResponse([]);
+  });
+  await p.run('refreshHolds()');
+  assert.equal(p.element('#active-holds').hidden, true);
+  assert.equal(p.run('activeHolds.size'), 0);
+  assert.equal(p.intervals.size, 0);
+  assert.ok(p.requests.some((r) => r.url.startsWith('/api/trips?')));
+  assert.equal(p.requests.filter((r) => r.method === 'DELETE').length, 0);
+});
+
+test('holding another trip does not lose the first hold', async () => {
+  const p = await page();
+  p.hold();
+  p.advance(60000);
+  p.hold({ ...booking, id: 8, bookingCode: 'BK-8', tripId: 2, holdExpiresAt: '2026-12-01T10:12:00' });
+  assert.equal(p.run('activeHolds.size'), 2);
+  assert.match(p.element('#hold-list').innerHTML, /BK-7/);
+  assert.match(p.element('#hold-list').innerHTML, /04:00/);
+  assert.match(p.element('#hold-list').innerHTML, /BK-8/);
+});
+
+test('numbered pagination uses totals, including an exactly full last page and a single page', async () => {
+  const p = await page();
+  p.run("updatePage('trip', { page: 0, size: 20, total: 40, totalPages: 2 })");
+  assert.equal(p.element('#trip-prev').disabled, true);
+  assert.equal(p.element('#trip-next').disabled, false);
+  assert.match(p.element('#trip-pages').innerHTML, /data-page="0"[^>]*aria-current="page"/);
+  p.run("updatePage('trip', { page: 1, size: 20, total: 40, totalPages: 2 })");
+  assert.equal(p.element('#trip-next').disabled, true);
+  assert.equal(p.element('#trip-prev').disabled, false);
+  p.run("updatePage('booking', { page: 0, size: 20, total: 1, totalPages: 1 })");
+  assert.equal(p.element('#booking-pager').hidden, true);
+  assert.equal(p.element('#booking-prev').disabled, true);
+  assert.equal(p.element('#booking-next').disabled, true);
+});
+
+test('large pagination stays bounded and offers first, current and last pages', async () => {
+  const p = await page();
+  const pages = JSON.parse(p.run('JSON.stringify(pageNumbers(49, 1000))'));
+  assert.ok(pages.includes(1) && pages.includes(50) && pages.includes(1000) && pages.includes('…'));
+  assert.ok(pages.length <= 9);
+});
+
+test('number, previous and next clicks request the correct zero-based API page', async () => {
+  const p = await page();
+  p.handleFetch(async (url) => pagedResponse([], Number(new URL(url, 'http://local').searchParams.get('page')), 200));
+  await p.run('loadTrips(2)');
+  const button = { dataset: { page: '6' } };
+  await p.element('#trip-pages').listeners.get('click')({ target: { closest: () => button } });
+  await new Promise(setImmediate);
+  assert.equal(p.run('tripPage'), 6);
+  await p.element('#trip-prev').listeners.get('click')();
+  assert.equal(p.run('tripPage'), 5);
+  await p.element('#trip-next').listeners.get('click')();
+  assert.equal(p.run('tripPage'), 6);
+  assert.ok(p.requests.some((r) => /page=6&size=20/.test(r.url)));
+});
+
+test('shrinking results clamp an invalid current page to the backend last page', async () => {
+  const p = await page();
+  p.handleFetch(async (url) => pagedResponse([], Number(new URL(url, 'http://local').searchParams.get('page')), 21));
+  await p.run('loadTrips(9)');
+  assert.equal(p.run('tripPage'), 1);
+  assert.equal(p.element('#trip-next').disabled, true);
+});
+
+for (const [password, valid] of [['Abcdefg!', true], ['ABCDEFG!', true], ['MậtKhẩu!', true], ['Abcdefg😀', true], ['Abcdef!', false], ['abcdefg!', false], ['Abcdefgh', false], ['Abcdefg ', false], ['', false]]) {
+  test(`shared password policy: ${JSON.stringify(password)} -> ${valid}`, async () => {
+    const p = await page();
+    assert.equal(p.run(`passwordValid(${JSON.stringify(password)})`), valid);
+  });
+}
+
+for (const [formId, inputId, field] of [['register', 'reg-password', 'password'], ['password', 'new-password', 'newPassword'], ['reset', 'reset-password', 'newPassword']]) {
+  test(`${formId}: invalid passwords cannot submit; input edits update the button`, async () => {
+    const p = await page();
+    const form = p.element(`#${formId}-form`), input = p.element(`#${inputId}`);
+    input.value = 'lowercase!';
+    input.listeners.get('input')();
+    assert.equal(form.querySelector('button.primary').disabled, true);
+    form.values = { [field]: input.value };
+    const before = p.requests.length;
+    await form.listeners.get('submit')({ preventDefault() {} });
+    assert.equal(p.requests.length, before);
+    assert.match(form.querySelector('.form-error').textContent, /chữ hoa/);
+    input.value = 'Abcdefg!';
+    input.listeners.get('input')();
+    assert.equal(form.querySelector('button.primary').disabled, false);
+    assert.equal(input.validationMessage, '');
+    assert.equal(input.listeners.has('keydown'), false);
+    assert.equal(input.listeners.has('keyup'), false);
+  });
+}
+
+test('a stale restoration response cannot erase a newly created hold', async () => {
+  const p = await page();
+  p.run("session.token = 'jwt'");
+  let release;
+  p.handleFetch(async () => new Promise((resolve) => { release = () => resolve(pagedResponse([])); }));
+  const restoring = p.run('refreshHolds()');
+  await new Promise(setImmediate);
+  p.hold();
+  release();
+  await restoring;
+  assert.equal(p.run('activeHolds.size'), 1);
+  assert.match(p.element('#hold-list').innerHTML, /BK-7/);
+});
+
+test('closing while a hold GET is pending does not reopen the modal', async () => {
+  const p = await page();
+  p.run("session.token = 'jwt'");
+  p.hold();
+  let release;
+  p.handleFetch(async (url) => {
+    if (url.endsWith('/bookings/7')) return new Promise((resolve) => { release = () => resolve({ status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => booking }); });
+    return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ id: 1, origin: 'A', destination: 'B' }) };
+  });
+  const opening = p.run('openHold(7)');
+  p.element('#book-close').listeners.get('click')();
+  release();
+  await opening;
+  assert.equal(p.element('#book-dialog').open, false);
+  assert.equal(p.run('activeHolds.size'), 1);
+});
+
+test('confirmation finishing after X never replaces another hold being viewed', async () => {
+  const p = await page();
+  p.hold();
+  let release;
+  p.respond(async () => new Promise((resolve) => {
+    release = () => resolve({ status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ ...booking, status: 'CONFIRMED', holdExpiresAt: null }) });
+  }));
+  const confirming = p.confirm();
+  p.element('#book-close').listeners.get('click')();
+  p.hold({ ...booking, id: 8, bookingCode: 'BK-8', tripId: 2 });
+  release();
+  await confirming;
+  assert.equal(p.run('heldBooking.id'), 8);
+  assert.equal(p.run('activeHolds.size'), 1);
+  assert.equal(p.element('#book-hold').hidden, false);
+});
+
+test('admin login does not poll the USER-only hold history endpoint', async () => {
+  const p = await page('', 'localhost', { token: 'admin-token' }, async (url) => url.endsWith('/auth/me') ? ({
+    status: 200, ok: true, headers: new Headers({ Date: serverDate }),
+    json: async () => ({ id: 3, fullName: 'Admin', role: 'ADMIN' }),
+  }) : pagedResponse([]));
+  assert.equal(p.requests.filter((r) => r.url.includes('/users/me/bookings')).length, 0);
+  assert.equal(p.element('#active-holds').hidden, true);
 });

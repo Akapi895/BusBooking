@@ -30,7 +30,6 @@ Hệ thống tập trung giải quyết các vấn đề chính sau:
 | **Khách** | Tìm kiếm/xem chuyến xe, xem địa điểm, đăng ký và xác minh email bằng OTP |
 | **USER** | Đăng nhập, cập nhật hồ sơ, đổi/đặt lại mật khẩu, giữ ghế và xác nhận đặt vé, xem lịch sử và hủy booking của mình |
 | **ADMIN** | Quản lý nhà xe, phương tiện, địa điểm, tuyến đường, chuyến xe, tra cứu booking và đánh dấu đã hoàn tiền |
-| **SUPER_ADMIN** | Có quyền của ADMIN và được nâng/hạ vai trò `USER` ↔ `ADMIN` |
 
 
 ## 3. Kiến trúc, công nghệ và tổ chức mã nguồn
@@ -89,7 +88,7 @@ Khi kết nối database thành công, **Flyway kiểm tra/áp dụng các migra
 docker compose up -d --build
 ```
 
-Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailpit `127.0.0.1:8026`. Profile `dev` có sẵn tài khoản demo `demo@busbooking.local` (USER) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`. Xem cổng, bootstrap và hạn chế SMTP của profile `dev` tại [Running Guide](docs-improvement/06-running-guide.md).
+Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailpit `127.0.0.1:8026`. Profile `dev` có sẵn tài khoản demo `demo@busbooking.local` (USER) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`. Giao diện quản trị ở `http://localhost:5173/admin.html`. Xem cổng và hạn chế SMTP của profile `dev` tại [Running Guide](docs-improvement/06-running-guide.md).
 
 ## 5. API và kiểm thử
 

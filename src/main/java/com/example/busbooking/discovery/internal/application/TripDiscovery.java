@@ -7,6 +7,7 @@ import com.example.busbooking.core.api.read.TripReadQueries;
 import com.example.busbooking.core.api.read.TripSnapshot;
 import com.example.busbooking.discovery.api.TripView;
 import com.example.busbooking.discovery.api.TripViews;
+import com.example.busbooking.platform.api.PageResult;
 import com.example.busbooking.platform.api.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 
@@ -15,7 +16,7 @@ import java.util.List;
 
 /**
  * Public search and detail. Composes Core and Catalogue read contracts with no per-trip lookups: matching
- * route IDs, one page of trips, then route and vehicle details in batch.
+ * route IDs, one page of trips (plus a count when the page is full), then route and vehicle details in batch.
  */
 @Service
 public class TripDiscovery implements TripViews {
@@ -27,11 +28,13 @@ public class TripDiscovery implements TripViews {
         this.catalogue = catalogue;
     }
 
-    public List<TripView> search(Long originId, Long destinationId, LocalDate departureDate, int page, int size) {
+    public PageResult<TripView> search(Long originId, Long destinationId, LocalDate departureDate,
+                                       int page, int size) {
         List<Long> routeIds = originId == null && destinationId == null ? null
                 : catalogue.routeIdsBetween(originId, destinationId);
-        if (routeIds != null && routeIds.isEmpty()) return List.of();
-        return describe(trips.searchBookable(routeIds, departureDate, page, size));
+        if (routeIds != null && routeIds.isEmpty()) return new PageResult<>(List.of(), page, size, 0);
+        var found = trips.searchBookable(routeIds, departureDate, page, size);
+        return new PageResult<>(describe(found.items()), page, size, found.totalElements());
     }
 
     public TripView detail(long tripId) {

@@ -37,35 +37,36 @@ Hệ thống có **42 endpoint** REST. Danh sách method + path được cố đ
 | 11 | POST | `/api/auth/2fa/setup` | Two-factor | ADMIN | Bắt đầu thiết lập hoặc thay TOTP |
 | 12 | POST | `/api/auth/2fa/enable` | Two-factor | ADMIN | Xác nhận mã và bật TOTP |
 | 13 | POST | `/api/auth/2fa/disable` | Two-factor | ADMIN | Tắt TOTP (cần mật khẩu và mã) |
-| 14 | GET | `/api/users/me` | User Profile | Đăng nhập | Xem profile |
-| 15 | PUT | `/api/users/me` | User Profile | Đăng nhập | Sửa họ tên, điện thoại |
-| 16 | PUT | `/api/users/me/password` | User Profile | Đăng nhập | Đổi mật khẩu |
-| 17 | GET | `/api/users/me/bookings` | Booking History | USER (lịch sử của mình); ADMIN không được truy cập | Lịch sử Booking có phân trang |
-| 18 | GET | `/api/locations` | Public Location | Public | Danh sách Location |
-| 19 | GET | `/api/trips` | Public Trip | Public | Tìm chuyến còn ghế |
-| 20 | GET | `/api/trips/{tripId}` | Public Trip | Public | Chi tiết chuyến |
-| 21 | POST | `/api/bookings` | Booking | USER | Giữ ghế (Booking `HELD`) |
-| 22 | GET | `/api/bookings/{bookingId}` | Booking | Chủ Booking / ADMIN | Xem Booking |
-| 23 | POST | `/api/bookings/{bookingId}/confirm` | Booking | Chủ Booking / ADMIN | Xác nhận Booking `HELD` trước hạn giữ |
-| 24 | DELETE | `/api/bookings/{bookingId}` | Booking | Chủ Booking / ADMIN | Hủy Booking, hoàn ghế |
-| 25 | GET | `/api/admin/trips` | Admin Trip | ADMIN | Danh sách chuyến mọi trạng thái |
-| 26 | POST | `/api/admin/trips` | Admin Trip | ADMIN | Tạo chuyến |
-| 27 | PUT | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Sửa chuyến |
-| 28 | DELETE | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Hủy mềm chuyến |
-| 29 | GET | `/api/admin/bookings` | Admin Booking | ADMIN | Danh sách Booking toàn hệ thống |
-| 30 | POST | `/api/admin/bookings/{id}/refund` | Admin Booking | ADMIN | Đánh dấu đã hoàn tiền |
-| 31 | GET | `/api/admin/locations` | Admin Location | ADMIN | Danh sách Location |
-| 32 | POST | `/api/admin/locations` | Admin Location | ADMIN | Tạo Location |
-| 33 | PUT | `/api/admin/locations/{locationId}` | Admin Location | ADMIN | Sửa Location |
-| 34 | GET | `/api/admin/operators` | Admin Operator | ADMIN | Danh sách nhà xe |
-| 35 | POST | `/api/admin/operators` | Admin Operator | ADMIN | Tạo nhà xe |
-| 36 | PUT | `/api/admin/operators/{operatorId}` | Admin Operator | ADMIN | Sửa nhà xe |
-| 37 | GET | `/api/admin/routes` | Admin Route | ADMIN | Danh sách tuyến |
-| 38 | POST | `/api/admin/routes` | Admin Route | ADMIN | Tạo tuyến |
-| 39 | PUT | `/api/admin/routes/{routeId}` | Admin Route | ADMIN | Sửa tuyến |
-| 40 | GET | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Danh sách phương tiện |
-| 41 | POST | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Tạo phương tiện |
-| 42 | PUT | `/api/admin/vehicles/{vehicleId}` | Admin Vehicle | ADMIN | Sửa phương tiện |
+| 14 | GET | `/api/auth/2fa` | Two-factor | ADMIN | Trạng thái TOTP (đang bật, đang chờ xác nhận) |
+| 15 | GET | `/api/users/me` | User Profile | Đăng nhập | Xem profile |
+| 16 | PUT | `/api/users/me` | User Profile | Đăng nhập | Sửa họ tên, điện thoại |
+| 17 | PUT | `/api/users/me/password` | User Profile | Đăng nhập | Đổi mật khẩu |
+| 18 | GET | `/api/users/me/bookings` | Booking History | USER (lịch sử của mình); ADMIN không được truy cập | Lịch sử Booking có phân trang |
+| 19 | GET | `/api/locations` | Public Location | Public | Danh sách Location |
+| 20 | GET | `/api/trips` | Public Trip | Public | Tìm chuyến còn ghế |
+| 21 | GET | `/api/trips/{tripId}` | Public Trip | Public | Chi tiết chuyến |
+| 22 | POST | `/api/bookings` | Booking | USER | Giữ ghế (Booking `HELD`) |
+| 23 | GET | `/api/bookings/{bookingId}` | Booking | Chủ Booking / ADMIN | Xem Booking |
+| 24 | POST | `/api/bookings/{bookingId}/confirm` | Booking | Chủ Booking / ADMIN | Xác nhận Booking `HELD` trước hạn giữ |
+| 25 | DELETE | `/api/bookings/{bookingId}` | Booking | Chủ Booking / ADMIN | Hủy Booking, hoàn ghế |
+| 26 | GET | `/api/admin/trips` | Admin Trip | ADMIN | Danh sách chuyến mọi trạng thái |
+| 27 | POST | `/api/admin/trips` | Admin Trip | ADMIN | Tạo chuyến |
+| 28 | PUT | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Sửa chuyến |
+| 29 | DELETE | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Hủy mềm chuyến |
+| 30 | GET | `/api/admin/bookings` | Admin Booking | ADMIN | Danh sách Booking toàn hệ thống |
+| 31 | POST | `/api/admin/bookings/{id}/refund` | Admin Booking | ADMIN | Đánh dấu đã hoàn tiền |
+| 32 | GET | `/api/admin/locations` | Admin Location | ADMIN | Danh sách Location |
+| 33 | POST | `/api/admin/locations` | Admin Location | ADMIN | Tạo Location |
+| 34 | PUT | `/api/admin/locations/{locationId}` | Admin Location | ADMIN | Sửa Location |
+| 35 | GET | `/api/admin/operators` | Admin Operator | ADMIN | Danh sách nhà xe |
+| 36 | POST | `/api/admin/operators` | Admin Operator | ADMIN | Tạo nhà xe |
+| 37 | PUT | `/api/admin/operators/{operatorId}` | Admin Operator | ADMIN | Sửa nhà xe |
+| 38 | GET | `/api/admin/routes` | Admin Route | ADMIN | Danh sách tuyến |
+| 39 | POST | `/api/admin/routes` | Admin Route | ADMIN | Tạo tuyến |
+| 40 | PUT | `/api/admin/routes/{routeId}` | Admin Route | ADMIN | Sửa tuyến |
+| 41 | GET | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Danh sách phương tiện |
+| 42 | POST | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Tạo phương tiện |
+| 43 | PUT | `/api/admin/vehicles/{vehicleId}` | Admin Vehicle | ADMIN | Sửa phương tiện |
 
 
 ## 4.3. Hợp đồng và quy tắc nghiệp vụ chính
@@ -85,6 +86,7 @@ Hệ thống có **42 endpoint** REST. Danh sách method + path được cố đ
 | `POST /api/auth/reset-password` | Public; `email`, `code`, `newPassword` | `204`; mã sai/hết hạn/quá 5 lần trả `400 INVALID_VERIFICATION_CODE`; mã dùng một lần, tăng `token_version` |
 | `POST /api/auth/verify-email` | Bắt buộc `email`, `code` (chuỗi 6 chữ số, có thể bắt đầu bằng `0`) | `204`, không có body |
 | `POST /api/auth/resend-verification` | Bắt buộc `email` hợp lệ | `202`, thông báo chung |
+| `GET /api/auth/2fa` | ADMIN | `200`, `enabled` và `setupPending`; không bao giờ trả secret |
 | `POST /api/auth/2fa/setup` | ADMIN. Lần đầu có thể bỏ trống body; thay yếu tố đang dùng cần `currentPassword` và `code` hiện tại | `200`, `secret` và `otpauthUri` để thêm vào ứng dụng xác thực. Secret mới chỉ có hiệu lực sau khi xác nhận trong 10 phút |
 | `POST /api/auth/2fa/enable` | ADMIN; `code` 6 số từ secret vừa thiết lập | `204`; từ lần đăng nhập sau phải gửi `totpCode` |
 | `POST /api/auth/2fa/disable` | ADMIN; `currentPassword`, `code` | `204`; tắt TOTP |
@@ -119,7 +121,7 @@ Content-Type: application/json
 - Đăng ký tạo tài khoản `USER`/`ACTIVE`, `emailVerified=false`; sau xác minh mới có thể đăng nhập. Tài khoản đăng ký không được tự chọn role, trạng thái hoặc `emailVerified`. Email được trim/lowercase, tối đa 100 ký tự (phần trước `@` tối đa 64); họ tên sau trim phải có 1–100 ký tự, không chứa ký tự điều khiển; điện thoại Việt Nam được chuẩn hóa `+84` thành `0`.
 - OTP dài 6 chữ số, dùng một lần, hiệu lực 10 phút kể từ lúc tiếp nhận yêu cầu, tối đa 5 lần nhập sai mỗi mã. Hệ thống lưu HMAC digest để xác minh; email chờ gửi được mã hóa trong hàng đợi `notification_jobs`.
 - Đăng ký, gửi lại mã và quên mật khẩu ghi challenge cùng job email trong một transaction. Worker gửi sau commit và thử lại khi SMTP tạm lỗi. Mã mới có hiệu lực ngay và làm mã cũ hết hiệu lực. Gửi lại cách ít nhất 60 giây và trả phản hồi chung để hạn chế dò tìm tài khoản.
-- Mật khẩu lưu dưới dạng hash BCrypt; không trả hash trong JSON. Đăng ký yêu cầu mật khẩu không trắng, tối thiểu 8 ký tự và tối đa 72 byte UTF-8; login yêu cầu mật khẩu không rỗng, tối đa 72 byte UTF-8. JWT chỉ được cấp khi đăng nhập thành công.
+- Mật khẩu lưu dưới dạng hash BCrypt; không trả hash trong JSON. Đăng ký, đổi và đặt lại mật khẩu yêu cầu 8–128 ký tự, ít nhất một chữ hoa A–Z và một ký tự đặc biệt, không thuộc danh sách mật khẩu phổ biến; login chỉ yêu cầu mật khẩu không rỗng, tối đa 128 ký tự. JWT chỉ được cấp khi đăng nhập thành công.
 - JWT được xác minh ở security filter; quyền, tình trạng tài khoản và `token_version` được kiểm tra theo dữ liệu hiện hành. Access token mặc định sống 15 phút (`JWT_EXPIRATION_MS`), refresh token 7 ngày (`JWT_REFRESH_EXPIRATION_MS`). Dùng lại một refresh token đã xoay vòng sẽ thu hồi mọi phiên của tài khoản.
 - Đăng nhập kiểm tra mật khẩu bên ngoài transaction, rồi khóa tài khoản để đối chiếu lại trạng thái và cấp phiên; nếu trạng thái bảo mật vừa đổi, đăng nhập bị từ chối bằng `401`.
 - Các endpoint auth áp dụng quota theo IP và endpoint, mặc định register 5, login 10, verify 20 và resend 5 yêu cầu trong 60 giây; `forgot-password` dùng quota resend, `reset-password` dùng quota verify. Login còn giới hạn 5 lần mỗi tài khoản trong cùng cửa sổ. Redis chia sẻ bộ đếm giữa các instance khi bật (`AUTH_RATE_LIMIT_BACKEND=redis`). Vượt quota trả `429 RATE_LIMITED`. Khi Redis không khả dụng, các yêu cầu được giới hạn trả `503 SERVICE_UNAVAILABLE`. Cả hai phản hồi có `Retry-After`.
@@ -131,7 +133,9 @@ Content-Type: application/json
 | `PUT /api/users/me` | Sửa profile | Bắt buộc `fullName`, `phone` theo validation xác thực; trả `200 UserResponse`; không cho tự sửa email, role, password hoặc trạng thái |
 | `GET /api/users/me/bookings` | Lịch sử Booking cá nhân | Chỉ USER được đọc danh sách Booking của mình; ADMIN bị từ chối |
 
-Lịch sử cá nhân và danh sách booking quản trị nhận `page` (mặc định 0), `size` (mặc định 20, tối đa 100) và trả mảng JSON, sắp xếp theo thời điểm đặt mới nhất rồi theo ID giảm dần.
+Lịch sử cá nhân và danh sách booking quản trị nhận `page` (mặc định 0), `size` (mặc định 20, tối đa 100) và trả mảng JSON, sắp xếp theo thời điểm đặt mới nhất rồi theo ID giảm dần. Lịch sử cá nhân nhận thêm bộ lọc `status` (tùy chọn).
+
+Ba danh sách phân trang (`GET /api/trips`, `GET /api/users/me/bookings`, `GET /api/admin/bookings`) trả kèm header `X-Page`, `X-Page-Size`, `X-Total-Count`, `X-Total-Pages`; CORS expose các header này.
 
 ```json
 {

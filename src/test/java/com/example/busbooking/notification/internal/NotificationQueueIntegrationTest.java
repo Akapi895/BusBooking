@@ -51,7 +51,7 @@ class NotificationQueueIntegrationTest {
     }
 
     private long register() {
-        return auth.register(new RegisterCommand("Queue Test", email, "ExamplePass123", "0901234567"))
+        return auth.register(new RegisterCommand("Queue Test", email, "ExamplePass123!", "0901234567"))
                 .orElseThrow().id();
     }
 

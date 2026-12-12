@@ -59,7 +59,7 @@ class SmokeTest(unittest.TestCase):
             save(root / "acceptance.json", [{"name": name, "status": "PASS"}
                 for name in ("functional.auth", "functional.catalog_and_booking")])
             save(root / "smoke.json", {"status": "PASS"})
-            stages = [{"workload": name, "vu": 1, "label": "smoke", "status": "PASS", "stats": {"complete": True}}
+            stages = [{"workload": name, "vu": 1, "label": "smoke", "status": "PASS", "stats": {"complete": True, "completed_rps": 1}}
                       for name in ("read", "write", "mixed", "open-write")]
             save(root / "stages.json", stages)
             result = build(root)

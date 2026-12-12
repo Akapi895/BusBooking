@@ -60,7 +60,8 @@ public class SecurityConfig {
         cors.setAllowedOrigins(origins);
         cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key", RequestCorrelationFilter.HEADER));
-        cors.setExposedHeaders(List.of("Retry-After", "Date", RequestCorrelationFilter.HEADER));
+        cors.setExposedHeaders(List.of("Retry-After", "Date", "X-Page", "X-Page-Size", "X-Total-Count",
+                "X-Total-Pages", RequestCorrelationFilter.HEADER));
         cors.setAllowCredentials(false);
         // Browsers cache each preflight this long (Chromium caps it at 2 h); fewer OPTIONS round trips.
         cors.setMaxAge(7200L);
@@ -101,6 +102,7 @@ public class SecurityConfig {
                     access.requestMatchers(HttpMethod.GET, "/api/auth/me").hasAnyRole("USER", "ADMIN");
                     access.requestMatchers(HttpMethod.POST, "/api/auth/2fa/setup", "/api/auth/2fa/enable",
                             "/api/auth/2fa/disable").hasRole("ADMIN");
+                    access.requestMatchers(HttpMethod.GET, "/api/auth/2fa").hasRole("ADMIN");
                     access.requestMatchers(HttpMethod.GET, "/api/trips", "/api/trips/{id}").permitAll();
                     access.requestMatchers(HttpMethod.GET, "/api/locations").permitAll();
                     access.requestMatchers(HttpMethod.GET, "/api/users/me").hasAnyRole("USER", "ADMIN");

@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
+import org.springframework.http.ResponseEntity;
 
 @RestController
 @RequestMapping("/api/admin/bookings")
@@ -22,14 +23,15 @@ public class AdminBookingController {
 
     @GetMapping
     @Operation(summary = "List bookings across all users with optional filters")
-    public List<BookingResponse> list(@RequestParam(required = false) Long userId,
+    public ResponseEntity<List<BookingResponse>> list(@RequestParam(required = false) Long userId,
                                      @RequestParam(required = false) Long tripId,
                                      @RequestParam(required = false) BookingStatus status,
                                      @RequestParam(defaultValue = "0") int page,
                                      @RequestParam(defaultValue = "20") int size) {
         var pagination = new PageQuery(page, size);
-        return service.listForAdmin(userId, tripId, status, pagination.page(), pagination.size())
-                .stream().map(mapper::toResponse).toList();
+        var result = service.adminPage(userId, tripId, status, pagination.page(), pagination.size());
+        return ResponseEntity.ok().headers(headers -> result.headers().forEach(headers::set))
+                .body(result.items().stream().map(mapper::toResponse).toList());
     }
 
     @PostMapping("/{id}/refund")

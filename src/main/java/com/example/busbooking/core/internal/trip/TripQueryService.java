@@ -4,8 +4,10 @@ import com.example.busbooking.core.api.coordination.TripUsageQueries;
 import com.example.busbooking.core.api.read.TripReadQueries;
 import com.example.busbooking.core.api.read.TripSnapshot;
 import com.example.busbooking.core.api.read.TripStatus;
+import com.example.busbooking.platform.api.PageResult;
 import com.example.busbooking.platform.api.TravelTime;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -25,10 +27,17 @@ public class TripQueryService implements TripReadQueries, TripUsageQueries {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public List<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate, int page, int size) {
-        return trips.searchBookable(routeIds, departureDate, TravelTime.now(clock), page, size).stream()
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResult<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate,
+                                                   int page, int size) {
+        var now = TravelTime.now(clock);
+        var items = trips.searchBookable(routeIds, departureDate, now, page, size).stream()
                 .map(Trip::snapshot).toList();
+        // A short page already tells the total; only count when more rows may exist.
+        boolean lastPage = items.size() < size && (page == 0 || !items.isEmpty());
+        long total = lastPage ? (long) page * size + items.size()
+                : trips.countBookable(routeIds, departureDate, now);
+        return new PageResult<>(items, page, size, total);
     }
 
     @Override

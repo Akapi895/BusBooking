@@ -62,7 +62,7 @@ Cập nhật dataset bằng kit mới và import notebook mới trước khi ch�
 |---|---|
 | Architecture | Quét constant pool trong JAR của 8 module để phát hiện tham chiếu ngoài package API được phép. CI chạy cùng bộ quét sau `mvn verify`. Thiếu module thì kết quả là `UNKNOWN` |
 | Schema | Flyway migrate DB rỗng, checksum/version migration trong manifest, Hibernate validate khi app khởi động |
-| API | Quan sát thành công toàn bộ 38 method–path của controller hiện tại; CRUD catalog/trip, profile, auth (đổi/đặt lại mật khẩu, logout), booking, hoàn tiền và đổi role |
+| API | Quan sát thành công toàn bộ 42 method–path của controller hiện tại; CRUD catalog/trip, profile, auth (đổi/đặt lại mật khẩu, logout), booking, hoàn tiền và đổi role |
 | Business | Lọc ngày/tuyến, dữ liệu rỗng/sai, giá × quantity, history, ownership, hủy booking/hủy chuyến đúng chính sách hiện tại |
 | Security | Thiếu token/sai role trên admin surface, USER-only booking/history, role đổi có hiệu lực với token cũ, inactive bị từ chối, profile không tự nâng role |
 | Rate limit | Giữ nguyên default: 10 login sai rồi request thứ 11 nhận 429; không tăng giới hạn để làm đẹp baseline |
@@ -141,7 +141,7 @@ Artifact chính:
 
 Latency dùng cohort request **bắt đầu** trong measure, gồm cả completion trong drain và timeout. RPS completed tính completion trong cửa sổ; pending/cross-boundary không bị lẳng lặng xóa. Trial bị abort/incomplete không có RPS so sánh trong biểu đồ. Không lấy trung bình các p95 worker.
 
-Exit code **0** chỉ khi đủ inventory chức năng, architecture/38 endpoint, các workload được xác nhận, recovery và spike/soak đạt, profile acceptance đầy đủ. Exit **2** là FAIL/UNKNOWN/incomplete; artifact vẫn được xuất. Bất kỳ kết quả giảm scope, hết budget, thiếu case, skipped fault, thiếu confirmation đều không được báo full PASS.
+Exit code **0** chỉ khi đủ inventory chức năng, architecture/42 endpoint, các workload được xác nhận, recovery và spike/soak đạt, profile acceptance đầy đủ. Exit **2** là FAIL/UNKNOWN/incomplete; artifact vẫn được xuất. Bất kỳ kết quả giảm scope, hết budget, thiếu case, skipped fault, thiếu confirmation đều không được báo full PASS.
 
 Suite tạo ZIP checkpoint sau nhóm chức năng và sau mỗi workload. Nếu bị ngắt, có thể xuất lại mọi artifact đã có mà không khởi động dịch vụ:
 
@@ -171,3 +171,7 @@ python -B -m unittest discover -s load-tests/tests -v
 Tests kiểm tra thuật toán vượt 2.000 VU, refine/probe, bound không đơn điệu, histogram hợp nhất, timeout/pending, generator validity, complete-case/endurance gate, JWT/DTO và Locust process protocol với HTTP server giả. Server giả chỉ kiểm chứng harness; không tạo số liệu nghiệm thu cho backend.
 
 Notebook tạo venv riêng không dùng ensurepip, chạy unit checks trước khi khởi động ứng dụng ở mode acceptance; mode smoke giữ đường chạy tối giản. Các file test tạm nằm ở `/kaggle/working`, không ghi vào dataset chỉ đọc. Dependencies được pin trong `requirements-kaggle.txt`, manifest ghi cả dependency inventory và tiến trình mới kiểm tra version để tránh lỗi psutil bị giữ trong kernel. Package của kernel không bị thay thế.
+
+## Current V30 contract note (11/12/2026)
+
+Runtime roles chỉ ADMIN/USER. Fixtures không tạo legacy privileged principal. Không có role-granting API; denial checks được giữ, role-reload tests dùng operator-side SQL fixture. Inventory gồm 42 operations, có refresh và TOTP status/setup/enable/disable. Registration dùng 202; unverified correct-password login dùng 403; login rate limit có IP và account quota. Historical results/phase1 artifacts giữ nguyên. Full adaptive acceptance chưa được tuyên bố chạy lại sau V30; xem `docs-improvement/phase-2/admin-console-verification.md`.

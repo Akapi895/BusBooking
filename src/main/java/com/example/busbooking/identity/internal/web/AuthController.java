@@ -163,9 +163,19 @@ public class AuthController {
     @GetMapping("/me")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Read the current authenticated account")
+    @ApiResponse(responseCode = "200", description = "Success", content = @Content(schema = @Schema(implementation = CurrentUserResponse.class)))
     public ResponseEntity<CurrentUserResponse> me(@AuthenticationPrincipal AuthenticatedPrincipal principal) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(mapper.currentUser(auth.currentUser(principal.userId())));
+    }
+
+    @GetMapping("/2fa")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(summary = "Read the current ADMIN authenticator status")
+    @ApiResponse(responseCode = "200", description = "Success", content = @Content(schema = @Schema(implementation = TotpService.Status.class)))
+    public ResponseEntity<TotpService.Status> totpStatus(
+            @AuthenticationPrincipal AuthenticatedPrincipal principal) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(totp.status(principal.userId()));
     }
 
     @PostMapping("/2fa/setup")
@@ -175,6 +185,7 @@ public class AuthController {
                     + "and TOTP code. The new factor takes effect only after confirmation within 10 minutes.")
     public ResponseEntity<TotpSetupResponse> setupTotp(@AuthenticationPrincipal AuthenticatedPrincipal principal,
                                                       @Valid @RequestBody(required = false) TotpDisableRequest proof) {
+        throttleTotp(principal.userId());
         var result = totp.setup(principal.userId(), proof == null ? null : proof.currentPassword(),
                 proof == null ? null : proof.code());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
@@ -187,6 +198,7 @@ public class AuthController {
     @Operation(summary = "Verify TOTP code and enable 2FA for an ADMIN account")
     public ResponseEntity<Void> enableTotp(@AuthenticationPrincipal AuthenticatedPrincipal principal,
                                            @Valid @RequestBody TotpEnableRequest request) {
+        throttleTotp(principal.userId());
         totp.enable(principal.userId(), request.code());
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
@@ -197,8 +209,14 @@ public class AuthController {
     @Operation(summary = "Disable TOTP 2FA for an ADMIN account")
     public ResponseEntity<Void> disableTotp(@AuthenticationPrincipal AuthenticatedPrincipal principal,
                                             @Valid @RequestBody TotpDisableRequest request) {
+        throttleTotp(principal.userId());
         totp.disable(principal.userId(), request.currentPassword(), request.code());
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
+    }
+
+    private void throttleTotp(Long userId) {
+        var decision = limiter.consume("totp:" + userId, AuthRateLimitProperties.LOGIN_ACCOUNT);
+        if (!decision.allowed()) { throw new LoginThrottledException(decision.retryAfterSeconds()); }
     }
 
     // The per-IP filter cannot stop one account being guessed from many addresses.

@@ -39,7 +39,7 @@ class IdentityModuleTest {
     @Transactional
     void registrationPublishesAContactAndRequestsVerification() {
         String email = UUID.randomUUID() + "@identity.example";
-        long id = auth.register(new RegisterCommand("New User", email, "ExamplePass123", "0901234567"))
+        long id = auth.register(new RegisterCommand("New User", email, "ExamplePass123!", "0901234567"))
                 .orElseThrow().id();
         assertThat(identities.contactEmails(List.of(id, -1L))).containsOnly(Map.entry(id, email));
         verify(notifications).enqueue(argThat(request -> request.kind() == NotificationKind.VERIFY_EMAIL

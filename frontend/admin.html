@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f2942">
+  <title>Quản trị · BusBooking</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body class="admin-page">
+  <a class="skip-link" href="#admin-content">Bỏ qua tới nội dung chính</a>
+  <p id="admin-gate" role="status" class="admin-gate">Đang xác minh phiên đăng nhập…</p>
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <div id="admin-shell" class="admin-shell" hidden>
+    <aside id="admin-sidebar" class="admin-sidebar">
+      <a class="admin-brand" href="#overview">BusBooking <span>Quản trị</span></a>
+      <nav aria-label="Điều hướng quản trị">
+        <a href="#overview" data-admin-view="overview">Tổng quan</a>
+        <a href="#locations" data-admin-view="locations">Địa điểm</a>
+        <a href="#operators" data-admin-view="operators">Nhà xe</a>
+        <a href="#routes" data-admin-view="routes">Tuyến đường</a>
+        <a href="#vehicles" data-admin-view="vehicles">Phương tiện</a>
+        <a href="#trips" data-admin-view="trips">Chuyến xe</a>
+        <a href="#bookings" data-admin-view="bookings">Đặt vé &amp; hoàn tiền</a>
+        <a href="#account" data-admin-view="account">Tài khoản &amp; bảo mật</a>
+      </nav>
+      <p class="admin-sidebar-note">Vận hành lịch trình, theo dõi vé và xử lý yêu cầu hoàn tiền.</p>
+    </aside>
+    <div class="admin-workspace">
+      <header class="admin-header">
+        <button type="button" id="admin-menu" class="ghost" aria-controls="admin-sidebar" aria-expanded="false">☰ <span class="sr-only">Mở điều hướng</span></button>
+        <div><p class="eyebrow">BusBooking / ADMIN</p><h1 id="admin-title">Tổng quan</h1></div>
+        <div class="admin-identity"><span id="admin-who"></span><button type="button" id="admin-logout" class="ghost">Đăng xuất</button></div>
+      </header>
+      <main id="admin-content" class="admin-content" tabindex="-1">
+        <p id="admin-status" role="status" aria-live="polite"></p>
+        <section id="admin-overview" hidden>
+          <div class="admin-section-head"><h2>Dữ liệu vận hành</h2><button type="button" id="overview-refresh" class="ghost">Làm mới</button></div>
+          <p class="hint">Số liệu được đọc từ các API quản trị tại thời điểm tải. Đây là số lượng bản ghi, không phải doanh thu hay số tiền đã hoàn.</p>
+          <div id="overview-cards" class="admin-cards"></div>
+          <div class="admin-panels"><section class="admin-panel"><h3>Trạng thái chuyến xe</h3><div id="overview-trips"></div></section><section class="admin-panel"><h3>Trạng thái đặt vé</h3><div id="overview-bookings"></div></section></div>
+        </section>
+        <section id="admin-data" hidden>
+          <div class="admin-section-head"><h2 id="data-title"></h2><button type="button" id="admin-create" class="primary">Thêm mới</button></div>
+          <form id="admin-filters" class="admin-filters" aria-label="Bộ lọc dữ liệu"></form>
+          <form id="booking-lookup" class="admin-filters" hidden><label>Mã ID booking<input name="bookingId" type="number" min="1" step="1" required></label><button class="ghost">Xem chi tiết</button></form>
+          <p id="data-count" class="hint" aria-live="polite"></p>
+          <div class="admin-table-wrap"><table id="admin-table"><caption class="sr-only" id="table-caption"></caption><thead></thead><tbody></tbody></table></div>
+          <p id="admin-empty" class="admin-empty" hidden>Không có dữ liệu phù hợp. Hãy thay đổi bộ lọc hoặc thêm bản ghi mới.</p>
+          <nav id="admin-pager" class="pager" aria-label="Trang dữ liệu" hidden></nav>
+        </section>
+        <section id="admin-account" class="admin-account" hidden>
+          <form id="admin-profile-form" class="admin-panel"><h2>Thông tin tài khoản</h2><p class="form-error" role="alert" hidden></p><label>Email<input name="email" type="email" disabled></label><label>Họ tên<input name="fullName" maxlength="100" required></label><label>Số điện thoại<input name="phone" type="tel" maxlength="20" required></label><button class="primary">Lưu thông tin</button></form>
+          <form id="admin-password-form" class="admin-panel"><h2>Đổi mật khẩu</h2><p class="hint">Đổi mật khẩu sẽ kết thúc các phiên cũ và yêu cầu đăng nhập lại.</p><p class="form-error" role="alert" hidden></p><label>Mật khẩu hiện tại<span class="pw-wrap"><input name="currentPassword" type="password" autocomplete="current-password" required><button type="button" class="pw-toggle" data-toggle-password aria-label="Hiện mật khẩu">Hiện</button></span></label><label>Mật khẩu mới<span class="pw-wrap"><input name="newPassword" type="password" autocomplete="new-password" maxlength="128" required><button type="button" class="pw-toggle" data-toggle-password aria-label="Hiện mật khẩu">Hiện</button></span></label><ul id="admin-password-rules" class="password-rules"><li data-rule="length">8–128 ký tự</li><li data-rule="uppercase">Ít nhất một chữ hoa A–Z</li><li data-rule="special">Ít nhất một ký tự đặc biệt</li></ul><button class="primary" disabled>Đổi mật khẩu</button></form>
+          <section class="admin-panel admin-totp"><h2>Ứng dụng xác thực TOTP</h2><p id="totp-status" role="status"></p><p class="hint">Dùng ứng dụng authenticator. Không chia sẻ secret; secret chỉ hiển thị trong lần thiết lập này.</p><button type="button" id="totp-setup" class="ghost">Thiết lập authenticator</button><div id="totp-secret" hidden><label>Secret<input id="totp-secret-value" readonly autocomplete="off"></label><label>Provisioning URI<input id="totp-uri" readonly autocomplete="off"></label></div><form id="totp-enable-form" hidden><p class="form-error" role="alert" hidden></p><label>Mã từ authenticator<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label><button class="primary">Xác minh và bật 2FA</button></form><form id="totp-disable-form" hidden><p class="form-error" role="alert" hidden></p><label>Mật khẩu hiện tại<span class="pw-wrap"><input name="currentPassword" type="password" autocomplete="current-password" required><button type="button" class="pw-toggle" data-toggle-password aria-label="Hiện mật khẩu">Hiện</button></span></label><label>Mã authenticator<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label><button class="ghost">Tắt 2FA</button></form></section>
+        </section>
+      </main>
+    </div>
+  </div>
+  <dialog id="admin-edit-dialog" aria-labelledby="admin-edit-title"><form id="admin-edit-form"><div class="admin-dialog-head"><h2 id="admin-edit-title"></h2><button type="button" data-close-dialog class="dialog-close" aria-label="Đóng biểu mẫu">×</button></div><div class="dialog-body"><p class="form-error" role="alert" hidden></p><p id="admin-edit-note" class="hint"></p><div id="admin-edit-fields" class="admin-form-grid"></div></div><div class="actions"><button type="button" data-close-dialog class="ghost">Đóng</button><button class="primary">Lưu</button></div></form></dialog>
+  <dialog id="admin-confirm-dialog" aria-labelledby="admin-confirm-title"><form id="admin-confirm-form"><div class="admin-dialog-head"><h2 id="admin-confirm-title">Xác nhận thao tác</h2><button type="button" data-close-dialog class="dialog-close" aria-label="Đóng xác nhận">×</button></div><div class="dialog-body"><p id="admin-confirm-message"></p><p class="form-error" role="alert" hidden></p></div><div class="actions"><button type="button" data-close-dialog class="ghost">Quay lại</button><button class="primary">Xác nhận</button></div></form></dialog>
+  <dialog id="admin-detail-dialog" aria-labelledby="admin-detail-title"><div class="admin-dialog-head"><h2 id="admin-detail-title">Chi tiết đặt vé</h2><button type="button" data-close-dialog class="dialog-close" aria-label="Đóng chi tiết">×</button></div><div id="admin-detail" class="dialog-body"></div></dialog>
+  <script src="/config.js"></script><script src="/shared/ui.js"></script><script src="/shared/api.js"></script><script src="/admin/resources.js"></script><script src="/admin/admin.js"></script>
+</body>
+</html>

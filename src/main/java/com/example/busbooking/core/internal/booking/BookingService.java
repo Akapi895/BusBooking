@@ -2,6 +2,8 @@ package com.example.busbooking.core.internal.booking;
 
 import com.example.busbooking.platform.api.BusinessException;
 import com.example.busbooking.platform.api.ForbiddenOperationException;
+import com.example.busbooking.platform.api.PageQuery;
+import com.example.busbooking.platform.api.PageResult;
 import com.example.busbooking.platform.api.ResourceNotFoundException;
 import com.example.busbooking.platform.api.TravelTime;
 import com.example.busbooking.core.internal.trip.Trip;
@@ -11,6 +13,7 @@ import org.springframework.beans.factory.annotation.Value;
 import com.example.busbooking.audit.api.AuditEvent;
 import com.example.busbooking.audit.api.AuditRecorder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -121,6 +124,15 @@ public class BookingService {
         return bookingRepository.findByUserId(userId, page, size);
     }
 
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResult<Booking> historyPage(
+            Long userId, BookingStatus status, int page, int size) {
+        new PageQuery(page, size);
+        return new PageResult<>(
+                bookingRepository.findByUserId(userId, status, page, size), page, size,
+                bookingRepository.countByUserId(userId, status));
+    }
+
     @Transactional(readOnly = true)
     public List<Booking> listForAdmin(Long userId, Long tripId, BookingStatus status) {
         return bookingRepository.findForAdmin(userId, tripId, status);
@@ -129,6 +141,18 @@ public class BookingService {
     @Transactional(readOnly = true)
     public List<Booking> listForAdmin(Long userId, Long tripId, BookingStatus status, int page, int size) {
         return bookingRepository.findForAdmin(userId, tripId, status, page, size);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResult<Booking> adminPage(
+            Long userId, Long tripId, BookingStatus status, int page, int size) {
+        new PageQuery(page, size);
+        if ((userId != null && userId <= 0) || (tripId != null && tripId <= 0)) {
+            throw new BusinessException("User and trip IDs must be positive");
+        }
+        return new PageResult<>(
+                bookingRepository.findForAdmin(userId, tripId, status, page, size), page, size,
+                bookingRepository.countForAdmin(userId, tripId, status));
     }
 
     @Transactional

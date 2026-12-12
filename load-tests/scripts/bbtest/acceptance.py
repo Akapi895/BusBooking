@@ -23,14 +23,22 @@ class Acceptance:
         uid = self.fx.data["principals"][who]["id"] if isinstance(who, str) else who
         return jwt(uid, self.rt.secret)
 
-    def request(self, method, path, who="USER", body=None, expected=None, timeout=45, raw_token=None, key=None):
+    def request(self, method, path, who="USER", body=None, expected=None, timeout=45, raw_token=None, key=None,
+                jar=None, csrf=None):
         start = time.time()
         headers = {"Authorization": "Bearer " + self.token(who)} if who is not None else {}
         if raw_token is not None:
             headers = {"Authorization": "Bearer " + raw_token}
         if key is not None:
             headers["Idempotency-Key"] = key
+        # The session cookie is Secure and the harness speaks plain HTTP, so it is carried by hand.
+        if jar:
+            headers["Cookie"] = "; ".join(f"{name}={value}" for name, value in jar.items())
+        if csrf is not None:
+            headers["X-XSRF-TOKEN"] = csrf
         response = requests.request(method, self.rt.url + path, json=body, headers=headers, timeout=(5, timeout))
+        if jar is not None:
+            jar.update(response.cookies.get_dict())
         try:
             result = response.json() if response.content else None
         except ValueError:
@@ -117,12 +125,16 @@ class Acceptance:
     def auth(self):
         email = secrets.token_hex(8) + "@acceptance.example"
         self.registration(email)
-        self.request("POST", "/api/auth/login", None, {"email": email, "password": self.fx.password}, 401)
+        self.request("POST", "/api/auth/login", None, {"email": email, "password": self.fx.password}, 403)
         self.registration(email, 202)
         code = self.otp(email)
         self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": code}, 204)
         self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": code}, 400)
-        _, login = self.request("POST", "/api/auth/login", None, {"email": email, "password": self.fx.password}, 200)
+        cookies = {}
+        self.request("POST", "/api/auth/login", None, {"email": email, "password": self.fx.password}, 200, jar=cookies)
+        _, csrf = self.request("GET", "/api/auth/csrf", None, expected=200, jar=cookies)
+        self.request("POST", "/api/auth/refresh", None, expected=403, jar=cookies)
+        _, login = self.request("POST", "/api/auth/refresh", None, expected=200, jar=cookies, csrf=csrf["token"])
         me = requests.get(self.rt.url + "/api/auth/me", headers={"Authorization": "Bearer " + login["token"]}, timeout=10)
         assert me.status_code == 200 and me.json()["email"] == email
         self.request("POST", "/api/auth/resend-verification", None, {"email": email}, 202)
@@ -234,6 +246,18 @@ class Acceptance:
                 path = path.replace("{id}", "1")
                 self.request(method, path, None, {} if method != "GET" else None, 401)
                 self.request(method, path, "USER", {} if method != "GET" else None, 403)
+        self.request("GET", "/api/auth/2fa", "USER", expected=403)
+        self.request("GET", "/api/auth/2fa", "ADMIN", expected=200)
+        _, setup = self.request("POST", "/api/auth/2fa/setup", "ADMIN", expected=200)
+        import base64, hashlib, hmac, struct
+        key = base64.b32decode(setup["secret"] + "=" * (-len(setup["secret"]) % 8))
+        step = int(time.time()) // 30
+        def totp(counter):
+            digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+            offset = digest[-1] & 15
+            return f"{(struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7fffffff) % 1000000:06d}"
+        self.request("POST", "/api/auth/2fa/enable", "ADMIN", {"code": totp(step)}, 204)
+        self.request("POST", "/api/auth/2fa/disable", "ADMIN", {"currentPassword": self.fx.password, "code": totp(step + 1)}, 204)
         uid = self.fx.data["users"][1]
         unchanged_token = self.token(uid)
         # ADMIN is granted outside the application; an existing token must see the role change at once.
@@ -253,7 +277,7 @@ class Acceptance:
             status, _ = self.request("POST", "/api/auth/login", None,
                 {"email": "unknown@acceptance.example", "password": self.fx.password}, (401, 429))
             counts[status] += 1
-        assert counts == {401: 10, 429: 1}, "Default per-IP login rate limiter differs"
+        assert counts == {401: 5, 429: 6}, "Default per-IP/per-account login rate limiter differs"
         return dict(counts)
 
     def concurrency(self):
@@ -372,8 +396,8 @@ class Acceptance:
     def otp_races(self):
         self.rt.restart_app()
         email = secrets.token_hex(7) + "@acceptance.example"
-        values, _ = self.burst([lambda: self.registration(email, (201, 409)) for _ in range(2)])
-        assert sorted(v[0] for v in values) == [201, 409]
+        values, _ = self.burst([lambda: self.registration(email, 202) for _ in range(2)])
+        assert sorted(v[0] for v in values) == [202, 202]
         code = self.otp(email)
         values, _ = self.burst([lambda: self.request("POST", "/api/auth/verify-email", None,
             {"email": email, "code": code}) for _ in range(2)])

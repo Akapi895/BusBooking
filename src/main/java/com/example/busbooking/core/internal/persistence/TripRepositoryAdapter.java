@@ -84,6 +84,15 @@ public class TripRepositoryAdapter implements TripRepository {
     }
 
     @Override
+    public long countBookable(Collection<Long> routeIds, LocalDate departureDate, LocalDateTime now) {
+        if (routeIds != null && routeIds.isEmpty()) return 0;
+        return springDataTripRepository.countBookable(routeIds == null ? List.of(-1L) : routeIds, routeIds == null,
+                departureDate == null ? now : departureDate.atStartOfDay(),
+                departureDate == null ? now : departureDate.plusDays(1).atStartOfDay(),
+                departureDate == null, now);
+    }
+
+    @Override
     public Optional<Trip> findByIdForUpdate(Long tripId) {
         return springDataTripRepository.findByIdForUpdate(tripId)
                 .map(tripPersistenceMapper::toDomain);

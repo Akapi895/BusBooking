@@ -31,7 +31,7 @@ class DiscoveryModuleTest {
     void aRouteFilterMatchingNoRouteNeverQueriesTrips() {
         when(catalogue.routeIdsBetween(1L, 2L)).thenReturn(List.of());
 
-        assertThat(views.search(1L, 2L, LocalDate.of(2099, 1, 1), 0, 20)).isEmpty();
+        assertThat(views.search(1L, 2L, LocalDate.of(2099, 1, 1), 0, 20).items()).isEmpty();
 
         verifyNoInteractions(trips);
     }

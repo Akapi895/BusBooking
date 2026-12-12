@@ -9,16 +9,19 @@ public interface BookingRepository {
     /** Seats a trip has given out: confirmed bookings plus holds the expiry job has not released yet. */
     long countTakenSeats(Long tripId);
     long countUserTakenSeats(Long userId, Long tripId);
-    List<Booking> findForAdmin(Long userId, Long tripId, com.example.busbooking.core.internal.booking.BookingStatus status);
-    List<Booking> findForAdmin(Long userId, Long tripId, com.example.busbooking.core.internal.booking.BookingStatus status,
+    List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status);
+    List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status,
                                int page, int size);
+    long countForAdmin(Long userId, Long tripId, BookingStatus status);
     Booking save(Booking booking);
     Optional<Booking> findById(Long bookingId);
     Optional<Ownership> findOwnership(Long bookingId);
     Optional<Booking> findByIdForUpdate(Long bookingId);
     List<Booking> findByUserId(Long userId);
     List<Booking> findByUserId(Long userId, int page, int size);
-    Booking updateStatus(Long bookingId, com.example.busbooking.core.internal.booking.BookingStatus status);
+    List<Booking> findByUserId(Long userId, BookingStatus status, int page, int size);
+    long countByUserId(Long userId, BookingStatus status);
+    Booking updateStatus(Long bookingId, BookingStatus status);
     /** Moves every confirmed booking of the trip to REFUND_PENDING and returns the refunds now owed. */
     List<com.example.busbooking.core.api.commands.TripCancellation.RefundOwed> markTripRefundPending(Long tripId);
     Booking markRefunded(Long bookingId, java.time.Instant refundedAt);

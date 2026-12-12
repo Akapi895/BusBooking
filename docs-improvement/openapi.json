@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Bus Booking API",
-    "description": "Register, verify email OTP, then login and send the access JWT as Bearer",
-    "version": "1.0"
+    "description": "ADMIN and USER API. Register as USER, verify email OTP, then use Bearer JWT; ADMIN provisioning is operator-controlled.",
+    "version": "1.1"
   },
   "tags": [
     {
@@ -46,6 +46,16 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
                 }
               }
             }
@@ -100,6 +110,16 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserResponse"
                 }
               }
             }
@@ -262,7 +282,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/TripResponse"
+                  "$ref": "#/components/schemas/TripView"
                 }
               }
             }
@@ -278,8 +298,8 @@
         "tags": [
           "admin-trip-controller"
         ],
-        "summary": "Soft cancel a trip",
-        "description": "Phase 1: confirmed bookings cause 409. No refunds or booking cancellation. Repeated cancellation returns the cancelled trip.",
+        "summary": "Cancel a trip",
+        "description": "Held bookings are cancelled, confirmed bookings become refunds owed and each customer is emailed. Repeated cancellation returns the cancelled trip.",
         "operationId": "cancel",
         "parameters": [
           {
@@ -298,7 +318,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/TripResponse"
+                  "$ref": "#/components/schemas/TripView"
                 }
               }
             }
@@ -558,6 +578,16 @@
                 }
               }
             }
+          },
+          "200": {
+            "description": "Confirmed booking",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingResponse"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -794,16 +824,6 @@
           "required": true
         },
         "responses": {
-          "503": {
-            "description": "Verification request temporarily unavailable",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "400": {
             "description": "Invalid request or verification code",
             "content": {
@@ -844,12 +864,84 @@
               }
             }
           },
+          "503": {
+            "description": "Verification request temporarily unavailable",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "202": {
             "description": "Accepted",
             "content": {
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/refresh": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Refresh the access JWT and rotate the HttpOnly session cookie",
+        "description": "Send the session cookie and the X-XSRF-TOKEN header from GET /api/auth/csrf. Rotation preserves the existing session deadline. refreshExpiresIn is the remaining time in seconds.",
+        "operationId": "refresh",
+        "responses": {
+          "400": {
+            "description": "Invalid request or verification code",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit or resend cooldown",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing or invalid CSRF token",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -906,9 +998,6 @@
               }
             }
           },
-          "204": {
-            "description": "No Content"
-          },
           "403": {
             "description": "Missing or invalid CSRF token for cookie logout",
             "content": {
@@ -918,6 +1007,9 @@
                 }
               }
             }
+          },
+          "204": {
+            "description": "No Content"
           }
         },
         "security": [
@@ -965,16 +1057,6 @@
               }
             }
           },
-          "403": {
-            "description": "Email verification or 2FA code required",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "429": {
             "description": "Request limit or resend cooldown",
             "content": {
@@ -995,12 +1077,12 @@
               }
             }
           },
-          "200": {
-            "description": "OK",
+          "403": {
+            "description": "Email verification or 2FA code required",
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1089,6 +1171,210 @@
         }
       }
     },
+    "/api/auth/2fa/setup": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Start TOTP enrollment for an administrator",
+        "description": "Initial setup can omit the body. Replacing an active factor requires the current password and TOTP code. The new factor takes effect only after confirmation within 10 minutes.",
+        "operationId": "setupTotp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpDisableRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid request or verification code",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit or resend cooldown",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/auth/2fa/enable": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Verify TOTP code and enable 2FA for an ADMIN account",
+        "operationId": "enableTotp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpEnableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid request or verification code",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit or resend cooldown",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/auth/2fa/disable": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Disable TOTP 2FA for an ADMIN account",
+        "operationId": "disableTotp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TotpDisableRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid request or verification code",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit or resend cooldown",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/admin/vehicles": {
       "get": {
         "tags": [
@@ -1166,8 +1452,8 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK",
+          "201": {
+            "description": "Created",
             "content": {
               "*/*": {
                 "schema": {
@@ -1233,7 +1519,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TripResponse"
+                    "$ref": "#/components/schemas/TripView"
                   }
                 }
               }
@@ -1268,7 +1554,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/TripResponse"
+                  "$ref": "#/components/schemas/TripView"
                 }
               }
             }
@@ -1358,8 +1644,8 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK",
+          "201": {
+            "description": "Created",
             "content": {
               "*/*": {
                 "schema": {
@@ -1443,8 +1729,8 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK",
+          "201": {
+            "description": "Created",
             "content": {
               "*/*": {
                 "schema": {
@@ -1516,8 +1802,8 @@
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK",
+          "201": {
+            "description": "Created",
             "content": {
               "*/*": {
                 "schema": {
@@ -1579,13 +1865,30 @@
         "operationId": "history",
         "parameters": [
           {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "HELD",
+                "CONFIRMED",
+                "EXPIRED",
+                "CANCELLED",
+                "REFUND_PENDING",
+                "REFUNDED"
+              ]
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 0
+              "default": 0,
+              "minimum": 0
             }
           },
           {
@@ -1595,13 +1898,45 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 20
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
             }
           }
         ],
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Page": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Page-Size": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Total-Count": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Total-Pages": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
@@ -1662,7 +1997,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 0
+              "default": 0,
+              "minimum": 0
             }
           },
           {
@@ -1672,19 +2008,51 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 20
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
             }
           }
         ],
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Page": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Page-Size": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Total-Count": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Total-Pages": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TripResponse"
+                    "$ref": "#/components/schemas/TripView"
                   }
                 }
               }
@@ -1716,7 +2084,7 @@
             "content": {
               "*/*": {
                 "schema": {
-                  "$ref": "#/components/schemas/TripResponse"
+                  "$ref": "#/components/schemas/TripView"
                 }
               }
             }
@@ -1877,6 +2245,143 @@
                 }
               }
             }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentUserResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/auth/csrf": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Get a CSRF token for refresh and logout using the session cookie",
+        "operationId": "csrf",
+        "parameters": [
+          {
+            "name": "csrf",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CsrfToken"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Invalid request or verification code",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit or resend cooldown",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/2fa": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Read the current ADMIN authenticator status",
+        "operationId": "totpStatus",
+        "responses": {
+          "400": {
+            "description": "Invalid request or verification code",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication failed",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Request limit or resend cooldown",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -1935,7 +2440,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 0
+              "default": 0,
+              "minimum": 0
             }
           },
           {
@@ -1945,13 +2451,45 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "default": 20
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
             }
           }
         ],
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Page": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Page-Size": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Total-Count": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Total-Pages": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
@@ -1970,308 +2508,6 @@
           }
         ]
       }
-    },
-    "/api/auth/csrf": {
-      "get": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Get a CSRF token for refresh and logout using the session cookie",
-        "operationId": "csrf",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "token": {
-                      "type": "string"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/auth/refresh": {
-      "post": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Refresh the access JWT and rotate the HttpOnly session cookie",
-        "description": "Send the session cookie and the X-XSRF-TOKEN header from GET /api/auth/csrf. Rotation preserves the existing session deadline. refreshExpiresIn is the remaining time in seconds.",
-        "operationId": "refresh",
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/LoginResponse"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid request or verification code",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication failed",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Request limit or resend cooldown",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal error",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Missing or invalid CSRF token",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/auth/2fa/setup": {
-      "post": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Start TOTP enrollment for an administrator",
-        "description": "Initial setup can omit the body. Replacing an active factor requires the current password and TOTP code. The new factor takes effect only after confirmation within 10 minutes.",
-        "operationId": "setupTotp",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TotpDisableRequest"
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "OK",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/TotpSetupResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication failed",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal error",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/auth/2fa/enable": {
-      "post": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Verify TOTP code and enable 2FA for an ADMIN account",
-        "operationId": "enableTotp",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TotpEnableRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "description": "Invalid request or verification code",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication failed",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal error",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/auth/2fa/disable": {
-      "post": {
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Disable TOTP 2FA for an ADMIN account",
-        "operationId": "disableTotp",
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/TotpDisableRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          },
-          "400": {
-            "description": "Invalid request or verification code",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication failed",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Internal error",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
@@ -2281,12 +2517,20 @@
         "additionalProperties": false,
         "properties": {
           "fullName": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
           },
           "phone": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1
           }
-        }
+        },
+        "required": [
+          "fullName",
+          "phone"
+        ]
       },
       "ErrorResponse": {
         "type": "object",
@@ -2316,6 +2560,34 @@
           }
         }
       },
+      "UserResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "USER",
+              "ADMIN"
+            ]
+          },
+          "emailVerified": {
+            "type": "boolean"
+          }
+        }
+      },
       "ChangePasswordRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -2323,14 +2595,23 @@
           "currentPassword": {
             "type": "string",
             "format": "password",
+            "maxLength": 128,
+            "minLength": 1,
             "writeOnly": true
           },
           "newPassword": {
             "type": "string",
             "format": "password",
+            "description": "8–128 Unicode code points, at least one A–Z and one punctuation/symbol; common passwords rejected",
+            "maxLength": 128,
+            "minLength": 8,
             "writeOnly": true
           }
-        }
+        },
+        "required": [
+          "currentPassword",
+          "newPassword"
+        ]
       },
       "VehicleRequest": {
         "type": "object",
@@ -2463,7 +2744,7 @@
           }
         }
       },
-      "TripResponse": {
+      "TripView": {
         "type": "object",
         "properties": {
           "id": {
@@ -2788,7 +3069,9 @@
         "additionalProperties": false,
         "properties": {
           "email": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
           },
           "code": {
             "type": "string",
@@ -2796,7 +3079,8 @@
           }
         },
         "required": [
-          "code"
+          "code",
+          "email"
         ]
       },
       "ResetPasswordRequest": {
@@ -2804,7 +3088,9 @@
         "additionalProperties": false,
         "properties": {
           "email": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
           },
           "code": {
             "type": "string",
@@ -2813,11 +3099,16 @@
           "newPassword": {
             "type": "string",
             "format": "password",
+            "description": "8–128 Unicode code points, at least one A–Z and one punctuation/symbol; common passwords rejected",
+            "maxLength": 128,
+            "minLength": 8,
             "writeOnly": true
           }
         },
         "required": [
-          "code"
+          "code",
+          "email",
+          "newPassword"
         ]
       },
       "ResendVerificationRequest": {
@@ -2825,9 +3116,14 @@
         "additionalProperties": false,
         "properties": {
           "email": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
           }
-        }
+        },
+        "required": [
+          "email"
+        ]
       },
       "MessageResponse": {
         "type": "object",
@@ -2842,66 +3138,97 @@
         "additionalProperties": false,
         "properties": {
           "fullName": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
           },
           "email": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
           },
           "password": {
             "type": "string",
             "format": "password",
+            "description": "8–128 Unicode code points, at least one A–Z and one punctuation/symbol; common passwords rejected",
+            "maxLength": 128,
+            "minLength": 8,
             "writeOnly": true
           },
           "phone": {
-            "type": "string"
-          }
-        }
-      },
-      "UserResponse": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "fullName": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string"
-          },
-          "phone": {
-            "type": "string"
-          },
-          "role": {
             "type": "string",
-            "enum": [
-              "USER",
-              "ADMIN"
-            ]
-          },
-          "emailVerified": {
-            "type": "boolean"
+            "maxLength": 20,
+            "minLength": 1
           }
-        }
+        },
+        "required": [
+          "email",
+          "fullName",
+          "password",
+          "phone"
+        ]
       },
       "LoginRequest": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "email": {
-            "type": "string"
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
           },
           "password": {
             "type": "string",
             "format": "password",
+            "maxLength": 128,
+            "minLength": 1,
             "writeOnly": true
           },
           "totpCode": {
             "type": "string",
             "pattern": "[0-9]{6}"
           }
-        }
+        },
+        "required": [
+          "email",
+          "password"
+        ]
+      },
+      "TotpDisableRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 128,
+            "minLength": 1,
+            "writeOnly": true
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[0-9]{6}"
+          }
+        },
+        "required": [
+          "code",
+          "currentPassword"
+        ]
+      },
+      "TotpEnableRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "[0-9]{6}"
+          }
+        },
+        "required": [
+          "code"
+        ]
       },
       "CreateVehicleRequest": {
         "type": "object",
@@ -3030,70 +3357,58 @@
           }
         }
       },
-      "LoginResponse": {
+      "CurrentUserResponse": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "USER",
+              "ADMIN"
+            ]
+          },
+          "emailVerified": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CsrfToken": {
+        "type": "object",
+        "properties": {
+          "parameterName": {
+            "type": "string"
+          },
           "token": {
             "type": "string"
           },
-          "tokenType": {
-            "type": "string"
-          },
-          "expiresIn": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "refreshExpiresIn": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "user": {
-            "$ref": "#/components/schemas/UserResponse"
-          }
-        }
-      },
-      "TotpSetupResponse": {
-        "type": "object",
-        "properties": {
-          "secret": {
-            "type": "string"
-          },
-          "otpauthUri": {
+          "headerName": {
             "type": "string"
           }
         }
       },
-      "TotpEnableRequest": {
+      "Status": {
         "type": "object",
-        "additionalProperties": false,
         "properties": {
-          "code": {
-            "type": "string",
-            "pattern": "[0-9]{6}"
-          }
-        },
-        "required": [
-          "code"
-        ]
-      },
-      "TotpDisableRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "currentPassword": {
-            "type": "string",
-            "format": "password",
-            "writeOnly": true
+          "enabled": {
+            "type": "boolean"
           },
-          "code": {
-            "type": "string",
-            "pattern": "[0-9]{6}"
+          "setupPending": {
+            "type": "boolean"
           }
-        },
-        "required": [
-          "currentPassword",
-          "code"
-        ]
+        }
       }
     },
     "securitySchemes": {

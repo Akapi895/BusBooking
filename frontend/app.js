@@ -17,95 +17,15 @@ const STATUS = {
 };
 const chip = (s) => `<span class="chip ${STATUS[s]?.[1] ?? ''}">${esc(STATUS[s]?.[0] ?? s)}</span>`;
 
-// Only the access token is available to JavaScript.
-if (sessionStorage.getItem('refreshToken')) sessionStorage.removeItem('token');
-sessionStorage.removeItem('refreshToken');
-let token = sessionStorage.getItem('token');
-let refreshInFlight = null;
-let logoutInFlight = null;
+// Session and HTTP live in shared/api.js, shared with the ADMIN page.
+const client = window.BusBooking;
+const session = client.session;
+const api = client.api;
+const apiPage = client.apiPage;
 let me = null;
 let serverTime = null;
-const API = (window.BUSBOOKING_API || '') + '/api';
-
-function withSessionLock(action) {
-  const locks = globalThis.navigator?.locks;
-  return locks ? locks.request('busbooking-session', action) : Promise.resolve().then(action);
-}
-
-async function sessionRequest(action) {
-  const csrf = await fetch(API + '/auth/csrf', { credentials: 'same-origin', cache: 'no-store' });
-  if (!csrf.ok) throw requestError(csrf, await csrf.json().catch(() => null));
-  const { token: csrfToken } = await csrf.json();
-  return fetch(API + '/auth/' + action, {
-    method: 'POST', credentials: 'same-origin', headers: { 'X-XSRF-TOKEN': csrfToken },
-  });
-}
-
-function accessSubject(jwt) {
-  try {
-    const payload = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    return JSON.parse(atob(payload)).sub ?? null;
-  } catch { return null; }
-}
-
-function tryRefresh(previousToken) {
-  if (!token || logoutInFlight) return false;
-  const subject = accessSubject(previousToken);
-  if (previousToken !== token) return subject !== null && subject === accessSubject(token);
-  if (!refreshInFlight) {
-    refreshInFlight = withSessionLock(async () => {
-      if (token !== previousToken || logoutInFlight) return false;
-      const response = await sessionRequest('refresh');
-      const data = await response.json().catch(() => null);
-      if (token !== previousToken || logoutInFlight) return false;
-      // Another tab can log into a different account while this tab still holds its original access token.
-      if (response.status === 401 || (response.ok && data?.token && subject !== accessSubject(data.token))) {
-        clearSession();
-        return false;
-      }
-      if (!response.ok || !data?.token) throw requestError(response, data);
-      token = data.token;
-      sessionStorage.setItem('token', token);
-      return true;
-    }).finally(() => { refreshInFlight = null; });
-  }
-  return refreshInFlight;
-}
-
-function requestError(response, data) {
-  const details = data?.details ? ' (' + Object.values(data.details).join('; ') + ')' : '';
-  const error = new Error((data?.message || response.statusText || 'Request failed') + details);
-  error.status = response.status;
-  error.code = data?.error ?? null;
-  error.retryAfter = response.headers.get('Retry-After');
-  return error;
-}
-
-async function api(path, { method = 'GET', body, idempotencyKey, _retried = false } = {}) {
-  const login = path === '/auth/login';
-  const guestAuth = login || ['/auth/register', '/auth/verify-email', '/auth/resend-verification',
-    '/auth/forgot-password', '/auth/reset-password'].includes(path);
-  const sentToken = guestAuth ? null : token;
-  const headers = {};
-  if (body) headers['Content-Type'] = 'application/json';
-  if (sentToken) headers.Authorization = 'Bearer ' + sentToken;
-  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
-  const send = () => fetch(API + path, {
-    method, headers, body: body && JSON.stringify(body), credentials: login ? 'same-origin' : 'omit',
-  });
-  const res = await (login ? withSessionLock(send) : send());
-  const date = Date.parse(res.headers.get('Date'));
-  if (Number.isFinite(date)) serverTime = { date, receivedAt: performance.now() };
-  const data = res.status === 204 ? null : await res.json().catch(() => null);
-  if (!res.ok) {
-    if (res.status === 401 && sentToken && !_retried && await tryRefresh(sentToken)) {
-      return api(path, { method, body, idempotencyKey, _retried: true });
-    }
-    if (res.status === 401 && _retried && token === sentToken) clearSession();
-    throw requestError(res, data);
-  }
-  return data;
-}
+client.onServerTime = (value) => { serverTime = value; };
+client.onExpired = () => { clearSession(); show('search'); };
 
 function toast(msg, isErr = false) {
   const el = $('#toast');
@@ -133,9 +53,16 @@ function onSubmit(form, fn) {
     const btn = form.querySelector('button.primary, button.cta');
     const err = form.querySelector('.form-error');
     if (err) err.hidden = true;
+    const data = formData(form);
+    const policy = passwordForms.get(form);
+    if (policy && !passwordValid(data[policy.field])) {
+      formError(form, passwordHelp);
+      return;
+    }
+    if (btn.disabled) return;
     btn.disabled = true;
-    try { await fn(formData(form), form); } catch (ex) { formError(form, ex.message); }
-    finally { btn.disabled = false; }
+    try { await fn(data, form); } catch (ex) { formError(form, ex.message); }
+    finally { btn.disabled = false; if (policy) updatePasswordRules(form); }
   });
 }
 
@@ -158,8 +85,11 @@ function show(view) {
 document.querySelectorAll('[data-view]').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
 
 async function refreshUser() {
-  me = token ? await api('/auth/me').catch(() => null) : null;
+  me = session.token ? await api('/auth/me').catch(() => null) : null;
   renderSession();
+  if (me?.role === 'ADMIN') { window.location.replace('admin.html'); return me; }
+  if (me) await refreshHolds();
+  else clearHolds();
   return me;
 }
 
@@ -169,34 +99,30 @@ function renderSession() {
   $('#who').textContent = me ? me.fullName : '';
 }
 
+// Forget everything that belonged to the signed-in account.
 function clearSession() {
-  token = null;
+  client.setSession(null);
   me = null;
   pendingBooking = null;
   resumeTrip = null;
   bookingPage = 0;
-  sessionStorage.removeItem('token');
+  clearHolds();
+  $('#book-dialog').close();
   renderSession();
 }
 
-function logout() {
-  if (!logoutInFlight) {
-    const button = $('#logout');
-    button.disabled = true;
-    logoutInFlight = (async () => {
-      await refreshInFlight?.catch(() => {});
-      await withSessionLock(async () => {
-        const response = await sessionRequest('logout');
-        if (!response.ok) throw requestError(response, await response.json().catch(() => null));
-        clearSession();
-        show('search');
-      });
-    })().catch(() => toast('Không thể đăng xuất. Vui lòng thử lại.', true)).finally(() => {
-      logoutInFlight = null;
-      button.disabled = false;
-    });
+async function logout() {
+  const button = $('#logout');
+  button.disabled = true;
+  try {
+    await client.logout();
+    clearSession();
+    show('search');
+  } catch {
+    toast('Không thể đăng xuất. Vui lòng thử lại.', true);
+  } finally {
+    button.disabled = false;
   }
-  return logoutInFlight;
 }
 $('#logout').addEventListener('click', logout);
 
@@ -212,14 +138,70 @@ let bookingTrip = null;
 let bookingDialogVersion = 0;
 let resumeTrip = null; // trip a guest picked before signing in
 
-function updatePage(prefix, page, count) {
-  const hasPrev = page > 0;
-  const hasNext = count >= pageSize;
-  $('#' + prefix + '-pager').hidden = !hasPrev && !hasNext;
-  $('#' + prefix + '-page').textContent = `Trang ${page + 1}`;
-  $('#' + prefix + '-prev').disabled = !hasPrev;
-  $('#' + prefix + '-next').disabled = !hasNext;
+
+const pagination = { trip: null, booking: null };
+
+function pageNumbers(page, totalPages) {
+  const current = page + 1;
+  const numbers = new Set([1, totalPages]);
+  const start = Math.max(2, Math.min(current - 1, totalPages - 3));
+
+  for (let n = start; n <= Math.min(totalPages - 1, Math.max(current + 1, 4)); n++) {
+    numbers.add(n);
+  }
+
+  const result = [];
+  let previous = 0;
+
+  for (const n of [...numbers].filter((n) => n > 0).sort((a, b) => a - b)) {
+    if (n - previous === 2) result.push(previous + 1);
+    else if (n - previous > 2) result.push('…');
+
+    result.push(n);
+    previous = n;
+  }
+
+  return result;
 }
+
+function updatePage(prefix, result) {
+  pagination[prefix] = result;
+
+  const { page, totalPages, total } = result;
+
+  $('#' + prefix + '-page').textContent =
+    `Trang ${page + 1} / ${Math.max(1, totalPages)} · ${total} kết quả`;
+
+  $('#' + prefix + '-pager').hidden = totalPages <= 1;
+  $('#' + prefix + '-prev').disabled = page === 0;
+  $('#' + prefix + '-next').disabled = page + 1 >= totalPages;
+
+  $('#' + prefix + '-pages').innerHTML = pageNumbers(page, totalPages).map((n) =>
+    n === '…'
+      ? '<span class="page-ellipsis" aria-hidden="true">…</span>'
+      : `<button type="button" data-page="${n - 1}" aria-label="Trang ${n}" ${n === page + 1 ? 'aria-current="page"' : ''}>${n}</button>`
+  ).join('');
+}
+
+for (const [prefix, load] of [
+  ['trip', (page) => loadTrips(page)],
+  ['booking', (page) => loadBookings(page)]
+]) {
+  $('#' + prefix + '-pages').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-page]');
+    const page = Number(button?.dataset.page);
+
+    if (
+      button &&
+      Number.isInteger(page) &&
+      page >= 0 &&
+      page < (pagination[prefix]?.totalPages ?? 0)
+    ) {
+      load(page);
+    }
+  });
+}
+
 
 async function loadLocations() {
   const locations = await api('/locations').catch(() => []);
@@ -296,12 +278,22 @@ async function loadTrips(page = tripPage) {
   params.set('page', page);
   params.set('size', pageSize);
   try {
-    const trips = await api('/trips?' + params);
+    const result = await apiPage('/trips?' + params);
     if (request !== tripRequest) return;
-    tripPage = page;
-    updatePage('trip', tripPage, trips.length);
+    if (page > Math.max(0, result.totalPages - 1)) {
+      return loadTrips(Math.max(0, result.totalPages - 1));
+    }
+
+    const trips = result.items;
+    tripPage = result.page;
+    updatePage('trip', result);
+
     const summary = $('#trip-summary');
-    if (summary) summary.textContent = trips.length ? `${trips.length} chuyến trên trang này` : '';
+    if (summary) {
+      summary.textContent = trips.length
+        ? `${trips.length} chuyến trên trang này`
+        : '';
+    }
     tripsById = new Map(trips.map((t) => [String(t.id), t]));
     listEl.innerHTML = tripList(trips)
       || '<li class="empty">Không có chuyến nào khớp. Thử bỏ bớt điều kiện hoặc chọn ngày khác.</li>';
@@ -331,6 +323,9 @@ $('#trips').addEventListener('click', (e) => {
 });
 
 function openBooking(t) {
+  const existing = [...activeHolds.values()].find((h) => h.booking.tripId === t.id && h.deadline > performance.now());
+  if (existing) return openHold(existing.booking.id);
+  heldBooking = null;
   bookingTrip = t;
   const form = $('#book-form');
   form.reset();
@@ -369,7 +364,7 @@ async function requestHold(form, body, intent) {
     if (error.status !== 503 || error.code !== 'SERVICE_UNAVAILABLE'
         || !Number.isInteger(seconds) || seconds < 1 || seconds > 3) throw error;
     await new Promise(resolve => setTimeout(resolve, seconds * 1000 + Math.random() * 500));
-    if (!$('#book-dialog').open || version !== bookingDialogVersion || pendingBooking !== intent || logoutInFlight) return null;
+    if (!$('#book-dialog').open || version !== bookingDialogVersion || pendingBooking !== intent || client.loggingOut) return null;
     if (JSON.stringify(bookingBody(form)) !== intent.body) throw error;
     return send();
   }
@@ -396,12 +391,18 @@ $('#book-form').addEventListener('submit', async (e) => {
   } catch (ex) { formError(e.target, ex.message); }
   finally { submit.disabled = false; }
 });
+$('#book-close').addEventListener('click', () => { holdViewRequest++; $('#book-dialog').close(); });
 $('#go-bookings').addEventListener('click', () => { $('#book-dialog').close(); show('bookings'); });
+
 
 const bookSteps = ['step', 'hold', 'done'];
 const bookStep = (name) => {
   const idx = bookSteps.indexOf(name);
-  bookSteps.forEach((s) => ($('#book-' + s).hidden = s !== name));
+
+  bookSteps.forEach((s) => {
+    $('#book-' + s).hidden = s !== name;
+  });
+
   document.querySelectorAll('[data-dstep]').forEach((el) => {
     const i = bookSteps.indexOf(el.dataset.dstep);
     el.classList.toggle('active', i === idx);
@@ -410,80 +411,236 @@ const bookStep = (name) => {
 };
 let heldBooking = null;
 let holdDeadline = 0;
+const activeHolds = new Map();
+let holdPoll = null;
+let holdsInFlight = null;
+let holdGeneration = 0;
+let holdRevision = 0;
+let holdViewRequest = 0;
 
-function startHold(b) {
+function deadlineFor(b) {
+  const now = performance.now();
+  const serverNow = serverTime ? serverTime.date + now - serverTime.receivedAt : Date.now();
+  const value = b.holdExpiresAt;
+  const expires = value ? Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(value) ? value : value + '+07:00') : NaN;
+  return now + expires - serverNow;
+}
+const remaining = (deadline) => Math.max(0, Math.ceil((deadline - performance.now()) / 1000)) || 0;
+const countdown = (seconds) => `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+
+function clearHolds() {
+  holdGeneration++;
+  holdViewRequest++;
   clearInterval(startHold.timer);
+  clearTimeout(holdPoll);
+  holdPoll = null;
+  holdsInFlight = null;
+  activeHolds.clear();
   heldBooking = null;
-  if (b.status === 'CONFIRMED') return showDone(b);
+  $('#active-holds').hidden = true;
+  $('#hold-list').innerHTML = '';
+}
+function scheduleHoldSync(delay = 15000) {
+  clearTimeout(holdPoll);
+  if (!session.token) return;
+  holdPoll = setTimeout(() => { holdPoll = null; void refreshHolds(); }, delay);
+}
+function renderHolds() {
+  $('#active-holds').hidden = !activeHolds.size;
+  $('#hold-list').innerHTML = [...activeHolds.values()].map(({ booking: b, deadline }) =>
+    `<button type="button" data-hold="${b.id}"><span>${esc(b.bookingCode)} · ${b.quantity} ghế</span><time>${remaining(deadline) ? countdown(remaining(deadline)) : 'Hết hạn · đang cập nhật'}</time><span>Xem giữ chỗ →</span></button>`).join('');
+}
+function tickHolds() {
+  renderHolds();
+  let running = false;
+  for (const h of activeHolds.values()) if (remaining(h.deadline) > 0) running = true;
+  if (heldBooking?.status === 'HELD') {
+    const left = remaining(holdDeadline);
+    $('#hold-countdown').textContent = countdown(left);
+    if (!left) holdLapsed();
+  }
+  if (!running) clearInterval(startHold.timer);
+}
+function runHoldClock() {
+  clearInterval(startHold.timer);
+  if ([...activeHolds.values()].some((h) => remaining(h.deadline) > 0)) startHold.timer = setInterval(tickHolds, 1000);
+  tickHolds();
+}
+async function refreshHolds() {
+  if (!session.token) return;
+  if (me?.role && me.role !== 'USER') { clearHolds(); return; }
+  if (holdsInFlight) return holdsInFlight;
+  const generation = holdGeneration;
+  const revision = holdRevision;
+  holdsInFlight = (async () => {
+    let failed = false;
+    try {
+      const records = [];
+      for (let page = 0, totalPages = 1; page < totalPages; page++) {
+        const result = await apiPage(`/users/me/bookings?status=HELD&page=${page}&size=100`);
+        if (generation !== holdGeneration || !session.token) return;
+        totalPages = result.totalPages;
+        records.push(...result.items);
+      }
+      // A GET begun before a successful create/confirm/cancel must not erase newer UI state.
+      if (revision !== holdRevision) return;
+      const previous = new Set(activeHolds.keys());
+      activeHolds.clear();
+      for (const booking of records) activeHolds.set(String(booking.id), { booking, deadline: deadlineFor(booking) });
+      const changed = [...previous].some((id) => !activeHolds.has(id));
+      if (heldBooking && previous.has(String(heldBooking.id)) && !activeHolds.has(String(heldBooking.id))) {
+        const current = await api('/bookings/' + heldBooking.id);
+        if (generation !== holdGeneration || !session.token) return;
+        heldBooking = current;
+        if (current.status === 'EXPIRED') holdLapsed();
+        else if ($('#book-dialog').open && !$('#book-hold').hidden) {
+          if (current.status === 'CONFIRMED') showDone(current);
+          else { $('#book-dialog').close(); toast(`Vé ${current.bookingCode}: ${STATUS[current.status]?.[0] ?? current.status}.`); }
+        }
+      }
+      runHoldClock();
+      if (changed) {
+        void loadTrips();
+        if (!$('#view-bookings').hidden) void loadBookings();
+      }
+    } catch (err) {
+      failed = true;
+      if (err.status === 403) { clearHolds(); return; }
+      // Keep known holds on transient errors; retry without inventing a new reservation.
+      if (generation === holdGeneration && session.token) toast('Chưa cập nhật được giữ chỗ. Hệ thống sẽ thử lại.', true);
+    } finally {
+      if (generation === holdGeneration) {
+        holdsInFlight = null;
+        if (activeHolds.size || failed) scheduleHoldSync(revision === holdRevision ? 15000 : 0);
+      }
+    }
+  })();
+  return holdsInFlight;
+}
+function startHold(b) {
+  holdRevision++;
   if (b.status !== 'HELD') {
+    activeHolds.delete(String(b.id));
+    heldBooking = b;
+    runHoldClock();
+    if (b.status === 'CONFIRMED') return showDone(b);
     $('#book-dialog').close();
     toast(`Vé ${b.bookingCode}: ${STATUS[b.status]?.[0] ?? b.status}.`);
     return show('bookings');
   }
   heldBooking = b;
-  const now = performance.now();
-  // API wall-clock timestamps are Vietnam time; HTTP Date anchors the countdown across retries and clock changes.
-  // shortcut: without HTTP Date, use the browser clock; add server time to the API if a proxy strips that header.
-  const serverNow = serverTime ? serverTime.date + now - serverTime.receivedAt : Date.now();
-  holdDeadline = now + Date.parse(b.holdExpiresAt + '+07:00') - serverNow;
+  holdDeadline = deadlineFor(b);
+  activeHolds.set(String(b.id), { booking: b, deadline: holdDeadline });
   $('#hold-total').textContent = `${b.quantity} ghế · ${money(b.totalAmount)}`;
   $('#hold-confirm').disabled = false;
   $('#hold-release').disabled = false;
-  $('#hold-note').textContent = 'Xác nhận trước khi hết giờ, nếu không ghế sẽ được trả lại cho chuyến.';
-  const tick = () => {
-    const left = Math.max(0, Math.ceil((holdDeadline - performance.now()) / 1000));
-    $('#hold-countdown').textContent = `${String(Math.floor(left / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}`;
-    if (!Number.isFinite(left) || left === 0) { clearInterval(startHold.timer); holdLapsed(); }
-  };
-  startHold.timer = setInterval(tick, 1000);
-  tick();
+  $('#hold-note').textContent = 'Xác nhận trước khi hết giờ. Bạn có thể đóng cửa sổ và xem lại tại Chỗ đang giữ hoặc Vé của tôi.';
   bookStep('hold');
+  runHoldClock();
+  scheduleHoldSync();
 }
-
 function holdLapsed() {
-  clearInterval(startHold.timer);
+  if (heldBooking) {
+    const held = activeHolds.get(String(heldBooking.id));
+    if (held) held.deadline = Math.min(held.deadline, performance.now());
+  }
+  if (![...activeHolds.values()].some((h) => remaining(h.deadline) > 0)) clearInterval(startHold.timer);
   $('#hold-countdown').textContent = '00:00';
   $('#hold-confirm').disabled = true;
   $('#hold-release').disabled = true;
-  $('#hold-note').textContent = 'Đã hết thời gian giữ chỗ. Chọn chuyến để đặt lại.';
+  $('#hold-note').textContent = 'Đã hết thời gian giữ chỗ. Hệ thống sẽ cập nhật vé và trả ghế tự động.';
 }
-
+async function openHold(id) {
+  const request = ++holdViewRequest;
+  try {
+    const generation = holdGeneration;
+    const b = await api('/bookings/' + id);
+    const t = await tripFor(b.tripId);
+    if (generation !== holdGeneration || request !== holdViewRequest || !session.token) return;
+    bookingTrip = t;
+    $('#book-route').textContent = t ? `${t.origin} → ${t.destination}` : `Chuyến #${b.tripId}`;
+    $('#book-when').textContent = t ? `${day(t.departureTime)} · ${clock(t.departureTime)} · ${t.operatorName}` : '';
+    startHold(b);
+    if (b.status === 'HELD' || b.status === 'CONFIRMED') {
+      if (!$('#book-dialog').open) $('#book-dialog').showModal();
+    }
+  } catch (err) { toast(err.message, true); }
+}
+$('#hold-list').addEventListener('click', (e) => {
+  const button = e.target.closest('[data-hold]');
+  if (button) void openHold(button.dataset.hold);
+});
 function showDone(b) {
-  clearInterval(startHold.timer);
+  holdRevision++;
+  activeHolds.delete(String(b.id));
+  heldBooking = b;
+  runHoldClock();
+  if (!activeHolds.size) clearTimeout(holdPoll);
   $('#done-code').textContent = b.bookingCode;
-  $('#done-summary').textContent = `${b.quantity} ghế · ${money(b.totalAmount)} · ${bookingTrip.origin} → ${bookingTrip.destination}, ${clock(bookingTrip.departureTime)} ${day(bookingTrip.departureTime)}`;
+  $('#done-summary').textContent = `${b.quantity} ghế · ${money(b.totalAmount)}`
+    + (bookingTrip ? ` · ${bookingTrip.origin} → ${bookingTrip.destination}, ${clock(bookingTrip.departureTime)} ${day(bookingTrip.departureTime)}` : '');
   bookStep('done');
+  if (!$('#view-bookings').hidden) void loadBookings();
 }
-
 const confirmBooking = (id) => api(`/bookings/${id}/confirm`, { method: 'POST' }).catch((err) => {
   if (err.status === 409) throw new Error('Hết thời gian giữ chỗ. Vui lòng đặt lại.');
   throw err;
 });
-
 $('#hold-confirm').addEventListener('click', async (e) => {
   const button = e.currentTarget;
+  if (button.disabled || !heldBooking || !remaining(holdDeadline)) return;
+  const id = heldBooking.id;
+  const view = holdViewRequest;
   button.disabled = true;
-  try { showDone(await confirmBooking(heldBooking.id)); }
+  $('#hold-release').disabled = true;
+  try {
+    const confirmed = await confirmBooking(id);
+    if (view === holdViewRequest) showDone(confirmed);
+    else {
+      holdRevision++;
+      activeHolds.delete(String(id));
+      if (heldBooking?.id === id) heldBooking = confirmed;
+      runHoldClock();
+      toast(`Đã xác nhận vé ${confirmed.bookingCode}`);
+      if (!$('#view-bookings').hidden) void loadBookings();
+    }
+  }
   catch (err) {
     toast(err.message, true);
-    if (/Hết thời gian/.test(err.message) || !Number.isFinite(holdDeadline) || performance.now() >= holdDeadline) holdLapsed();
-    else button.disabled = false;
+    if (view !== holdViewRequest) { void refreshHolds(); return; }
+    if (/Hết thời gian/.test(err.message) || !remaining(holdDeadline)) { holdLapsed(); scheduleHoldSync(0); }
+    else { button.disabled = false; $('#hold-release').disabled = false; }
   }
 });
-
-$('#hold-release').addEventListener('click', async () => {
+$('#hold-release').addEventListener('click', async (e) => {
+  const button = e.currentTarget;
+  if (button.disabled || !heldBooking) return;
+  const id = heldBooking.id;
+  const view = holdViewRequest;
+  button.disabled = true;
+  $('#hold-confirm').disabled = true;
   try {
-    await api('/bookings/' + heldBooking.id, { method: 'DELETE' });
-    clearInterval(startHold.timer);
-    $('#book-dialog').close();
+    await api('/bookings/' + id, { method: 'DELETE' });
+    holdRevision++;
+    activeHolds.delete(String(id));
+    if (heldBooking?.id === id) heldBooking = null;
+    runHoldClock();
+    if (view === holdViewRequest) $('#book-dialog').close();
     toast('Đã huỷ giữ chỗ');
-    loadTrips();
-  } catch (err) { toast(err.message, true); }
+    void loadTrips();
+    if (!$('#view-bookings').hidden) void loadBookings();
+  } catch (err) {
+    toast(err.message, true);
+    if (view === holdViewRequest && remaining(holdDeadline)) { button.disabled = false; $('#hold-confirm').disabled = false; }
+    void refreshHolds();
+  }
 });
-$('#book-dialog').addEventListener('close', () => {
-  bookingDialogVersion++;
-  clearInterval(startHold.timer);
-});
+// Native Escape and X only dismiss the dialog. Neither stops the clock nor calls an API.
+$('#book-dialog').addEventListener('cancel', () => { holdViewRequest++; });
+// A dismissed request is not retried.
+$('#book-dialog').addEventListener('close', () => { bookingDialogVersion++; });
+window.addEventListener?.('focus', () => { if (session.token) void refreshHolds(); });
+document.addEventListener?.('visibilitychange', () => { if (!document.hidden && session.token) void refreshHolds(); });
 
 // ---------- My bookings ----------
 // shortcut: booking history carries only tripId, so each trip is fetched once and cached;
@@ -495,8 +652,12 @@ const tripFor = (id) => {
 };
 
 function bookingCard(b, t) {
-  const actions = (b.status === 'HELD' ? `<button class="cta" data-confirm="${b.id}">Xác nhận</button>` : '')
-    + (b.status === 'CONFIRMED' || b.status === 'HELD' ? `<button class="ghost danger" data-cancel="${b.id}">Huỷ vé</button>` : '');
+  const actions = (b.status === 'HELD'
+    ? `<button class="primary" data-hold="${b.id}">Xem giữ chỗ</button>`
+    : '')
+    + (b.status === 'CONFIRMED' || b.status === 'HELD'
+      ? `<button class="ghost danger" data-cancel="${b.id}">Huỷ vé</button>`
+      : '');
   return `
     <li class="booking">
       <div class="booking-main">
@@ -517,30 +678,36 @@ async function loadBookings(page = bookingPage) {
   const listEl = $('#bookings');
   listEl.setAttribute?.('aria-busy', 'true');
   try {
-    const list = await api(`/users/me/bookings?page=${page}&size=${pageSize}`);
+    const result = await apiPage(`/users/me/bookings?page=${page}&size=${pageSize}`);
+    if (request !== bookingRequest || !session.token) return;
+    if (page > Math.max(0, result.totalPages - 1)) return loadBookings(Math.max(0, result.totalPages - 1));
+    const list = result.items;
     const trips = await Promise.all(list.map((b) => tripFor(b.tripId)));
-    if (request !== bookingRequest || !token) return;
-    bookingPage = page;
-    updatePage('booking', bookingPage, list.length);
+    if (request !== bookingRequest || !session.token) return;
+    bookingPage = result.page;
+    updatePage('booking', result);
     listEl.innerHTML = list.map((b, i) => bookingCard(b, trips[i])).join('')
       || '<li class="empty">Bạn chưa đặt vé nào. Vào Tìm chuyến để chọn chuyến đầu tiên.</li>';
-  } catch (err) { if (request === bookingRequest && token) toast(err.message, true); }
+  } catch (err) { if (request === bookingRequest && session.token) toast(err.message, true); }
   finally { if (request === bookingRequest) listEl.setAttribute?.('aria-busy', 'false'); }
 }
 $('#booking-prev').addEventListener('click', () => loadBookings(bookingPage - 1));
 $('#booking-next').addEventListener('click', () => loadBookings(bookingPage + 1));
 
 $('#bookings').addEventListener('click', async (e) => {
-  if (e.target.dataset.confirm) {
-    try { await confirmBooking(e.target.dataset.confirm); toast('Đã xác nhận vé'); }
-    catch (err) { toast(err.message, true); }
-    return loadBookings();
-  }
+  const hold = e.target.closest('[data-hold]');
+  if (hold) return openHold(hold.dataset.hold);
   const id = e.target.dataset.cancel;
   if (!id || !confirm('Huỷ vé này?')) return;
   try {
     await api('/bookings/' + id, { method: 'DELETE' });
+    holdRevision++;
+    activeHolds.delete(String(id));
+    if (String(heldBooking?.id) === String(id)) heldBooking = null;
+    runHoldClock();
     toast('Đã huỷ vé');
+    await refreshHolds();
+    void loadTrips();
     loadBookings();
   } catch (err) { toast(err.message, true); }
 });
@@ -598,12 +765,40 @@ document.querySelectorAll('[data-auth]').forEach((b) => b.addEventListener('clic
 
 document.querySelectorAll('[data-toggle-pw]').forEach((b) => b.addEventListener('click', () => {
   const input = b.previousElementSibling;
+  const selection = { start: input.selectionStart, end: input.selectionEnd, direction: input.selectionDirection };
   const reveal = input.type === 'password';
   input.type = reveal ? 'text' : 'password';
   b.textContent = reveal ? 'Ẩn' : 'Hiện';
   b.setAttribute('aria-pressed', String(reveal));
   b.setAttribute('aria-label', reveal ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+  input.focus({ preventScroll: true });
+  input.setSelectionRange?.(selection.start, selection.end, selection.direction);
 }));
+
+const { passwordHelp, passwordChecks, passwordValid } = window.BusBookingUI;
+const passwordForms = new Map();
+function updatePasswordRules(form) {
+  const { input } = passwordForms.get(form);
+  const checks = passwordChecks(input.value);
+  for (const [rule, valid] of Object.entries(checks)) {
+    const item = form.querySelector(`[data-rule="${rule}"]`);
+    item.classList.toggle('met', valid);
+    item.setAttribute('aria-label', `${valid ? 'Đạt' : 'Chưa đạt'}: ${item.textContent}`);
+  }
+  input.setCustomValidity?.(input.value && !passwordValid(input.value) ? passwordHelp : '');
+  form.querySelector('button.primary').disabled = !passwordValid(input.value);
+}
+for (const [selector, field, inputSelector] of [
+  ['#register-form', 'password', '#reg-password'],
+  ['#password-form', 'newPassword', '#new-password'],
+  ['#reset-form', 'newPassword', '#reset-password'],
+]) {
+  const form = $(selector), input = $(inputSelector);
+  passwordForms.set(form, { field, input });
+  input.addEventListener('input', () => updatePasswordRules(form));
+  form.addEventListener('reset', () => setTimeout(() => updatePasswordRules(form), 0));
+  updatePasswordRules(form);
+}
 
 function cooldown(btn, seconds) {
   const label = (btn.dataset.label ??= btn.textContent);
@@ -618,7 +813,7 @@ function cooldown(btn, seconds) {
 }
 
 async function loadProfile() {
-  if (!token) return;
+  if (!session.token) return;
   try {
     const profile = await api('/users/me');
     me = { ...me, ...profile };
@@ -644,10 +839,10 @@ onSubmit($('#password-form'), async (d, form) => {
 });
 
 async function completeLogin(res, form) {
-  token = res.token;
-  sessionStorage.setItem('token', token);
+  client.setSession(res);
   form.reset();
   await refreshUser();
+  if (me?.role === 'ADMIN') return;
   toast(`Xin chào, ${me?.fullName ?? ''}`);
   const t = resumeTrip;
   resumeTrip = null;
@@ -733,4 +928,9 @@ onSubmit($('#reset-form'), async (d, form) => {
 const isLocalDemo = !window.BUSBOOKING_API && ['localhost', '127.0.0.1', '::1', '[::1]'].includes(window.location?.hostname);
 document.querySelectorAll('.demo-note').forEach((el) => (el.hidden = !isLocalDemo));
 loadLocations();
-refreshUser().then(() => show('search'));
+refreshUser().then(() => {
+  if (me?.role !== 'ADMIN') {
+    if (window.location.search?.includes('login=1')) showAuth('login');
+    else show('search');
+  }
+});

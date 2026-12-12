@@ -31,6 +31,7 @@ public class AdminVehicleController {
     }
 
     @PostMapping
+    @ResponseStatus(org.springframework.http.HttpStatus.CREATED)
     @Operation(summary = "Create an active vehicle")
     public ResponseEntity<VehicleResponse> create(@Valid @RequestBody CreateVehicleRequest request) {
         VehicleResponse response = mapper.toResponse(service.create(request.toCommand()));

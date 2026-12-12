@@ -2,6 +2,7 @@ package com.example.busbooking.core.internal.web;
 
 import com.example.busbooking.core.internal.booking.BookingHolds;
 import com.example.busbooking.core.internal.booking.BookingService;
+import com.example.busbooking.core.internal.booking.BookingStatus;
 import com.example.busbooking.platform.api.ErrorResponse;
 import com.example.busbooking.platform.api.ForbiddenOperationException;
 import com.example.busbooking.platform.api.PageQuery;
@@ -64,6 +65,7 @@ public class BookingController {
             description = "Confirming an already confirmed booking returns it unchanged.")
     @ApiResponse(responseCode = "409", description = "HOLD_EXPIRED: the hold lapsed before confirmation",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "200", description = "Confirmed booking", content = @Content(schema = @Schema(implementation = BookingResponse.class)))
     public BookingResponse confirm(@PathVariable Long bookingId, Authentication authentication) {
         return mapper.toResponse(bookingService.confirm(userId(authentication), isAdmin(authentication), bookingId));
     }
@@ -77,12 +79,15 @@ public class BookingController {
     }
 
     @GetMapping("/users/me/bookings")
-    public List<BookingHistoryResponse> history(Authentication authentication,
+    public ResponseEntity<List<BookingHistoryResponse>> history(Authentication authentication,
+                                                @RequestParam(required = false) BookingStatus status,
                                                 @RequestParam(defaultValue = "0") int page,
                                                 @RequestParam(defaultValue = "20") int size) {
         var pagination = new PageQuery(page, size);
-        return bookingService.history(userId(authentication), pagination.page(), pagination.size()).stream()
-                .map(mapper::toHistoryResponse).toList();
+        var result = bookingService.historyPage(userId(authentication), status,
+                pagination.page(), pagination.size());
+        return ResponseEntity.ok().headers(headers -> result.headers().forEach(headers::set))
+                .body(result.items().stream().map(mapper::toHistoryResponse).toList());
     }
 
     private Long userId(Authentication authentication) {

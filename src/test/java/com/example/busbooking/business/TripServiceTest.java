@@ -1,6 +1,5 @@
 package com.example.busbooking.business;
 
-import com.example.busbooking.core.api.read.TripSnapshot;
 import com.example.busbooking.core.api.read.TripStatus;
 import com.example.busbooking.core.internal.trip.Trip;
 import com.example.busbooking.core.internal.trip.TripQueryService;
@@ -46,16 +45,17 @@ class TripServiceTest {
         LocalDate departureDate = LocalDate.of(2026, 10, 25);
         when(tripRepository.searchBookable(List.of(1L, 3L), departureDate, now, 0, 20)).thenReturn(List.of(trip(10L)));
 
-        List<TripSnapshot> result = queries.searchBookable(List.of(1L, 3L), departureDate, 0, 20);
+        var result = queries.searchBookable(List.of(1L, 3L), departureDate, 0, 20);
 
-        assertThat(result).containsExactly(trip(10L).snapshot());
+        assertThat(result.items()).containsExactly(trip(10L).snapshot());
+        assertThat(result.totalElements()).isEqualTo(1);
     }
 
     @Test
     void searchBookable_withoutRouteFilterDelegatesNull() {
         when(tripRepository.searchBookable(null, null, now, 0, 20)).thenReturn(List.of());
 
-        assertThat(queries.searchBookable(null, null, 0, 20)).isEmpty();
+        assertThat(queries.searchBookable(null, null, 0, 20).items()).isEmpty();
 
         verify(tripRepository).searchBookable(null, null, now, 0, 20);
         verifyNoMoreInteractions(tripRepository);
