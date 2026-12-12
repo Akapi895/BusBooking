@@ -1,6 +1,6 @@
 package com.example.busbooking.integration;
 
-import com.example.busbooking.security.JwtService;
+import com.example.busbooking.identity.internal.security.JwtService;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

@@ -1,14 +1,25 @@
 package com.example.busbooking.business;
 
-import com.example.busbooking.business.command.SaveVehicleCommand;
-import com.example.busbooking.business.port.repository.OperatorRepository;
-import com.example.busbooking.business.port.repository.VehicleRepository;
-import com.example.busbooking.business.service.VehicleService;
-import com.example.busbooking.domain.enums.*;
-import com.example.busbooking.domain.exception.*;
-import com.example.busbooking.domain.model.*;
+import com.example.busbooking.platform.api.BusinessException;
+import com.example.busbooking.catalogue.internal.domain.DuplicateVehicleException;
+import com.example.busbooking.catalogue.internal.domain.InactiveOperatorException;
+import com.example.busbooking.catalogue.internal.domain.Operator;
+import com.example.busbooking.catalogue.internal.port.OperatorRepository;
+import com.example.busbooking.catalogue.internal.domain.OperatorStatus;
+import com.example.busbooking.catalogue.internal.domain.OperatorSummary;
+import com.example.busbooking.platform.api.ResourceNotFoundException;
+import com.example.busbooking.catalogue.internal.application.SaveVehicleCommand;
+import com.example.busbooking.catalogue.internal.domain.Vehicle;
+import com.example.busbooking.catalogue.internal.domain.VehicleIdentityLockedException;
+import com.example.busbooking.catalogue.internal.domain.VehicleInUseException;
+import com.example.busbooking.catalogue.internal.port.VehicleRepository;
+import com.example.busbooking.catalogue.internal.application.VehicleService;
+import com.example.busbooking.catalogue.internal.domain.VehicleStatus;
+import com.example.busbooking.catalogue.api.coordination.CatalogueUsageGuard;
 import org.junit.jupiter.api.BeforeEach;
+import com.example.busbooking.catalogue.api.coordination.CatalogueUsageGuard;
 import org.junit.jupiter.api.Test;
+import com.example.busbooking.catalogue.api.coordination.CatalogueUsageGuard;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -21,10 +32,12 @@ import static org.mockito.Mockito.*;
 class VehicleServiceTest {
     @Mock VehicleRepository vehicles;
     @Mock OperatorRepository operators;
+    @Mock CatalogueUsageGuard usage;
+    @Mock com.example.busbooking.audit.api.AuditRecorder audit;
     VehicleService service;
     LocalDateTime createdAt = LocalDateTime.of(2026, 10, 24, 10, 0);
 
-    @BeforeEach void setUp() { service = new VehicleService(vehicles, operators); }
+    @BeforeEach void setUp() { service = new VehicleService(vehicles, operators, usage, audit); }
 
     Operator operator(long id, OperatorStatus status) {
         return new Operator(id, "Operator " + id, "Address", "0901234567",
@@ -78,7 +91,7 @@ class VehicleServiceTest {
     @Test void referencedVehicleLocksOperatorPlateAndType() {
         when(vehicles.findByIdForUpdate(7L)).thenReturn(Optional.of(current(VehicleStatus.ACTIVE)));
         when(operators.findByIdForUpdate(2L)).thenReturn(Optional.of(operator(2L, OperatorStatus.ACTIVE)));
-        when(vehicles.hasAnyTrips(7L)).thenReturn(true);
+        when(usage.vehicleHasAnyTrips(7L)).thenReturn(true);
         assertThatThrownBy(() -> service.update(7L, command(2L, "51B", "Limousine", 40, VehicleStatus.ACTIVE)))
                 .isInstanceOf(VehicleIdentityLockedException.class);
         verify(vehicles, never()).save(any());
@@ -87,7 +100,7 @@ class VehicleServiceTest {
     @Test void operationalTripBlocksCapacityAndLeavingActive() {
         when(vehicles.findByIdForUpdate(7L)).thenReturn(Optional.of(current(VehicleStatus.ACTIVE)));
         when(operators.findByIdForUpdate(1L)).thenReturn(Optional.of(operator(1L, OperatorStatus.ACTIVE)));
-        when(vehicles.hasOperationalTrips(7L)).thenReturn(true);
+        when(usage.vehicleHasOperationalTrips(7L)).thenReturn(true);
         assertThatThrownBy(() -> service.update(7L,
                 command(1L, "51A123.45", "Giường nằm", 44, VehicleStatus.ACTIVE)))
                 .isInstanceOf(VehicleInUseException.class);

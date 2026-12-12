@@ -1,12 +1,19 @@
 package com.example.busbooking.business;
 
-import com.example.busbooking.business.command.SaveOperatorCommand;
-import com.example.busbooking.business.port.repository.OperatorRepository;
-import com.example.busbooking.business.service.OperatorService;
-import com.example.busbooking.domain.enums.OperatorStatus;
-import com.example.busbooking.domain.exception.*;
-import com.example.busbooking.domain.model.Operator;
+import com.example.busbooking.catalogue.internal.domain.DuplicateOperatorException;
+import com.example.busbooking.catalogue.internal.domain.InvalidOperatorInputException;
+import com.example.busbooking.catalogue.internal.domain.Operator;
+import com.example.busbooking.catalogue.internal.domain.OperatorInUseException;
+import com.example.busbooking.catalogue.internal.port.OperatorRepository;
+import com.example.busbooking.catalogue.internal.application.OperatorService;
+import com.example.busbooking.catalogue.internal.domain.OperatorStatus;
+import com.example.busbooking.platform.api.ResourceNotFoundException;
+import com.example.busbooking.catalogue.internal.application.SaveOperatorCommand;
+import com.example.busbooking.catalogue.api.coordination.CatalogueUsageGuard;
+import com.example.busbooking.catalogue.internal.port.VehicleRepository;
 import org.junit.jupiter.api.Test;
+import com.example.busbooking.catalogue.api.coordination.CatalogueUsageGuard;
+import com.example.busbooking.catalogue.internal.port.VehicleRepository;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -18,9 +25,12 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class OperatorServiceTest {
     @Mock OperatorRepository operators;
+    @Mock VehicleRepository vehicles;
+    @Mock CatalogueUsageGuard usage;
+    @Mock com.example.busbooking.audit.api.AuditRecorder audit;
 
     @Test void createNormalizesFieldsAndAlwaysUsesActiveStatus() {
-        OperatorService service = new OperatorService(operators);
+        OperatorService service = new OperatorService(operators, vehicles, usage, audit);
         when(operators.save(any())).thenAnswer(invocation -> {
             Operator value = invocation.getArgument(0);
             return new Operator(1L, value.name(), value.address(), value.phone(), value.email(),
@@ -38,7 +48,7 @@ class OperatorServiceTest {
     }
 
     @Test void createRejectsDuplicateNameOrEmail() {
-        OperatorService service = new OperatorService(operators);
+        OperatorService service = new OperatorService(operators, vehicles, usage, audit);
         when(operators.existsByName("Operator", null)).thenReturn(true);
         assertThatThrownBy(() -> service.create(command("Operator", OperatorStatus.ACTIVE)))
                 .isInstanceOf(DuplicateOperatorException.class);
@@ -46,10 +56,21 @@ class OperatorServiceTest {
     }
 
     @Test void deactivationIsBlockedWhenOperationalDependenciesExist() {
-        OperatorService service = new OperatorService(operators);
+        OperatorService service = new OperatorService(operators, vehicles, usage, audit);
         Operator current = current(OperatorStatus.ACTIVE);
         when(operators.findByIdForUpdate(7L)).thenReturn(Optional.of(current));
-        when(operators.hasOperationalDependencies(7L)).thenReturn(true);
+        when(operators.hasOperationalVehicles(7L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.update(7L, command("Operator", OperatorStatus.INACTIVE)))
+                .isInstanceOf(OperatorInUseException.class);
+        verify(operators, never()).save(any());
+    }
+
+    @Test void deactivationIsBlockedByOperationalTripsOfItsVehicles() {
+        OperatorService service = new OperatorService(operators, vehicles, usage, audit);
+        when(operators.findByIdForUpdate(7L)).thenReturn(Optional.of(current(OperatorStatus.ACTIVE)));
+        when(vehicles.idsOfOperator(7L)).thenReturn(java.util.List.of(3L, 4L));
+        when(usage.anyOperationalTrips(java.util.List.of(3L, 4L))).thenReturn(true);
 
         assertThatThrownBy(() -> service.update(7L, command("Operator", OperatorStatus.INACTIVE)))
                 .isInstanceOf(OperatorInUseException.class);
@@ -57,19 +78,20 @@ class OperatorServiceTest {
     }
 
     @Test void ordinaryUpdateDoesNotCheckOperationalDependencies() {
-        OperatorService service = new OperatorService(operators);
+        OperatorService service = new OperatorService(operators, vehicles, usage, audit);
         when(operators.findByIdForUpdate(7L)).thenReturn(Optional.of(current(OperatorStatus.ACTIVE)));
         when(operators.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
 
         service.update(7L, command("Renamed", OperatorStatus.ACTIVE));
 
-        verify(operators, never()).hasOperationalDependencies(anyLong());
+        verify(operators, never()).hasOperationalVehicles(anyLong());
+        verifyNoInteractions(vehicles, usage);
         verify(operators).save(argThat(value -> value.name().equals("Renamed")
                 && value.createdAt().equals(current(OperatorStatus.ACTIVE).createdAt())));
     }
 
     @Test void updateRejectsMissingOperatorAndMissingStatus() {
-        OperatorService service = new OperatorService(operators);
+        OperatorService service = new OperatorService(operators, vehicles, usage, audit);
         when(operators.findByIdForUpdate(99L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> service.update(99L, command("Operator", OperatorStatus.ACTIVE)))
                 .isInstanceOf(ResourceNotFoundException.class);
@@ -80,7 +102,7 @@ class OperatorServiceTest {
     }
 
     @Test void validationRejectsInvalidContactAndOversizedQuery() {
-        OperatorService service = new OperatorService(operators);
+        OperatorService service = new OperatorService(operators, vehicles, usage, audit);
         assertThatThrownBy(() -> service.create(new SaveOperatorCommand("Operator", "Address",
                 "+14155552671", "contact@example.com", null))).isInstanceOf(InvalidOperatorInputException.class);
         assertThatThrownBy(() -> service.create(new SaveOperatorCommand("Operator", "Address",
@@ -90,7 +112,7 @@ class OperatorServiceTest {
     }
 
     @Test void searchNormalizesBlankAndWhitespace() {
-        OperatorService service = new OperatorService(operators);
+        OperatorService service = new OperatorService(operators, vehicles, usage, audit);
         service.search("   ", OperatorStatus.ACTIVE);
         service.search("  nhà   xe ", null);
         verify(operators).search("", OperatorStatus.ACTIVE);

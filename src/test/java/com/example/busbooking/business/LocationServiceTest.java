@@ -1,12 +1,12 @@
 package com.example.busbooking.business;
 
-import com.example.busbooking.business.command.SaveLocationCommand;
-import com.example.busbooking.business.port.repository.LocationRepository;
-import com.example.busbooking.business.service.LocationService;
-import com.example.busbooking.domain.exception.BusinessException;
-import com.example.busbooking.domain.exception.DuplicateLocationException;
-import com.example.busbooking.domain.exception.ResourceNotFoundException;
-import com.example.busbooking.domain.model.Location;
+import com.example.busbooking.platform.api.BusinessException;
+import com.example.busbooking.catalogue.internal.domain.DuplicateLocationException;
+import com.example.busbooking.catalogue.internal.domain.Location;
+import com.example.busbooking.catalogue.internal.port.LocationRepository;
+import com.example.busbooking.catalogue.internal.application.LocationService;
+import com.example.busbooking.platform.api.ResourceNotFoundException;
+import com.example.busbooking.catalogue.internal.application.SaveLocationCommand;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;

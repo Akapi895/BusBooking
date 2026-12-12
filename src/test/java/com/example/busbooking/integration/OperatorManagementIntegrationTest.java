@@ -1,6 +1,6 @@
 package com.example.busbooking.integration;
 
-import com.example.busbooking.security.JwtService;
+import com.example.busbooking.identity.internal.security.JwtService;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -111,8 +111,8 @@ class OperatorManagementIntegrationTest {
         Long destination = insertLocation("Destination " + suffix);
         Long route = jdbc.queryForObject("INSERT INTO routes(origin_id,destination_id,estimated_duration_minutes,status) VALUES (?, ?, 60, 'ACTIVE') RETURNING id",
                 Long.class, origin, destination);
-        jdbc.update("INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,available_seats,status) VALUES (?, ?, now(), now() + interval '1 hour', 100000, 20, 'SCHEDULED')",
-                route, vehicle);
+        jdbc.update("INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,available_seats,seat_capacity,status) VALUES (?, ?, now(), now() + interval '1 hour', 100000, 20, (SELECT seat_capacity FROM vehicles WHERE id = ?), 'SCHEDULED')",
+                route, vehicle, vehicle);
         mvc.perform(put("/api/admin/operators/" + operator).header("Authorization", token(admin))
                         .contentType(APPLICATION_JSON).content(updateBody("Used " + suffix,
                                 "used." + suffix + "@example.com", "INACTIVE")))
