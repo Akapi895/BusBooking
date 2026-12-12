@@ -45,3 +45,21 @@ groups:
         annotations:
           summary: High PostgreSQL lock contention
           description: More than 5 PostgreSQL lock requests have been waiting for over 1 minute.
+
+      - alert: AuditDeliveryFailing
+        expr: sum(increase(audit_delivery_failures_total[5m])) > 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Audit events cannot reach the audit database
+          description: Staged audit events are kept and retried, but the audit sink has been failing for over 2 minutes.
+
+      - alert: AuditStagingBacklog
+        expr: max(audit_staging_backlog) > 1000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Audit staging backlog is growing
+          description: More than 1000 audit events have been waiting in audit_events for 10 minutes.

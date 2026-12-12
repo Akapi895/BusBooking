@@ -17,6 +17,15 @@ class AuditStaging {
         this.jdbc = jdbc;
     }
 
+    /** Stages an operations event about the audit pipeline itself; it ships like any other event once the sink is back. */
+    void stageOperationsEvent(String action, String outcome, int batchSize, Instant now) {
+        jdbc.update("""
+                INSERT INTO audit_events(event_id, occurred_at, action, outcome, subject_type, metadata, next_attempt_at)
+                VALUES (gen_random_uuid(), ?, ?, ?, 'audit_sink', ?, ?)
+                """, Timestamp.from(now), action, outcome, Json.object(java.util.Map.of("batch_size", String.valueOf(batchSize))),
+                Timestamp.from(now));
+    }
+
     void insert(StagedEvent event) {
         jdbc.update("""
                 INSERT INTO audit_events (event_id, occurred_at, action, outcome, actor_id, subject_type, subject_id,

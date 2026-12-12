@@ -95,7 +95,7 @@ class AuditTrailIntegrationTest {
         new TransactionTemplate(transactions).executeWithoutResult(tx -> audit.record(event()));
         var unavailable = new AuditDeliveryWorker(new AuditStaging(jdbc), events -> {
             throw new IllegalStateException("audit database down");
-        }, Clock.systemUTC());
+        }, Clock.systemUTC(), null);
         unavailable.ship();
         assertThat(staged()).isOne();
         assertThat(jdbc.queryForObject("""
@@ -103,6 +103,41 @@ class AuditTrailIntegrationTest {
                   FROM audit_events WHERE subject_id = ?
                 """, Boolean.class, subject)).isTrue();
         assertThat(shipped()).isZero();
+    }
+
+    @Test
+    void sinkOutageAndRecoveryAreThemselvesAuditedAndExported() {
+        var meters = new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
+        var down = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var received = new java.util.ArrayList<StagedEvent>();
+        var flaky = new AuditDeliveryWorker(new AuditStaging(jdbc), events -> {
+            if (down.get()) throw new IllegalStateException("audit database down");
+            received.addAll(events);
+        }, Clock.systemUTC(), meters);
+        try {
+            new TransactionTemplate(transactions).executeWithoutResult(tx -> audit.record(event()));
+            flaky.ship();
+            flaky.ship();
+            // One operations event per outage, however many attempts fail.
+            assertThat(operationsEvents("audit.delivery_failed")).isOne();
+            assertThat(meters.counter("audit.delivery.failures").count()).isGreaterThanOrEqualTo(2.0);
+            assertThat(meters.get("audit.staging.backlog").gauge().value()).isPositive();
+
+            down.set(false);
+            // Let the backoff elapse for the events this test staged (the DB clock may differ from the JVM's).
+            jdbc.update("UPDATE audit_events SET next_attempt_at = now() - interval '1 hour' WHERE subject_type = 'audit_sink' OR subject_id = ?",
+                    subject);
+            flaky.ship();
+            assertThat(received).anyMatch(e -> e.action().equals("audit.delivery_failed") && e.outcome().equals("FAILED"));
+            assertThat(operationsEvents("audit.delivery_recovered")).isOne();
+        } finally {
+            jdbc.update("DELETE FROM audit_events WHERE subject_type = 'audit_sink'");
+        }
+    }
+
+    private long operationsEvents(String action) {
+        return jdbc.queryForObject("SELECT count(*) FROM audit_events WHERE subject_type = 'audit_sink' AND action = ?",
+                Long.class, action);
     }
 
     @Test

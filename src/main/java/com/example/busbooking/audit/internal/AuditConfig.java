@@ -6,6 +6,8 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.flywaydb.core.Flyway;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Value;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -57,8 +59,9 @@ class AuditConfig implements DisposableBean {
     }
 
     @Bean
-    AuditDeliveryWorker auditDeliveryWorker(JdbcTemplate jdbc, Clock clock) {
-        return new AuditDeliveryWorker(new AuditStaging(jdbc), new PostgresAuditSink(new JdbcTemplate(auditDatabase)), clock);
+    AuditDeliveryWorker auditDeliveryWorker(JdbcTemplate jdbc, Clock clock, ObjectProvider<MeterRegistry> meters) {
+        return new AuditDeliveryWorker(new AuditStaging(jdbc), new PostgresAuditSink(new JdbcTemplate(auditDatabase)), clock,
+                meters.getIfAvailable());
     }
 
     @Override
