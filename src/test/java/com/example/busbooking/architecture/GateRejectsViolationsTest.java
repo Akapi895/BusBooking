@@ -1,5 +1,7 @@
 package com.example.busbooking.architecture;
 
+import com.example.busbooking.architecture.commands.CommandsApplication;
+import com.example.busbooking.architecture.cycle.CycleApplication;
 import com.example.busbooking.architecture.violation.ViolatingApplication;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,29 @@ class GateRejectsViolationsTest {
         assertThatThrownBy(modules::verify)
                 .hasMessageContaining("Module 'shipping' depends on module 'billing'")
                 .hasMessageContaining("billing.internal.Invoice");
+    }
+
+    @Test
+    void modulithRejectsAReadOnlyModuleUsingCommands() {
+        // Mirrors discovery -> core::commands: search may only use inventory::read.
+        var modules = ApplicationModules.of(CommandsApplication.class, location -> true);
+        assertThatThrownBy(modules::verify)
+                .hasMessageContaining("Module 'search' depends on")
+                .hasMessageContaining("inventory.api.commands.Reserve");
+    }
+
+    @Test
+    void modulithRejectsACycleEvenWhenEachEdgeIsAllowed() {
+        var modules = ApplicationModules.of(CycleApplication.class, location -> true);
+        assertThatThrownBy(modules::verify).hasMessageContaining("Cycle detected");
+    }
+
+    @Test
+    void rootRuleCatchesBusinessCodeInTheRootPackage() {
+        var classes = new ClassFileImporter().importPackages("com.example.busbooking.architecture.violation");
+        assertThatThrownBy(() -> ArchitectureRulesTest
+                .rootHoldsOnly("com.example.busbooking.architecture.violation", "ViolatingApplication").check(classes))
+                .hasMessageContaining("violation.Pricing");
     }
 
     @Test

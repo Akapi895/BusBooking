@@ -46,6 +46,18 @@ class ArchitectureRulesTest {
                 .check(MAIN);
     }
 
+    /** The root package is bootstrap only: business code belongs to a module (spec §6.6). */
+    static com.tngtech.archunit.lang.ArchRule rootHoldsOnly(String root, String bootstrapClass) {
+        return classes().that().resideInAPackage(root)
+                .should().haveNameMatching(Pattern.quote(root + "." + bootstrapClass) + "(\\$.*)?")
+                .as("the root package " + root + " holds only " + bootstrapClass);
+    }
+
+    @Test
+    void rootPackageHoldsOnlyTheApplicationClass() {
+        rootHoldsOnly(ROOT, "BusBookingApplication").check(MAIN);
+    }
+
     @Test
     void platformDependsOnNoBusinessModule() {
         noClasses().that().resideInAPackage(ROOT + ".platform..")
@@ -87,7 +99,7 @@ class ArchitectureRulesTest {
             Map.entry("users", "identity"), Map.entry("roles", "identity"), Map.entry("email_verifications", "identity"),
             Map.entry("password_resets", "identity"), Map.entry("refresh_tokens", "identity"),
             Map.entry("notification_jobs", "notification"),
-            Map.entry("audit_events", "audit"), Map.entry("audit_log", "audit"));
+            Map.entry("audit_delivery_state", "audit"), Map.entry("audit_events", "audit"), Map.entry("audit_log", "audit"));
 
     static List<String> sqlOwnershipViolations(Path sources) throws IOException {
         var violations = new ArrayList<String>();
