@@ -49,6 +49,6 @@ class CurrentUserLoaderTest {
     }
 
     private UserRepository.Principal principal(RoleName role) {
-        return new UserRepository.Principal(42L, "hoang@example.com", role, 0);
+        return new UserRepository.Principal(42L, "hoang@example.com", role, 0, false);
     }
 }

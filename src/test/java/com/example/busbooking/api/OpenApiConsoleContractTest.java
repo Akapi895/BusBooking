@@ -24,9 +24,13 @@ class OpenApiConsoleContractTest {
         assertThat(body).doesNotContain("SUPER_ADMIN");
         var api=json.readTree(body); var paths=api.get("paths");
         assertThat(paths.has("/api/admin/users/{userId}/role")).isFalse();
+        assertThat(paths.has("/api/auth/2fa/disable")).isFalse();
+        assertThat(paths.get("/api/auth/2fa").has("get")).isTrue();
+        assertThat(paths.get("/api/auth/2fa/setup").get("post").get("requestBody").get("required").asBoolean())
+                .isTrue();
         int operations=0;
         for (var path:paths) for (var method:Set.of("get","post","put","delete","patch")) if(path.has(method)) operations++;
-        assertThat(operations).isEqualTo(43);
+        assertThat(operations).isEqualTo(42);
         for (String resource:Set.of("locations","operators","routes","vehicles")) {
             assertThat(paths.get("/api/admin/"+resource).get("post").get("responses").has("201")).isTrue();
         }

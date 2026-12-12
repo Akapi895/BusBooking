@@ -248,7 +248,10 @@ class Acceptance:
                 self.request(method, path, "USER", {} if method != "GET" else None, 403)
         self.request("GET", "/api/auth/2fa", "USER", expected=403)
         self.request("GET", "/api/auth/2fa", "ADMIN", expected=200)
-        _, setup = self.request("POST", "/api/auth/2fa/setup", "ADMIN", expected=200)
+        enrollment_user = self.fx.new_user(role="ADMIN")["id"]
+        self.request("GET", "/api/admin/locations", enrollment_user, expected=403)
+        _, setup = self.request("POST", "/api/auth/2fa/setup", enrollment_user,
+                                {"currentPassword": self.fx.password}, 200)
         import base64, hashlib, hmac, struct
         key = base64.b32decode(setup["secret"] + "=" * (-len(setup["secret"]) % 8))
         step = int(time.time()) // 30
@@ -256,18 +259,31 @@ class Acceptance:
             digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
             offset = digest[-1] & 15
             return f"{(struct.unpack('>I', digest[offset:offset + 4])[0] & 0x7fffffff) % 1000000:06d}"
-        self.request("POST", "/api/auth/2fa/enable", "ADMIN", {"code": totp(step)}, 204)
-        self.request("POST", "/api/auth/2fa/disable", "ADMIN", {"currentPassword": self.fx.password, "code": totp(step + 1)}, 204)
+        self.request("POST", "/api/auth/2fa/enable", enrollment_user, {"code": totp(step)}, 204)
+        self.request("GET", "/api/auth/2fa", enrollment_user, expected=401)
+        _, status = self.request("GET", "/api/auth/2fa", enrollment_user, expected=200,
+                                 raw_token=jwt(enrollment_user, self.rt.secret, token_version=1))
+        assert status == {"enabled": True, "setupPending": False}
         uid = self.fx.data["users"][1]
         unchanged_token = self.token(uid)
-        # ADMIN is granted outside the application; an existing token must see the role change at once.
-        for role, expected in (("ADMIN", 200), ("USER", 403)):
-            with self.rt.connect() as conn:
-                conn.execute("UPDATE users SET role_id=(SELECT id FROM roles WHERE name=%s) WHERE id=%s", (role, uid))
-            self.request("GET", "/api/admin/locations", uid, expected=expected, raw_token=unchanged_token)
+        # A role alone does not authorize an administrator who has not enrolled.
+        with self.rt.connect() as conn:
+            conn.execute("UPDATE users SET role_id=(SELECT id FROM roles WHERE name='ADMIN') WHERE id=%s", (uid,))
+        self.request("GET", "/api/admin/locations", uid, expected=403, raw_token=unchanged_token)
+        with self.rt.connect() as conn:
+            conn.execute("UPDATE users SET totp_enabled=true, totp_secret_encrypted=%s WHERE id=%s", (b"fixture", uid))
+        self.request("GET", "/api/admin/locations", uid, expected=401, raw_token=unchanged_token)
+        enrolled_token = jwt(uid, self.rt.secret, token_version=1)
+        self.request("GET", "/api/admin/locations", uid, expected=200, raw_token=enrolled_token)
+        with self.rt.connect() as conn:
+            conn.execute("UPDATE users SET role_id=(SELECT id FROM roles WHERE name='USER'), "
+                         "totp_enabled=false, totp_secret_encrypted=NULL WHERE id=%s", (uid,))
+        self.request("GET", "/api/admin/locations", uid, expected=401, raw_token=enrolled_token)
+        user_token = jwt(uid, self.rt.secret, token_version=2)
+        self.request("GET", "/api/admin/locations", uid, expected=403, raw_token=user_token)
         with self.rt.connect() as conn:
             conn.execute("UPDATE users SET status='INACTIVE' WHERE id=%s", (uid,))
-        self.request("GET", "/api/auth/me", uid, expected=401, raw_token=unchanged_token)
+        self.request("GET", "/api/auth/me", uid, expected=401, raw_token=user_token)
         return {"database_role_reload": True, "ownership_and_roles": True}
 
     def rate_limit(self):

@@ -17,8 +17,9 @@ public class AuthDtoMapper {
     public UserResponse user(AuthenticatedUser user) {
         return new UserResponse(user.id(), user.fullName(), user.email(), user.phone(), user.role(), user.emailVerified());
     }
-    public CurrentUserResponse currentUser(AuthenticatedUser user) {
-        return new CurrentUserResponse(user.id(), user.fullName(), user.email(), user.phone(), user.role(), user.emailVerified());
+    public CurrentUserResponse currentUser(AuthenticatedUser user, boolean twoFactorEnabled) {
+        return new CurrentUserResponse(user.id(), user.fullName(), user.email(), user.phone(), user.role(), user.emailVerified(),
+                twoFactorEnabled);
     }
     public LoginResponse login(LoginResult result) {
         return new LoginResponse(result.token().value(), "Bearer", result.token().expiresInSeconds(),

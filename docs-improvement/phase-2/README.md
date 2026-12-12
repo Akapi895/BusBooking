@@ -42,7 +42,6 @@ Tài liệu gốc tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../doc
 
 | Nhóm | Việc | Ghi chú |
 |---|---|---|
-| Bảo mật | Bắt buộc 2FA trước khi gọi API quản trị; không cho `ADMIN` tự tắt 2FA, chỉ cho thiết lập, thay thiết bị, khôi phục | Hiện `ADMIN` chưa bật TOTP vẫn gọi được API quản trị |
 | Bảo mật | Giới hạn số phiên (USER 5, ADMIN 2); đăng xuất chỉ phiên hiện tại, thêm "đăng xuất mọi nơi" | Hiện đăng xuất thu hồi mọi phiên, đúng yêu cầu gốc |
 | Bảo mật | Ghi audit cho request bị giới hạn tần suất theo IP (`429`) | Hiện chỉ giới hạn theo tài khoản mới được ghi |
 | Audit | API tra cứu cho người kiểm toán; job dọn bản ghi quá 90 ngày; metric độ trễ từ staging sang DB audit; audit cho thao tác tạo mới danh mục | |
@@ -52,7 +51,6 @@ Tài liệu gốc tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../doc
 | Hiệu năng | Giới hạn đặt vé toàn cụm cho chuyến nóng | `BookingAdmission` hiện tính theo từng instance; thêm instance làm p95 chuyến nóng tăng |
 | Hiệu năng | Chạy lại acceptance suite và soak trên bản module | Số đo sau tái cấu trúc mới có tìm chuyến và bão đăng nhập |
 | Vận hành | Bầu leader cho các job lặp | Hiện mọi instance đều chạy job, an toàn nhờ khóa dòng, `SKIP LOCKED` và lease |
-| Vận hành | Ghi nhận thao tác cấp/thu quyền `ADMIN` bằng SQL | Không đi qua ứng dụng nên không có trong audit |
 | Kiến trúc | Cân nhắc event publication registry của Spring Modulith so với hàng đợi hiện có | Không chạy song song hai cơ chế cho cùng một việc |
 
 ## Tham khảo

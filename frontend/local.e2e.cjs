@@ -1,7 +1,7 @@
 // Writes test records. Explicitly opt in ONLY against an isolated, disposable local database.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { randomUUID } = require('node:crypto');
+const { createHmac, randomUUID } = require('node:crypto');
 let chromium;
 try { ({chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright')); } catch { /* Optional test dependency. */ }
 const enabled=process.env.BB_E2E_DISPOSABLE==='1'&&process.env.BB_E2E_URL&&process.env.BB_E2E_ADMIN_EMAIL&&process.env.BB_E2E_ADMIN_PASSWORD;
@@ -29,14 +29,57 @@ test('local backend E2E: ADMIN CRUD, USER holds/reload/cancel, trip cancellation
   const adminEmail=process.env.BB_E2E_ADMIN_EMAIL,adminPassword=process.env.BB_E2E_ADMIN_PASSWORD;
   const probe=await request('/auth/login',{email:adminEmail,password:adminPassword});
   if(probe.status===403&&probe.body.error==='EMAIL_NOT_VERIFIED')assert.equal((await request('/auth/verify-email',{email:adminEmail,code:await otp(adminEmail)})).status,204);
-  else assert.equal(probe.status,200);
+  else if (probe.body?.error === 'TOTP_REQUIRED') {
+    assert.ok(process.env.BB_E2E_ADMIN_TOTP_SECRET, 'Set BB_E2E_ADMIN_TOTP_SECRET or use a fresh disposable admin');
+  } else assert.equal(probe.status,200);
+  let adminSecret = process.env.BB_E2E_ADMIN_TOTP_SECRET;
+  let lastCounter = -1;
+
+  function authenticatorCode() {
+    // Match the server's six-digit RFC 6238 codes from the disposable account's setup key.
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    const bits = Array.from(adminSecret, ch => alphabet.indexOf(ch).toString(2).padStart(5, '0')).join('');
+    const key = Buffer.from((bits.match(/.{8}/g) || []).map(byte => parseInt(byte, 2)));
+    lastCounter = Math.max(lastCounter + 1, Math.floor(Date.now() / 30000));
+    const input = Buffer.alloc(8);
+    input.writeBigUInt64BE(BigInt(lastCounter));
+    const hash = createHmac('sha1', key).update(input).digest();
+    return String((hash.readUInt32BE(hash.at(-1) & 15) & 0x7fffffff) % 1000000).padStart(6, '0');
+  }
   const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
-  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text());});page.on('dialog',d=>d.accept());
+  page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if (m.type() === 'error' && !(m.location().url.endsWith('/api/auth/login') &&
+        m.text().includes('403 (Forbidden)'))) errors.push(m.text());});page.on('dialog',d=>d.accept());
   await page.route('https://fonts.googleapis.com/**',r=>r.fulfill({status:200,body:''}));await page.route('https://fonts.gstatic.com/**',r=>r.fulfill({status:200,body:''}));
-  async function login(email,password){await page.goto(new URL('/?login=1',base).href);await page.locator('#login-email').fill(email);await page.locator('#login-form [name="password"]').fill(password);await page.locator('#login-form button.primary').click();}
+  async function login(email,password) {
+    await page.goto(new URL('/?login=1',base).href);
+    await page.locator('#login-email').fill(email);
+    await page.locator('#login-form [name="password"]').fill(password);
+    await page.locator('#login-form button.primary').click();
+    if (email === adminEmail && adminSecret) {
+      const code = authenticatorCode();
+      const wait = (lastCounter - 1) * 30000 - Date.now();
+      if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+      await page.locator('#totp-code').fill(code);
+      await page.locator('#totp-form button.primary').click();
+    }
+  }
   await page.goto(new URL('/admin',base).href);await page.waitForURL('**/?login=1');
-  await login(adminEmail,adminPassword);await page.waitForURL('**/admin.html');await page.locator('#overview-cards .admin-card').first().waitFor();
+  await login(adminEmail,adminPassword);
+  await page.waitForURL('**/admin.html');
+  if (!adminSecret) {
+    await page.locator('#admin-account').waitFor({state:'visible'});
+    await page.locator('#totp-setup-form [name="currentPassword"]').fill(adminPassword);
+    await page.locator('#totp-setup').click();
+    await page.locator('#totp-secret').waitFor({state:'visible'});
+    adminSecret = await page.locator('#totp-secret-value').inputValue();
+    await page.locator('#totp-enable-form [name="code"]').fill(authenticatorCode());
+    await page.locator('#totp-enable-form button.primary').click();
+    await page.waitForURL('**/?login=1&totp=enabled');
+    await login(adminEmail,adminPassword);
+    await page.waitForURL('**/admin.html');
+  }
+  await page.locator('#overview-cards .admin-card').first().waitFor();
   const adminToken=await page.evaluate(()=>sessionStorage.getItem('token'));
   const suffix=randomUUID().replaceAll('-','').slice(0,10).toUpperCase();
   async function create(resource,values){

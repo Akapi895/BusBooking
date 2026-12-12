@@ -100,8 +100,7 @@ public class SecurityConfig {
                             "/api/auth/forgot-password", "/api/auth/reset-password").permitAll();
                     access.requestMatchers(HttpMethod.GET, "/api/auth/csrf").permitAll();
                     access.requestMatchers(HttpMethod.GET, "/api/auth/me").hasAnyRole("USER", "ADMIN");
-                    access.requestMatchers(HttpMethod.POST, "/api/auth/2fa/setup", "/api/auth/2fa/enable",
-                            "/api/auth/2fa/disable").hasRole("ADMIN");
+                    access.requestMatchers(HttpMethod.POST, "/api/auth/2fa/setup", "/api/auth/2fa/enable").hasRole("ADMIN");
                     access.requestMatchers(HttpMethod.GET, "/api/auth/2fa").hasRole("ADMIN");
                     access.requestMatchers(HttpMethod.GET, "/api/trips", "/api/trips/{id}").permitAll();
                     access.requestMatchers(HttpMethod.GET, "/api/locations").permitAll();
@@ -110,10 +109,13 @@ public class SecurityConfig {
                     access.requestMatchers(HttpMethod.PUT, "/api/users/me/password").hasAnyRole("USER", "ADMIN");
                     access.requestMatchers(HttpMethod.GET, "/api/users/me/bookings").hasRole("USER");
                     access.requestMatchers(HttpMethod.POST, "/api/bookings").hasRole("USER");
-                    access.requestMatchers(HttpMethod.POST, "/api/bookings/{id}/confirm").hasAnyRole("USER", "ADMIN");
-                    access.requestMatchers(HttpMethod.GET, "/api/bookings/{id}").hasAnyRole("USER", "ADMIN");
-                    access.requestMatchers(HttpMethod.DELETE, "/api/bookings/{id}").hasAnyRole("USER", "ADMIN");
-                    access.requestMatchers("/api/admin/**").hasRole("ADMIN");
+                    access.requestMatchers(HttpMethod.POST, "/api/bookings/{id}/confirm")
+                            .hasAnyAuthority("ROLE_USER", AuthenticatedPrincipal.ADMIN_WITH_2FA);
+                    access.requestMatchers(HttpMethod.GET, "/api/bookings/{id}")
+                            .hasAnyAuthority("ROLE_USER", AuthenticatedPrincipal.ADMIN_WITH_2FA);
+                    access.requestMatchers(HttpMethod.DELETE, "/api/bookings/{id}")
+                            .hasAnyAuthority("ROLE_USER", AuthenticatedPrincipal.ADMIN_WITH_2FA);
+                    access.requestMatchers("/api/admin/**").hasAuthority(AuthenticatedPrincipal.ADMIN_WITH_2FA);
                     if (docsEnabled) {
                         access.requestMatchers(HttpMethod.GET, "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs", "/v3/api-docs/**").permitAll();
                     }

@@ -141,7 +141,7 @@ Artifact chính:
 
 Latency dùng cohort request **bắt đầu** trong measure, gồm cả completion trong drain và timeout. RPS completed tính completion trong cửa sổ; pending/cross-boundary không bị lẳng lặng xóa. Trial bị abort/incomplete không có RPS so sánh trong biểu đồ. Không lấy trung bình các p95 worker.
 
-Exit code **0** chỉ khi đủ inventory chức năng, architecture/42 endpoint, các workload được xác nhận, recovery và spike/soak đạt, profile acceptance đầy đủ. Exit **2** là FAIL/UNKNOWN/incomplete; artifact vẫn được xuất. Bất kỳ kết quả giảm scope, hết budget, thiếu case, skipped fault, thiếu confirmation đều không được báo full PASS.
+Exit code **0** chỉ khi đủ inventory chức năng, architecture/41 endpoint, các workload được xác nhận, recovery và spike/soak đạt, profile acceptance đầy đủ. Exit **2** là FAIL/UNKNOWN/incomplete; artifact vẫn được xuất. Bất kỳ kết quả giảm scope, hết budget, thiếu case, skipped fault, thiếu confirmation đều không được báo full PASS.
 
 Suite tạo ZIP checkpoint sau nhóm chức năng và sau mỗi workload. Nếu bị ngắt, có thể xuất lại mọi artifact đã có mà không khởi động dịch vụ:
 
@@ -174,4 +174,4 @@ Notebook tạo venv riêng không dùng ensurepip, chạy unit checks trước k
 
 ## Current V30 contract note (11/12/2026)
 
-Runtime roles chỉ ADMIN/USER. Fixtures không tạo legacy privileged principal. Không có role-granting API; denial checks được giữ, role-reload tests dùng operator-side SQL fixture. Inventory gồm 42 operations, có refresh và TOTP status/setup/enable/disable. Registration dùng 202; unverified correct-password login dùng 403; login rate limit có IP và account quota. Historical results/phase1 artifacts giữ nguyên. Full adaptive acceptance chưa được tuyên bố chạy lại sau V30; xem `docs-improvement/phase-2/admin-console-verification.md`.
+Runtime roles chỉ ADMIN/USER. Fixtures không tạo legacy privileged principal. Không có role-granting API; denial checks được giữ, role-reload tests dùng operator-side SQL fixture. Inventory gồm 41 operations, có refresh và TOTP status/setup/enable. Registration dùng 202; unverified correct-password login dùng 403; login rate limit có IP và account quota. Historical results/phase1 artifacts giữ nguyên. Full adaptive acceptance chưa được tuyên bố chạy lại sau V30; xem `docs-improvement/phase-2/admin-console-verification.md`.

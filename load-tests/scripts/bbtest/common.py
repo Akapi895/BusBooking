@@ -52,12 +52,14 @@ def read_journal(path):
     return records, invalid
 
 
-def jwt(user_id, secret, issuer="busbooking", ttl=86400, now=None):
+def jwt(user_id, secret, issuer="busbooking", ttl=86400, now=None, token_version=0):
     now = int(time.time() if now is None else now)
     def encode(value):
         return base64.urlsafe_b64encode(json.dumps(value, separators=(",", ":")).encode()).rstrip(b"=")
-    parts = [encode({"alg": "HS256", "typ": "JWT"}), encode(
-        {"sub": str(user_id), "iss": issuer, "iat": now, "exp": now + ttl})]
+    claims = {"sub": str(user_id), "iss": issuer, "iat": now, "exp": now + ttl}
+    if token_version:
+        claims["ver"] = token_version
+    parts = [encode({"alg": "HS256", "typ": "JWT"}), encode(claims)]
     signature = hmac.new(base64.b64decode(secret), b".".join(parts), hashlib.sha256).digest()
     return b".".join(parts + [base64.urlsafe_b64encode(signature).rstrip(b"=")]).decode()
 

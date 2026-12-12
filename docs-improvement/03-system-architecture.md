@@ -236,7 +236,7 @@ Quy tắc chung:
 - **Quy tắc truy cập:** `SecurityConfig` khai báo quy tắc theo method và path. Quyền sở hữu booking được kiểm tra trong `BookingService`.
 - **Access token:** JWT HS256, 15 phút, mang claim `ver`. `CurrentUserLoader` từ chối token khi `ver` khác `users.token_version`. Đăng xuất, đổi mật khẩu và đặt lại mật khẩu tăng `token_version`, nên mọi token cũ bị thu hồi ngay.
 - **Refresh token:** chuỗi ngẫu nhiên 7 ngày, lưu dạng SHA-256 trong `refresh_tokens`, gửi qua cookie HttpOnly. Mỗi lần làm mới, token được xoay vòng. Dùng lại một token đã xoay thì mọi phiên của tài khoản bị thu hồi.
-- **TOTP (RFC 6238) cho ADMIN:** secret mã hóa AES-GCM, mỗi bước 30 giây chỉ dùng được một lần.
+- **TOTP (RFC 6238) cho ADMIN:** API quản trị yêu cầu 2FA đã xác nhận. Thiết lập và thay thiết bị thu hồi phiên cũ. Khôi phục qua script vận hành có audit. Secret mã hóa AES-GCM, mỗi bước 30 giây chỉ dùng được một lần.
 - **Mật khẩu và OTP:** `BCryptPasswordHasher` băm mật khẩu; `HmacVerificationCodeProvider` lưu OTP dưới dạng HMAC digest.
 - **Giới hạn tần suất:**
   - `AuthRateLimitFilter` giới hạn theo IP cho register, login, verify-email, resend-verification, forgot-password và reset-password.
@@ -267,7 +267,7 @@ flowchart TD
 
 - **Truy cập:** PostgreSQL qua Spring Data JPA và `JdbcTemplate`.
 - **Migration:**
-  - Flyway quản lý schema chính qua `db/migration` V1–V34.
+  - Flyway quản lý schema chính qua `db/migration` V1–V35.
   - DB audit có migration riêng `db/audit`, với bảng lịch sử `flyway_audit_history`.
   - `db/catalogue/R__demo_catalogue.sql` nạp dữ liệu danh mục và chuyến demo.
   - `db/seed/R__dev_seed_data.sql` nạp tài khoản demo, chỉ ở profile `dev`.

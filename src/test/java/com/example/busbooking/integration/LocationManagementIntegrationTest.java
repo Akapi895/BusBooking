@@ -130,12 +130,14 @@ class LocationManagementIntegrationTest {
         }
     }
 
+    // The test signs tokens directly, as if these administrators already completed 2FA.
     private Long insertUser(String role, String prefix) {
         return jdbc.queryForObject("""
-                INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified)
+                INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified,totp_enabled,totp_secret_encrypted)
                 VALUES ('Test', ?, 'test-hash', '0901234567',
-                        (SELECT id FROM roles WHERE name = ?), 'ACTIVE', true) RETURNING id
-                """, Long.class, prefix + suffix + "@location-test.test", role);
+                        (SELECT id FROM roles WHERE name = ?), 'ACTIVE', true, ?, ?) RETURNING id
+                """, Long.class, prefix + suffix + "@location-test.test", role, role.equals("ADMIN"),
+                role.equals("ADMIN") ? new byte[]{1} : null);
     }
 
     private Long insertLocation(String name) {

@@ -13,6 +13,6 @@ public final class CurrentUserLoader {
         if (userId == null || userId <= 0) { throw new JwtAuthenticationException(); }
         var user = users.findActiveVerifiedPrincipal(userId).orElseThrow(JwtAuthenticationException::new);
         if (user.tokenVersion() != tokenVersion) { throw new JwtAuthenticationException(); }
-        return new AuthenticatedPrincipal(user.id(), user.email(), user.role());
+        return new AuthenticatedPrincipal(user.id(), user.email(), user.role(), user.tokenVersion(), user.twoFactorEnabled());
     }
 }

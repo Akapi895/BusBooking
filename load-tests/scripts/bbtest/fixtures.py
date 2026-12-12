@@ -21,9 +21,11 @@ class Fixtures:
             principals = {}
             for role in ("ADMIN", "USER"):
                 email = role.lower() + "@acceptance.example"
-                uid = conn.execute("INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified) "
-                    "VALUES(%s,%s,%s,'0901234567',%s,'ACTIVE',true) RETURNING id",
-                    ("Acceptance " + role, email, password_hash, roles[role])).fetchone()[0]
+                uid = conn.execute("INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified,totp_enabled,totp_secret_encrypted) "
+                    "VALUES(%s,%s,%s,'0901234567',%s,'ACTIVE',true,%s,%s) RETURNING id",
+                    # These load fixtures sign JWTs directly. Enrollment is exercised by integration tests.
+                    ("Acceptance " + role, email, password_hash, roles[role], role == "ADMIN",
+                     b"fixture" if role == "ADMIN" else None)).fetchone()[0]
                 principals[role] = {"id": uid, "email": email}
             users = [r[0] for r in conn.execute("INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified) "
                 "SELECT 'Load User '||g,'load-'||g||'@acceptance.example',%s,'0901234567',%s,'ACTIVE',true "

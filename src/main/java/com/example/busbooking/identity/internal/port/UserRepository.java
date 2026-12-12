@@ -5,7 +5,7 @@ import com.example.busbooking.identity.internal.domain.User;
 import java.util.Optional;
 
 public interface UserRepository {
-    record Principal(long id, String email, RoleName role, int tokenVersion) {}
+    record Principal(long id, String email, RoleName role, int tokenVersion, boolean twoFactorEnabled) {}
 
     Optional<Principal> findActiveVerifiedPrincipal(Long id);
     Optional<User> findById(Long id);

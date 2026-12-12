@@ -73,6 +73,36 @@ class FlywayUpgradeIntegrationTest {
     }
 
     @Test
+    void v35RevokesLegacyAdminSessionsAndPreservesTheActiveFactor() throws SQLException {
+        withNewDatabase(source -> {
+            Flyway.configure().dataSource(source).target("34").load().migrate();
+            var sql = new JdbcTemplate(source);
+            long admin = sql.queryForObject("""
+                    INSERT INTO users (full_name,email,password,phone,role_id,status,email_verified,
+                                       token_version,totp_enabled,totp_secret_encrypted,totp_last_step)
+                    VALUES ('Migration Admin','mfa-upgrade@example.test','fixture','0901234567',
+                            (SELECT id FROM roles WHERE name = 'ADMIN'),'ACTIVE',TRUE,7,TRUE,decode('0102','hex'),21)
+                    RETURNING id
+                    """, Long.class);
+            sql.update("""
+                    INSERT INTO refresh_tokens (token_hash,user_id,token_version,created_at,expires_at)
+                    VALUES ('fixture-hash',?,7,now(),now()+interval '1 day')
+                    """, admin);
+
+            Flyway.configure().dataSource(source).load().migrate();
+
+            assertThat(sql.queryForObject("SELECT token_version FROM users WHERE id = ?", Integer.class, admin))
+                    .isEqualTo(8);
+            assertThat(sql.queryForObject("""
+                    SELECT totp_enabled AND totp_last_step = 21 AND totp_secret_encrypted = decode('0102','hex')
+                    FROM users WHERE id = ?
+                    """, Boolean.class, admin)).isTrue();
+            assertThat(sql.queryForObject("SELECT count(*) FROM refresh_tokens WHERE user_id = ?", Long.class, admin))
+                    .isZero();
+        });
+    }
+
+    @Test
     void installsAndValidatesEveryMigrationOnAnEmptyDatabase() throws SQLException {
         withNewDatabase(source -> {
             Flyway flyway = Flyway.configure().dataSource(source).load();

@@ -15,7 +15,8 @@ public interface SpringDataUserRepository extends JpaRepository<UserEntity, Long
     java.util.List<UserEmail> findEmailsByIdIn(@org.springframework.data.repository.query.Param("ids") java.util.Collection<Long> ids);
 
     @Query("""
-        SELECT new com.example.busbooking.identity.internal.port.UserRepository$Principal(u.id, u.email, r.name, u.tokenVersion)
+        SELECT new com.example.busbooking.identity.internal.port.UserRepository$Principal(u.id, u.email, r.name, u.tokenVersion,
+               CASE WHEN u.totpEnabled = true AND u.totpSecretEncrypted IS NOT NULL THEN true ELSE false END)
           FROM UserEntity u JOIN u.role r
          WHERE u.id = :id AND u.status = com.example.busbooking.identity.internal.domain.UserStatus.ACTIVE
            AND u.emailVerified = true

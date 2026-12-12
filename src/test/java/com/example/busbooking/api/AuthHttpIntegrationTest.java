@@ -301,6 +301,13 @@ class AuthHttpIntegrationTest {
         mvc.perform(post("/api/trips").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
         mvc.perform(get("/api/not-configured").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
         jdbc.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'ADMIN') WHERE email = ?", EMAIL);
+        mvc.perform(get("/api/admin/phase3-check").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+        // Simulate a confirmed factor for this HTTP routing test. Enrollment is tested separately.
+        jdbc.update("UPDATE users SET totp_enabled = TRUE, totp_secret_encrypted = ? WHERE email = ?",
+                new byte[]{1}, EMAIL);
+        mvc.perform(get("/api/admin/phase3-check").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+        token = jwt.issue(jwt.verify(token).userId(), 1).value();
         mvc.perform(get("/api/admin/phase3-check").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
         mvc.perform(get("/api/admin/post-only").header("Authorization", "Bearer " + token))
                 .andExpect(status().isMethodNotAllowed()).andExpect(jsonPath("$.error").value("METHOD_NOT_ALLOWED"));

@@ -930,7 +930,11 @@ document.querySelectorAll('.demo-note').forEach((el) => (el.hidden = !isLocalDem
 loadLocations();
 refreshUser().then(() => {
   if (me?.role !== 'ADMIN') {
-    if (window.location.search?.includes('login=1')) showAuth('login');
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('login') === '1') showAuth('login', {
+      notice: params.get('totp') === 'enabled'
+        ? 'Đã xác nhận 2FA. Hãy đăng nhập lại bằng mã mới từ ứng dụng xác thực.' : undefined,
+    });
     else show('search');
   }
 });

@@ -70,9 +70,9 @@ class TripBookingIntegrationTest {
         String suffix = fixture + "_" + UUID.randomUUID().toString().replace("-", "").substring(0, 6);
         Long userRole = roleId("USER");
         Long adminRole = roleId("ADMIN");
-        userId = insertUser("user_" + suffix + "@example.com", userRole);
-        otherUserId = insertUser("other_" + suffix + "@example.com", userRole);
-        adminId = insertUser("admin_" + suffix + "@example.com", adminRole);
+        userId = insertUser("user_" + suffix + "@example.com", userRole, false);
+        otherUserId = insertUser("other_" + suffix + "@example.com", userRole, false);
+        adminId = insertUser("admin_" + suffix + "@example.com", adminRole, true);
         originId = insertLocation("Origin " + suffix);
         destinationId = insertLocation("Destination " + suffix);
         routeId = jdbc.queryForObject("""
@@ -465,11 +465,11 @@ class TripBookingIntegrationTest {
                 .andExpect(status().isBadRequest());
     }
 
-    private Long insertUser(String email, Long roleId) {
+    private Long insertUser(String email, Long roleId, boolean enrolled) {
         return jdbc.queryForObject("""
-                INSERT INTO users (full_name, email, password, phone, role_id, status, email_verified)
-                VALUES (?, ?, 'test-hash', '0900000000', ?, 'ACTIVE', TRUE) RETURNING id
-                """, Long.class, email, email, roleId);
+                INSERT INTO users (full_name,email,password,phone,role_id,status,email_verified,totp_enabled,totp_secret_encrypted)
+                VALUES (?, ?, 'test-hash', '0900000000', ?, 'ACTIVE', TRUE, ?, ?) RETURNING id
+                """, Long.class, email, email, roleId, enrolled, enrolled ? new byte[]{1} : null);
     }
 
     private Long insertLocation(String name) {
