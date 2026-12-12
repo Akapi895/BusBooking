@@ -46,7 +46,7 @@ test('local backend E2E: ADMIN CRUD, USER holds/reload/cancel, trip cancellation
   const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:1280,height:900}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if (m.type() === 'error' && !(m.location().url.endsWith('/api/auth/login') &&
-        m.text().includes('403 (Forbidden)'))) errors.push(m.text());});page.on('dialog',d=>d.accept());
+        m.text().includes('status of 403'))) errors.push(m.text());});page.on('dialog',d=>d.accept());
   await page.route('https://fonts.googleapis.com/**',r=>r.fulfill({status:200,body:''}));await page.route('https://fonts.gstatic.com/**',r=>r.fulfill({status:200,body:''}));
   async function login(email,password) {
     await page.goto(new URL('/?login=1',base).href);
