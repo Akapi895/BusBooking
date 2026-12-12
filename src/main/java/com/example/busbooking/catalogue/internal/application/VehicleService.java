@@ -27,9 +27,11 @@ public class VehicleService {
     private final OperatorRepository operators;
     private final CatalogueUsageGuard usage;
     private final AuditRecorder audit;
+    private final CatalogueSnapshot snapshot;
 
     public VehicleService(VehicleRepository vehicles, OperatorRepository operators, CatalogueUsageGuard usage,
-                          AuditRecorder audit) {
+                          AuditRecorder audit, CatalogueSnapshot snapshot) {
+        this.snapshot = snapshot;
         this.vehicles = vehicles;
         this.operators = operators;
         this.usage = usage;
@@ -48,6 +50,7 @@ public class VehicleService {
     public Vehicle create(SaveVehicleCommand command) {
         Vehicle vehicle = validated(command, null, VehicleStatus.ACTIVE, null, true);
         requireUnique(vehicle, null);
+        snapshot.invalidateAfterCommit();
         return vehicles.save(vehicle);
     }
 
@@ -76,6 +79,7 @@ public class VehicleService {
         if ((capacityChanged || leavesActive) && usage.vehicleHasOperationalTrips(vehicleId)) {
             throw new VehicleInUseException();
         }
+        snapshot.invalidateAfterCommit();
         Vehicle saved = vehicles.save(replacement);
         audit.record(AuditEvent.succeeded("vehicle.updated", "vehicle", vehicleId).with("status", saved.status())
                 .with("identity_changed", identityChanged).with("capacity_changed", capacityChanged));

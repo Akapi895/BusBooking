@@ -37,7 +37,7 @@ class VehicleServiceTest {
     VehicleService service;
     LocalDateTime createdAt = LocalDateTime.of(2026, 10, 24, 10, 0);
 
-    @BeforeEach void setUp() { service = new VehicleService(vehicles, operators, usage, audit); }
+    @BeforeEach void setUp() { service = new VehicleService(vehicles, operators, usage, audit, mock(com.example.busbooking.catalogue.internal.application.CatalogueSnapshot.class)); }
 
     Operator operator(long id, OperatorStatus status) {
         return new Operator(id, "Operator " + id, "Address", "0901234567",

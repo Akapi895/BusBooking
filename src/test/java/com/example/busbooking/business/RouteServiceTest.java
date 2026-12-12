@@ -35,7 +35,7 @@ class RouteServiceTest {
     Location destination = new Location(2L, "Destination", "Province B", "Address B");
 
     @BeforeEach void setUp() {
-        service = new RouteService(routes, locations, usage, audit);
+        service = new RouteService(routes, locations, usage, audit, mock(com.example.busbooking.catalogue.internal.application.CatalogueSnapshot.class));
     }
 
     SaveRouteCommand command(Long originId, Long destinationId, Integer duration, RouteStatus status) {

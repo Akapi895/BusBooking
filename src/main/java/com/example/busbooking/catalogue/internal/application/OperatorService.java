@@ -21,9 +21,11 @@ public class OperatorService {
     private final VehicleRepository vehicles;
     private final CatalogueUsageGuard usage;
     private final AuditRecorder audit;
+    private final CatalogueSnapshot snapshot;
 
     public OperatorService(OperatorRepository operators, VehicleRepository vehicles, CatalogueUsageGuard usage,
-                           AuditRecorder audit) {
+                           AuditRecorder audit, CatalogueSnapshot snapshot) {
+        this.snapshot = snapshot;
         this.operators = operators;
         this.vehicles = vehicles;
         this.usage = usage;
@@ -39,6 +41,7 @@ public class OperatorService {
     public Operator create(SaveOperatorCommand command) {
         Operator operator = normalize(command, null, OperatorStatus.ACTIVE, null);
         requireUnique(operator, null);
+        snapshot.invalidateAfterCommit();
         return operators.save(operator);
     }
 
@@ -58,6 +61,7 @@ public class OperatorService {
                 && hasOperationalDependencies(operatorId)) {
             throw new OperatorInUseException();
         }
+        snapshot.invalidateAfterCommit();
         Operator saved = operators.save(replacement);
         audit.record(AuditEvent.succeeded("operator.updated", "operator", operatorId).with("status", saved.status()));
         return saved;

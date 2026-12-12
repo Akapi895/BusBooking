@@ -23,9 +23,11 @@ public class RouteService {
     private final LocationRepository locations;
     private final CatalogueUsageGuard usage;
     private final AuditRecorder audit;
+    private final CatalogueSnapshot snapshot;
 
     public RouteService(RouteRepository routes, LocationRepository locations, CatalogueUsageGuard usage,
-                        AuditRecorder audit) {
+                        AuditRecorder audit, CatalogueSnapshot snapshot) {
+        this.snapshot = snapshot;
         this.routes = routes;
         this.locations = locations;
         this.usage = usage;
@@ -43,6 +45,7 @@ public class RouteService {
     public Route create(SaveRouteCommand command) {
         Route route = validated(command, null, RouteStatus.ACTIVE);
         requireUnique(route, null);
+        snapshot.invalidateAfterCommit();
         return routes.save(route);
     }
 
@@ -67,6 +70,7 @@ public class RouteService {
                 && usage.routeHasOperationalTrips(routeId)) {
             throw new RouteInUseException();
         }
+        snapshot.invalidateAfterCommit();
         Route saved = routes.save(replacement);
         audit.record(AuditEvent.succeeded("route.updated", "route", routeId)
                 .with("status", saved.status()).with("endpoints_changed", endpointsChanged));

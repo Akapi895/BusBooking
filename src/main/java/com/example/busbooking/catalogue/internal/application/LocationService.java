@@ -12,9 +12,11 @@ import java.util.List;
 @Service
 public class LocationService {
     private final LocationRepository locations;
+    private final CatalogueSnapshot snapshot;
 
-    public LocationService(LocationRepository locations) {
+    public LocationService(LocationRepository locations, CatalogueSnapshot snapshot) {
         this.locations = locations;
+        this.snapshot = snapshot;
     }
 
     @Transactional(readOnly = true)
@@ -27,6 +29,7 @@ public class LocationService {
     public Location create(SaveLocationCommand command) {
         Location location = normalize(command, null);
         requireUnique(location, null);
+        snapshot.invalidateAfterCommit();
         return locations.save(location);
     }
 
@@ -39,6 +42,7 @@ public class LocationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Location not found with id: " + locationId));
         Location location = normalize(command, locationId);
         requireUnique(location, locationId);
+        snapshot.invalidateAfterCommit();
         return locations.save(location);
     }
 
