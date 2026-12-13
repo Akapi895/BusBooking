@@ -70,4 +70,4 @@ Mỗi cấu hình chạy trên DB seed mới. Script lưu `summary.json`, `locus
 
 ## Hợp đồng hiện tại
 
-Bộ kiểm tải dùng DB trống với Flyway V1–V7. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/04-api-design.md) có 42 thao tác. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.
+Bộ kiểm tải dùng DB trống với Flyway V1–V7. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/04-api-design.md) có 43 thao tác; harness tính coverage trên toàn bộ 43 thao tác, bao gồm `GET /api/auth/csrf` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.
