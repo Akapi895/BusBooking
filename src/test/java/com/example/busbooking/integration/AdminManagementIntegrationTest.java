@@ -1,5 +1,8 @@
 package com.example.busbooking.integration;
 
+import com.example.busbooking.core.internal.trip.TripRepository;
+import com.example.busbooking.core.internal.trip.Trip;
+import com.example.busbooking.core.api.read.TripStatus;
 import com.example.busbooking.core.internal.booking.BookingService;
 import com.example.busbooking.platform.api.BusinessException;
 import com.example.busbooking.core.internal.booking.InsufficientSeatsException;
@@ -40,6 +43,7 @@ class AdminManagementIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwt;
+    @Autowired TripRepository tripRepository;
     @Autowired ObjectMapper json;
     @Autowired BookingService bookings;
     @Autowired TripScheduling trips;
@@ -108,6 +112,31 @@ class AdminManagementIntegrationTest {
                 .contentType(APPLICATION_JSON).content(body(vehicle))).andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(result).get("id").asLong();
+    }
+
+    @Test void databaseOverlapGuardIsReportedAsATripConflict() throws Exception {
+        createTrip();
+        // Skip TripService's pre-check, as a concurrent writer would, so only the exclusion constraint answers.
+        var overlapping = new Trip(null, route, vehicle,
+                departure.plusMinutes(30), departure.plusHours(3), new BigDecimal("150000"), 10, 10,
+                TripStatus.SCHEDULED);
+        var transaction = new TransactionTemplate(transactionManager);
+
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> tripRepository.save(overlapping)))
+                .isInstanceOf(TripConflictException.class);
+    }
+
+    @Test void createdVehicleTimestampIsVietnamTime() throws Exception {
+        String result = mvc.perform(post("/api/admin/vehicles").header("Authorization", token(admin))
+                        .contentType(APPLICATION_JSON).content("""
+                            {"operatorId":%d,"licensePlate":"%s","vehicleType":"SLEEPER","seatCapacity":20}
+                            """.formatted(operator, "29B" + suffix.substring(0, 6).toUpperCase())))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long id = json.readTree(result).get("id").asLong();
+
+        assertThat(jdbc.queryForObject(
+                "SELECT abs(extract(epoch FROM created_at - LOCALTIMESTAMP)) FROM vehicles WHERE id = ?",
+                Double.class, id)).isLessThan(60);
     }
 
     @Test void createPersistsCapacityStatusAndDetailedResponse() throws Exception {

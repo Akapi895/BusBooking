@@ -1,5 +1,6 @@
 package com.example.busbooking.catalogue.internal.persistence;
 
+import com.example.busbooking.platform.api.ConstraintViolations;
 import com.example.busbooking.catalogue.internal.domain.DuplicateOperatorException;
 import com.example.busbooking.catalogue.internal.domain.Operator;
 import com.example.busbooking.catalogue.internal.port.OperatorRepository;
@@ -59,7 +60,11 @@ public class BusOperatorRepositoryAdapter implements OperatorRepository {
         try {
             return mapper.toDomain(repository.saveAndFlush(entity));
         } catch (DataIntegrityViolationException error) {
-            throw new DuplicateOperatorException();
+            if (ConstraintViolations.violates(error,
+                    "uk_bus_operators_normalized_name", "uk_bus_operators_normalized_email")) {
+                throw new DuplicateOperatorException();
+            }
+            throw error;
         }
     }
 }

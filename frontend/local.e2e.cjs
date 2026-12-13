@@ -102,7 +102,18 @@ test('local backend E2E: ADMIN CRUD, USER holds/reload/cancel, trip cancellation
   const userToken=await page.evaluate(()=>sessionStorage.getItem('token'));
   assert.equal((await request('/admin/trips',null,userToken)).status,403);
   assert.equal((await request('/admin/users/1/role',{role:'ADMIN'},userToken,'PUT')).status,403);
-  async function hold(){await page.locator('nav [data-view="search"]').click();await page.locator('#trips [data-book="'+trip.id+'"]').click();await page.locator('#quantity').fill('1');await page.getByRole('button',{name:'Giữ chỗ',exact:true}).click();await page.locator('#book-hold').waitFor({state:'visible'});}
+  async function hold() {
+    // The demo catalogue can fill many pages before the trip created by this test.
+    await page.locator('nav [data-view="search"]').click();
+    await page.locator('#origin').selectOption(String(origin.id));
+    await page.locator('#destination').selectOption(String(destination.id));
+    await page.locator('#departure-date').fill(date);
+    await page.locator('#search-form .search-submit').click();
+    await page.locator('#trips [data-book="' + trip.id + '"]').click();
+    await page.locator('#quantity').fill('1');
+    await page.getByRole('button', {name:'Giữ chỗ', exact:true}).click();
+    await page.locator('#book-hold').waitFor({state:'visible'});
+  }
   await hold();const first=(await request('/users/me/bookings?status=HELD&page=0&size=20',null,userToken)).body[0];assert.ok(first.id);
   const before=await page.locator('#hold-countdown').textContent();await page.locator('#book-close').click();await new Promise(r=>setTimeout(r,1200));await page.reload();await page.locator('#hold-list [data-hold]').waitFor();
   const restored=await request('/users/me/bookings?status=HELD&page=0&size=20',null,userToken);assert.equal(restored.body.length,1);assert.equal(restored.body[0].id,first.id);
@@ -111,7 +122,13 @@ test('local backend E2E: ADMIN CRUD, USER holds/reload/cancel, trip cancellation
   assert.equal((await request('/bookings/'+first.id,null,userToken)).body.status,'CANCELLED');
   await hold();await page.locator('#hold-confirm').click();await page.locator('#book-done').waitFor({state:'visible'});await page.locator('#book-close').click();
   const confirmed=(await request('/users/me/bookings?status=CONFIRMED&page=0&size=20',null,userToken)).body[0];
-  await page.locator('#logout').click();await login(adminEmail,adminPassword);await page.waitForURL('**/admin.html');
+  // Wait for the cookie logout to finish before login() navigates to a new document.
+  const logout = page.waitForResponse(r => r.url() === new URL('/api/auth/logout', base).href && r.request().method() === 'POST');
+  await page.locator('#logout').click();
+  assert.equal((await logout).status(), 204);
+  await page.waitForFunction(() => !sessionStorage.getItem('token'));
+  await login(adminEmail,adminPassword);
+  await page.waitForURL('**/admin.html');
   await page.locator('[data-admin-view="trips"]').click();await page.locator('#admin-table tbody tr').filter({hasText:'Origin '+suffix}).getByRole('button',{name:'Hủy chuyến'}).click();await page.locator('#admin-confirm-form button.primary').click();await page.locator('#admin-confirm-dialog').waitFor({state:'hidden'});
   await page.locator('[data-admin-view="bookings"]').click();await page.locator('#admin-filters [name="status"]').selectOption('REFUND_PENDING');await page.locator('#admin-filters button.primary').click();
   await page.locator('#admin-table tbody tr').filter({hasText:confirmed.bookingCode}).getByRole('button',{name:'Ghi nhận hoàn tiền'}).click();await page.locator('#admin-confirm-form button.primary').click();await page.locator('#admin-confirm-dialog').waitFor({state:'hidden'});

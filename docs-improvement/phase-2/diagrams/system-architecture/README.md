@@ -18,7 +18,7 @@ flowchart LR
     platform["platform<br/>Errors, time, paging, cipher, request id"]
     swagger["OpenAPI / Swagger<br/>:8085 /v3/api-docs (dev)"]
     actuator["Spring Boot Actuator<br/>:8081 loopback /actuator"]
-    postgres[("PostgreSQL 16<br/>Flyway V1-V34")]
+    postgres[("PostgreSQL 16<br/>Flyway V1-V35")]
     auditdb[("Audit PostgreSQL 16<br/>audit_log, append-only")]
     redis[("Redis 7<br/>Optional shared auth rate limit")]
     smtp["SMTP Server / Mailpit<br/>OTP, password reset, trip notices"]

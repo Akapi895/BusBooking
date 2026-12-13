@@ -38,7 +38,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 
 > **Nguồn chính xác của schema:**
 >
-> - **DB chính:** các file Flyway trong `src/main/resources/db/migration/` (V1–V34 liên tục, cấu hình bằng `spring.flyway.locations`).
+> - **DB chính:** các file Flyway trong `src/main/resources/db/migration/` (V1–V35 liên tục, cấu hình bằng `spring.flyway.locations`).
 > - **DB audit:** `src/main/resources/db/audit/` (V1), lịch sử Flyway ở bảng riêng `flyway_audit_history`.
 > - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
 >   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; bật ở profile `dev` và cấu hình deploy cloud qua `spring.flyway.locations`;
@@ -466,7 +466,9 @@ Các index phục vụ job nền:
 
 Các index của bảng cũ (`idx_verification_outbox_*` của V19, `idx_bookings_notice_due` của V25) vẫn tồn tại nhưng không còn được dùng.
 
-## 2.6. Migration Phase 2 (V17–V34)
+## 2.6. Migration Phase 2 (V17–V35)
+
+Xem [hồ sơ đối chiếu PostgreSQL](phase-2/db/README.md) để kiểm tra schema, ánh xạ Java và kế hoạch truy vấn.
 
 | Phiên bản | Thay đổi |
 |---|---|
@@ -488,6 +490,7 @@ Các index của bảng cũ (`idx_verification_outbox_*` của V19, `idx_booking
 | V32 | Thêm `trips.seat_capacity` (điền từ xe, không nhỏ hơn số ghế đã bán) và `ck_trips_seat_capacity` ([ADR-004](phase-2/adr/ADR-004-trip-seat-capacity.md)). |
 | V33 | Tạo `notification_jobs` thay cho `verification_outbox` và cột `bookings.notice_*` ([ADR-005](phase-2/adr/ADR-005-notification-jobs.md)). Trước khi nâng cấp phải xả hết hàng đợi cũ. |
 | V34 | Tạo `audit_events` (staging trong DB chính) ([ADR-006](phase-2/adr/ADR-006-audit-separate-database.md)). |
+| V35 | Thu hồi phiên cũ của `ADMIN` và tạo trigger tăng `token_version` khi thay đổi trạng thái hoặc khóa TOTP đang dùng. |
 | audit V1 | DB audit: tạo `audit_log`, trigger chỉ ghi thêm, thu hồi quyền sửa/xóa. |
 
 Trước khi áp dụng V18 vào DB có dữ liệu cũ, kiểm tra lịch trùng bằng truy vấn dưới đây. Migration sẽ dừng với ID của một cặp chuyến xung đột nếu còn dữ liệu cần xử lý. Tài khoản migration cần quyền tạo extension `btree_gist` hoặc extension phải được quản trị DB cài trước.
@@ -516,7 +519,7 @@ HAVING t.available_seats + COALESCE(SUM(b.quantity), 0) <> t.seat_capacity;
 
 ## 2.7. Migration và vận hành schema
 
-Schema được quản lý bởi **Flyway** khi ứng dụng khởi động, với 34 file V1–V34 cho DB chính (V17–V34 xem mục 2.6) và một file cho DB audit. Các mốc thay đổi đáng chú ý đã đối chiếu migration là:
+Schema được quản lý bởi **Flyway** khi ứng dụng khởi động, với 35 file V1–V35 cho DB chính (V17–V35 xem mục 2.6) và một file cho DB audit. Các mốc thay đổi đáng chú ý đã đối chiếu migration là:
 
 | Migration | Nội dung đối chiếu từ migration SQL |
 |---|---|

@@ -2,7 +2,7 @@
 
 - **Mốc gốc:** [`BuiHuy16/Bus-booking-system@fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system)
 - **Nhánh:** `dev`
-- **Schema:** Flyway `V1`–`V34` cho DB chính (15 bảng), kèm DB audit riêng (`audit_log`)
+- **Schema:** Flyway `V1`–`V35` cho DB chính (15 bảng), kèm DB audit riêng (`audit_log`)
 
 Phase 2 tập trung vào cải tiến thiết kế hệ thống và hiệu năng:
 
@@ -22,6 +22,7 @@ Tài liệu gốc tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../doc
 | [`what-changed.md`](what-changed.md) | Thay đổi so với upstream `fd6b5f3` và ghi chú nâng cấp `V16` → `V34` |
 | [`verification-report.md`](verification-report.md) | Kiểm chứng chức năng và bảo mật, baseline hiệu năng và query plan |
 | [`standards-compliance.md`](standards-compliance.md) | Đối chiếu tiêu chuẩn (ISO/IEC 25010, OWASP API Top 10 và ASVS, NIST SP 800-63B, RFC, ISTQB) |
+| [`db/`](db/README.md) | So sánh V16 và V35, kiểm chứng ràng buộc và kế hoạch truy vấn SQL |
 | [`diagrams/`](diagrams/) | Sơ đồ use case, kiến trúc, ERD, sequence API và triển khai |
 
 ### Quyết định kiến trúc

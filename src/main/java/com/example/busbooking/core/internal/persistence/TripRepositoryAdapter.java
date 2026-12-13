@@ -4,7 +4,7 @@ import com.example.busbooking.core.api.read.TripStatus;
 import com.example.busbooking.core.internal.trip.Trip;
 import com.example.busbooking.core.internal.trip.TripConflictException;
 import com.example.busbooking.core.internal.trip.TripRepository;
-import org.hibernate.exception.ConstraintViolationException;
+import com.example.busbooking.platform.api.ConstraintViolations;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -55,8 +55,7 @@ public class TripRepositoryAdapter implements TripRepository {
         try {
             entity = springDataTripRepository.saveAndFlush(entity);
         } catch (DataIntegrityViolationException failure) {
-            if (failure.getCause() instanceof ConstraintViolationException constraint
-                    && "trips_vehicle_schedule_no_overlap".equals(constraint.getConstraintName())) {
+            if (ConstraintViolations.violates(failure, "trips_vehicle_schedule_no_overlap")) {
                 throw new TripConflictException("Vehicle is assigned to an overlapping trip");
             }
             throw failure;

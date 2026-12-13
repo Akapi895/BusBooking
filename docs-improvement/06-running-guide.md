@@ -65,7 +65,7 @@ docker compose config --services
 
 Nếu repository chưa có `compose.yaml` hoặc lệnh kiểm tra báo lỗi, **không tiếp tục với lệnh khởi chạy**; kiểm tra lại bản bàn giao và cấu hình cần thiết.
 
-**Bước 2.** Build và khởi động các service. Compose cấu hình Mailpit làm SMTP cho backend. Lần đầu khởi tạo volume, `deploy/audit-db/01-audit-writer.sh` tạo tài khoản ghi `audit_writer` cho DB audit. Khi nâng cấp DB cũ: chạy truy vấn kiểm tra lịch xe trùng trước khi Flyway áp dụng V18, và xả hết hàng đợi email cũ trước khi lên V33. Xem [Thiết kế database](02-database-design.md#26-migration-phase-2-v17v34).
+**Bước 2.** Build và khởi động các service. Compose cấu hình Mailpit làm SMTP cho backend. Lần đầu khởi tạo volume, `deploy/audit-db/01-audit-writer.sh` tạo tài khoản ghi `audit_writer` cho DB audit. Khi nâng cấp DB cũ: chạy truy vấn kiểm tra lịch xe trùng trước khi Flyway áp dụng V18, và xả hết hàng đợi email cũ trước khi lên V33. Xem [Thiết kế database](02-database-design.md#26-migration-phase-2-v17v35).
 
 ```powershell
 docker compose up -d --build

@@ -50,7 +50,7 @@ src/
 │   └── resources/
 │       ├── application.properties, application-dev.properties, application-test.properties
 │       └── db/
-│           ├── migration/                  # Flyway V1–V34 (DB chính)
+│           ├── migration/                  # Flyway V1–V35 (DB chính)
 │           ├── audit/                      # Flyway V1 (DB audit)
 │           ├── catalogue/                  # R__demo_catalogue.sql (danh mục và chuyến demo)
 │           └── seed/                       # R__dev_seed_data.sql (tài khoản demo, chỉ profile dev)

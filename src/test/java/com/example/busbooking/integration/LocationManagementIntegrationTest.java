@@ -1,5 +1,7 @@
 package com.example.busbooking.integration;
 
+import com.example.busbooking.catalogue.internal.port.LocationRepository;
+import com.example.busbooking.catalogue.internal.domain.Location;
 import com.example.busbooking.identity.internal.security.JwtService;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +13,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.UUID;
 import java.util.concurrent.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -22,6 +25,7 @@ class LocationManagementIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwt;
+    @Autowired LocationRepository locations;
     String suffix;
     Long admin;
     Long user;
@@ -131,6 +135,14 @@ class LocationManagementIntegrationTest {
     }
 
     // The test signs tokens directly, as if these administrators already completed 2FA.
+    @Test void checkViolationsAreNotReportedAsDuplicates() {
+        var malformed = new Location(null, "  Unnormalized   " + suffix,
+                "Test", "Test");
+
+        assertThatThrownBy(() -> locations.save(malformed))
+                .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
     private Long insertUser(String role, String prefix) {
         return jdbc.queryForObject("""
                 INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified,totp_enabled,totp_secret_encrypted)

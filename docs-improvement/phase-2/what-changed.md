@@ -119,7 +119,7 @@ Tìm chuyến, lịch sử vé và danh sách booking quản trị trả các he
 
 ### Chuẩn bị trước khi chạy Flyway
 
-- Kiểm tra lịch xe trùng và quyền tạo extension `btree_gist` trước `V18`. Xem [truy vấn kiểm tra](../02-database-design.md#26-migration-phase-2-v17v34).
+- Kiểm tra lịch xe trùng và quyền tạo extension `btree_gist` trước `V18`. Xem [truy vấn kiểm tra](../02-database-design.md#26-migration-phase-2-v17v35).
 - Cấu hình `OTP_OUTBOX_SECRET` dạng Base64 giải mã thành đúng 32 byte. Các instance dùng chung DB phải dùng cùng khóa.
 - Ngoài profile `dev` và `test`, cấu hình DB audit riêng. Đặt `AUDIT_DB_URL`, `AUDIT_DB_USERNAME` và `AUDIT_DB_PASSWORD` cho tài khoản ghi chỉ có `INSERT` và `SELECT`. Dùng `AUDIT_DB_MIGRATION_USERNAME` và `AUDIT_DB_MIGRATION_PASSWORD` cho chủ schema.
 - Với Compose, service `audit-db` cần hai mật khẩu trên trong `.env`. Ứng dụng [kiểm tra kết nối và quyền của cả hai DB](../../src/main/java/com/example/busbooking/audit/internal/MigrationPreflight.java) trước khi chạy migration.

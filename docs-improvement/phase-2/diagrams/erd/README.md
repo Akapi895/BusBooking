@@ -1,6 +1,6 @@
 # Entity Relationship Diagram (ERD)
 
-ERD cho 15 bảng của DB chính theo Flyway `V1`–`V34`. `verification_outbox` và hai cột `bookings.notice_*` còn trong schema nhưng không còn được dùng. Bảng `audit_log` nằm ở DB audit riêng nên không có trong sơ đồ này. Chi tiết ràng buộc và index xem [Database Design](../../../02-database-design.md).
+ERD cho 15 bảng của DB chính theo Flyway `V1`–`V35`. `verification_outbox` và hai cột `bookings.notice_*` còn trong schema nhưng không còn được dùng. Bảng `audit_log` nằm ở DB audit riêng nên không có trong sơ đồ này. Chi tiết ràng buộc và index xem [Database Design](../../../02-database-design.md).
 
 ```mermaid
 erDiagram

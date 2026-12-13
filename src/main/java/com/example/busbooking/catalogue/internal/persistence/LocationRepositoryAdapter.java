@@ -1,5 +1,6 @@
 package com.example.busbooking.catalogue.internal.persistence;
 
+import com.example.busbooking.platform.api.ConstraintViolations;
 import com.example.busbooking.catalogue.internal.domain.DuplicateLocationException;
 import com.example.busbooking.catalogue.internal.domain.Location;
 import com.example.busbooking.catalogue.internal.port.LocationRepository;
@@ -47,7 +48,10 @@ public class LocationRepositoryAdapter implements LocationRepository {
         try {
             return mapper.toDomain(repository.saveAndFlush(entity));
         } catch (DataIntegrityViolationException error) {
-            throw new DuplicateLocationException();
+            if (ConstraintViolations.violates(error, "uk_locations_normalized_identity")) {
+                throw new DuplicateLocationException();
+            }
+            throw error;
         }
     }
 }
