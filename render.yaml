@@ -6,6 +6,7 @@
 services:
   - type: web
     name: busbooking-api
+    autoDeployTrigger: checksPass
     runtime: docker
     plan: free
     region: singapore
@@ -85,6 +86,7 @@ services:
 
   - type: web
     name: busbooking-web
+    autoDeployTrigger: checksPass
     runtime: static
     # Use the checked-in same-origin frontend config for HttpOnly session cookies.
     buildCommand: "true"
