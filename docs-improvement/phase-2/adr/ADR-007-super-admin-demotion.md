@@ -7,7 +7,7 @@ Phạm vi nghiệp vụ chỉ có hai vai trò: `USER` và `ADMIN`. Tài khoản
 | Lựa chọn | Hệ quả |
 |---|---|
 | Chuyển thành ADMIN | Người vận hành giữ nguyên quyền quản trị nghiệp vụ. ADMIN có cùng quyền với SUPER_ADMIN, trừ API đổi vai trò đã bị bỏ |
-| Vô hiệu hóa tài khoản | Hệ thống có thể không còn quản trị viên nào cho tới khi được cấp lại bằng SQL |
+| Vô hiệu hóa tài khoản | Hệ thống có thể không còn tài khoản `ADMIN` nào cho tới khi được cấp lại bằng SQL |
 | Cho migration thất bại | Buộc vận hành xử lý tay trước khi nâng cấp, và chặn việc triển khai |
 
 ## Quyết định
@@ -25,7 +25,7 @@ Nếu DB không có tài khoản `SUPER_ADMIN`, V31 chỉ bỏ vai trò. Route `
 ## Hệ quả
 
 - Không tài khoản nào được tăng quyền thực tế. Tài khoản cũ chỉ mất quyền đổi vai trò, vốn đã nằm ngoài phạm vi.
-- Phiên cũ bị thu hồi, nên người dùng phải đăng nhập lại dưới vai trò mới.
+- Phiên cũ bị thu hồi, nên tài khoản vừa chuyển sang `ADMIN` phải đăng nhập lại.
 - Người vận hành cấp hoặc thu quyền `ADMIN` qua [script SQL](../../../deploy/admin-account.sql). Script thu hồi phiên cũ và ghi audit theo mã yêu cầu trong cùng transaction.
 - Hai test kiểm chứng quyết định này:
   - test tích hợp: không thể chèn vai trò `SUPER_ADMIN` và không còn route đổi vai trò;

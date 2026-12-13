@@ -64,7 +64,7 @@ Cập nhật dataset bằng kit mới và import notebook mới trước khi ch�
 | Schema | Flyway migrate DB rỗng, checksum/version migration trong manifest, Hibernate validate khi app khởi động |
 | API | Quan sát thành công toàn bộ 42 method–path của controller hiện tại; CRUD catalog/trip, profile, auth (đổi/đặt lại mật khẩu, logout), booking, hoàn tiền và đổi role |
 | Business | Lọc ngày/tuyến, dữ liệu rỗng/sai, giá × quantity, history, ownership, hủy booking/hủy chuyến đúng chính sách hiện tại |
-| Security | Thiếu token/sai role trên admin surface, USER-only booking/history, role đổi có hiệu lực với token cũ, inactive bị từ chối, profile không tự nâng role |
+| Security | Thiếu token/sai role trên API ADMIN, USER-only booking/history, role đổi có hiệu lực với token cũ, inactive bị từ chối, profile không tự nâng role |
 | Rate limit | Giữ nguyên default: 10 login sai rồi request thứ 11 nhận 429; không tăng giới hạn để làm đẹp baseline |
 | Concurrency | 100 vòng với các burst 2/10/50/100 request tranh 1/2/10 ghế; hoàn ghế một lần; tạo/hủy; booking–hủy chuyến/đổi xe; assignment–vô hiệu hóa route/vehicle |
 | Unique/update | Tạo trùng location/operator/vehicle/route; đăng ký trùng email; cập nhật profile nguyên tử theo chính sách last-writer-wins hiện có |
@@ -77,7 +77,7 @@ Cập nhật dataset bằng kit mới và import notebook mới trước khi ch�
 | Endurance | Spike low→peak→low trong một tiến trình; kiểm tra target VU thực đạt; soak 1 giờ ở 65% mức low đã xác nhận |
 | Data | Ghế không âm/vượt capacity; ghế + vé CONFIRMED = capacity; chuyến đã hủy không còn vé CONFIRMED; tiền đúng; ID/owner của booking đã ACK tồn tại trong DB |
 
-Hủy chuyến có vé CONFIRMED thành công: vé chuyển sang `REFUND_PENDING`, ghế được trả lại, khách nhận email và admin đánh dấu `REFUNDED`. Hủy booking lặp lại trả `200` và chỉ hoàn ghế một lần. Đổi mật khẩu, đặt lại mật khẩu và logout thu hồi mọi token cũ. Yêu cầu gửi lại OTP trả **202** và xác minh thành công trả **204**. Khi kiểm thử hotspot, `409 INSUFFICIENT_SEATS` và `503 SERVICE_UNAVAILABLE` kèm `Retry-After` được đếm là từ chối dự kiến. Các workload thông thường vẫn tính `503` vào tỷ lệ lỗi. Mỗi JVM chỉ xử lý tối đa 8 booking cùng lúc (`booking.max-in-flight-total`), nên ngưỡng `write`/`mixed` thường dừng ở giới hạn này: đó là kết quả cần báo cáo, không phải lỗi harness.
+Hủy chuyến có vé CONFIRMED thành công: vé chuyển sang `REFUND_PENDING`, ghế được trả lại, `USER` nhận email và `ADMIN` đánh dấu `REFUNDED`. Hủy booking lặp lại trả `200` và chỉ hoàn ghế một lần. Đổi mật khẩu, đặt lại mật khẩu và logout thu hồi mọi token cũ. Yêu cầu gửi lại OTP trả **202** và xác minh thành công trả **204**. Khi kiểm thử hotspot, `409 INSUFFICIENT_SEATS` và `503 SERVICE_UNAVAILABLE` kèm `Retry-After` được đếm là từ chối dự kiến. Các workload thông thường vẫn tính `503` vào tỷ lệ lỗi. Mỗi JVM chỉ xử lý tối đa 8 booking cùng lúc (`booking.max-in-flight-total`), nên ngưỡng `write`/`mixed` thường dừng ở giới hạn này: đó là kết quả cần báo cáo, không phải lỗi harness.
 
 ## 4. Tìm vùng chịu tải không có trần VU cố định
 
@@ -91,7 +91,7 @@ Chỉnh các tham số của **harness** trong `config/acceptance.yaml`, hoặc 
 - Có ngân sách discovery/workload/tổng để không vượt phiên Kaggle. Ngân sách hết, generator bão hòa hoặc fixture hết nghĩa là **chưa tìm xong giới hạn**, không phải backend đã đạt công suất tối đa.
 - Spike/soak chỉ được neo vào một mức low đã xác nhận. Không có mức đó thì ghi UNKNOWN thay vì chọn đại 400 VU.
 
-**SLO khởi đầu:** mỗi endpoint GET p95 ≤300 ms; ghi p95 ≤500 ms; lỗi ngoài dự kiến ≤0,1%; mọi vi phạm dữ liệu/response contract đều fail. Đây là tiêu chí cấu hình của thí nghiệm, không phải một SLA đã được khách hàng chấp thuận.
+**SLO khởi đầu:** mỗi endpoint GET p95 ≤300 ms; ghi p95 ≤500 ms; lỗi ngoài dự kiến ≤0,1%; mọi vi phạm dữ liệu/response contract đều fail. Đây là tiêu chí cấu hình của thí nghiệm, không phải một SLA đã được các bên chấp thuận.
 
 ### Workload
 

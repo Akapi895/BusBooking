@@ -106,7 +106,7 @@ Use case không biết JPA hay JDBC. Adapter phụ thuộc vào port, không ng�
 
 ```mermaid
 sequenceDiagram
-    actor Client
+    actor Client as USER
     participant SEC as Security filters
     participant API as BookingController
     participant H as BookingHolds
@@ -153,7 +153,7 @@ sequenceDiagram
 1. **Đăng ký.** `AuthService.register` tạo tài khoản chưa xác minh. Cùng transaction đó, `EmailVerificationService` ghi challenge OTP (HMAC digest) và enqueue một job `VERIFY_EMAIL`. API luôn trả `202` với cùng thông điệp. Nếu email đã có tài khoản, chủ email nhận thư `REGISTRATION_NOTICE`.
 2. **Gửi email.** `NotificationDeliveryWorker` claim job tới hạn (`SKIP LOCKED` + lease) và gửi SMTP ngoài transaction. Gửi lỗi thì thử lại với backoff, tối đa 8 lần. Job hết hạn thì không gửi.
 3. **Xác minh và gửi lại.**
-   - Người dùng xác minh OTP (hạn 10 phút, tối đa 5 lần sai), rồi đăng nhập.
+   - `GUEST` xác minh OTP (hạn 10 phút, tối đa 5 lần sai), rồi đăng nhập.
    - Gửi lại mã phải cách lần trước ít nhất 60 s; mã cũ hết hiệu lực ngay.
 4. **Quên mật khẩu.**
    - `POST /api/auth/forgot-password` ghi challenge vào `password_resets` và enqueue `PASSWORD_RESET` theo cùng mô hình bất đồng bộ.
@@ -179,7 +179,7 @@ stateDiagram-v2
     SCHEDULED --> IN_PROGRESS: Đến giờ đi
     IN_PROGRESS --> COMPLETED: Đến giờ đến
     SCHEDULED --> COMPLETED: Job chạy sau giờ đến
-    SCHEDULED --> CANCELLED: Admin hủy trước giờ đi
+    SCHEDULED --> CANCELLED: ADMIN hủy trước giờ đi
 ```
 
 Job vòng đời (mặc định 30 s, `booking.lifecycle.interval-ms`) chuyển trạng thái bằng một câu `UPDATE` so với giờ Việt Nam hiện tại.
@@ -196,12 +196,12 @@ Email chỉ được gửi sau commit. Sau khi hoàn tiền ngoài hệ thống,
 ```mermaid
 stateDiagram-v2
     [*] --> HELD
-    HELD --> CONFIRMED: Khách xác nhận trước hạn
+    HELD --> CONFIRMED: USER sở hữu vé hoặc ADMIN xác nhận trước hạn
     HELD --> EXPIRED: Job hết hạn giữ chỗ
-    HELD --> CANCELLED: Khách/admin hủy hoặc chuyến bị hủy
-    CONFIRMED --> CANCELLED: Hủy trước giờ đi (khách phải trước 30 phút)
+    HELD --> CANCELLED: USER hoặc ADMIN hủy vé, hoặc chuyến bị hủy
+    CONFIRMED --> CANCELLED: USER hủy khi còn hơn 30 phút, ADMIN hủy trước giờ đi
     CONFIRMED --> REFUND_PENDING: Chuyến bị hủy
-    REFUND_PENDING --> REFUNDED: Admin đánh dấu đã hoàn tiền
+    REFUND_PENDING --> REFUNDED: ADMIN đánh dấu đã hoàn tiền
 ```
 
 ## 3.6. Ranh giới transaction và thứ tự khóa
@@ -232,7 +232,7 @@ Quy tắc chung:
 
 ### Xác thực và phân quyền
 
-- **Vai trò:** chỉ có `USER` và `ADMIN`. Tài khoản `ADMIN` được cấp ngoài hệ thống bằng SQL; không có API đổi vai trò ([ADR-007](phase-2/adr/ADR-007-super-admin-demotion.md)).
+- **Truy cập và vai trò.** `GUEST` dùng các API công khai trước khi đăng nhập. Hai vai trò tài khoản là `USER` và `ADMIN`. Tài khoản `ADMIN` được cấp ngoài hệ thống bằng SQL; không có API đổi vai trò ([ADR-007](phase-2/adr/ADR-007-super-admin-demotion.md)).
 - **Quy tắc truy cập:** `SecurityConfig` khai báo quy tắc theo method và path. Quyền sở hữu booking được kiểm tra trong `BookingService`.
 - **Access token:** JWT HS256, 15 phút, mang claim `ver`. `CurrentUserLoader` từ chối token khi `ver` khác `users.token_version`. Đăng xuất, đổi mật khẩu và đặt lại mật khẩu tăng `token_version`, nên mọi token cũ bị thu hồi ngay.
 - **Refresh token:** chuỗi ngẫu nhiên 7 ngày, lưu dạng SHA-256 trong `refresh_tokens`, gửi qua cookie HttpOnly. Mỗi lần làm mới, token được xoay vòng. Dùng lại một token đã xoay thì mọi phiên của tài khoản bị thu hồi.

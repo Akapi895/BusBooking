@@ -43,8 +43,8 @@ Tám module gồm `core`, `catalogue`, `discovery`, `identity`, `notification`, 
 |---|---|
 | Tạo yêu cầu | `Idempotency-Key` được lưu 24 giờ trong `booking_idempotency`. Gửi lại cùng khóa và nội dung sẽ nhận lại booking cũ (`V17`). |
 | Giữ ghế | Booking bắt đầu ở `HELD`. Mặc định, mỗi người có tối đa 10 ghế ở hai trạng thái `HELD` và `CONFIRMED` cộng lại trên một chuyến (`booking.max-seats-per-user-per-trip`). |
-| Xác nhận hoặc hết hạn | Khách xác nhận để chuyển sang `CONFIRMED`. Sau 10 phút, `BookingService.expireHolds` chuyển vé chưa xác nhận sang `EXPIRED` và hoàn ghế (`V26`). |
-| Hủy chuyến | Vé đã xác nhận chuyển sang `REFUND_PENDING`. Job `TRIP_CANCELLED` gửi email. Sau khi hoàn tiền, quản trị viên đánh dấu `REFUNDED` (`V25`). |
+| Xác nhận hoặc hết hạn | `USER` xác nhận để chuyển sang `CONFIRMED`. Sau 10 phút, `BookingService.expireHolds` chuyển vé chưa xác nhận sang `EXPIRED` và hoàn ghế (`V26`). |
+| Hủy chuyến | Vé đã xác nhận chuyển sang `REFUND_PENDING`. Job `TRIP_CANCELLED` gửi email. Sau khi hoàn tiền, `ADMIN` đánh dấu `REFUNDED` (`V25`). |
 
 ### Tính nhất quán và xử lý đồng thời
 
@@ -58,7 +58,7 @@ Tám module gồm `core`, `catalogue`, `discovery`, `identity`, `notification`, 
 ### Đăng nhập và mật khẩu
 
 - Đăng ký trả cùng một thông báo cho email mới và email đã tồn tại. Chủ tài khoản nhận email cảnh báo khi có đăng ký trùng.
-- Người dùng đổi mật khẩu qua `PUT /api/users/me/password` hoặc yêu cầu đặt lại bằng OTP 6 chữ số qua `POST /api/auth/forgot-password` (`V24`, `PasswordResetService`). Mã mới có hiệu lực ngay khi phát hành và hủy hiệu lực mã cũ.
+- `USER` và `ADMIN` đổi mật khẩu qua `PUT /api/users/me/password`. `GUEST` có thể yêu cầu đặt lại bằng OTP 6 chữ số qua `POST /api/auth/forgot-password` (`V24`, `PasswordResetService`). Mã mới có hiệu lực ngay khi phát hành và hủy hiệu lực mã cũ.
 - `AuthInputPolicy` chặn mật khẩu phổ biến. Mật khẩu mới dài 8–128 điểm mã Unicode và phải có chữ hoa A–Z cùng ký tự đặc biệt. Hệ thống băm SHA-256 trước BCrypt (`$sha256-bcrypt$`) và vẫn đọc được hash BCrypt cũ.
 - [Đăng nhập và đổi mật khẩu hai giai đoạn](adr/ADR-009-two-phase-login.md) trả kết nối DB trước khi so khớp BCrypt. Giao dịch ngắn sau đó khóa tài khoản và kiểm tra lại trạng thái bảo mật. Hai yêu cầu đổi mật khẩu đồng thời dùng cùng mật khẩu cũ chỉ có thể thành công một lần. `findActiveVerifiedPrincipal` chỉ nạp các trường cần cho xác thực.
 
@@ -71,9 +71,9 @@ Tám module gồm `core`, `catalogue`, `discovery`, `identity`, `notification`, 
 | Đổi và thu hồi token | Thay token trong một giao dịch. Dùng lại token cũ còn hạn thuộc phiên bản tài khoản hiện tại sẽ thu hồi phiên, kể cả khi client mất phản hồi sau khi giao dịch đã hoàn tất. Token hết hạn được dọn theo lô. |
 | Đăng xuất hoặc đổi mật khẩu | `users.token_version` và claim `ver` vô hiệu hóa JWT khi đăng xuất, đổi hoặc đặt lại mật khẩu (`V23`). |
 
-### Quản trị viên và 2FA
+### ADMIN và 2FA
 
-[`V31` bỏ `SUPER_ADMIN`](adr/ADR-007-super-admin-demotion.md), cơ chế khởi tạo vai trò này và API đổi vai trò. Tài khoản cũ chuyển thành `ADMIN` và phải đăng nhập lại. Từ [`V35`](../../src/main/resources/db/migration/V35__revoke_legacy_admin_sessions.sql), quản trị viên cần bật 2FA và đăng nhập lại trước khi dùng API quản trị.
+[`V31` bỏ `SUPER_ADMIN`](adr/ADR-007-super-admin-demotion.md), cơ chế khởi tạo vai trò này và API đổi vai trò. Tài khoản cũ chuyển thành `ADMIN` và phải đăng nhập lại. Từ [`V35`](../../src/main/resources/db/migration/V35__revoke_legacy_admin_sessions.sql), `ADMIN` cần bật 2FA và đăng nhập lại trước khi dùng API quản trị.
 
 1. **Cấp quyền.** Người vận hành dùng [`admin-account.sql`](../../deploy/admin-account.sql) để cấp quyền cho `USER` đang hoạt động và đã xác minh email.
 2. **Thiết lập.** `GET /api/auth/2fa` trả trạng thái. Gửi `currentPassword` tới `POST /api/auth/2fa/setup`. Khi thay thiết bị, gửi thêm `code` từ thiết bị hiện tại. Thiết bị cũ vẫn hoạt động trong lúc chờ xác nhận.
@@ -104,13 +104,13 @@ Trang quản trị từ nhánh `vyndm/dev` nằm ở `/admin.html`, có đườn
 
 | API | Điều chỉnh phía client |
 |---|---|
-| `POST /api/auth/register` | Đọc `202 Accepted` và `MessageResponse`. Luồng cũ dùng `201 Created` với `UserResponse` hoặc `409`. |
-| `POST /api/auth/login` | Đọc `refreshExpiresIn` và nhận cookie phiên. Sau khi khớp mật khẩu, xử lý `403 EMAIL_NOT_VERIFIED` hoặc `403 TOTP_REQUIRED`. Với admin đã bật 2FA, gửi thêm `totpCode` 6 số. |
+| `POST /api/auth/register` | `GUEST` đăng ký tài khoản `USER`. Đọc `202 Accepted` và `MessageResponse`. Luồng cũ dùng `201 Created` với `UserResponse` hoặc `409`. |
+| `POST /api/auth/login` | Đọc `refreshExpiresIn` và nhận cookie phiên. Sau khi khớp mật khẩu, xử lý `403 EMAIL_NOT_VERIFIED` hoặc `403 TOTP_REQUIRED`. Với `ADMIN` đã bật 2FA, gửi thêm `totpCode` 6 số. |
 | `POST /api/auth/refresh` và `POST /api/auth/logout` | Khi dùng cookie, lấy mã từ `GET /api/auth/csrf` và gửi header `X-XSRF-TOKEN` cùng cookie phiên. |
 | `POST /api/bookings` | Đọc `HELD` và `holdExpiresAt`. Gọi `POST /api/bookings/{bookingId}/confirm` trước khi hết hạn. |
 | `POST /api/admin/bookings/{id}/refund` | Ghi nhận việc hoàn tiền sau khi xử lý vé `REFUND_PENDING`. |
 | `GET /api/trips` và `GET /api/users/me/bookings` | Xử lý phân trang theo `PageQuery`. Mặc định `page=0`, `size=20`, tối đa 100 bản ghi. |
-| `POST /api/auth/2fa/disable` | Bỏ thao tác tự tắt 2FA của admin. Dùng quy trình thay thiết bị hoặc khôi phục ở mục 3. |
+| `POST /api/auth/2fa/disable` | Bỏ thao tác tự tắt 2FA của `ADMIN`. Dùng quy trình thay thiết bị hoặc khôi phục ở mục 3. |
 | `PUT /api/admin/users/{userId}/role` | Bỏ lời gọi này vì endpoint đã bị xóa và trả `404`. Dùng quy trình cấp quyền ở mục 3. |
 
 Tìm chuyến, lịch sử vé và danh sách booking quản trị trả các header `X-Page`, `X-Page-Size`, `X-Total-Count` và `X-Total-Pages`. Khi trang tìm kiếm đầy, hệ thống chạy thêm một truy vấn `COUNT`. [SLO đọc sau thay đổi này vẫn cần được đo lại](verification-report.md#6-việc-cần-kiểm-chứng-và-cách-chạy-lại).
@@ -134,6 +134,6 @@ Tìm chuyến, lịch sử vé và danh sách booking quản trị trả các he
 | `V32` | Bổ sung `seat_capacity` vào mọi script hoặc dữ liệu kiểm thử chèn trực tiếp vào `trips`. |
 | Trước `V33` | Ngừng nhận yêu cầu mới, xả hết hàng đợi cũ rồi dừng bản cũ. Kiểm tra `verification_outbox` không còn yêu cầu chưa kết thúc và mọi `bookings.notice_due_at` đều là `NULL`. Bản mới chỉ đọc `notification_jobs`. |
 | `V34` | Kiểm tra cấu hình DB audit và quyền của tài khoản ghi, tách biệt với tài khoản chạy migration. |
-| `V35` | Phiên admin cũ bị thu hồi một lần. Yếu tố TOTP đã kích hoạt được giữ lại. Khi yếu tố thay đổi, phiên cũ cũng bị vô hiệu hóa. |
+| `V35` | Phiên `ADMIN` cũ bị thu hồi một lần. Yếu tố TOTP đã kích hoạt được giữ lại. Khi yếu tố thay đổi, phiên cũ cũng bị vô hiệu hóa. |
 
 **Tài liệu liên quan** · [Bản gốc](../../docs-upstream/) · [Tài liệu hệ thống 01–06](../) · [Kiến trúc](../03-system-architecture.md) · [Sơ đồ](diagrams/) · [Kiểm tải](../../load-tests/README.md) · [Đối chiếu tiêu chuẩn](standards-compliance.md)

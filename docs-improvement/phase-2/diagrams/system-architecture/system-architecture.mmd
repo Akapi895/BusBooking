@@ -1,9 +1,9 @@
 flowchart LR
-    browser["Browser / API Client"]
+    browser["GUEST / USER / ADMIN<br/>Browser / API Client"]
     frontend["Static Frontend<br/>HTML / JS / CSS"]
     nginx["Frontend Nginx<br/>Local / TLS / Scale proxy"]
     security["identity: Spring Security & HTTP Filters<br/>CORS, Rate Limit, JWT, CSRF"]
-    workflows["workflows<br/>Admin trip create / update / cancel"]
+    workflows["workflows<br/>ADMIN trip create / update / cancel"]
     discovery["discovery<br/>Public trip search & detail"]
     core["core<br/>Trips, seat counter, bookings,<br/>idempotency, hold-expiry & lifecycle jobs"]
     catalogue["catalogue<br/>Locations, routes, operators, vehicles,<br/>in-memory catalogue snapshot"]

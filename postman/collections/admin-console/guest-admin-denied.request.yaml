@@ -5,4 +5,4 @@ order: 1000
 scripts:
   - type: afterResponse
     code: |-
-      pm.test('Guest cannot use ADMIN API', () => pm.response.to.have.status(401));
+      pm.test('GUEST cannot use ADMIN API', () => pm.response.to.have.status(401));

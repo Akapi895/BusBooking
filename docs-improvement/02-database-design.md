@@ -19,7 +19,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 
 | Bảng | Module | Vai trò |
 |---|---|---|
-| `roles` | identity | Các vai trò hệ thống: `USER`, `ADMIN` |
+| `roles` | identity | Hai vai trò tài khoản `USER` và `ADMIN`. `GUEST` chỉ là trạng thái truy cập. |
 | `users` | identity | Tài khoản, quyền, trạng thái xác minh email, phiên bản token, TOTP của ADMIN |
 | `email_verifications` | identity | Challenge OTP đang có hiệu lực; chỉ lưu mã băm/HMAC, không lưu OTP gốc |
 | `password_resets` | identity | Challenge đặt lại mật khẩu đang có hiệu lực; chỉ lưu mã băm/HMAC |
@@ -29,7 +29,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 | `vehicles` | catalogue | Phương tiện thuộc nhà xe |
 | `routes` | catalogue | Tuyến đường giữa hai địa điểm |
 | `trips` | core | Lịch khởi hành cụ thể của một tuyến, kèm sức chứa và số ghế còn trống |
-| `bookings` | core | Đơn đặt vé của người dùng, gồm giữ chỗ và hoàn tiền |
+| `bookings` | core | Đơn đặt vé của `USER`, gồm giữ chỗ và hoàn tiền |
 | `booking_idempotency` | core | Khóa `Idempotency-Key` của yêu cầu tạo booking, giữ 24 giờ |
 | `notification_jobs` | notification | Hàng đợi email bền vững; người nhận và nội dung được mã hóa |
 | `audit_events` | audit | Sự kiện kiểm toán chờ chuyển sang DB audit |
@@ -205,7 +205,7 @@ erDiagram
     }
 ```
 
-Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` là **1 – 0..1**: mỗi người dùng có nhiều nhất một challenge OTP và một challenge đặt lại mật khẩu đang được lưu. `booking_idempotency.booking_id` để trống trong lúc yêu cầu đang xử lý. Các quan hệ một–nhiều khác được thể hiện bằng khóa ngoại ở bảng phía nhiều. Các FK từ `email_verifications`, `password_resets`, `refresh_tokens`, `booking_idempotency` (và bảng cũ `verification_outbox`) dùng `ON DELETE CASCADE`.
+Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` là **1 – 0..1**: mỗi tài khoản có nhiều nhất một challenge OTP và một challenge đặt lại mật khẩu đang được lưu. `booking_idempotency.booking_id` để trống trong lúc yêu cầu đang xử lý. Các quan hệ một–nhiều khác được thể hiện bằng khóa ngoại ở bảng phía nhiều. Các FK từ `email_verifications`, `password_resets`, `refresh_tokens`, `booking_idempotency` (và bảng cũ `verification_outbox`) dùng `ON DELETE CASCADE`.
 
 `notification_jobs` và `audit_events` không có khóa ngoại: dữ liệu trong đó là bản ghi độc lập do module khác gửi vào. `audit_events.actor_id` chỉ là ID tham chiếu.
 
@@ -360,12 +360,12 @@ Khi đặt lại mật khẩu thành công, mật khẩu mới được lưu, `u
 | `status` | VARCHAR(30) | Trạng thái đặt vé: `HELD`, `CONFIRMED`, `EXPIRED`, `CANCELLED`, `REFUND_PENDING`, `REFUNDED` |
 | `booked_at` | TIMESTAMP | Thời điểm đặt (giờ Việt Nam) |
 | `hold_expires_at` | TIMESTAMP | Hạn giữ chỗ (giờ Việt Nam); bắt buộc khi `HELD`, đặt về `NULL` khi xác nhận, hết hạn hoặc hủy (V26) |
-| `refunded_at` | TIMESTAMPTZ | Thời điểm admin đánh dấu `REFUNDED` (V25) |
+| `refunded_at` | TIMESTAMPTZ | Thời điểm `ADMIN` đánh dấu `REFUNDED` (V25) |
 | `notice_due_at`, `notice_attempts` | TIMESTAMPTZ, INT | Hàng đợi email hủy chuyến cũ (V25). **Không còn dùng**: email hủy chuyến nay là job `TRIP_CANCELLED` trong `notification_jobs` |
 
 Giữ `unit_price` và `total_amount` trong booking để không làm thay đổi lịch sử thanh toán khi giá của chuyến thay đổi.
 
-Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ khỏi `trips.available_seats`) → `CONFIRMED` khi khách xác nhận trước `hold_expires_at`, hoặc `EXPIRED` khi job hết hạn giữ chỗ chạy (ghế được trả lại). `HELD`/`CONFIRMED` → `CANCELLED` khi hủy booking (ghế được trả lại). Khi hủy chuyến, `HELD` → `CANCELLED` và `CONFIRMED` → `REFUND_PENDING`; admin chuyển `REFUND_PENDING` → `REFUNDED` sau khi hoàn tiền ngoài hệ thống.
+Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ khỏi `trips.available_seats`) → `CONFIRMED` khi `USER` sở hữu vé hoặc `ADMIN` đã xác thực 2FA xác nhận trước `hold_expires_at`, hoặc `EXPIRED` khi job hết hạn giữ chỗ chạy (ghế được trả lại). `HELD`/`CONFIRMED` → `CANCELLED` khi hủy booking (ghế được trả lại). Khi hủy chuyến, `HELD` → `CANCELLED` và `CONFIRMED` → `REFUND_PENDING`. `ADMIN` chuyển `REFUND_PENDING` → `REFUNDED` sau khi hoàn tiền ngoài hệ thống.
 
 **`booking_idempotency`** (V17)
 
@@ -432,7 +432,7 @@ Sự kiện được xóa khỏi `audit_events` sau khi DB audit nhận.
 | Hàng đợi email (V33) | `kind` thuộc bốn loại hợp lệ, `attempts >= 0` |
 | Audit | `audit_events.outcome` thuộc `SUCCEEDED`/`DENIED`/`FAILED`; `audit_log` chỉ ghi thêm (trigger) |
 | Trạng thái | CHECK giới hạn giá trị `status` của `roles.name`, `users`, `bus_operators`, `vehicles`, `routes`, `trips`, `bookings` như mô tả ở mục 2.3 |
-| Chuỗi không rỗng | Họ tên, mật khẩu, điện thoại người dùng; tên nhà xe; các trường địa điểm; biển số, loại xe; tên/điện thoại hành khách; `code_hash` của challenge |
+| Chuỗi không rỗng | Họ tên, mật khẩu, điện thoại của tài khoản; tên nhà xe; các trường địa điểm; biển số, loại xe; tên/điện thoại hành khách; `code_hash` của challenge |
 | CHECK cơ bản | `seat_capacity > 0`, `estimated_duration_minutes > 0`, `price >= 0`, `available_seats >= 0`, `arrival_time > departure_time`, `quantity > 0`, `unit_price >= 0`, `total_amount >= 0`, `origin_id <> destination_id`, `token_version >= 0`, `failed_attempts >= 0` và `expires_at > sent_at` của `email_verifications`/`password_resets` |
 
 Các quy tắc vượt phạm vi CHECK/FK do **tầng nghiệp vụ và transaction** xử lý (xem [03 §3.6](03-system-architecture.md#36-ranh-giới-transaction-và-thứ-tự-khóa)), gồm: không bán vượt số ghế trống; không đặt vé cho chuyến không hợp lệ; hoàn ghế khi hủy booking hợp lệ hoặc khi giữ chỗ hết hạn; giới hạn thời gian và số lần nhập sai OTP/mã đặt lại mật khẩu; chỉ chủ sở hữu hoặc người có thẩm quyền được thao tác với booking.

@@ -7,7 +7,7 @@ So khớp BCrypt (cost 10) chủ ý tốn nhiều CPU, khoảng vài chục mili
 - Request đọc (tìm chuyến) phải xếp hàng chờ connection.
 - Một phần request lỗi vì hết thời gian chờ.
 
-Ngược lại, nếu chỉ đưa BCrypt ra ngoài transaction thì có khoảng hở giữa lúc kiểm tra mật khẩu và lúc cấp phiên. Trong khoảng đó, mật khẩu có thể vừa bị đổi, tài khoản vừa bị khóa, hoặc người dùng vừa đăng xuất mọi nơi. Đổi mật khẩu có cùng vấn đề: hai lần đổi song song cùng biết mật khẩu cũ có thể đều thành công.
+Ngược lại, nếu chỉ đưa BCrypt ra ngoài transaction thì có khoảng hở giữa lúc kiểm tra mật khẩu và lúc cấp phiên. Trong khoảng đó, mật khẩu có thể vừa bị đổi, tài khoản vừa bị khóa, hoặc tài khoản vừa đăng xuất khỏi mọi thiết bị. Đổi mật khẩu có cùng vấn đề: hai lần đổi song song cùng biết mật khẩu cũ có thể đều thành công.
 
 ## Quyết định
 

@@ -2,9 +2,11 @@
 left to right direction
 skinparam packageStyle rectangle
 
-actor "Guest" as guest
-actor "USER (Passenger)" as user
+actor "GUEST" as guest
+actor "USER" as user
 actor "ADMIN" as admin
+
+note right of admin : Privileged operations require 2FA and a new login
 
 rectangle "BusBooking System" {
     usecase "Browse locations" as UC_locations

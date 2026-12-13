@@ -1,30 +1,35 @@
 sequenceDiagram
-    actor Person
-    participant UI as Shared Login / USER / ADMIN UI
+    actor GUEST
+    actor USER
+    actor ADMIN
+    participant UI as Shared login and account UI
     participant Auth as AuthController + AuthService
     participant DB as PostgreSQL roles / users / refresh_tokens
-    Person->>UI: Email / password, TOTP if enabled
+    GUEST->>UI: Email / password, TOTP if enabled
     UI->>Auth: POST /api/auth/login
     Auth->>DB: Active / verified account, password, ADMIN TOTP state
     alt ADMIN factor enabled but code missing
         Auth-->>UI: 403 TOTP_REQUIRED
-        UI-->>Person: Request authenticator code
+        UI-->>GUEST: Request authenticator code
     else Valid credentials and required factor
         Auth->>DB: Save hashed refresh token
-        Auth-->>UI: Access JWT + current user, refresh token in HttpOnly cookie
+        Auth-->>UI: Access JWT + current account, refresh token in HttpOnly cookie
         UI->>Auth: GET /api/auth/me
         Auth->>DB: Current role / status / verified / token_version
         Auth-->>UI: Current principal
-        alt ADMIN
-            UI-->>Person: admin.html Dashboard
+        alt ADMIN without 2FA
+            UI-->>ADMIN: Set up TOTP, confirm and sign in again
+        else ADMIN with 2FA
+            UI-->>ADMIN: Open dashboard
         else USER
-            UI-->>Person: Search and booking
+            UI-->>USER: Search and booking
         end
     end
-    Note over UI,DB: Direct Admin URL is gated; backend authorizes every protected request
+    Note over UI,DB: Backend checks ADMIN privileges and 2FA on every administrative request
+    Note over UI,Auth: The following session operations apply to USER and ADMIN
     UI->>Auth: GET /api/auth/csrf, then POST /api/auth/refresh (cookie + X-XSRF-TOKEN)
-    Auth->>DB: Consume hashed token; check version; save rotated successor
+    Auth->>DB: Consume hashed token, check version and save rotated successor
     Auth-->>UI: Rotated session or 401
     UI->>Auth: POST /api/auth/logout (cookie + X-XSRF-TOKEN)
     Auth->>DB: Increment token version and revoke refresh tokens
-    UI-->>Person: Clear session, return shared login
+    UI-->>GUEST: Clear session and return to login

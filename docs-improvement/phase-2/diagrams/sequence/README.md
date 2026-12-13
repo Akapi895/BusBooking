@@ -1,11 +1,11 @@
 # Sequence Diagram (API-level)
 
-Luồng đặt vé 2 bước: seat hold (`POST /api/bookings`) qua JWT, `BookingHolds`/`BookingAdmission`, `Idempotency-Key` và `UPDATE ... RETURNING`, tiếp theo là xác nhận (`POST /api/bookings/{bookingId}/confirm`, khóa chuyến rồi booking) trước `holdExpiresAt` (quá hạn trả `409 HOLD_EXPIRED`, scheduler `expireHolds` hoàn ghế).
+Luồng đặt vé 2 bước của `USER`: seat hold (`POST /api/bookings`) qua JWT, `BookingHolds`/`BookingAdmission`, `Idempotency-Key` và `UPDATE ... RETURNING`, tiếp theo là xác nhận (`POST /api/bookings/{bookingId}/confirm`, khóa chuyến rồi booking) trước `holdExpiresAt` (quá hạn trả `409 HOLD_EXPIRED`, scheduler `expireHolds` hoàn ghế).
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Passenger
+    actor USER
     participant FE as Frontend
     participant Sec as Spring Security / JWT Filter
     participant API as BookingController & BookingHolds
@@ -13,7 +13,7 @@ sequenceDiagram
     participant Repo as Repository Adapters (JPA / JDBC)
     participant DB as PostgreSQL
 
-    Passenger->>FE: Choose trip, seats, passenger details
+    USER->>FE: Choose trip, seats, passenger details
     FE->>Sec: POST /api/bookings<br/>Bearer JWT, optional Idempotency-Key
     Sec->>Repo: Verify HS256 JWT, load active verified principal
     Repo->>DB: SELECT id, email, role, token_version FROM users
@@ -24,7 +24,7 @@ sequenceDiagram
     API->>API: BookingHolds: BookingAdmission check outside any transaction (per-trip & total in-flight)
     alt Overloaded
         API-->>FE: 503 Service Unavailable + Retry-After
-        FE-->>Passenger: Ask to retry with same Idempotency-Key
+        FE-->>USER: Ask to retry with same Idempotency-Key
     else Admitted
         API->>Service: create(userId, tripId, passenger, qty, key)
         Service->>DB: BEGIN transaction
@@ -43,11 +43,11 @@ sequenceDiagram
             Repo-->>Service: Existing Booking
             Service-->>API: BookingResponse (existing)
             API-->>FE: 201 Created + Date header
-            FE-->>Passenger: Display booking
+            FE-->>USER: Display booking
         else Replayed key with different payload hash
             Service-->>API: IdempotencyConflictException (ROLLBACK)
             API-->>FE: 409 Conflict
-            FE-->>Passenger: Show conflict error
+            FE-->>USER: Show conflict error
         else New booking request
             Service->>Repo: reserveSeats(tripId, qty, now)
             Repo->>DB: UPDATE trips SET available_seats = available_seats - qty<br/>WHERE SCHEDULED & future & enough seats RETURNING price, departure_time
@@ -60,7 +60,7 @@ sequenceDiagram
                 Repo-->>Service: Saved Booking
                 Service-->>API: BookingResponse (HELD + holdExpiresAt)
                 API-->>FE: 201 Created + Date header
-                FE-->>Passenger: Display booking hold countdown
+                FE-->>USER: Display booking hold countdown
             else Miss (not found / departed / insufficient seats)
                 Service->>Repo: findReservationForUpdate(tripId)
                 Repo->>DB: SELECT trip FOR UPDATE (diagnose or retry)
@@ -68,12 +68,12 @@ sequenceDiagram
                 Repo-->>Service: Diagnose failure & ROLLBACK
                 Service-->>API: Business / NotFound / InsufficientSeats exception
                 API-->>FE: 404 / 400 / 409 ErrorResponse
-                FE-->>Passenger: Show booking error
+                FE-->>USER: Show booking error
             end
         end
     end
 
-    Passenger->>FE: Confirm booking before holdExpiresAt
+    USER->>FE: Confirm booking before holdExpiresAt
     FE->>Sec: POST /api/bookings/{bookingId}/confirm<br/>Bearer JWT
     Sec-->>API: Authenticated principal (USER / ADMIN)
     API->>Service: confirm(userId, isAdmin, bookingId)
@@ -85,7 +85,7 @@ sequenceDiagram
     alt Already CONFIRMED
         Service-->>API: Unchanged BookingResponse
         API-->>FE: 200 OK
-        FE-->>Passenger: Show confirmed ticket
+        FE-->>USER: Show confirmed ticket
     else Valid HELD before hold_expires_at & trip SCHEDULED
         Service->>Repo: confirm(bookingId)
         Repo->>DB: UPDATE bookings SET status='CONFIRMED', hold_expires_at=NULL, COMMIT
@@ -93,11 +93,11 @@ sequenceDiagram
         Repo-->>Service: Confirmed Booking
         Service-->>API: BookingResponse (CONFIRMED)
         API-->>FE: 200 OK
-        FE-->>Passenger: Show confirmed ticket
+        FE-->>USER: Show confirmed ticket
     else Hold expired
         Service-->>API: HoldExpiredException (ROLLBACK)
         API-->>FE: 409 Conflict (HOLD_EXPIRED)
-        FE-->>Passenger: Notify hold expired
+        FE-->>USER: Notify hold expired
         Note over Service,DB: Scheduled expireHolds (15s) marks lapsed HELD rows EXPIRED and restores trips.available_seats
     end
 ```
@@ -109,37 +109,42 @@ sequenceDiagram
 
 ## Authentication / authorization hiện hành
 
-Sources: [auth-sequence.mmd](auth-sequence.mmd), [auth-sequence.puml](auth-sequence.puml). Diagram mô tả thứ tự các bước, không mô tả ranh giới transaction.
+Sources: [auth-sequence.mmd](auth-sequence.mmd), [auth-sequence.puml](auth-sequence.puml). Ba nhãn biểu diễn trạng thái truy cập của cùng một người. Sau khi đăng nhập, `GUEST` chuyển sang `USER` hoặc `ADMIN` theo vai trò tài khoản. Đăng xuất đưa phiên về `GUEST`. Sơ đồ thể hiện thứ tự các bước, không mô tả ranh giới giao dịch.
 
 ```mermaid
 sequenceDiagram
-    actor Person
-    participant UI as Shared Login / USER / ADMIN UI
+    actor GUEST
+    actor USER
+    actor ADMIN
+    participant UI as Shared login and account UI
     participant Auth as AuthController + AuthService
     participant DB as PostgreSQL roles / users / refresh_tokens
-    Person->>UI: Email / password, TOTP if enabled
+    GUEST->>UI: Email / password, TOTP if enabled
     UI->>Auth: POST /api/auth/login
     Auth->>DB: Active / verified account, password, ADMIN TOTP state
     alt ADMIN factor enabled but code missing
         Auth-->>UI: 403 TOTP_REQUIRED
-        UI-->>Person: Request authenticator code
+        UI-->>GUEST: Request authenticator code
     else Valid credentials and required factor
         Auth->>DB: Save hashed refresh token
-        Auth-->>UI: Access JWT + current user, refresh token in HttpOnly cookie
+        Auth-->>UI: Access JWT + current account, refresh token in HttpOnly cookie
         UI->>Auth: GET /api/auth/me
         Auth->>DB: Current role / status / verified / token_version
         Auth-->>UI: Current principal
-        alt ADMIN
-            UI-->>Person: admin.html Dashboard
+        alt ADMIN without 2FA
+            UI-->>ADMIN: Set up TOTP, confirm and sign in again
+        else ADMIN with 2FA
+            UI-->>ADMIN: Open dashboard
         else USER
-            UI-->>Person: Search and booking
+            UI-->>USER: Search and booking
         end
     end
-    Note over UI,DB: Direct Admin URL is gated; backend authorizes every protected request
+    Note over UI,DB: Backend checks ADMIN privileges and 2FA on every administrative request
+    Note over UI,Auth: The following session operations apply to USER and ADMIN
     UI->>Auth: GET /api/auth/csrf, then POST /api/auth/refresh (cookie + X-XSRF-TOKEN)
-    Auth->>DB: Consume hashed token; check version; save rotated successor
+    Auth->>DB: Consume hashed token, check version and save rotated successor
     Auth-->>UI: Rotated session or 401
     UI->>Auth: POST /api/auth/logout (cookie + X-XSRF-TOKEN)
     Auth->>DB: Increment token version and revoke refresh tokens
-    UI-->>Person: Clear session, return shared login
+    UI-->>GUEST: Clear session and return to login
 ```
