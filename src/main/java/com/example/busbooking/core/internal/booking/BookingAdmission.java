@@ -38,9 +38,9 @@ public class BookingAdmission {
     private final Timer transactionTime;
 
     // Leave at least half the default capacity available to other trips during a single-trip burst.
-    public BookingAdmission(@Value("${booking.max-in-flight-per-trip:4}") int limit,
+    public BookingAdmission(@Value("${booking.max-in-flight-per-trip:2}") int limit,
                             @Value("${booking.max-in-flight-total:8}") int totalLimit,
-                            @Value("${booking.max-waiting:128}") int maxWaiting,
+                            @Value("${booking.max-waiting:160}") int maxWaiting,
                             @Value("${booking.admission-wait-ms:500}") long waitMs,
                             MeterRegistry metrics) {
         if (limit < 1) throw new IllegalArgumentException("booking.max-in-flight-per-trip must be positive");

@@ -16,7 +16,8 @@ Gửi email đồng bộ kéo dài giao dịch. Nếu worker tự ghép dữ li�
   - `supersedeKey` (ví dụ `verify-email:<userId>`) kết thúc các job cùng key còn chờ.
 - **Lưu trữ:** bảng `notification_jobs` (V4) lưu loại thư và thông tin điều phối ở dạng rõ. Người nhận và nội dung được mã hóa AES-256-GCM bằng `OTP_OUTBOX_SECRET`, với dữ liệu liên kết là `kind`.
 - **Gửi:**
-  - Các instance cùng lấy job bằng `SKIP LOCKED`, lease 60 s, tối đa 8 lần, backoff 5 s → 120 s.
+  - Các instance cùng lấy job bằng `SKIP LOCKED`, lease 60 giây. OTP và cảnh báo đăng ký thử tối đa 8 lần, giãn cách từ 5 đến 120 giây.
+  - Thư hủy chuyến thử lại từ 5 giây đến tối đa 15 phút giữa hai lần thử. Nếu lần gửi thất bại khi công việc đã tồn tại ít nhất 7 ngày, worker ghi `failed_at`, giữ payload mã hóa và phát log ERROR `TRIP_NOTICE_DELIVERY_FAILED`.
   - Job hết hạn (ví dụ OTP đã quá hạn) thì không gửi.
   - Job đã kết thúc được xóa sau một ngày.
 - **Dữ liệu do bên gọi chuẩn bị:**
@@ -27,7 +28,7 @@ Gửi email đồng bộ kéo dài giao dịch. Nếu worker tự ghép dữ li�
 
 - Notification chỉ đọc và ghi bảng của chính nó, và không còn phụ thuộc vòng.
 - Mã OTP có hiệu lực ngay khi phát hành, không đợi gửi xong. Gửi lại mã thì mã cũ hết hiệu lực ngay, kể cả khi email mới chưa tới.
-- Kết quả cuối của một job (đã gửi, bị thay thế, hết hạn, thất bại) chưa được lưu riêng, và chưa có cảnh báo cho job thất bại hẳn.
+- Thư hủy chuyến có `failed_at` dừng tự gửi và được giữ để [đối soát, gửi bù](../07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). SMTP có thể nhận thư trước khi worker kịp đánh dấu hoàn tất. Phải kiểm tra lịch sử bàn giao trước khi gửi bù.
 
 ## Kiểm chứng (Compliance)
 

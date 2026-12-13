@@ -41,6 +41,7 @@ class NotificationQueueIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired PlatformTransactionManager transactions;
     @MockitoBean EmailVerificationSender sender;
+    @MockitoBean TripCancellationSender cancellationSender;
 
     final String email = UUID.randomUUID() + "@queue.example";
 
@@ -101,6 +102,59 @@ class NotificationQueueIntegrationTest {
                 SELECT attempts = 1 AND lease_until IS NULL AND next_attempt_at > now()
                   FROM notification_jobs WHERE finished_at IS NULL
                 """, Boolean.class)).isTrue();
+    }
+
+    @Test
+    void tripNoticeSurvivesLongOutageAndCanBeRetriedOnlyOnceByOperator() {
+        var request = NotificationRequest.tripCancelled(42, email, "Rider", "A", "B",
+                java.time.LocalDateTime.of(2026, 12, 14, 10, 0), "BK-42", java.math.BigDecimal.TEN);
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> notifications.enqueue(request));
+        var jobs = new NotificationJobs(jdbc);
+        Instant start = Instant.now().plusSeconds(1);
+        for (int i = 0; i < 70; i++) {
+            Instant now = start.plusSeconds(1000L * i);
+            var job = jobs.claim(now).orElseThrow();
+            jobs.retry(job, now);
+            jobs.cleanUp(now);
+            assertThat(jobs.claim(now.plusSeconds(1))).isEmpty();
+        }
+        Instant daySix = start.plus(java.time.Duration.ofDays(6));
+        var interrupted = jobs.claim(daySix).orElseThrow();
+        var reclaimed = jobs.claim(daySix.plusSeconds(61)).orElseThrow();
+        jobs.finish(interrupted, daySix.plusSeconds(62));
+        jobs.retry(reclaimed, daySix.plusSeconds(62));
+        jobs.cleanUp(daySix.plusSeconds(63));
+        Instant daySeven = start.plus(java.time.Duration.ofDays(7));
+        var last = jobs.claim(daySeven).orElseThrow();
+        jobs.retry(last, daySeven);
+        jobs.cleanUp(daySeven.plusSeconds(100000));
+        assertThat(jobs.claim(daySeven.plusSeconds(100001))).isEmpty();
+        assertThat(jdbc.queryForObject("""
+                SELECT failed_at IS NOT NULL AND finished_at IS NULL AND octet_length(payload) > 0
+                FROM notification_jobs WHERE id = ?
+                """, Boolean.class, last.id())).isTrue();
+        String replay = "SELECT * FROM public.retry_trip_notice(?)";
+        assertThat(jdbc.queryForList(replay, last.id())).singleElement()
+                .satisfies(row -> {
+                    assertThat(row.get("id")).isEqualTo(last.id());
+                    assertThat(row.get("attempts")).isEqualTo(last.attempt());
+                });
+        assertThat(jdbc.queryForList(replay, last.id())).isEmpty();
+        worker.dispatch();
+        worker.dispatch();
+        verify(cancellationSender).send(eq(email), eq("Rider"), eq("A"), eq("B"), any(), eq("BK-42"), any());
+        assertThat(pending()).isZero();
+        assertThat(jdbc.queryForList(replay, last.id())).isEmpty();
+    }
+
+    @Test
+    void expiredOtpIsNeverReplayedAsATripNotice() {
+        register();
+        var jobs = new NotificationJobs(jdbc);
+        var later = Instant.now().plusSeconds(601);
+        jobs.cleanUp(later);
+        assertThat(jobs.claim(later)).isEmpty();
+        assertThat(pending()).isZero();
     }
 
     @Test

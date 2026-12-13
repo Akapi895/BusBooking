@@ -38,6 +38,14 @@ public class BookingService {
     @Value("${booking.max-seats-per-user-per-trip:10}")
     private int maxSeatsPerUserPerTrip = 10;
 
+    private int cancellationNoticeMinutes = 30;
+
+    @Value("${booking.cancellation-notice-minutes:30}")
+    void setCancellationNoticeMinutes(int minutes) {
+        if (minutes < 0) throw new IllegalArgumentException("Cancellation notice must be non-negative");
+        cancellationNoticeMinutes = minutes;
+    }
+
     public BookingService(BookingRepository bookingRepository, TripRepository tripRepository,
                           BookingIdempotencyRepository idempotency, Clock clock, AuditRecorder audit) {
         this.bookingRepository = bookingRepository;
@@ -82,15 +90,17 @@ public class BookingService {
         }
         BigDecimal total = reservation.price().multiply(BigDecimal.valueOf(quantity));
         Booking booking = new Booking(null, code, userId, tripId,
-                name, phone, quantity, reservation.price(), total, BookingStatus.HELD, now, now.plusMinutes(holdMinutes));
+                name, phone, quantity, reservation.price(), total, BookingStatus.HELD, now, now.plusMinutes(holdMinutes),
+                cancellationNoticeMinutes);
         return bookingRepository.insertHold(booking, maxSeatsPerUserPerTrip, key)
                 .orElseThrow(() -> new BusinessException(
                         "Maximum " + maxSeatsPerUserPerTrip + " seats per account for a single trip"));
     }
 
     private TripRepository.SeatReservation reserveAfterRechecking(Long tripId, int quantity) {
-        // Diagnose the miss against the locked row. A cancellation or admin change may already have made it bookable.
-        Trip trip = tripRepository.findReservationForUpdate(tripId)
+        // A sold-out burst must not lock the trip just to report a miss. If seats reappear,
+        // only the conditional UPDATE below can reserve them, including a fresh departure check.
+        Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip not found with id: " + tripId));
         LocalDateTime now = TravelTime.now(clock);
         if (trip.getStatus() != TripStatus.SCHEDULED || !trip.getDepartureTime().isAfter(now)) {
@@ -183,11 +193,12 @@ public class BookingService {
         if (booking.getStatus() != BookingStatus.CONFIRMED && booking.getStatus() != BookingStatus.HELD) {
             throw new BusinessException("The trip was cancelled; this booking is being refunded");
         }
-        if (!admin && !TravelTime.now(clock).isBefore(trip.getDepartureTime().minusMinutes(30))) {
+        LocalDateTime now = TravelTime.now(clock);
+        if (!admin && !now.isBefore(trip.getDepartureTime().minusMinutes(booking.getCancellationNoticeMinutes()))) {
             throw new BusinessException("The cancellation window has closed");
         }
-        // Admins skip the 30-minute window, but a departed trip's seats can no longer be restored.
-        if (trip.getStatus() != TripStatus.SCHEDULED || !TravelTime.now(clock).isBefore(trip.getDepartureTime())) {
+        // Admins skip the ticket's notice period, but a departed trip's seats can no longer be restored.
+        if (trip.getStatus() != TripStatus.SCHEDULED || !now.isBefore(trip.getDepartureTime())) {
             throw new BusinessException("Bookings can only be cancelled before the trip departs");
         }
         if ((long) trip.getAvailableSeats() + booking.getQuantity() > trip.getSeatCapacity()) {

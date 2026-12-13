@@ -2,26 +2,28 @@
 
 Luồng đặt vé 2 bước của `USER`: seat hold (`POST /api/bookings`) qua JWT, `BookingHolds`/`BookingAdmission`, `Idempotency-Key` và `UPDATE ... RETURNING`, tiếp theo là xác nhận (`POST /api/bookings/{bookingId}/confirm`, khóa chuyến rồi booking) trước `holdExpiresAt` (quá hạn trả `409 HOLD_EXPIRED`, scheduler `expireHolds` hoàn ghế).
 
+[LC-26](../logical-components/) kiểm soát tải trước giao dịch. LC-15 chỉ cấp ghế bằng cập nhật có điều kiện. LC-16 chốt giá, mốc báo trước khi hủy và hạn giữ chỗ. Khi xác nhận vé, hệ thống vẫn khóa chuyến trước vé.
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor USER
     participant FE as Frontend
-    participant Sec as Spring Security / JWT Filter
+    participant Sec as LC-05 / JWT Filter
     participant API as BookingController & BookingHolds
-    participant Service as BookingService
+    participant Service as LC-15, LC-16 / BookingService
     participant Repo as Repository Adapters (JPA / JDBC)
     participant DB as PostgreSQL
 
     USER->>FE: Choose trip, seats, passenger details
     FE->>Sec: POST /api/bookings<br/>Bearer JWT, optional Idempotency-Key
-    Sec->>Repo: Verify HS256 JWT, load active verified principal
-    Repo->>DB: SELECT id, email, role, token_version FROM users
+    Sec->>Repo: Load active verified principal after JWT verification
+    Repo->>DB: Read user, role, token version and TOTP state (users JOIN roles)
     DB-->>Repo: Principal state
     Repo-->>Sec: Authenticated USER (token_version matches)
     Sec-->>API: Forward request
 
-    API->>API: BookingHolds: BookingAdmission check outside any transaction (per-trip & total in-flight)
+    API->>API: LC-26 BookingAdmission check outside any transaction (per-trip & total in-flight)
     alt Overloaded
         API-->>FE: 503 Service Unavailable + Retry-After
         FE->>FE: Retry once if still active, reusing Idempotency-Key
@@ -51,21 +53,28 @@ sequenceDiagram
         else New booking request
             Service->>Repo: reserveSeats(tripId, qty, now)
             Repo->>DB: UPDATE trips SET available_seats = available_seats - qty<br/>WHERE SCHEDULED & future & enough seats RETURNING price, departure_time
-            alt Seats reserved
+            opt Conditional update returned no row
+                Service->>Repo: findById(tripId)
+                Repo->>DB: SELECT trip without a write lock
+                DB-->>Repo: Current state or empty
+                Repo-->>Service: Classify the miss
+                opt Scheduled, in the future and enough seats again
+                    Service->>Repo: reserveSeats with current time
+                    Repo->>DB: Retry conditional UPDATE once
+                end
+            end
+            alt Seats reserved, departure rechecked and quota respected
                 DB-->>Repo: price, departure_time
                 Repo-->>Service: SeatReservation
-                Service->>Repo: insertHold(HELD booking, seatLimit, reservedKey)
+                Service->>Repo: insertHold(HELD, price, cancellation notice, seat limit, key)
                 Repo->>DB: Check quota, insert hold and link key in one statement, then commit on success
                 DB-->>Repo: Committed HELD booking
                 Repo-->>Service: Saved Booking
                 Service-->>API: BookingResponse (HELD + holdExpiresAt)
                 API-->>FE: 201 Created + Date header
                 FE-->>USER: Display booking hold countdown
-            else Miss (not found / departed / insufficient seats)
-                Service->>Repo: findReservationForUpdate(tripId)
-                Repo->>DB: SELECT trip FOR UPDATE (diagnose or retry)
-                DB-->>Repo: Locked trip state or empty
-                Repo-->>Service: Diagnose failure & ROLLBACK
+            else Missing trip, departed, quota exceeded or insufficient seats
+                Service->>DB: ROLLBACK
                 Service-->>API: Business / NotFound / InsufficientSeats exception
                 API-->>FE: 404 / 400 / 409 ErrorResponse
                 FE-->>USER: Show booking error
@@ -117,7 +126,7 @@ sequenceDiagram
     actor USER
     actor ADMIN
     participant UI as Shared login and account UI
-    participant Auth as AuthController + AuthService
+    participant Auth as LC-04a, LC-06 / AuthService
     participant DB as PostgreSQL roles / users / refresh_tokens
     GUEST->>UI: Email / password, TOTP if enabled
     UI->>Auth: POST /api/auth/login
@@ -132,14 +141,14 @@ sequenceDiagram
         Auth->>DB: Current role / status / verified / token_version
         Auth-->>UI: Current principal
         alt ADMIN without 2FA
-            UI-->>ADMIN: Set up TOTP, confirm and sign in again
+            UI-->>ADMIN: LC-04b Set up TOTP, confirm and sign in again
         else ADMIN with 2FA
             UI-->>ADMIN: Open dashboard
         else USER
             UI-->>USER: Search and booking
         end
     end
-    Note over UI,DB: Backend checks ADMIN privileges and 2FA on every administrative request
+    Note over UI,DB: LC-05 checks ADMIN privileges and 2FA on every administrative request
     Note over UI,Auth: The following session operations apply to USER and ADMIN
     UI->>Auth: GET /api/auth/csrf, then POST /api/auth/refresh (refresh cookie + CSRF cookie + X-XSRF-TOKEN)
     Auth->>DB: Consume hashed token, check version and save rotated successor

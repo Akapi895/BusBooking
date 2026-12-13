@@ -14,15 +14,6 @@ public interface SpringDataUserRepository extends JpaRepository<UserEntity, Long
     @Query("select u.id as id, u.email as email from UserEntity u where u.id in :ids")
     java.util.List<UserEmail> findEmailsByIdIn(@org.springframework.data.repository.query.Param("ids") java.util.Collection<Long> ids);
 
-    @Query("""
-        SELECT new com.example.busbooking.identity.internal.port.UserRepository$Principal(u.id, u.email, r.name, u.tokenVersion,
-               CASE WHEN u.totpEnabled = true AND u.totpSecretEncrypted IS NOT NULL THEN true ELSE false END)
-          FROM UserEntity u JOIN u.role r
-         WHERE u.id = :id AND u.status = com.example.busbooking.identity.internal.domain.UserStatus.ACTIVE
-           AND u.emailVerified = true
-        """)
-    Optional<com.example.busbooking.identity.internal.port.UserRepository.Principal> findActiveVerifiedPrincipal(Long id);
-
     // NO KEY UPDATE: blocks every other UPDATE of the row but not inserts that reference it (bookings, refresh tokens).
     @Query(value = "SELECT id FROM users WHERE id = :id FOR NO KEY UPDATE", nativeQuery = true)
     Optional<Long> lockById(@Param("id") Long id);

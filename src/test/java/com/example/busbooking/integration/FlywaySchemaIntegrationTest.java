@@ -34,7 +34,8 @@ class FlywaySchemaIntegrationTest {
             var sql = new JdbcTemplate(source);
             assertThat(sql.queryForList("""
                     SELECT description FROM flyway_schema_history WHERE success ORDER BY installed_rank
-                    """, String.class)).containsExactly("identity", "catalogue", "core", "notification", "audit");
+                    """, String.class)).containsExactly("identity", "catalogue", "core", "notification", "audit",
+                            "booking cancellation policy", "trip notice recovery");
             assertThat(sql.queryForList("SELECT name FROM roles", String.class)).containsExactlyInAnyOrder("USER", "ADMIN");
             assertThat(sql.queryForObject("SELECT count(*) FROM users", Long.class)).isZero();
             assertThat(sql.queryForObject("SELECT count(*) FROM trips", Long.class)).isZero();
@@ -146,6 +147,46 @@ class FlywaySchemaIntegrationTest {
                         ), 0) <> seat_capacity
                         """, Long.class)).isZero();
             }
+        });
+    }
+
+    @Test
+    void upgradeFromV5PreservesExistingBookingPolicy() throws SQLException {
+        withNewDatabase(source -> {
+            String[] locations = {"classpath:db/migration", "classpath:db/catalogue", "classpath:db/seed"};
+            configure(source).locations(locations).target("5").load().migrate();
+            var sql = new JdbcTemplate(source);
+            var count = sql.queryForObject("SELECT count(*) FROM bookings", Long.class);
+            assertThat(count).isPositive();
+            var upgraded = configure(source).locations(locations).load();
+            upgraded.migrate();
+            assertThat(sql.queryForObject("SELECT count(*) FROM bookings WHERE cancellation_notice_minutes = 30",
+                    Long.class)).isEqualTo(count);
+            assertThat(upgraded.migrate().migrationsExecuted).isZero();
+        });
+    }
+
+    @Test
+    void migrationAndRestartDoNotRequeueTripNotices() throws SQLException {
+        withNewDatabase(source -> {
+            configure(source).target("6").load().migrate();
+            var sql = new JdbcTemplate(source);
+            var id = sql.queryForObject("""
+                    INSERT INTO notification_jobs(kind, payload, attempts, created_at, next_attempt_at)
+                    VALUES ('TRIP_CANCELLED', 'test', 8, now() - interval '8 days', now() + interval '1 day')
+                    RETURNING id
+                    """, Long.class);
+            var app = configure(source).load();
+            assertThat(app.migrate().migrationsExecuted).isOne();
+            assertThat(sql.queryForList("SELECT * FROM public.retry_trip_notice(?)", id)).isEmpty();
+            assertThat(sql.queryForObject("""
+                    SELECT failed_at IS NULL AND attempts = 8 AND next_attempt_at > now()
+                    FROM notification_jobs WHERE id = ?
+                    """, Boolean.class, id)).isTrue();
+            sql.update("UPDATE notification_jobs SET failed_at = now() WHERE id = ?", id);
+            assertThat(app.migrate().migrationsExecuted).isZero();
+            assertThat(sql.queryForObject("SELECT failed_at IS NOT NULL FROM notification_jobs WHERE id = ?",
+                    Boolean.class, id)).isTrue();
         });
     }
 

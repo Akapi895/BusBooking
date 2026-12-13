@@ -18,13 +18,15 @@ Các khóa ngoại vẫn bảo vệ tham chiếu giữa bảng của các module
 
 Số liệu đối chiếu trên PostgreSQL 16 cho hai DB khởi tạo độc lập, loại trừ bảng lịch sử Flyway cùng các đối tượng phụ thuộc.
 
-| Đối tượng | Bản gốc V16 | Hiện tại V5 |
+| Đối tượng | Bản gốc V16 | Mốc đối chiếu V5 |
 |---|---:|---:|
 | Bảng | 9 | 14 |
 | Cột | 60 | 106 |
 | Ràng buộc PK, UNIQUE, FK, CHECK và EXCLUDE | 63 | 90 |
 | Chỉ mục, kể cả chỉ mục do ràng buộc tạo | 18 | 40 |
 | Trigger do ứng dụng định nghĩa | 1 | 4 |
+
+V6 bổ sung `bookings.cancellation_notice_minutes` cho Core và V7 bổ sung `notification_jobs.failed_at` cho Notification. Mỗi migration thêm một cột và một ràng buộc CHECK. V7 còn tạo hàm `public.retry_trip_notice(bigint)` để người vận hành [xếp lại thư sau khi đối soát](../07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). DB đã ở V5 chạy tiếp hai migration, không cần khởi tạo lại.
 
 Năm bảng mới gồm `password_resets` và `refresh_tokens` cho [tài khoản và phiên](ADR-011-secure-browser-sessions.md), `booking_idempotency` cho [yêu cầu đặt vé lặp](ADR-012-implement-booking-lifecycle.md), `notification_jobs` cho [email](ADR-005-use-transactional-email-outbox.md) và `audit.audit_log` cho nhật ký. [Thiết kế DB](../04-database-design.md#41-tổng-quan) liệt kê module sở hữu từng bảng.
 
@@ -34,7 +36,7 @@ Năm bảng mới gồm `password_resets` và `refresh_tokens` cho [tài khoản
 
 ## Hệ quả (Consequences)
 
-Các module dùng chung giao dịch và lịch triển khai DB. V1–V5 là lịch sử mới, độc lập với V1–V16 và các bản trung gian. Lần cài đầu cần [DB trống và hai tài khoản khi chạy production](../07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql). Khi thêm bảng, migration của module phải cấp quyền tương ứng cho tài khoản ứng dụng.
+Các module dùng chung giao dịch và lịch triển khai DB. V1–V7 là lịch sử mới, độc lập với V1–V16 và các bản trung gian. Lần cài đầu cần [DB trống và hai tài khoản khi chạy production](../07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql). Khi thêm bảng, migration của module phải cấp quyền tương ứng cho tài khoản ứng dụng.
 
 ## Kiểm chứng (Compliance)
 

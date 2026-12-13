@@ -121,6 +121,7 @@ entity "bookings" as bookings {
     * total_amount : numeric(22,2)
     * status : varchar(30)
     * booked_at : timestamp
+    * cancellation_notice_minutes : integer
     hold_expires_at : timestamp
     refunded_at : timestamptz
 }
@@ -145,6 +146,7 @@ entity "notification_jobs" as notification_jobs {
     * next_attempt_at : timestamptz
     lease_until : timestamptz
     expires_at : timestamptz
+    failed_at : timestamptz
     finished_at : timestamptz
 }
 

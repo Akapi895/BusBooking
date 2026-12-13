@@ -7,6 +7,8 @@ import com.example.busbooking.identity.internal.domain.UserStatus;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
+import org.springframework.jdbc.core.JdbcTemplate;
+import com.example.busbooking.identity.internal.domain.RoleName;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.EntityManager;
@@ -19,17 +21,29 @@ public class UserRepositoryAdapter implements UserRepository {
     private final SpringDataUserRepository repository;
     private final UserPersistenceMapper mapper;
     private final EntityManager entityManager;
+    private final JdbcTemplate jdbc;
 
     public UserRepositoryAdapter(SpringDataUserRepository repository, UserPersistenceMapper mapper,
-                                 EntityManager entityManager) {
+                                 EntityManager entityManager, JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.repository = repository;
         this.mapper = mapper;
         this.entityManager = entityManager;
     }
 
     @Override
+    @Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
     public Optional<Principal> findActiveVerifiedPrincipal(Long id) {
-        return repository.findActiveVerifiedPrincipal(id);
+        // Every authenticated request passes here, including requests waiting for a hot trip.
+        // Read the current role and revocation version in one statement without opening a JPA transaction.
+        return jdbc.query("""
+                SELECT u.id, u.email, r.name, u.token_version,
+                       u.totp_enabled AND u.totp_secret_encrypted IS NOT NULL AS enrolled
+                  FROM users u JOIN roles r ON r.id = u.role_id
+                 WHERE u.id = ? AND u.status = 'ACTIVE' AND u.email_verified
+                """, (row, i) -> new Principal(row.getLong("id"), row.getString("email"),
+                RoleName.valueOf(row.getString("name")), row.getInt("token_version"), row.getBoolean("enrolled")),
+                id).stream().findFirst();
     }
 
     @Override

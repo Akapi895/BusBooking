@@ -1,4 +1,4 @@
-"""Compare one and two local BusBooking JVMs on the same 40-seat burst."""
+"""Compare local BusBooking JVMs on the same 40-seat burst."""
 
 import argparse
 import base64
@@ -245,7 +245,10 @@ def group_report(connection, results):
     return report
 
 
-def rejection_counts(ports):
+TIMERS = ("booking_admission_wait", "booking_hold_transaction", "hikaricp_connections_acquire")
+
+
+def backend_counters(ports):
     """Read cumulative counters outside the timed interval, across all local JVMs."""
     counts = Counter()
     with requests.Session() as session:
@@ -256,8 +259,29 @@ def rejection_counts(ports):
             for line in response.text.splitlines():
                 if line.startswith("booking_hold_rejections_total{"):
                     reason = re.search(r'reason="([^"]+)"', line).group(1)
-                    counts[reason] += int(float(line.split()[1]))
+                    counts["reject:" + reason] += int(float(line.split()[1]))
+                elif line.startswith(TIMERS):
+                    key = line.split("{", 1)[0].split()[0]
+                    if key.endswith(("_seconds_sum", "_seconds_count")):
+                        counts[key] += float(line.split()[1])
     return counts
+
+
+def report_diagnostics(report, delta):
+    report["rejections"] = {k.removeprefix("reject:"): v for k, v in delta.items() if k.startswith("reject:")}
+    report["timers"] = {}
+    for name in TIMERS:
+        count = delta[name + "_seconds_count"]
+        if count:
+            report["timers"][name] = {
+                "samples": int(count), "mean_ms": round(1000 * delta[name + "_seconds_sum"] / count, 3),
+            }
+    if "regular_alone" in report:
+        control = report["regular_alone"]["p95_ms"]
+        mixed = report["regular_mixed"]["p95_ms"]
+        report["regular_p95_growth_pct"] = round(100 * (mixed / control - 1), 2) if control else None
+        # A correct inventory is a separate outcome from the isolation SLO.
+        report["regular_p95_within_budget"] = control > 0 and mixed <= min(500, control * 1.2)
 
 
 def scenario(jar, root, admin, clients, backend_count, bursts, admission, *, retry=False, regular=0):
@@ -269,9 +293,9 @@ def scenario(jar, root, admin, clients, backend_count, bursts, admission, *, ret
         runtime = FixtureRuntime(root, dsn, clients + regular)
         runtime.config["fixture"]["trips"] = max(100, bursts * (1 + 2 * regular))
         fixture = Fixtures(runtime).prepare(snapshot=False)
-        if backend_count == 2:
+        for index in range(2, backend_count + 1):
             ports.append(free_port())
-            urls.append(processes.enter_context(backend(jar, dsn, key, root / "backend-2.log", admission, ports[1])))
+            urls.append(processes.enter_context(backend(jar, dsn, key, root / f"backend-{index}.log", admission, ports[-1])))
         results = []
         trips = iter(trip["id"] for trip in fixture["trips"])
         users = fixture["users"]
@@ -281,7 +305,7 @@ def scenario(jar, root, admin, clients, backend_count, bursts, admission, *, ret
                 control = send_burst(urls, users[clients:], [next(trips) for _ in range(regular)], key, 0, retry)
                 with runtime.connect() as connection:
                     isolated = group_report(connection, control)
-            before = rejection_counts(ports)
+            before = backend_counters(ports)
             targets = [hot_id] * clients + [next(trips) for _ in range(regular)]
             outcomes = send_burst(urls, users, targets, key, clients, retry)
             with runtime.connect() as connection:
@@ -290,7 +314,7 @@ def scenario(jar, root, admin, clients, backend_count, bursts, admission, *, ret
                     report["regular_alone"] = isolated
                     report["regular_mixed"] = group_report(connection, outcomes[clients:])
                     report["pass"] &= isolated["pass"] and report["regular_mixed"]["pass"]
-            report["rejections"] = dict(rejection_counts(ports) - before)
+            report_diagnostics(report, backend_counters(ports) - before)
             busy = sum((item["first"] == 503) + (item["retried"] and item["row"][0] == 503)
                        for item in outcomes)
             report["unattributed_503"] = busy - sum(report["rejections"].values())
@@ -313,7 +337,7 @@ def main():
     parser.add_argument("--regular-clients", type=int, default=0,
                         help="Requests to distinct trips over one second, alone then alongside the burst.")
     parser.add_argument("--max-waiting", type=int, help="Global cap on queued requests per JVM.")
-    parser.add_argument("--backends", type=int, choices=(1, 2), nargs="+", default=[1, 2])
+    parser.add_argument("--backends", type=int, choices=(1, 2, 3), nargs="+", default=[1, 2])
     parser.add_argument("--pg-port", type=int, default=55433)
     parser.add_argument("--pg-user", default="busbooking_test")
     args = parser.parse_args()

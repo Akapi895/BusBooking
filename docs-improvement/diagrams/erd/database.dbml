@@ -1,6 +1,6 @@
 Project busbooking {
   database_type: 'PostgreSQL'
-  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V5 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
+  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V7 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
 }
 
 Table roles {
@@ -157,6 +157,7 @@ Table bookings {
   total_amount numeric(22,2) [not null, check: `total_amount >= 0`]
   status varchar(30) [not null, check: `status IN ('HELD', 'CONFIRMED', 'EXPIRED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED')`]
   booked_at timestamp [not null, note: 'Giờ Việt Nam']
+  cancellation_notice_minutes integer [not null, default: 30, check: `cancellation_notice_minutes >= 0`]
   hold_expires_at timestamp [note: 'Giờ Việt Nam; bắt buộc khi status = HELD']
   refunded_at timestamptz
 
@@ -198,6 +199,7 @@ Table notification_jobs {
   next_attempt_at timestamptz [not null]
   lease_until timestamptz
   expires_at timestamptz
+  failed_at timestamptz [note: 'Thư hủy chuyến cần kiểm tra thủ công']
   finished_at timestamptz
 
   indexes {

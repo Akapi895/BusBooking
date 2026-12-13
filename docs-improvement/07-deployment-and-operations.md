@@ -4,9 +4,11 @@
 
 ## 7.1. Các thành phần cần chạy
 
+Mỗi instance backend chạy đủ [8 module và 27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components). LC-26 giới hạn tải theo từng JVM. LC-22a và LC-22b dùng chung hàng đợi PostgreSQL giữa các instance.
+
 - **Spring Boot backend:** REST API, mặc định ở `http://localhost:8085` khi chạy local với cấu hình hiện dùng.
 - **PostgreSQL 16** lưu nghiệp vụ trong schema `public` và nhật ký kiểm toán trong `audit`. Flyway quản lý cả hai.
-- **SMTP:** dùng để gửi mã xác thực email (OTP). Có thể dùng **Mailpit** để kiểm tra email trong môi trường phát triển.
+- **SMTP:** gửi OTP, thông báo đăng ký và thư hủy chuyến. Có thể dùng **Mailpit** để kiểm tra email trong môi trường phát triển.
 - **Frontend Nginx:** phục vụ giao diện tĩnh trong `frontend/` và chuyển `/api/` sang backend; Compose publish ở `http://localhost:5173`.
 - **Swagger/OpenAPI:** thử các endpoint; hệ thống hiện có **44 endpoint REST** (xem [Thiết kế API](05-api-design.md)).
 
@@ -50,13 +52,14 @@ docker compose version
    | OTP | `EMAIL_OTP_SECRET`, `OTP_OUTBOX_SECRET` |
    | SMTP | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_AUTH`, `SMTP_STARTTLS` |
    | Docs / môi trường | `SPRING_PROFILES_ACTIVE`, `API_DOCS_ENABLED` |
-   | Hiệu năng | `CATALOGUE_SNAPSHOT_TTL` (thời gian sống của bản sao danh mục trong bộ nhớ, mặc định `30s`, `0s` là tắt), `BOOKING_MAX_IN_FLIGHT_PER_TRIP` (4), `BOOKING_MAX_IN_FLIGHT_TOTAL` (8), `BOOKING_MAX_WAITING` (128), `BOOKING_ADMISSION_WAIT_MS` (500) |
+   | Chính sách hủy | `BOOKING_CANCELLATION_NOTICE_MINUTES` (mặc định 30, số nguyên không âm). Áp dụng cho lần giữ mới. Cấu hình đồng nhất trên các instance. |
+   | Hiệu năng | `CATALOGUE_SNAPSHOT_TTL` (thời gian sống của bản sao danh mục trong bộ nhớ, mặc định `30s`, `0s` là tắt), `BOOKING_MAX_IN_FLIGHT_PER_TRIP` (2), `BOOKING_MAX_IN_FLIGHT_TOTAL` (8), `BOOKING_MAX_WAITING` (160), `BOOKING_ADMISSION_WAIT_MS` (500) |
 
    `.env.example` mặc định dùng `localhost:5435/busbooking_dev_fresh`. Docker Compose đọc `.env`. Khi chạy Maven hoặc IDE, đặt biến môi trường trực tiếp cho tiến trình Java.
 
 ### Khởi tạo và phân quyền PostgreSQL
 
-Lần cài đầu dùng **DB trống**. [Flyway V1–V5](04-database-design.md#46-migration-theo-module) quản lý `public` và `audit` trong cùng database. Nếu lịch sử hoặc checksum không khớp, kiểm tra phiên bản ứng dụng và DB đích. Với lịch sử cũ, chuẩn bị DB mới hoặc chỉ tạo lại DB phát triển khi dữ liệu có thể xóa. Backend không tự reset. Không dùng `repair` để bỏ qua sai lệch.
+Lần cài đầu dùng **DB trống**. [Flyway V1–V7](04-database-design.md#46-migration-theo-module) quản lý `public` và `audit` trong cùng database. Nếu lịch sử hoặc checksum không khớp, kiểm tra phiên bản ứng dụng và DB đích. Với lịch sử cũ, chuẩn bị DB mới hoặc chỉ tạo lại DB phát triển khi dữ liệu có thể xóa. Backend không tự reset. Không dùng `repair` để bỏ qua sai lệch.
 
 | Kết nối | Docker Compose | PostgreSQL tự quản lý hoặc trên cloud |
 |---|---|---|
@@ -142,7 +145,7 @@ Render kiểm tra `GET /readyz` trên cổng ứng dụng. Endpoint chỉ công 
 3. **Triển khai từ Blueprint (`render.yaml`):** trỏ vào repo và nhánh, rồi nhập các biến môi trường `sync: false` (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD`, `SMTP_PASSWORD`, `SMTP_FROM` và các biến SMTP tương ứng). Ba secret JWT/OTP được tự sinh.
 4. Frontend gọi `/api` trên cùng origin để trình duyệt giữ refresh cookie `Secure`. Trong `render.yaml`, đặt `CORS_ALLOWED_ORIGINS` của backend thành origin của frontend và trỏ rule rewrite `/api/*` về đúng URL backend. Triển khai frontend và backend từ cùng bản phát hành. Tài khoản có phiên cũ trong `sessionStorage` cần đăng nhập lại một lần.
 5. **Dữ liệu và quyền.** Trước khi bật tự triển khai, xác minh DB đích, lịch sử migration và hai tài khoản theo [hướng dẫn Flyway](#khởi-tạo-và-phân-quyền-postgresql).
-6. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Dùng quy trình [cấp quyền và khôi phục 2FA](#79-quản-trị-tài-khoản-admin) sau khi backend đã áp dụng migration V1–V5.
+6. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Dùng quy trình [cấp quyền và khôi phục 2FA](#79-quản-trị-tài-khoản-admin) sau khi backend đã áp dụng migration V1–V7.
 
 Giới hạn trên gói tài nguyên miễn phí:
 
@@ -347,6 +350,25 @@ Baseline hiệu năng GET Trip / POST Booking Pha 1 trên Kaggle CPU, script Loc
 | Port 5173/8085/8086/8087/5435/55433/1025/8025/8026 bị chiếm | Dùng `docker ps`, `Get-NetTCPConnection -State Listen`; điều chỉnh cổng phù hợp trong cấu hình |
 | Chạy Java trong container không kết nối được DB | JDBC URL không được dùng `localhost` để chỉ container PostgreSQL khác; dùng tên service/network thực tế |
 
+
+### Khôi phục thư hủy chuyến
+
+Khi SMTP gián đoạn, worker thử lại thư hủy chuyến với khoảng cách tối đa 15 phút. Nếu lần gửi thất bại sau ít nhất 7 ngày kể từ khi tạo việc, log ERROR có mã `TRIP_NOTICE_DELIVERY_FAILED` và mã công việc. Dùng mã này làm điều kiện cảnh báo trong hệ thống thu thập log. Truy vấn các công việc chờ đối soát mà không xuất nội dung thư.
+
+```sql
+SELECT id, attempts, created_at, failed_at
+FROM notification_jobs
+WHERE kind = 'TRIP_CANCELLED' AND failed_at IS NOT NULL
+ORDER BY failed_at, id;
+```
+
+Sau khi khôi phục SMTP và xác nhận nhà cung cấp chưa nhận thư, gọi [hàm gửi bù của V7](../src/main/resources/db/migration/V7__trip_notice_recovery.sql) trên đúng DB. Thay `123` bằng mã công việc đã xác minh. Flyway chỉ tạo hàm. Dùng tài khoản sở hữu hàm hoặc tài khoản vận hành được cấp quyền `EXECUTE` trên hàm và quyền đọc, cập nhật cần thiết trên `public.notification_jobs`.
+
+```sql
+SELECT * FROM public.retry_trip_notice(123);
+```
+
+Một dòng trả về nghĩa là đã xếp lại việc. Không có dòng nghĩa là chưa xếp lại, cần kiểm tra trạng thái trước khi thao tác tiếp. Khi gửi thành công, worker đặt `finished_at` và xóa payload. Nếu vẫn lỗi, công việc quay lại trạng thái chờ xử lý thủ công. Giữ nguyên khóa `OTP_OUTBOX_SECRET` để giải mã thư tồn đọng. Không chạy worker phiên bản V5 đồng thời với V7 vì quy tắc dọn sau 8 lượt ở bản cũ có thể làm mất thư.
 
 ### Kiểm tra Flyway theo module
 

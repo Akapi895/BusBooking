@@ -35,12 +35,14 @@ public class BookingRepositoryAdapter implements BookingRepository {
                 .addValue("phone", hold.getPassengerPhone()).addValue("quantity", hold.getQuantity())
                 .addValue("price", hold.getUnitPrice()).addValue("total", hold.getTotalAmount())
                 .addValue("booked", hold.getBookedAt()).addValue("expires", hold.getHoldExpiresAt())
+                .addValue("notice", hold.getCancellationNoticeMinutes())
                 .addValue("seatLimit", seatLimit).addValue("key", reservedKey);
         return jdbc.query("""
                 WITH held AS (
                     INSERT INTO bookings (booking_code, user_id, trip_id, passenger_name, passenger_phone,
-                                          quantity, unit_price, total_amount, status, booked_at, hold_expires_at)
-                    SELECT :code, :userId, :tripId, :name, :phone, :quantity, :price, :total, 'HELD', :booked, :expires
+                                          quantity, unit_price, total_amount, status, booked_at, hold_expires_at,
+                                          cancellation_notice_minutes)
+                    SELECT :code, :userId, :tripId, :name, :phone, :quantity, :price, :total, 'HELD', :booked, :expires, :notice
                     WHERE :seatLimit <= 0 OR :quantity + (
                         SELECT COALESCE(sum(quantity), 0) FROM bookings
                         WHERE user_id = :userId AND trip_id = :tripId AND status IN ('HELD', 'CONFIRMED')

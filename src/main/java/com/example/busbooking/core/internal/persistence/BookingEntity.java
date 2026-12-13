@@ -35,6 +35,10 @@ public class BookingEntity {
     @Column(name = "hold_expires_at")
     private LocalDateTime holdExpiresAt;
 
+    @Column(name = "cancellation_notice_minutes", nullable = false, updatable = false)
+    private int cancellationNoticeMinutes;
+
+    public int getCancellationNoticeMinutes() { return cancellationNoticeMinutes; }
     public BookingEntity() {}
 
     public Long getId() { return id; }
