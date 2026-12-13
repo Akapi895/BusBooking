@@ -4,6 +4,8 @@ import com.example.busbooking.audit.api.AuditEvent;
 import com.example.busbooking.audit.api.AuditRecorder;
 import com.example.busbooking.platform.api.Actor;
 import com.example.busbooking.platform.api.RequestCorrelationFilter;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -16,18 +18,20 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.UUID;
 
-class StagingAuditRecorder implements AuditRecorder {
-    // Operational copy only; the audit database is the record of truth.
+@Component
+class JdbcAuditRecorder implements AuditRecorder {
+    // Operational copy only; audit.audit_log is the record of truth.
     private static final Logger LOG = LoggerFactory.getLogger("security.audit");
-    private final AuditStaging staging;
+    private final JdbcTemplate jdbc;
     private final TransactionTemplate separateTransaction;
     private final Clock clock;
 
-    StagingAuditRecorder(AuditStaging staging, PlatformTransactionManager transactions, Clock clock) {
-        this.staging = staging;
+    JdbcAuditRecorder(JdbcTemplate jdbc, PlatformTransactionManager transactions, Clock clock) {
+        this.jdbc = jdbc;
         this.separateTransaction = new TransactionTemplate(transactions);
         // Only ever used after the caller's transaction has ended, never to nest inside a live one.
         this.separateTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -37,39 +41,38 @@ class StagingAuditRecorder implements AuditRecorder {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void record(AuditEvent event) {
-        stage(complete(event));
+        append(event);
     }
 
     @Override
     public void recordOutcome(AuditEvent event) {
-        StagedEvent staged = complete(event);
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            separateTransaction.executeWithoutResult(status -> stage(staged));
+            separateTransaction.executeWithoutResult(status -> append(event));
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCompletion(int status) {
                 try {
-                    separateTransaction.executeWithoutResult(tx -> stage(staged));
+                    separateTransaction.executeWithoutResult(tx -> append(event));
                 } catch (RuntimeException failure) {
-                    LOG.error("event={} outcome={} audit_staging_failed", staged.action(), staged.outcome());
+                    LOG.error("event={} outcome={} audit_write_failed", event.action(), event.outcome());
                 }
             }
         });
     }
 
-    private void stage(StagedEvent event) {
-        staging.insert(event);
-        LOG.info("event={} outcome={} actor={} subject={}:{}", event.action(), event.outcome(), event.actorId(),
-                event.subjectType(), event.subjectId());
-    }
-
-    private StagedEvent complete(AuditEvent event) {
+    private void append(AuditEvent event) {
         Long actor = event.actorId() != null ? event.actorId() : currentActor();
-        return new StagedEvent(UUID.randomUUID(), clock.instant(), event.action(), event.outcome().name(), actor,
-                event.subjectType(), event.subjectId(), MDC.get(RequestCorrelationFilter.MDC_KEY),
+        jdbc.update("""
+                INSERT INTO audit.audit_log (event_id, occurred_at, action, outcome, actor_id,
+                                             subject_type, subject_id, request_id, metadata)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, CAST(? AS jsonb))
+                """, UUID.randomUUID(), Timestamp.from(clock.instant()), event.action(), event.outcome().name(),
+                actor, event.subjectType(), event.subjectId(), MDC.get(RequestCorrelationFilter.MDC_KEY),
                 Json.object(event.metadata()));
+        LOG.info("event={} outcome={} actor={} subject={}:{}", event.action(), event.outcome(), actor,
+                event.subjectType(), event.subjectId());
     }
 
     private static Long currentActor() {

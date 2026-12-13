@@ -172,6 +172,6 @@ Tests kiểm tra thuật toán vượt 2.000 VU, refine/probe, bound không đơ
 
 Notebook tạo venv riêng không dùng ensurepip, chạy unit checks trước khi khởi động ứng dụng ở mode acceptance; mode smoke giữ đường chạy tối giản. Các file test tạm nằm ở `/kaggle/working`, không ghi vào dataset chỉ đọc. Dependencies được pin trong `requirements-kaggle.txt`, manifest ghi cả dependency inventory và tiến trình mới kiểm tra version để tránh lỗi psutil bị giữ trong kernel. Package của kernel không bị thay thế.
 
-## Current V30 contract note (11/12/2026)
+## Hợp đồng hiện tại
 
-Runtime roles chỉ ADMIN/USER. Fixtures không tạo legacy privileged principal. Không có role-granting API; denial checks được giữ, role-reload tests dùng operator-side SQL fixture. Inventory gồm 41 operations, có refresh và TOTP status/setup/enable. Registration dùng 202; unverified correct-password login dùng 403; login rate limit có IP và account quota. Historical results/phase1 artifacts giữ nguyên. Full adaptive acceptance chưa được tuyên bố chạy lại sau V30; xem `docs-improvement/phase-2/admin-console-verification.md`.
+Bộ kiểm tải dùng DB trống với Flyway V1–V5. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/04-api-design.md) có 42 thao tác. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.

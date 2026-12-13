@@ -15,7 +15,7 @@ class SchedulingConfig {
         return builder.threadNamePrefix("maintenance-").build();
     }
 
-    // Slow SMTP and audit I/O must never occupy the timer threads that release seats.
+    // Slow SMTP must never occupy the timer threads that release seats.
     @Bean
     ThreadPoolTaskScheduler deliveryScheduler(ThreadPoolTaskSchedulerBuilder builder) {
         return builder.poolSize(2).threadNamePrefix("delivery-").build();

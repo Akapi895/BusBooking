@@ -119,7 +119,7 @@ class TripBookingIntegrationTest {
     }
 
     private int cancellationEvents() {
-        return jdbc.queryForObject("SELECT count(*) FROM audit_events WHERE action = 'trip.cancelled' AND subject_id = ?",
+        return jdbc.queryForObject("SELECT count(*) FROM audit.audit_log WHERE action = 'trip.cancelled' AND subject_id = ?",
                 Integer.class, tripId.toString());
     }
 

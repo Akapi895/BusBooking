@@ -41,7 +41,7 @@ src/
 │   │   │   └── internal/                   # hàng đợi, worker, sender SMTP
 │   │   ├── audit/
 │   │   │   ├── api/                        # AuditRecorder, AuditEvent, AuditOutcome
-│   │   │   └── internal/                   # staging, worker, sink PostgreSQL
+│   │   │   └── internal/                   # JdbcAuditRecorder, MigrationPreflight
 │   │   ├── workflows/
 │   │   │   └── internal/{trip, catalogue, web} # TripScheduling, TripBackedUsageGuard, AdminTripController
 │   │   └── platform/
@@ -50,8 +50,7 @@ src/
 │   └── resources/
 │       ├── application.properties, application-dev.properties, application-test.properties
 │       └── db/
-│           ├── migration/                  # Flyway V1–V35 (DB chính)
-│           ├── audit/                      # Flyway V1 (DB audit)
+│           ├── migration/                  # Flyway V1–V5 (public + audit)
 │           ├── catalogue/                  # R__demo_catalogue.sql (danh mục và chuyến demo)
 │           └── seed/                       # R__dev_seed_data.sql (tài khoản demo, chỉ profile dev)
 └── test/java/com/example/busbooking/
@@ -123,9 +122,9 @@ src/
 
 ### Audit
 
-- `StagingAuditRecorder` hiện thực `AuditRecorder` và ghi `audit_events` qua `AuditStaging`.
-- `AuditDeliveryWorker` chuyển sự kiện sang `PostgresAuditSink`.
-- `AuditConfig` tạo pool kết nối riêng tới DB audit và chạy Flyway `db/audit`.
+- `JdbcAuditRecorder` hiện thực `AuditRecorder` và ghi thẳng vào `audit.audit_log` bằng `JdbcTemplate`.
+- `record` yêu cầu giao dịch đang mở. `recordOutcome` dùng giao dịch riêng, ghi ngay khi không có đồng bộ giao dịch hoặc qua `afterCompletion` sau commit hay rollback. Xem [ADR-006](phase-2/adr/ADR-006-audit-schema.md) để phân biệt các trường hợp `DENIED`.
+- `MigrationPreflight` kiểm tra kết nối và quyền cho Flyway và runtime trên cùng một PostgreSQL.
 
 ### Workflows
 
@@ -195,7 +194,7 @@ Sơ đồ module (PlantUML và module canvas) được sinh lại vào `target/s
 | Hợp đồng HTTP | `ApiSurfaceTest`, `ErrorContractTest`, `AuthHttpIntegrationTest`, `BookingControllerTest`, `BookingAdmissionTest`, `AuthRateLimitHttpTest`, `ProfileAndRolesIntegrationTest`, `ActuatorIntegrationTest` |
 | Use case (unit) | `BookingServiceTest`, `AdminBookingServiceTest`, `TripServiceTest`, `AdminTripServiceTest`, `AuthServiceTest`, `TotpServiceTest`, `UserServiceTest`, các `*ServiceTest` của Catalogue, `CatalogueSnapshotTest` |
 | Persistence | `AuthPersistenceIntegrationTest`, `TripRepositoryAdapterTest` |
-| Tích hợp và đồng thời | `TripBookingIntegrationTest` (tranh ghế cuối, hủy song song, hết hạn chạy trên nhiều instance cùng lúc xác nhận), `LoginConcurrencyIntegrationTest`, `CoreCatalogWorkflowIntegrationTest`, `AdminManagementIntegrationTest`, `PasswordResetIntegrationTest`, `AuthServiceIntegrationTest`, `JwtAuthIntegrationTest`, `FlywayUpgradeIntegrationTest` |
+| Tích hợp và đồng thời | `TripBookingIntegrationTest` (tranh ghế cuối, hủy song song, hết hạn chạy trên nhiều instance cùng lúc xác nhận), `LoginConcurrencyIntegrationTest`, `CoreCatalogWorkflowIntegrationTest`, `AdminManagementIntegrationTest`, `PasswordResetIntegrationTest`, `AuthServiceIntegrationTest`, `JwtAuthIntegrationTest`, `FlywaySchemaIntegrationTest` |
 | Audit và Notification | `AuditTrailIntegrationTest`, `AuditFailureRollsBackChangeIntegrationTest`, `NotificationQueueIntegrationTest`, `SmtpTripCancellationSenderTest`, `SmtpEmailVerificationSenderTest` |
 | Security | `JwtServiceTest`, `JwtAuthenticationFilterTest`, `CurrentUserLoaderTest`, `BCryptPasswordHasherTest`, `HmacVerificationCodeProviderTest`, `AuthRequestRateLimiterTest`, `RedisRateLimitIntegrationTest` |
 

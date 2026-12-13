@@ -36,20 +36,6 @@ entity "email_verifications" as email_verifications {
     * failed_attempts : integer
 }
 
-entity "verification_outbox\n(legacy, unused)" as verification_outbox {
-    * id : bigint <<PK>>
-    --
-    * user_id : bigint <<FK>>
-    * code_hash : varchar(64)
-    * expires_at : timestamptz
-    * ciphertext : bytea
-    * attempts : integer
-    * created_at : timestamptz
-    * next_attempt_at : timestamptz
-    lease_until : timestamptz
-    finished_at : timestamptz
-}
-
 entity "password_resets" as password_resets {
     * user_id : bigint <<PK, FK>>
     --
@@ -137,8 +123,6 @@ entity "bookings" as bookings {
     * booked_at : timestamp
     hold_expires_at : timestamp
     refunded_at : timestamptz
-    notice_due_at : timestamptz <<legacy>>
-    * notice_attempts : integer <<legacy>>
 }
 
 entity "booking_idempotency" as booking_idempotency {
@@ -164,26 +148,23 @@ entity "notification_jobs" as notification_jobs {
     finished_at : timestamptz
 }
 
-entity "audit_events" as audit_events {
+entity "audit.audit_log" as audit_log {
     * id : bigint <<PK>>
     --
     * event_id : uuid <<UK>>
     * occurred_at : timestamptz
+    * recorded_at : timestamptz
     * action : varchar(60)
     * outcome : varchar(20)
     actor_id : bigint
     subject_type : varchar(40)
     subject_id : varchar(64)
     request_id : varchar(64)
-    * metadata : text
-    * attempts : integer
-    * next_attempt_at : timestamptz
-    lease_until : timestamptz
+    * metadata : jsonb
 }
 
 roles ||--o{ users : "grants"
 users ||--o| email_verifications : "verifies"
-users ||--o{ verification_outbox : "legacy"
 users ||--o| password_resets : "resets"
 users ||--o{ refresh_tokens : "issues"
 users ||--o{ bookings : "makes"

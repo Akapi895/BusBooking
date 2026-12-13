@@ -65,18 +65,20 @@ src/main/java/com/example/busbooking/
 | Thành phần | Công nghệ và cách sử dụng |
 |---|---|
 | Backend | **Java 21, Spring Boot**, build/chạy bằng Maven Wrapper |
-| Database | **PostgreSQL + Spring Data JPA**; **Flyway V1–V35** quản lý phiên bản schema (dữ liệu demo: danh mục và chuyến ở `db/catalogue`, dùng cho `dev` và cấu hình deploy cloud; tài khoản và vé demo ở `db/seed`, chỉ `dev`) |
+| Database | PostgreSQL 16, Spring Data JPA và Flyway V1–V5. Schema `public` cho nghiệp vụ, `audit` cho nhật ký. Chỉ profile `dev` mặc định nạp dữ liệu demo. |
 | Bảo mật | **Spring Security, JWT, BCrypt**, email OTP; phân quyền theo vai trò |
 | Tích hợp | **SMTP** gửi OTP; **Mailpit** hỗ trợ kiểm tra email khi phát triển |
 | API và kiểm thử | REST/JSON, Springdoc OpenAPI/Swagger, JUnit, Mockito, Locust |
 | Môi trường | **Docker Compose** (`compose.yaml`: PostgreSQL, backend, frontend Nginx, Mailpit; `--profile metrics` thêm Prometheus + postgres-exporter khi kiểm tải; `--profile dashboard` thêm Grafana); overlay nhiều backend + Redis và HTTPS trong `deploy/`; cấu hình deploy cloud `render.yaml`; CI GitHub Actions |
+
+> **Khởi tạo trên PostgreSQL trống.** Xem [quyền chạy Flyway và dữ liệu demo](docs-improvement/phase-2/db/02-migration-map.md) trước khi dùng DB có lịch sử khác.
 
 ## 4. Cấu hình và chạy nhanh (có thể xem chi tiết tại [Running Guide](docs-improvement/06-running-guide.md))
 
 **Cần có:** JDK 21, PostgreSQL, SMTP (có thể dùng Mailpit) và source code chứa `pom.xml`, `mvnw.cmd`.
 
 1. Chuẩn bị database PostgreSQL và SMTP; xác nhận địa chỉ/cổng đang sử dụng.
-2. Cấu hình `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, ba secret độc lập `JWT_SECRET`, `EMAIL_OTP_SECRET`, `OTP_OUTBOX_SECRET` và các biến `SMTP_*`. Với Maven hoặc IDE, khai báo các biến trực tiếp trong phiên shell hoặc cấu hình chạy. [Running Guide](docs-improvement/06-running-guide.md)
+2. Cấu hình `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD`, ba secret độc lập `JWT_SECRET`, `EMAIL_OTP_SECRET`, `OTP_OUTBOX_SECRET` và các biến `SMTP_*`. Với Maven hoặc IDE, khai báo các biến trực tiếp trong phiên shell hoặc cấu hình chạy. [Running Guide](docs-improvement/06-running-guide.md)
 3. Từ thư mục gốc repository, chạy:
 
    ```powershell
@@ -110,7 +112,7 @@ Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailp
 | [4 Thiết kế API](docs-improvement/04-api-design.md) | Các API, phân quyền và hợp đồng |
 | [5 Tổ chức mã nguồn](docs-improvement/05-source-code-design.md) | Tổ chức packages, services, ports và adapters |
 | [6 Hướng dẫn chạy](docs-improvement/06-running-guide.md) | Cấu hình, khởi chạy, kiểm tra và xử lý lỗi |
-| [Đối chiếu database](docs-improvement/phase-2/db/README.md) | So sánh V16 và V35, ánh xạ Java, kịch bản kiểm tra chỉ mục trên PostgreSQL |
+| [Đối chiếu database](docs-improvement/phase-2/db/README.md) | So sánh bản gốc và schema theo module, ánh xạ Java, kịch bản kiểm tra chỉ mục trên PostgreSQL |
 | [Hồ sơ Phase 2](docs-improvement/phase-2/) | [Thay đổi](docs-improvement/phase-2/what-changed.md), [Kết quả & benchmark](docs-improvement/phase-2/verification-report.md), [Đối chiếu tiêu chuẩn](docs-improvement/phase-2/standards-compliance.md) |
 | [Biểu đồ hệ thống](docs-improvement/phase-2/diagrams/) | Use Case, System Architecture, ERD (Mermaid/PlantUML/DBML), Sequence và Deployment |
 | [Kiểm thử tải (Pha 2 & Pha 1)](load-tests/README.md) | Tổng quan bộ kiểm tải Pha 2, soak và link baseline Pha 1 |
@@ -124,9 +126,9 @@ Bản tài liệu gốc của upstream được giữ nguyên, chỉ đọc, tro
 
 ### Gợi ý cải tiến cho Pha 2
 
-> Danh sách gợi ý ban đầu, giữ để đối chiếu. Phân trang tìm chuyến, `Idempotency-Key` cho booking, metrics kiểm tải Prometheus + postgres-exporter, dashboard Grafana tùy chọn và audit log xoay vòng, mã liên kết request (`X-Request-Id`) trong log, rate limit dùng chung qua Redis, health check backend và CI đã được triển khai (xem [Thay đổi](docs-improvement/phase-2/what-changed.md), [Kết quả Phase 2](docs-improvement/phase-2/verification-report.md)); cache Redis cho API đọc chưa có.
+> Danh sách gợi ý ban đầu, giữ để đối chiếu. Phân trang tìm chuyến, `Idempotency-Key` cho booking, metrics kiểm tải Prometheus + postgres-exporter, dashboard Grafana tùy chọn và [nhật ký kiểm toán trong PostgreSQL](docs-improvement/phase-2/adr/ADR-006-audit-schema.md), mã liên kết request (`X-Request-Id`) trong log, rate limit dùng chung qua Redis, health check backend và CI đã được triển khai (xem [Thay đổi](docs-improvement/phase-2/what-changed.md), [Kết quả Phase 2](docs-improvement/phase-2/verification-report.md)); cache Redis cho API đọc chưa có.
 
-- **PostgreSQL và tìm kiếm chuyến xe:** Truy vấn hiện trả về toàn bộ danh sách, còn một số index tăng tốc đã được hoãn ở V16; nên phân tích bằng `EXPLAIN ANALYZE` trên dữ liệu đại diện để chọn index phù hợp và bổ sung phân trang.
+- **Tìm kiếm chuyến xe** đã phân trang. Dùng `EXPLAIN ANALYZE` trên dữ liệu đại diện để đánh giá các chỉ mục khi khối lượng tìm kiếm tăng.
 - **Booking đồng thời:** Pha 1 đã có transaction, khóa bi quan và cập nhật ghế có điều kiện; khi tải lớn, cần đo thời gian chờ khóa để tối ưu thời gian giữ khóa, timeout và connection pool. Cân nhắc cơ chế idempotency để tránh tạo booking lặp khi client gửi lại yêu cầu.
 - **Redis Cache cho API đọc:** Các lượt đọc lặp lại có thể làm tăng tải PostgreSQL; cân nhắc cache địa điểm và kết quả tìm chuyến với TTL, cơ chế vô hiệu hóa khi dữ liệu thay đổi. Số ghế khi đặt vé vẫn phải được kiểm tra và cập nhật tại database trong transaction.
 - **Monitoring và logging:** Bổ sung metric độ trễ API, lỗi, connection pool và thời gian chờ khóa để hỗ trợ phát hiện điểm nghẽn. Chuẩn hóa log có mã liên kết request và cảnh báo, đồng thời che thông tin nhạy cảm.

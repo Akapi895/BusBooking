@@ -10,7 +10,7 @@
 | # | Biểu đồ | Thư mục | Định dạng | Phạm vi |
 |---:|---|---|---|---|
 | 1 | Use Case | [use-case/](use-case/) | `.mmd`, `.puml`, `README.md` | Tác nhân `GUEST`, `USER`, `ADMIN` và 42 REST endpoint |
-| 2 | System Architecture | [system-architecture/](system-architecture/) | `.mmd`, `.puml`, `README.md` | Static frontend, Nginx, backend modular monolith 8 module, PostgreSQL, DB audit, Redis, SMTP |
-| 3 | Entity Relationship (ERD) | [erd/](erd/) | `.mmd`, `.puml`, `.dbml`, `README.md` | 15 bảng PostgreSQL (Flyway `V1`–`V35`), khóa ngoại và ràng buộc |
+| 2 | System Architecture | [system-architecture/](system-architecture/) | `.mmd`, `.puml`, `README.md` | Static frontend, Nginx, backend modular monolith 8 module, PostgreSQL (public và audit), Redis, SMTP |
+| 3 | Entity Relationship (ERD) | [erd/](erd/) | `.mmd`, `.puml`, `.dbml`, `README.md` | 14 bảng PostgreSQL (Flyway `V1`–`V5`), khóa ngoại và ràng buộc |
 | 4 | API Sequence | [sequence/](sequence/) | `.mmd`, `.puml`, `README.md` | Seat hold (`POST /api/bookings`) và xác nhận (`POST /api/bookings/{bookingId}/confirm`) |
-| 5 | Deployment | [deployment/](deployment/) | `.mmd`, `.puml`, `README.md` | Docker Compose (`local`/`scale`/`TLS`/`metrics`, kèm `audit-db`) và cloud deployment (`render.yaml`) |
+| 5 | Deployment | [deployment/](deployment/) | `.mmd`, `.puml`, `README.md` | Docker Compose (`local`/`scale`/`TLS`/`metrics`) và cloud deployment (`render.yaml`) |

@@ -1,5 +1,7 @@
 """Bulk fixture setup is outside measured windows; assertions use real HTTP/transactions."""
+import base64
 import datetime as dt
+import hashlib
 import secrets
 
 import bcrypt
@@ -15,7 +17,8 @@ class Fixtures:
 
     def prepare(self, *, snapshot=True):
         f = self.rt.config["fixture"]
-        password_hash = bcrypt.hashpw(self.password.encode(), bcrypt.gensalt(rounds=10)).decode()
+        digest = base64.b64encode(hashlib.sha256(self.password.encode()).digest())
+        password_hash = "$sha256-bcrypt$" + bcrypt.hashpw(digest, bcrypt.gensalt(rounds=10)).decode()
         with self.rt.connect() as conn:
             roles = dict(conn.execute("SELECT name,id FROM roles").fetchall())
             principals = {}

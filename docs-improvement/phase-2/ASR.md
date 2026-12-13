@@ -111,7 +111,8 @@ Khi một thành phần hỏng hoặc quá tải, phần còn đủ dữ liệu 
 ### ASR-10 · Vòng đời dữ liệu và quyền riêng tư
 
 - Benchmark với 5 triệu booking. Thiết kế hướng tới 15 triệu booking trong 3 năm mà vẫn giữ SLO cho dữ liệu đang hoạt động.
-- Lịch sử cá nhân truy cập trực tuyến ít nhất 12 tháng. Audit log lưu 90 ngày. Thời hạn lưu booking (đề xuất 5 năm) chưa xác nhận.
+- Lịch sử cá nhân truy cập trực tuyến ít nhất 12 tháng. Thời hạn lưu booking (đề xuất 5 năm) chưa xác nhận.
+- Bảo vệ sự kiện trong [`audit.audit_log`](adr/ADR-006-audit-schema.md) tối thiểu 90 ngày tính theo `occurred_at`. Việc xóa sau thời hạn này cần quyền bảo trì và chưa được tự động hóa.
 - Thu thập dữ liệu cá nhân tối thiểu; không ghi dữ liệu cá nhân thô vào log hay công cụ giám sát. Bản sao lưu được mã hóa và giới hạn quyền truy cập.
 - Yêu cầu xóa tài khoản được xử lý theo chính sách lưu trữ, khiếu nại và đối soát.
 

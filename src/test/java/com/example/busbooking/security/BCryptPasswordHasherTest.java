@@ -4,6 +4,11 @@ import com.example.busbooking.identity.internal.security.BCryptPasswordHasher;
 import com.example.busbooking.identity.internal.domain.InvalidAuthInputException;
 import com.example.busbooking.identity.internal.security.PasswordEncoderConfig;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -31,7 +36,7 @@ class BCryptPasswordHasherTest {
     }
 
     @Test
-    void acceptsUpTo128UnicodeCharactersWithoutTruncationAndSupportsLegacyBcryptHashes() {
+    void acceptsUpTo128UnicodeCharactersWithoutTruncation() {
         String longUnicode = "ắ".repeat(128);
         String hash = hasher.hash(longUnicode);
         assertThat(hasher.matches(longUnicode, hash)).isTrue();
@@ -39,10 +44,26 @@ class BCryptPasswordHasherTest {
         assertThatThrownBy(() -> hasher.hash(longUnicode + "a"))
                 .isInstanceOf(InvalidAuthInputException.class);
         assertThat(hasher.matches(longUnicode + "a", hash)).isFalse();
+    }
 
-        String legacyHash = new PasswordEncoderConfig().passwordEncoder().encode("LegacyPass123");
-        assertThat(hasher.matches("LegacyPass123", legacyHash)).isTrue();
-        assertThat(hasher.matches("WrongPass123", legacyHash)).isFalse();
+    @Test
+    void rejectsUnprefixedBcrypt() {
+        String bcrypt = new PasswordEncoderConfig().passwordEncoder().encode("PlainPass123");
+        assertThat(hasher.matches("PlainPass123", bcrypt)).isFalse();
+        assertThat(hasher.matches("WrongPass123", bcrypt)).isFalse();
+    }
+
+    @Test
+    void invalidHashesStillRunOneComparisonAndCanNeverAuthenticate() {
+        var encoder = mock(PasswordEncoder.class);
+        when(encoder.encode(anyString())).thenReturn("dummy");
+        when(encoder.matches(anyString(), eq("dummy"))).thenReturn(true);
+        var passwords = new BCryptPasswordHasher(encoder);
+        assertThat(passwords.matches("BusTrip2026!", null)).isFalse();
+        assertThat(passwords.matches("BusTrip2026!", "unsupported")).isFalse();
+        assertThat(passwords.matches("BusTrip2026!", "$sha256-bcrypt$broken")).isFalse();
+        verify(encoder, times(3)).matches(anyString(), eq("dummy"));
+        verify(encoder, times(1)).encode(anyString());
     }
 
     @Test

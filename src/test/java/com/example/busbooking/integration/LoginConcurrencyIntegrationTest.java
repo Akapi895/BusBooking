@@ -44,9 +44,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 @ActiveProfiles("test")
 class LoginConcurrencyIntegrationTest {
-    // BCrypt hash of "matkhau123", the password of the development seed accounts.
+    // SHA-256 + BCrypt hash of "matkhau123", the password of the development seed accounts.
     private static final String PASSWORD = "matkhau123";
-    private static final String HASH = "$2b$10$O5k6uCPCvyzwWnY3VJS0f.bdg8EQvTx4XkuA/ohLTN1WgLw3bulOG";
+    private static final String HASH = "$sha256-bcrypt$$2a$10$QIjKs4EarIlr7XD3wQImAeVXsrgnETS8Olau6J5scWms7kDvfQnL2";
 
     @Autowired private UserRepository users;
     @Autowired private RoleRepository roles;

@@ -68,8 +68,8 @@ SELECT id FROM notification_jobs
    AND (lease_until IS NULL OR lease_until <= now()) AND attempts < 8
  ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED;
 
-\echo '--- Q8 audit worker: pending events'
+\echo '--- Q8 audit history by subject'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
-SELECT id FROM audit_events
- WHERE next_attempt_at <= now() AND (lease_until IS NULL OR lease_until <= now())
- ORDER BY next_attempt_at, id LIMIT 100 FOR UPDATE SKIP LOCKED;
+SELECT event_id, action, outcome, occurred_at FROM audit.audit_log
+ WHERE subject_type = 'trip' AND subject_id = '1'
+ ORDER BY occurred_at DESC LIMIT 100;

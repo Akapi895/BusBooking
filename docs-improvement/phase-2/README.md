@@ -2,7 +2,7 @@
 
 - **Mốc gốc:** [`BuiHuy16/Bus-booking-system@fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system)
 - **Nhánh:** `dev`
-- **Schema:** Flyway `V1`–`V35` cho DB chính (15 bảng), kèm DB audit riêng (`audit_log`)
+- **Schema** gồm 13 bảng `public` và một bảng `audit.audit_log` trong cùng PostgreSQL, Flyway V1–V5.
 
 Phase 2 tập trung vào cải tiến thiết kế hệ thống và hiệu năng:
 
@@ -19,10 +19,10 @@ Tài liệu gốc tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../doc
 |---|---|
 | [`ASR.md`](ASR.md) | Ràng buộc kiến trúc và các yêu cầu có ý nghĩa kiến trúc (ASR) cùng ngưỡng mục tiêu |
 | [`adr/`](adr/) | Các quyết định kiến trúc (bối cảnh, quyết định, hệ quả) |
-| [`what-changed.md`](what-changed.md) | Thay đổi so với upstream `fd6b5f3` và ghi chú nâng cấp `V16` → `V34` |
+| [`what-changed.md`](what-changed.md) | Thay đổi so với upstream `fd6b5f3` và cách chuyển sang schema theo module |
 | [`verification-report.md`](verification-report.md) | Kiểm chứng chức năng và bảo mật, baseline hiệu năng và query plan |
 | [`standards-compliance.md`](standards-compliance.md) | Đối chiếu tiêu chuẩn (ISO/IEC 25010, OWASP API Top 10 và ASVS, NIST SP 800-63B, RFC, ISTQB) |
-| [`db/`](db/README.md) | So sánh V16 và V35, kiểm chứng ràng buộc và kế hoạch truy vấn SQL |
+| [`db/`](db/README.md) | Đối chiếu schema theo module, kiểm chứng ràng buộc và kế hoạch truy vấn SQL |
 | [`diagrams/`](diagrams/) | Sơ đồ use case, kiến trúc, ERD, sequence API và triển khai |
 
 ### Quyết định kiến trúc
@@ -34,8 +34,8 @@ Tài liệu gốc tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../doc
 | [ADR-003](adr/ADR-003-catalogue-usage-guard.md) | Catalogue hỏi Core qua SPI; use case quản trị chuyến nằm ở Workflows |
 | [ADR-004](adr/ADR-004-trip-seat-capacity.md) | Chuyến tự lưu sức chứa |
 | [ADR-005](adr/ADR-005-notification-jobs.md) | Một hàng đợi email `notification_jobs` |
-| [ADR-006](adr/ADR-006-audit-separate-database.md) | Audit staging trong transaction, lưu ở DB riêng chỉ ghi thêm |
-| [ADR-007](adr/ADR-007-super-admin-demotion.md) | Bỏ vai trò `SUPER_ADMIN`, tài khoản cũ thành `ADMIN` |
+| [ADR-006](adr/ADR-006-audit-schema.md) | Nhật ký trong schema `audit`, giao dịch, quyền và thời hạn lưu |
+| [ADR-007](adr/ADR-007-super-admin-demotion.md) | Cấp quyền `ADMIN` ngoài ứng dụng |
 | [ADR-008](adr/ADR-008-catalogue-snapshot.md) | Bản sao danh mục trong bộ nhớ cho tìm chuyến |
 | [ADR-009](adr/ADR-009-two-phase-login.md) | Đăng nhập và đổi mật khẩu hai giai đoạn |
 
@@ -45,8 +45,7 @@ Tài liệu gốc tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../doc
 |---|---|---|
 | Bảo mật | Giới hạn số phiên (USER 5, ADMIN 2); đăng xuất chỉ phiên hiện tại, thêm "đăng xuất mọi nơi" | Hiện đăng xuất thu hồi mọi phiên, đúng yêu cầu gốc |
 | Bảo mật | Ghi audit cho request bị giới hạn tần suất theo IP (`429`) | Hiện chỉ giới hạn theo tài khoản mới được ghi |
-| Audit | API tra cứu cho người kiểm toán; job dọn bản ghi quá 90 ngày; metric độ trễ từ staging sang DB audit; audit cho thao tác tạo mới danh mục | |
-| Dữ liệu | Migration xóa `verification_outbox` và cột `bookings.notice_due_at`, `notice_attempts` | Chỉ làm khi không còn cần rollback về bản trước `V33` |
+| Audit | API tra cứu và job dọn bản ghi quá 90 ngày | Cần xác định quyền tra cứu |
 | Dữ liệu | Backup, PITR, archive, chính sách lưu trữ booking và đối soát định kỳ | Thời hạn lưu booking chưa được chốt |
 | Hiệu năng | Giới hạn số phép BCrypt chạy đồng thời | BCrypt dùng chung CPU với các tác vụ đọc |
 | Hiệu năng | Giới hạn đặt vé toàn cụm cho chuyến nóng | `BookingAdmission` hiện tính theo từng instance |

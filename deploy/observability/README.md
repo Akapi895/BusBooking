@@ -12,7 +12,9 @@ Chạy các lệnh từ thư mục gốc repository. Monitoring không cần thi
 
 - Actuator health: <http://127.0.0.1:8087/actuator/health>. Endpoint `metrics` và `prometheus` vẫn có trên cổng quản trị để đọc khi cần; không có collector chạy mặc định.
 - Console log: `docker compose logs --tail 100 backend`.
-- Audit log cho đăng nhập và thay đổi quyền: `/var/log/busbooking/security-audit.log`, lưu trong volume `audit_logs`, xoay vòng hằng ngày và giữ tối đa 90 ngày với tổng dung lượng tối đa 1 GiB. Cấu hình tại `src/main/resources/logback-spring.xml`.
+- **Nhật ký kiểm toán** nằm trong `audit.audit_log` của PostgreSQL. [Tra cứu bằng SQL](../../docs-improvement/06-running-guide.md#tra-cứu-nhật-ký-kiểm-toán) để xác nhận giao dịch đã commit, kể cả thay đổi quyền `ADMIN` qua script.
+- **Log vận hành** do logger `security.audit` của Java ghi ra console và `/var/log/busbooking/security-audit.log` trong volume `audit_logs`. Log có thể xuất hiện trước khi giao dịch rollback. Script quản trị chạy trực tiếp bằng SQL nên không ghi file này.
+- [Logback](../../src/main/resources/logback-spring.xml) xoay file hằng ngày. Mặc định giữ tối đa 90 ngày (`SECURITY_AUDIT_RETENTION_DAYS`). Các file nén có thể bị dọn sớm hơn khi tổng dung lượng vượt 1 GiB. Thay đổi biến này không ảnh hưởng đến [thời hạn bảo vệ bản ghi trong DB](../../docs-improvement/phase-2/adr/ADR-006-audit-schema.md#quyền-và-thời-hạn-lưu).
 - PostgreSQL ghi các lần chờ khóa dài qua `log_lock_waits`.
 
 ## Khi kiểm tải
@@ -38,10 +40,10 @@ Chạy lại `docker compose up -d` không tự dừng các dịch vụ tùy ch�
 docker compose --profile dashboard stop grafana prometheus postgres-exporter
 ```
 
-Nếu dùng overlay scale/TLS, thêm cùng các cờ `-f` đã dùng khi khởi chạy. Lệnh `stop` giữ nguyên dữ liệu Prometheus/Grafana, database và audit log.
+Nếu dùng overlay scale/TLS, thêm cùng các cờ `-f` đã dùng khi khởi chạy. Lệnh `stop` giữ nguyên dữ liệu Prometheus/Grafana, database và file log vận hành.
 
 ## Phạm vi
 
-Loki/Promtail và datasource Loki đã được bỏ khỏi stack local; audit log vẫn được lưu và xoay vòng. Không xóa volume cũ khi cập nhật cấu hình. Nếu từng tự bật các container Loki/Promtail, dừng đúng các container đó trước khi chuyển cấu hình.
+Stack local đã bỏ Loki/Promtail và datasource Loki. Logback vẫn xoay file `security-audit.log`. Không xóa volume cũ khi cập nhật cấu hình. Nếu từng tự bật các container Loki/Promtail, dừng đúng các container đó trước khi chuyển cấu hình.
 
 `alerts.yml` chứa các rule hỗ trợ phân tích trong Prometheus. Stack này chưa cấu hình gửi thông báo cho người vận hành; triển khai phục vụ người dùng thật cần bổ sung nơi nhận cảnh báo.

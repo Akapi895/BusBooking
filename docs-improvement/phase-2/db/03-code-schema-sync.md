@@ -8,7 +8,7 @@
 | `core` | Quản lý lịch chuyến, sức chứa, booking và idempotency. Khóa chuyến trước khi xác nhận, hủy hoặc hết hạn giữ chỗ. |
 | `discovery` và `workflows` | Ghép kết quả tra cứu và điều phối quản trị qua hợp đồng giữa các module. |
 | `identity` | Tài khoản, phiên, OTP và TOTP. |
-| `notification` và `audit` | Lần lượt giao email và chuyển sự kiện kiểm toán đã ghi trong giao dịch. |
+| `notification` và `audit` | Gửi email bất đồng bộ và ghi nhật ký trực tiếp trong transaction nghiệp vụ. |
 | `platform` | Cung cấp tiện ích kỹ thuật dùng chung. Quyết định nghiệp vụ vẫn nằm trong module chủ quản. |
 
 ## Các điểm đã kiểm tra
@@ -20,8 +20,8 @@
 | M3 | Hủy một vé `HELD` có thể để lại thời hạn giữ chỗ. | `SpringDataBookingRepository.updateStatus` xóa `hold_expires_at` khi hủy. `TripBookingIntegrationTest.cancellingAHoldClearsItsExpiry` đọc lại cả hai cột từ DB. |
 | M4 | Giờ tạo nhà xe và phương tiện phụ thuộc múi giờ JVM. | PostgreSQL đặt `created_at` bằng giá trị mặc định trong phiên `Asia/Ho_Chi_Minh`. Hibernate đọc lại bằng `@Generated`. Hai bài kiểm thử tạo nhà xe và xe so sánh với `LOCALTIMESTAMP`. |
 | M5 | Độ dài mặc định của JPA khác DDL. | `BookingEntity` khai báo độ dài mã vé 30, họ tên 100, điện thoại 20 và trạng thái 30. `TripEntity.status` dài 30. |
-| M6 | Đọc tổng tiền từ giá và số lượng. | `unit_price` dùng `NUMERIC(12,2)`, `total_amount` dùng `NUMERIC(22,2)` từ V21. Java dùng `BigDecimal`. |
-| M7 | Adapter gửi email hủy chuyến cũ từng đọc thời gian qua `Timestamp`. | Từ V33, luồng hủy chuyến dùng `NotificationRequest` và `notification_jobs`. Không khôi phục `TripCancellationNotices` hoặc package `data.adapter`. |
+| M6 | Đọc tổng tiền từ giá và số lượng. | `unit_price` dùng `NUMERIC(12,2)`, `total_amount` dùng `NUMERIC(22,2)`. Java dùng `BigDecimal`. |
+| M7 | Thông báo hủy chuyến. | Workflows chuyển `NotificationRequest` cho Notification. Worker chỉ đọc `notification_jobs`. |
 
 ## Cách phân loại lỗi PostgreSQL
 

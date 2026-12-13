@@ -23,7 +23,7 @@ BusBooking Pha 1 tập trung vào **backend và nghiệp vụ cốt lõi**, chư
 - **Đặt vé:** tạo booking ở trạng thái giữ chỗ (`HELD`), xác nhận booking, xem booking của mình, xem chi tiết booking, hủy booking và hoàn ghế khi hủy hợp lệ; giữ chỗ quá hạn tự hết hạn và trả ghế.
 - **Quản trị danh mục:** xem danh sách, tạo và cập nhật nhà xe, địa điểm, phương tiện, tuyến đường; kiểm soát trạng thái và ràng buộc liên quan.
 - **Quản trị vận hành:** xem danh sách, tạo, cập nhật, hủy chuyến xe (đổi trạng thái, không xóa bản ghi), tra cứu booking toàn hệ thống và đánh dấu booking `REFUND_PENDING` là `REFUNDED` sau khi hoàn tiền ngoài hệ thống.
-- **Nhật ký kiểm toán:** ghi lại các thao tác nhạy cảm về tài khoản và quản trị vào một kho chỉ ghi thêm.
+- **Nhật ký kiểm toán:** ghi lại các thao tác nhạy cảm về tài khoản và quản trị vào [`audit.audit_log`](phase-2/adr/ADR-006-audit-schema.md). Ứng dụng chỉ được đọc và thêm sự kiện.
 - **Tài liệu và kiểm thử:** Swagger/OpenAPI, kiểm thử chức năng và bộ baseline kiểm thử tải Pha 1.
 
 ### 1.2.2. Ngoài phạm vi
@@ -127,7 +127,7 @@ Các mã **FR** mô tả khả năng nghiệp vụ, **không tương ứng một
 | **BR-12** | Chủ booking chỉ được hủy trước giờ đi hơn 30 phút. Quản trị được bỏ qua mốc 30 phút nhưng không hủy được sau giờ đi. Hủy lặp booking đã `CANCELLED` trả lại booking đó, không hoàn ghế lần nữa. Booking `EXPIRED`, `REFUND_PENDING`, `REFUNDED` không hủy được. |
 | **BR-13** | Hủy chuyến là chuyển trạng thái sang `CANCELLED`. Chuyến phải còn `SCHEDULED` và chưa khởi hành. Mọi booking `HELD` của chuyến chuyển sang `CANCELLED`; mọi booking `CONFIRMED` chuyển sang `REFUND_PENDING`, `USER` nhận email thông báo. `ADMIN` hoàn tiền ngoài hệ thống rồi đánh dấu `REFUNDED`. |
 | **BR-14** | Không xóa vật lý nhà xe, địa điểm, phương tiện và tuyến đường qua API quản trị Pha 1. |
-| **BR-15** | Chức năng đăng ký công khai không cho phép tự chỉ định role `ADMIN`. Các thao tác nhạy cảm (đăng nhập, đăng xuất, đổi/đặt lại mật khẩu, thay đổi 2FA, quản trị chuyến, hủy booking do `ADMIN` thực hiện, hoàn tiền, sửa danh mục) được ghi vào nhật ký kiểm toán chỉ ghi thêm. |
+| **BR-15** | Chức năng đăng ký công khai không cho phép tự chỉ định role `ADMIN`. Các thao tác nhạy cảm (đăng nhập, đăng xuất, đổi/đặt lại mật khẩu, thay đổi 2FA, cấp hoặc thu quyền `ADMIN`, quản trị chuyến, hủy booking do `ADMIN` thực hiện, hoàn tiền, sửa tuyến, xe và nhà xe) được ghi vào nhật ký kiểm toán. |
 | **BR-16** | Trong 24 giờ, cùng tài khoản và cùng `Idempotency-Key` trả lại booking gốc nếu nội dung trùng, hoặc trả lỗi nếu nội dung thay đổi. |
 | **BR-17** | Hai chuyến chưa hủy trên cùng xe không được chồng giờ. Chuyến có booking `HELD` hoặc `CONFIRMED` giữ tuyến và giờ đã bán; chỉ được đổi xe khi sức chứa xe mới không nhỏ hơn số ghế đã bán. |
 | **BR-18** | Booking `HELD` phải được xác nhận trước `holdExpiresAt`; quá hạn, booking chuyển sang `EXPIRED` và ghế được trả lại cho chuyến. |

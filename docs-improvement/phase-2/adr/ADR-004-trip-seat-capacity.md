@@ -6,10 +6,7 @@ Khi hủy booking, Core phải chặn việc trả ghế vượt sức chứa. S
 
 ## Quyết định
 
-- Migration V32:
-  - thêm `trips.seat_capacity`, điền bằng giá trị lớn hơn giữa sức chứa xe hiện tại và số ghế còn trống cộng số ghế đang giữ hoặc đã xác nhận, để dữ liệu cũ lệch vẫn thỏa ràng buộc;
-  - đặt `NOT NULL`;
-  - thêm `CHECK (seat_capacity > 0 AND available_seats <= seat_capacity)`.
+- Core tạo `trips.seat_capacity` với `NOT NULL` và `CHECK (seat_capacity > 0 AND available_seats <= seat_capacity)` trong V3.
 - Sức chứa được chốt khi gán xe (tạo chuyến hoặc đổi xe). Giá trị lấy từ `AssignedVehicle` mà Workflows truyền vào sau khi đã khóa dòng xe.
 - Đổi xe chỉ được phép khi sức chứa mới không nhỏ hơn số ghế đang giữ và đã xác nhận. Khi đó số ghế trống được tính lại.
 

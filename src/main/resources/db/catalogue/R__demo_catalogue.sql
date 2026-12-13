@@ -1,7 +1,6 @@
 -- Demo catalogue: locations, bus operators, routes, vehicles and trips. No accounts, no bookings.
 -- The single source of demo data, loaded by Flyway where its location is enabled:
 --   dev profile      application-dev.properties (together with db/seed for demo accounts)
---   Render (prod)    SPRING_FLYWAY_LOCATIONS in render.yaml
 -- Repeatable: Flyway re-runs it whenever this file changes, and every insert skips rows that exist.
 -- Trips are generated relative to the day it runs: 14 days back to 60 days ahead.
 -- Flyway runs repeatables by description, so "demo catalogue" runs before "dev seed data".
@@ -10,14 +9,14 @@
 CREATE OR REPLACE FUNCTION pg_temp.h(key text, n integer) RETURNS integer
     LANGUAGE sql IMMUTABLE AS $$ SELECT (abs(hashtext(key)::bigint) % n)::integer $$;
 
--- Wall-clock columns (TIMESTAMP) hold Vietnam time, like the app (see V27).
--- utc()/utc_now() keep their old names so the rest of the script is unchanged; both are Vietnam time now.
-CREATE OR REPLACE FUNCTION pg_temp.utc(vn_local timestamp) RETURNS timestamp
-    LANGUAGE sql IMMUTABLE AS $$ SELECT vn_local $$;
-CREATE OR REPLACE FUNCTION pg_temp.utc_now() RETURNS timestamp
-    LANGUAGE sql STABLE AS $$ SELECT now() AT TIME ZONE 'Asia/Ho_Chi_Minh' $$;
+-- Tests pin the local date so that different seed windows can be reproduced.
+CREATE OR REPLACE FUNCTION pg_temp.vn_now() RETURNS timestamp
+    LANGUAGE sql STABLE AS $$
+    SELECT coalesce(nullif(current_setting('busbooking.demo_time', true), '')::timestamp,
+                    now() AT TIME ZONE 'Asia/Ho_Chi_Minh')
+$$;
 CREATE OR REPLACE FUNCTION pg_temp.vn_today() RETURNS date
-    LANGUAGE sql STABLE AS $$ SELECT (now() AT TIME ZONE 'Asia/Ho_Chi_Minh')::date $$;
+    LANGUAGE sql STABLE AS $$ SELECT pg_temp.vn_now()::date $$;
 
 -- ---------- Locations (one main coach station per city) ----------
 CREATE TEMP TABLE seed_locations (name, province, address, plate_code) ON COMMIT DROP AS VALUES
@@ -64,23 +63,24 @@ SELECT name, address, phone, email, 'ACTIVE' FROM seed_operators
 ON CONFLICT DO NOTHING;
 
 -- ---------- Routes: 20 corridors, each run in both directions ----------
-CREATE TEMP TABLE seed_corridors (a, b, minutes) ON COMMIT DROP AS VALUES
-    ('Hà Nội', 'Hải Phòng', 120), ('Hà Nội', 'Hạ Long', 180), ('Hà Nội', 'Ninh Bình', 120),
-    ('Hà Nội', 'Sapa', 330), ('Hà Nội', 'Vinh', 330), ('Hà Nội', 'Huế', 780),
-    ('Hà Nội', 'Đà Nẵng', 900), ('Vinh', 'Huế', 420), ('Huế', 'Đà Nẵng', 150),
-    ('Đà Nẵng', 'Quy Nhơn', 330), ('Đà Nẵng', 'Nha Trang', 720), ('TP. Hồ Chí Minh', 'Đà Nẵng', 1080),
-    ('TP. Hồ Chí Minh', 'Đà Lạt', 420), ('TP. Hồ Chí Minh', 'Nha Trang', 540), ('TP. Hồ Chí Minh', 'Vũng Tàu', 150),
-    ('TP. Hồ Chí Minh', 'Phan Thiết', 240), ('TP. Hồ Chí Minh', 'Cần Thơ', 210), ('TP. Hồ Chí Minh', 'Buôn Ma Thuột', 480),
-    ('TP. Hồ Chí Minh', 'Quy Nhơn', 690), ('Nha Trang', 'Đà Lạt', 240);
+-- Keep corridor IDs stable when editing the list. Each direction has its own number.
+CREATE TEMP TABLE seed_corridors (corridor_id, a, b, minutes) ON COMMIT DROP AS VALUES
+    (1, 'Hà Nội', 'Hải Phòng', 120), (2, 'Hà Nội', 'Hạ Long', 180), (3, 'Hà Nội', 'Ninh Bình', 120),
+    (4, 'Hà Nội', 'Sapa', 330), (5, 'Hà Nội', 'Vinh', 330), (6, 'Hà Nội', 'Huế', 780),
+    (7, 'Hà Nội', 'Đà Nẵng', 900), (8, 'Vinh', 'Huế', 420), (9, 'Huế', 'Đà Nẵng', 150),
+    (10, 'Đà Nẵng', 'Quy Nhơn', 330), (11, 'Đà Nẵng', 'Nha Trang', 720), (12, 'TP. Hồ Chí Minh', 'Đà Nẵng', 1080),
+    (13, 'TP. Hồ Chí Minh', 'Đà Lạt', 420), (14, 'TP. Hồ Chí Minh', 'Nha Trang', 540), (15, 'TP. Hồ Chí Minh', 'Vũng Tàu', 150),
+    (16, 'TP. Hồ Chí Minh', 'Phan Thiết', 240), (17, 'TP. Hồ Chí Minh', 'Cần Thơ', 210), (18, 'TP. Hồ Chí Minh', 'Buôn Ma Thuột', 480),
+    (19, 'TP. Hồ Chí Minh', 'Quy Nhơn', 690), (20, 'Nha Trang', 'Đà Lạt', 240);
 
 CREATE TEMP TABLE seed_dirs ON COMMIT DROP AS
-SELECT row_number() OVER (ORDER BY x.origin, x.dest)::integer AS dir_no,
+SELECT x.dir_no,
        x.origin, x.dest, x.minutes, so.plate_code,
        (SELECT min(id) FROM locations l WHERE lower(l.name) = lower(x.origin)) AS origin_id,
        (SELECT min(id) FROM locations l WHERE lower(l.name) = lower(x.dest)) AS dest_id
-FROM (SELECT a AS origin, b AS dest, minutes FROM seed_corridors
+FROM (SELECT 2 * corridor_id - 1 AS dir_no, a AS origin, b AS dest, minutes FROM seed_corridors
       UNION ALL
-      SELECT b, a, minutes FROM seed_corridors) x
+      SELECT 2 * corridor_id, b, a, minutes FROM seed_corridors) x
 JOIN seed_locations so ON so.name = x.origin;
 
 INSERT INTO routes (origin_id, destination_id, estimated_duration_minutes, status)
@@ -117,51 +117,51 @@ ON CONFLICT DO NOTHING;
 
 -- ---------- Trips: 3–6 departures per direction per day ----------
 CREATE TEMP TABLE seed_trips ON COMMIT DROP AS
-WITH day_plan AS (
-    SELECT d.dir_no, d.minutes, g.day_offset,
-           3 + pg_temp.h('n:' || d.dir_no || ':' || g.day_offset, 4) AS departures
-    FROM seed_dirs d
-    CROSS JOIN generate_series(-14, 60) AS g(day_offset)
+WITH days AS (
+    SELECT pg_temp.vn_today() + n AS service_date FROM generate_series(-14, 60) g(n)
+), day_plan AS (
+    SELECT d.dir_no, d.minutes, g.service_date,
+           3 + pg_temp.h('n:' || d.dir_no || ':' || g.service_date, 4) AS departures
+    FROM seed_dirs d CROSS JOIN days g
 ), slots AS (
     SELECT p.*, s.slot,
-           pg_temp.utc((pg_temp.vn_today() + p.day_offset) + interval '5 hours'
+           p.service_date + interval '5 hours'
                + make_interval(mins => s.slot * (1110 / p.departures / 15 * 15)
-                   + 15 * pg_temp.h('j:' || p.dir_no || ':' || p.day_offset || ':' || s.slot, 5))) AS departure_time
+                   + 15 * pg_temp.h('j:' || p.dir_no || ':' || p.service_date || ':' || s.slot, 5)) AS departure_time
     FROM day_plan p
     CROSS JOIN LATERAL generate_series(0, p.departures - 1) AS s(slot)
 )
-SELECT s.dir_no, s.day_offset, s.slot, s.departure_time,
+-- Demo-only ID: YYYYMMDD, three direction digits and one slot digit.
+-- Stable across reruns and reschedules, outside the normal identity sequence and safe in JS.
+SELECT to_char(s.service_date, 'YYYYMMDD')::bigint * 10000 + s.dir_no * 10 + s.slot AS id,
+       s.departure_time,
        s.departure_time + make_interval(mins => s.minutes
-           + 10 * (pg_temp.h('a:' || s.dir_no || ':' || s.day_offset || ':' || s.slot, 5) - 1)) AS arrival_time,
-       r.id AS route_id, veh.id AS vehicle_id, v.capacity,
+           + 10 * (pg_temp.h('a:' || s.dir_no || ':' || s.service_date || ':' || s.slot, 5) - 1)) AS arrival_time,
+       r.id AS route_id, veh.id AS vehicle_id, veh.seat_capacity AS capacity,
        greatest(90000, round(s.minutes * 1100 * v.price_factor / 10000) * 10000) AS price,
-       pg_temp.h('s:' || s.dir_no || ':' || s.day_offset || ':' || s.slot, 100) AS fill_roll,
-       pg_temp.h('c:' || s.dir_no || ':' || s.day_offset || ':' || s.slot, 33) = 0 AS cancelled
+       pg_temp.h('c:' || s.dir_no || ':' || s.service_date || ':' || s.slot, 33) = 0 AS cancelled
 FROM slots s
 JOIN seed_dirs d ON d.dir_no = s.dir_no
-JOIN routes r ON r.origin_id = d.origin_id AND r.destination_id = d.dest_id
-JOIN seed_vehicles v ON v.dir_no = s.dir_no AND v.slot = s.slot AND v.parity = mod(s.day_offset + 1000, 2)
-JOIN vehicles veh ON veh.license_plate = v.plate;
+JOIN routes r ON r.origin_id = d.origin_id AND r.destination_id = d.dest_id AND r.status = 'ACTIVE'
+JOIN seed_vehicles v ON v.dir_no = s.dir_no AND v.slot = s.slot
+    AND v.parity = mod(s.service_date - DATE '2000-01-01', 2)
+JOIN vehicles veh ON veh.license_plate = v.plate AND veh.status = 'ACTIVE'
+JOIN bus_operators op ON op.id = veh.operator_id AND op.status = 'ACTIVE';
 
-INSERT INTO trips (route_id, vehicle_id, departure_time, arrival_time, price, seat_capacity, available_seats, status)
-SELECT t.route_id, t.vehicle_id, t.departure_time, t.arrival_time, t.price, t.capacity,
-       -- About 8% sold out, 14% down to their last five seats, the rest partly sold.
-       CASE WHEN t.fill_roll < 8 THEN 0
-            WHEN t.fill_roll < 22 THEN least(t.capacity, 1 + t.fill_roll % 5)
-            ELSE greatest(least(t.capacity, 6), t.capacity - pg_temp.h('q:' || t.dir_no || ':' || t.day_offset || ':' || t.slot, t.capacity))
-       END,
+INSERT INTO trips (id, route_id, vehicle_id, departure_time, arrival_time, price, seat_capacity, available_seats, status)
+SELECT t.id, t.route_id, t.vehicle_id, t.departure_time, t.arrival_time, t.price, t.capacity, t.capacity,
        CASE WHEN t.cancelled THEN 'CANCELLED'
-            WHEN t.arrival_time <= pg_temp.utc_now() THEN 'COMPLETED'
-            WHEN t.departure_time <= pg_temp.utc_now() THEN 'IN_PROGRESS'
+            WHEN t.arrival_time <= pg_temp.vn_now() THEN 'COMPLETED'
+            WHEN t.departure_time <= pg_temp.vn_now() THEN 'IN_PROGRESS'
             ELSE 'SCHEDULED'
        END
 FROM seed_trips t
--- Skip a trip already seeded, or one that would clash with the coach's existing schedule
--- (a rerun after editing this file must not trip trips_vehicle_schedule_no_overlap).
-WHERE NOT EXISTS (
+WHERE NOT EXISTS (SELECT 1 FROM trips x WHERE x.id = t.id)
+  AND NOT EXISTS (
     SELECT 1 FROM trips x
     WHERE x.vehicle_id = t.vehicle_id
       AND (x.departure_time = t.departure_time
            OR (x.status <> 'CANCELLED'
                AND tsrange(x.departure_time, x.arrival_time) && tsrange(t.departure_time, t.arrival_time)))
-);
+)
+ON CONFLICT (id) DO NOTHING;

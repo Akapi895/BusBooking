@@ -155,7 +155,7 @@ class AdminEnrollmentIntegrationTest {
 
     private void assertOperationRecorded(String action) {
         assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM audit_events
+                SELECT count(*) FROM audit.audit_log
                 WHERE subject_type = 'user' AND subject_id = ? AND action = ?
                   AND metadata::jsonb ->> 'change_ref' = 'MFA-test'
                 """, Integer.class, id.toString(), action)).isOne();

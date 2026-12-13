@@ -6,9 +6,11 @@
   // Endpoints that must not carry the current access token.
   const guestPaths = ['/auth/login', '/auth/register', '/auth/verify-email', '/auth/resend-verification',
     '/auth/forgot-password', '/auth/reset-password'];
-  // Earlier builds stored the refresh token here: drop it, and the access token that came with it.
-  if (sessionStorage.getItem('refreshToken')) sessionStorage.removeItem('token');
-  sessionStorage.removeItem('refreshToken');
+  // Discard credentials left by older tabs without ever using them.
+  if (sessionStorage.getItem('refreshToken') !== null) {
+    sessionStorage.removeItem('refreshToken');
+    sessionStorage.removeItem('token');
+  }
   const session = { token: sessionStorage.getItem('token') };
   let refreshing = null;
   let loggingOut = null;

@@ -6,7 +6,8 @@ Các mã FR và BR tham chiếu [yêu cầu hệ thống](../../01-overview-and-
 |---|---|---|
 | FR-01–FR-04, BR-01–BR-03 | `GUEST` đăng ký tài khoản `USER`. `users` và `email_verifications` lưu trạng thái xác minh và mã băm. | Đăng ký, đọc OTP từ Mailpit, xác minh rồi đăng nhập. |
 | FR-05–FR-09, BR-19 | `token_version` và `refresh_tokens` ràng buộc phiên với trạng thái hiện hành. | Thử dùng lại phiên sau khi đăng xuất hoặc thay mật khẩu. |
-| FR-10, BR-04, BR-15 | `ADMIN` cần TOTP đã xác nhận để dùng quyền quản trị. V35 thu hồi phiên cũ khi thay yếu tố. | `AdminEnrollmentIntegrationTest` và `FlywayUpgradeIntegrationTest`. |
+| FR-10, BR-04, BR-15 | `ADMIN` cần TOTP đã xác nhận để dùng quyền quản trị. Trigger trong V1 thu hồi phiên cũ khi thay yếu tố. | `AdminEnrollmentIntegrationTest` và `FlywaySchemaIntegrationTest`. |
+| BR-15 | [`audit.audit_log`](../adr/ADR-006-audit-schema.md) ghi thay đổi cùng giao dịch nghiệp vụ và ghi riêng một số lần từ chối. Tài khoản ứng dụng tách riêng chỉ được đọc và thêm sự kiện. | [Kiểm thử giao dịch và quyền](../verification-report.md#tính-toàn-vẹn-của-nhật-ký-kiểm-toán) và [tra cứu thao tác ADMIN](../../06-running-guide.md#tra-cứu-nhật-ký-kiểm-toán). |
 | FR-11–FR-13 | `discovery` lấy ID tuyến từ `catalogue` và tìm các chuyến còn ghế ở `core`. | Q1 và Q2 trong [kịch bản SQL](05-index-performance.md). |
 | FR-14–FR-16, BR-09–BR-11, BR-16 | `booking_idempotency`, `trips.available_seats` và `bookings` được cập nhật trong giao dịch. | Gửi lại cùng khóa, cạnh tranh ghế cuối và kiểm tra rollback. |
 | FR-17–FR-18, BR-05, BR-12, BR-18 | `USER` thao tác với vé của mình. Vé rời trạng thái `HELD` phải kết thúc thời hạn giữ chỗ. | `TripBookingIntegrationTest`, truy vấn Q3, Q4 và Q6. |

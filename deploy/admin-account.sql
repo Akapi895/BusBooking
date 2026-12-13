@@ -59,9 +59,9 @@ BEGIN
     DELETE FROM refresh_tokens WHERE user_id = account.id;
 
     -- This runs outside HTTP. Link the audit event to the operator's change record.
-    INSERT INTO audit_events (event_id, occurred_at, action, outcome, subject_type, subject_id, metadata, next_attempt_at)
+    INSERT INTO audit.audit_log (event_id, occurred_at, action, outcome, subject_type, subject_id, metadata)
     VALUES (gen_random_uuid(), now(), event_action, 'SUCCEEDED', 'user', account.id::text,
-            jsonb_build_object('change_ref', change_ref, 'db_role', current_user)::text, now());
+            jsonb_build_object('change_ref', change_ref, 'db_role', current_user));
 END
 $admin_operation$;
 COMMIT;

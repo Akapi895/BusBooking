@@ -83,7 +83,7 @@ class AuthServiceTest {
         verify(verification).notifyExistingAccount("hoang@example.com");
         verify(verification, never()).register(any());
         verifyNoInteractions(tokens);
-        verify(passwords, times(2)).hash(anyString());
+        verify(passwords, times(1)).hash(anyString());
     }
 
     @Test
@@ -174,12 +174,12 @@ class AuthServiceTest {
     }
 
     @Test
-    void comparesAgainstCachedDummyHashForUnknownEmail() {
+    void alwaysInvokesPasswordCheckForUnknownEmail() {
         when(users.findByEmail("missing@example.com")).thenReturn(Optional.empty());
         assertThatThrownBy(() -> auth.login(new LoginCommand("missing@example.com", "BusTrip2026!")))
                 .isInstanceOf(InvalidCredentialsException.class);
-        verify(passwords).matches("BusTrip2026!", "hash-fixture");
-        verify(passwords, times(1)).hash(anyString());
+        verify(passwords).matches("BusTrip2026!", null);
+        verify(passwords, never()).hash(anyString());
         verifyNoInteractions(tokens);
     }
 

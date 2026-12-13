@@ -75,7 +75,6 @@ class TotpServiceTest {
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
         var provider = new Rfc6238TotpProvider(new PayloadCipher(TEST_AES_KEY), "busbooking");
         var totpService = new TotpService(users, repo, provider, passwords, clock, mock(com.example.busbooking.audit.api.AuditRecorder.class), mock(RefreshTokenRepository.class));
-        when(passwords.hash(anyString())).thenReturn("dummy");
         var authService = new AuthService(users, roles, passwords, tokens, verification,
                 mock(RefreshTokenRepository.class), totpService, clock, 604_800L,
                 mock(com.example.busbooking.audit.api.AuditRecorder.class), TransactionOperations.withoutTransaction());

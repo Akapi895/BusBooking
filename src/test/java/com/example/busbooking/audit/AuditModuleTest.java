@@ -29,20 +29,16 @@ class AuditModuleTest {
     @Test
     void onlyTheDeniedOutcomeSurvivesRollback() {
         String id = UUID.randomUUID().toString();
-        try {
-            new TransactionTemplate(transactions).executeWithoutResult(tx -> {
-                audit.record(AuditEvent.succeeded("test.change", "test", id));
-                audit.recordOutcome(AuditEvent.denied("test.refusal", "test", id));
-                assertThat(actions(id)).containsExactly("test.change");
-                tx.setRollbackOnly();
-            });
-            assertThat(actions(id)).containsExactly("test.refusal");
-        } finally {
-            jdbc.update("DELETE FROM audit_events WHERE subject_id = ?", id);
-        }
+        new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+            audit.record(AuditEvent.succeeded("test.change", "test", id));
+            audit.recordOutcome(AuditEvent.denied("test.refusal", "test", id));
+            assertThat(actions(id)).containsExactly("test.change");
+            tx.setRollbackOnly();
+        });
+        assertThat(actions(id)).containsExactly("test.refusal");
     }
 
     private List<String> actions(String id) {
-        return jdbc.queryForList("SELECT action FROM audit_events WHERE subject_id = ?", String.class, id);
+        return jdbc.queryForList("SELECT action FROM audit.audit_log WHERE subject_id = ?", String.class, id);
     }
 }

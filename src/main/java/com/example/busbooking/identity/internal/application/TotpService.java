@@ -82,7 +82,7 @@ public class TotpService {
         if (!repository.enable(userId, state.pendingSecret(), matchedStep, clock.instant())) {
             throw new InvalidVerificationCodeException();
         }
-        // V35 increments the token version in the same update that activates the factor.
+        // The users trigger increments the token version in the same update that activates the factor.
         refreshTokens.revokeAllForUser(userId, now);
         audit.record(AuditEvent.succeeded("auth.totp_enabled", "user", userId).by(userId));
     }
