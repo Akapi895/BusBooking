@@ -1,95 +1,139 @@
-# Changelog
+# Phase 2 · Những thay đổi so với bản gốc
 
-Baseline: [`BuiHuy16/Bus-booking-system@fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system) · Branch: `dev` · Schema: Flyway `V1`–`V16` (9 bảng) → `V1`–`V34` (15 bảng + DB audit riêng) · Format: [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/)
+Phase 2 tách backend thành 8 module, bổ sung quy trình giữ ghế và hoàn tiền, đồng thời tách nhật ký kiểm toán sang cơ sở dữ liệu riêng. Khi nâng cấp từ bản gốc, cần điều chỉnh cả ứng dụng gọi API và cách cấp quyền quản trị.
 
-Tài liệu upstream tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../docs-upstream/). Tài liệu hệ thống `01`–`06` tại [`docs-improvement/`](../) đã được cập nhật theo mã nguồn hiện tại.
+[Kiến trúc](#1-kiến-trúc-và-dữ-liệu) · [Đặt vé](#2-tìm-chuyến-và-đặt-vé) · [Tài khoản](#3-tài-khoản-và-quản-trị) · [Triển khai](#4-triển-khai-và-giám-sát) · [Thay đổi API](#5-thay-đổi-api-cần-xử-lý) · [Nâng cấp](#6-nâng-cấp-từ-v16-lên-v35)
 
-| Hạng mục | Upstream (`fd6b5f3`) | Hiện tại (`dev`) |
+| Hạng mục | [Bản gốc `fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system/tree/fd6b5f3026412d2359d70bfad681fc0773c8bcae) | Nhánh `dev` tại `48477a5` |
 |---|---|---|
-| Commit (không tính merge) | Mốc gốc | +148 commit |
-| Kiến trúc | Phân lớp (`api`/`business`/`data`/`domain`) | Modular monolith 8 module, ranh giới kiểm tra bằng Spring Modulith + ArchUnit |
-| Flyway migration / số bảng | `V1`–`V16` (9 bảng) | `V1`–`V34` (15 bảng) + DB audit `V1` (`audit_log`) |
-| Automated tests | 37 `*Test` | 393 JUnit + 2 `*SmokeIT`, 33 frontend (`app.test.cjs`), 35 load-harness (`load-tests/tests/`) |
-| Deployment & Observability | Compose cơ bản | Compose scale (Nginx + Redis), TLS/ACME, metrics kiểm tải Prometheus + postgres-exporter, Grafana tùy chọn, `render.yaml`, CI |
+| Lịch sử Git | Mốc so sánh | Thêm 160 commit, không tính các commit merge |
+| Backend | Phân lớp `api`, `business`, `data`, `domain` | Modular monolith, kiểm tra ranh giới bằng Spring Modulith và ArchUnit |
+| Cơ sở dữ liệu | Flyway `V1`–`V16`, 9 bảng | DB chính `V1`–`V35`, 15 bảng. DB audit có lịch sử Flyway riêng từ `V1` |
+| Kiểm thử | 37 lớp `*Test` | JUnit, kiểm thử tích hợp, trình duyệt, bộ công cụ kiểm tải và kiểm tra kiến trúc |
+| Vận hành | Docker Compose cơ bản | Nhiều backend qua Nginx và Redis, TLS, giám sát tùy chọn, CI và Render |
 
-## Added
+Xem [báo cáo kiểm chứng](verification-report.md) để đối chiếu kết quả theo phiên bản. Mốc so sánh mã nguồn `fd6b5f3` khác với mốc đo hiệu năng `919bcef`.
 
-- **Modular monolith:** 8 module (`core`, `catalogue`, `discovery`, `identity`, `notification`, `audit`, `workflows`, `platform`), mỗi module công bố hợp đồng trong `api/` và giấu hiện thực trong `internal/`. Ranh giới được `ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest` kiểm tra trong CI; bề mặt HTTP và hợp đồng lỗi được cố định bằng `ApiSurfaceTest`, `ErrorContractTest`. Xem [ADR-001](adr/ADR-001-modular-monolith.md) và [`03-system-architecture.md`](../03-system-architecture.md).
-- **Nhật ký kiểm toán** (`V34`, DB audit riêng): sự kiện được ghi cùng transaction với thay đổi rồi chuyển sang `audit_log` chỉ ghi thêm; có metric và cảnh báo khi sink lỗi ([ADR-006](adr/ADR-006-audit-separate-database.md)).
-- **Hàng đợi email chung** `notification_jobs` (`V33`) cho OTP, đặt lại mật khẩu, cảnh báo đăng ký trùng và thông báo hủy chuyến ([ADR-005](adr/ADR-005-notification-jobs.md)).
-- **Sức chứa theo chuyến** `trips.seat_capacity` (`V32`) và ràng buộc `available_seats <= seat_capacity` ([ADR-004](adr/ADR-004-trip-seat-capacity.md)).
-- **Bản sao danh mục trong bộ nhớ** cho tìm chuyến (`catalogue.snapshot-ttl`, mặc định 30 s) ([ADR-008](adr/ADR-008-catalogue-snapshot.md)).
-- Seat hold 2 bước (`HELD` → `CONFIRMED` hoặc `EXPIRED` sau 10 phút) qua `POST /api/bookings/{bookingId}/confirm` và scheduler `BookingService.expireHolds` (`V26`).
-- `Idempotency-Key` cho `POST /api/bookings` lưu 24 giờ trong `booking_idempotency` (`V17`).
-- Quy trình hoàn tiền khi hủy chuyến: chuyển vé `CONFIRMED` sang `REFUND_PENDING`, gửi thông báo bất đồng bộ (nay qua job `TRIP_CANCELLED` của `notification_jobs`), admin xác nhận `REFUNDED` tại `POST /api/admin/bookings/{id}/refund` (`V25`).
-- Transactional outbox cho email OTP (`V19`, payload mã hóa AES-256-GCM) giúp đăng ký không lỗi khi SMTP gián đoạn; từ `V33` được thay bằng `notification_jobs`.
-- Đổi mật khẩu (`PUT /api/users/me/password`) và đặt lại mật khẩu bằng OTP 6 số (`V24`, `PasswordResetService`).
-- Giới hạn tối đa 10 ghế hoạt động (`HELD` + `CONFIRMED`) mỗi user trên một chuyến (`booking.max-seats-per-user-per-trip`).
-- Partial index cho tìm kiếm chuyến còn ghế (`V20`), index vòng đời chuyến/booking (`V22`) và load shedding qua `BookingAdmission` (trả `503` + `Retry-After` khi chạm ngưỡng đồng thời).
-- Static frontend (`frontend/`, không cần build step) hỗ trợ tìm chuyến, seat hold đồng bộ countdown theo header `Date`, lịch sử vé, auth + TOTP 2FA, cập nhật profile, đổi mật khẩu và WCAG 2.1 AA accessibility.
-- Monitoring tùy chọn: `--profile metrics` bật Prometheus + `postgres-exporter` cho kiểm tải; `--profile dashboard` thêm Grafana dashboard `BusBooking`. Mặc định giữ health check, console và audit log. Cách bật/tắt tại [`deploy/observability/README.md`](../../deploy/observability/README.md).
-- Deployment overlays: scale nhiều backend với Nginx + Redis (`deploy/compose.scale.yaml`), TLS 1.2/1.3 AEAD + Certbot ACME (`deploy/compose.tls.yaml`, `deploy/nginx/`), `render.yaml` và Spring Boot Actuator tách port loopback `:8081`.
-- CI pipeline [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), load-test suite [`load-tests/`](../../load-tests/README.md) và 5 sơ đồ hệ thống (Mermaid, PlantUML, DBML) tại [`diagrams/`](diagrams/).
+## 1. Kiến trúc và dữ liệu
 
-## Changed
+### Ranh giới giữa các module
 
-- `POST /api/auth/register` trả `202 Accepted` với message đồng nhất thay vì `201`/`409` để chống user enumeration (gửi email cảnh báo nếu email đã đăng ký).
-- Access token TTL giảm từ 24 giờ xuống 15 phút (`900s`), đi kèm refresh token 7 ngày (`V28`).
-- Danh sách chuyến công khai và lịch sử booking phân trang mặc định 20 bản ghi, tối đa 100 (`PageQuery`).
-- Tối ưu giữ ghế bằng 1 câu `UPDATE ... RETURNING` (`TripRepositoryAdapter.reserveSeats`) và nạp principal xác thực bằng projection gọn (`findActiveVerifiedPrincipal`).
-- Chuẩn hóa toàn bộ local timestamp sang múi giờ `Asia/Ho_Chi_Minh` (`V27`, `TravelTime`).
-- Băm mật khẩu bằng SHA-256 pre-hash + BCrypt (`$sha256-bcrypt$`), hỗ trợ tối đa 128 Unicode code point và tương thích ngược hash BCrypt cũ.
-- Tách seed data thành catalogue dùng chung (`db/catalogue/R__demo_catalogue.sql`) và tài khoản/vé demo chỉ chạy ở profile `dev` (`db/seed/R__dev_seed_data.sql`).
-- Tách tài liệu upstream (`docs-upstream/`), tài liệu hiện hành (`docs-improvement/`) và hồ sơ Phase 2 (`docs-improvement/phase-2/`).
-- **Đăng nhập và đổi mật khẩu hai giai đoạn:** so BCrypt ngoài transaction, rồi một transaction ngắn khóa tài khoản, đối chiếu lại trạng thái bảo mật, kiểm TOTP, cấp phiên và ghi audit ([ADR-009](adr/ADR-009-two-phase-login.md)).
-- Tìm chuyến ghép dữ liệu Core và Catalogue theo lô thay vì JOIN năm bảng ([ADR-002](adr/ADR-002-discovery-read-composition.md)); Catalogue hỏi Core qua SPI `CatalogueUsageGuard`, use case quản trị chuyến chuyển sang `workflows` ([ADR-003](adr/ADR-003-catalogue-usage-guard.md)).
-- `POST /api/auth/forgot-password` gửi mã bất đồng bộ qua hàng đợi thay vì gửi SMTP trong request. Mã OTP mới có hiệu lực ngay và làm mã cũ hết hiệu lực.
-- Exception tự mang status và mã lỗi (`platform.api.ApiException`); `GlobalExceptionHandler` không còn liệt kê từng loại.
+Tám module gồm `core`, `catalogue`, `discovery`, `identity`, `notification`, `audit`, `workflows` và `platform`. Mỗi module công bố hợp đồng trong `api/` và giữ phần triển khai trong `internal/`.
 
-## Removed
+| Quyết định | Thay đổi trong mã nguồn |
+|---|---|
+| [ADR-001 · Ranh giới module](adr/ADR-001-modular-monolith.md) | CI kiểm tra phụ thuộc bằng `ModularityTests`, `ArchitectureRulesTest` và `GateRejectsViolationsTest`. |
+| [ADR-002 · Tìm chuyến](adr/ADR-002-discovery-read-composition.md) | `discovery` lấy dữ liệu theo lô từ `core` và `catalogue`, thay cho truy vấn nối 5 bảng. |
+| [ADR-003 · Quản trị chuyến](adr/ADR-003-catalogue-usage-guard.md) | `catalogue` kiểm tra dữ liệu đang được sử dụng qua `CatalogueUsageGuard`. `workflows` điều phối nghiệp vụ quản trị chuyến. |
+| [ADR-008 · Bản sao danh mục](adr/ADR-008-catalogue-snapshot.md) | Dữ liệu danh mục được lưu trong bộ nhớ khi tìm chuyến. `catalogue.snapshot-ttl` mặc định là 30 giây. |
 
-- Vai trò `SUPER_ADMIN`, cơ chế bootstrap `SUPER_ADMIN` và `PUT /api/admin/users/{userId}/role` (`V31`). Tài khoản `SUPER_ADMIN` cũ chuyển thành `ADMIN`, phiên cũ bị thu hồi; `ADMIN` được cấp ngoài hệ thống ([ADR-007](adr/ADR-007-super-admin-demotion.md)).
+`platform.api.ApiException` mang mã lỗi và trạng thái HTTP để `GlobalExceptionHandler` xử lý chung. `ApiSurfaceTest` và `ErrorContractTest` kiểm tra hợp đồng HTTP và phản hồi lỗi.
 
-## Security
+### Email và nhật ký kiểm toán
 
-Chi tiết đối chiếu tiêu chuẩn xem ở [standards-compliance.md](standards-compliance.md).
+- **Email.** Từ `V19`, hệ thống ghi OTP vào outbox trong cùng giao dịch và mã hóa nội dung bằng AES-256-GCM. Từ `V33`, [`notification_jobs`](adr/ADR-005-notification-jobs.md) tiếp nhận OTP, đặt lại mật khẩu, cảnh báo đăng ký trùng và thông báo hủy chuyến. Worker thử gửi lại nếu SMTP gián đoạn.
+- **Kiểm toán.** Từ `V34`, hệ thống ghi sự kiện cùng giao dịch nghiệp vụ rồi chuyển sang bảng `audit_log` chỉ cho phép ghi thêm ở [DB audit riêng](adr/ADR-006-audit-separate-database.md). Có chỉ số và cảnh báo khi chuyển sự kiện thất bại.
+- **Dữ liệu mẫu.** Danh mục chung nằm trong `db/catalogue/R__demo_catalogue.sql`. Tài khoản và vé mẫu trong `db/seed/R__dev_seed_data.sql` chỉ được nạp với profile `dev`.
 
-- Thu hồi JWT tức thì qua `users.token_version` (claim `ver`) khi logout, đổi hoặc đặt lại mật khẩu (`V23`).
-- Refresh token hết hạn sau 7 ngày kể từ lúc đăng nhập theo cấu hình mặc định. Mỗi lần làm mới giữ nguyên hạn đó. Việc đổi token và lưu token mới nằm trong một giao dịch. Hệ thống thu hồi phiên khi phát hiện dùng lại token còn hạn thuộc phiên bản tài khoản hiện tại, và dọn token hết hạn định kỳ theo lô. Token đã cấp trước bản sửa giữ nguyên hạn đã lưu trong DB. Nếu giao dịch đã commit nhưng client mất phản hồi, dùng lại token cũ sẽ kích hoạt cơ chế thu hồi và yêu cầu đăng nhập lại.
-- TOTP 2FA theo RFC 6238 (6 chữ số, bước 30 giây, secret mã hóa AES-256-GCM, chống replay qua `totp_last_step`) cho `ADMIN` tại `/api/auth/2fa/{setup,enable,disable}` (`V29`–`V30`, `TotpService`, `Rfc6238TotpProvider`). Lần thiết lập đầu có thể bỏ body. Khi thay thiết bị, gửi `currentPassword` và `code` của thiết bị hiện tại. Thiết bị cũ vẫn hoạt động cho đến khi xác minh mã của thiết bị mới trong 10 phút. Migration V30 giữ 2FA đã bật. Phiên thiết lập dang dở từ V29 cần bắt đầu lại.
-- Shared rate limiting qua Redis khi chạy nhiều backend (`AUTH_RATE_LIMIT_BACKEND=redis`), chỉ tin `X-Forwarded-For` từ trusted proxy.
-- Throttling theo tài khoản cho login/đổi mật khẩu và blocklist mật khẩu phổ biến (`AuthInputPolicy`).
-- Security headers (`CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, HSTS `includeSubDomains`), Nginx `client_max_body_size 1m` và bind loopback (`127.0.0.1`) cho PostgreSQL, backend, Mailpit, Actuator và các cổng monitoring tùy chọn.
-- Nhật ký kiểm toán chính thức nằm trong DB audit chỉ ghi thêm (xem Added). Log file `security.audit` xoay vòng 90 ngày (`logback-spring.xml`) trong volume `audit_logs` chỉ còn là log vận hành phụ. Loki/Promtail đã bỏ khỏi stack local; không xóa dữ liệu volume cũ.
+## 2. Tìm chuyến và đặt vé
 
-## Fixed
+### Vòng đời một vé
 
-- Chặn trùng lịch hai chuyến chưa hủy trên cùng xe ở cả tầng service và DB bằng PostgreSQL GiST exclusion constraint (`V18`).
-- Khắc phục lệch 7 giờ giữa Hibernate UTC và SQL giờ Việt Nam làm lỗi đặt chuyến khởi hành trong 7 giờ tới (`V27`).
-- Chặn đặt/hủy vé cho chuyến đã khởi hành và đảm bảo hủy lặp lại cùng booking chỉ hoàn ghế 1 lần (`BookingService`).
-- Mở rộng `bookings.total_amount` lên `NUMERIC(22,2)` tránh overflow (`V21`).
-- Đăng nhập trả connection DB trước khi so khớp mật khẩu bằng BCrypt ([ADR-009](adr/ADR-009-two-phase-login.md)).
-- Đổi mật khẩu song song với cùng mật khẩu cũ chỉ thành công một lần; một mã TOTP chỉ dùng được cho một lần đăng nhập kể cả khi gửi đồng thời.
+| Bước | Hành vi của hệ thống |
+|---|---|
+| Tạo yêu cầu | `Idempotency-Key` được lưu 24 giờ trong `booking_idempotency`. Gửi lại cùng khóa và nội dung sẽ nhận lại booking cũ (`V17`). |
+| Giữ ghế | Booking bắt đầu ở `HELD`. Mặc định, mỗi người có tối đa 10 ghế ở hai trạng thái `HELD` và `CONFIRMED` cộng lại trên một chuyến (`booking.max-seats-per-user-per-trip`). |
+| Xác nhận hoặc hết hạn | Khách xác nhận để chuyển sang `CONFIRMED`. Sau 10 phút, `BookingService.expireHolds` chuyển vé chưa xác nhận sang `EXPIRED` và hoàn ghế (`V26`). |
+| Hủy chuyến | Vé đã xác nhận chuyển sang `REFUND_PENDING`. Job `TRIP_CANCELLED` gửi email. Sau khi hoàn tiền, quản trị viên đánh dấu `REFUNDED` (`V25`). |
 
-## Upgrade Notes (`V16` → `V34`)
+### Tính nhất quán và xử lý đồng thời
 
-1. **Database:** trước khi chạy `V18`, kiểm tra không có chuyến chưa hủy trùng giờ trên cùng xe và cấp quyền tạo extension `btree_gist` (truy vấn kiểm tra ở [`02-database-design.md`](../02-database-design.md#26-migration-phase-2-v17v34)). `V27` cộng 7 giờ vào các cột `TIMESTAMP` cũ để chuẩn hóa về `Asia/Ho_Chi_Minh`.
-2. **Environment:** bắt buộc cấu hình `OTP_OUTBOX_SECRET` (Base64 giải mã đúng 32 byte, dùng chung giữa các instance chia sẻ DB). Khi scale nhiều backend, đặt `AUTH_RATE_LIMIT_BACKEND=redis` và cấu hình `SPRING_DATA_REDIS_*`.
-3. **Breaking API changes:**
-   - `POST /api/auth/register` trả `202 Accepted` + `MessageResponse` (thay vì `201 Created` + `UserResponse`).
-   - `POST /api/bookings` tạo booking trạng thái `HELD` kèm `holdExpiresAt`; client cần gọi `POST /api/bookings/{bookingId}/confirm` trước khi hết hạn.
-   - `POST /api/auth/login` trả thêm `refreshExpiresIn` và đặt refresh token trong cookie HttpOnly (nhận tùy chọn `totpCode` 6 số với admin đã bật 2FA; trả `403 EMAIL_NOT_VERIFIED` / `403 TOTP_REQUIRED` sau khi khớp mật khẩu nếu cần kích hoạt hoặc bước 2FA); làm mới phiên qua `POST /api/auth/refresh`.
-   - `GET /api/trips` và `GET /api/users/me/bookings` trả dữ liệu phân trang (mặc định `page=0`, `size=20`).
-   - `PUT /api/admin/users/{userId}/role` bị xóa (`404`); vai trò `SUPER_ADMIN` không còn tồn tại.
-4. **Từ `V30` lên `V34`:**
-   - Trước khi lên `V33`, dừng bản cũ và xả hết hàng đợi cũ (`verification_outbox` không còn yêu cầu chưa kết thúc, `bookings.notice_due_at` đều `NULL`): bản mới không đọc chúng nữa.
-   - `V31` chuyển tài khoản `SUPER_ADMIN` thành `ADMIN` và thu hồi phiên của họ; người dùng đó phải đăng nhập lại.
-   - Ngoài profile `dev`/`test`, cấu hình DB audit: `AUDIT_DB_URL`, `AUDIT_DB_USERNAME`, `AUDIT_DB_PASSWORD` (tài khoản chỉ có `INSERT`/`SELECT`), `AUDIT_DB_MIGRATION_USERNAME`, `AUDIT_DB_MIGRATION_PASSWORD` (chủ schema). Compose có sẵn service `audit-db`; cần đặt `AUDIT_DB_PASSWORD` và `AUDIT_DB_MIGRATION_PASSWORD` trong `.env`.
-   - Mọi chỗ chèn thẳng vào `trips` (script dữ liệu, fixture tải) phải có cột `seat_capacity`.
+- **Lịch xe.** Tầng dịch vụ và ràng buộc GiST của PostgreSQL chặn hai chuyến chưa hủy trùng giờ trên cùng xe (`V18`). `TravelTime` dùng `Asia/Ho_Chi_Minh` để xử lý lỗi lệch 7 giờ khi đặt chuyến sắp khởi hành (`V27`).
+- **Số ghế.** Mỗi chuyến lưu [`seat_capacity`](adr/ADR-004-trip-seat-capacity.md) và ràng buộc `available_seats <= seat_capacity` (`V32`). `TripRepositoryAdapter.reserveSeats` dùng một câu `UPDATE ... RETURNING`. Hủy lặp lại chỉ hoàn ghế một lần. Hệ thống chặn đặt và hủy vé khi chuyến đã khởi hành.
+- **Quá tải.** `BookingAdmission` giới hạn số yêu cầu đồng thời trên từng instance. Khi chạm ngưỡng, API trả `503` kèm `Retry-After`.
+- **Truy vấn và số tiền.** `V20` thêm chỉ mục một phần cho chuyến còn ghế. `V22` bổ sung chỉ mục theo trạng thái chuyến và vé. `V21` mở rộng `bookings.total_amount` thành `NUMERIC(22,2)` để tránh tràn số.
 
-## Admin Console (gộp từ nhánh `vyndm/dev`)
+## 3. Tài khoản và quản trị
 
-- Giao diện quản trị tĩnh tại `/admin.html` (alias `/admin`); dùng chung `frontend/shared/api.js` với giao diện người dùng: access token trong `sessionStorage`, refresh token trong cookie HttpOnly kèm CSRF.
-- `GET /api/auth/2fa` trả trạng thái TOTP; `setup`, `enable`, `disable` giới hạn số lần theo tài khoản.
-- Mật khẩu mới phải có ít nhất một chữ hoa A–Z và một ký tự đặc biệt.
-- Tìm chuyến, lịch sử đặt vé và danh sách booking quản trị trả header `X-Page`, `X-Page-Size`, `X-Total-Count`, `X-Total-Pages`. Tìm chuyến chạy thêm một câu `COUNT` khi trang đầy; **chưa đo lại SLO đọc sau thay đổi này**.
+### Đăng nhập và mật khẩu
+
+- Đăng ký trả cùng một thông báo cho email mới và email đã tồn tại. Chủ tài khoản nhận email cảnh báo khi có đăng ký trùng.
+- Người dùng đổi mật khẩu qua `PUT /api/users/me/password` hoặc yêu cầu đặt lại bằng OTP 6 chữ số qua `POST /api/auth/forgot-password` (`V24`, `PasswordResetService`). Mã mới có hiệu lực ngay khi phát hành và hủy hiệu lực mã cũ.
+- `AuthInputPolicy` chặn mật khẩu phổ biến. Mật khẩu mới dài 8–128 điểm mã Unicode và phải có chữ hoa A–Z cùng ký tự đặc biệt. Hệ thống băm SHA-256 trước BCrypt (`$sha256-bcrypt$`) và vẫn đọc được hash BCrypt cũ.
+- [Đăng nhập và đổi mật khẩu hai giai đoạn](adr/ADR-009-two-phase-login.md) trả kết nối DB trước khi so khớp BCrypt. Giao dịch ngắn sau đó khóa tài khoản và kiểm tra lại trạng thái bảo mật. Hai yêu cầu đổi mật khẩu đồng thời dùng cùng mật khẩu cũ chỉ có thể thành công một lần. `findActiveVerifiedPrincipal` chỉ nạp các trường cần cho xác thực.
+
+### Phiên đăng nhập
+
+| Cơ chế | Quy tắc |
+|---|---|
+| Access token | Thời hạn mặc định giảm từ 24 giờ xuống 15 phút. Giao diện lưu trong `sessionStorage`. |
+| Refresh token | Từ `V28`, hạn mặc định là 7 ngày tính từ lúc đăng nhập. Trình duyệt nhận token qua cookie `HttpOnly`. Mỗi lần đổi token giữ nguyên hạn của phiên. Token đã cấp giữ hạn lưu trong DB. |
+| Đổi và thu hồi token | Thay token trong một giao dịch. Dùng lại token cũ còn hạn thuộc phiên bản tài khoản hiện tại sẽ thu hồi phiên, kể cả khi client mất phản hồi sau khi giao dịch đã hoàn tất. Token hết hạn được dọn theo lô. |
+| Đăng xuất hoặc đổi mật khẩu | `users.token_version` và claim `ver` vô hiệu hóa JWT khi đăng xuất, đổi hoặc đặt lại mật khẩu (`V23`). |
+
+### Quản trị viên và 2FA
+
+[`V31` bỏ `SUPER_ADMIN`](adr/ADR-007-super-admin-demotion.md), cơ chế khởi tạo vai trò này và API đổi vai trò. Tài khoản cũ chuyển thành `ADMIN` và phải đăng nhập lại. Từ [`V35`](../../src/main/resources/db/migration/V35__revoke_legacy_admin_sessions.sql), quản trị viên cần bật 2FA và đăng nhập lại trước khi dùng API quản trị.
+
+1. **Cấp quyền.** Người vận hành dùng [`admin-account.sql`](../../deploy/admin-account.sql) để cấp quyền cho `USER` đang hoạt động và đã xác minh email.
+2. **Thiết lập.** `GET /api/auth/2fa` trả trạng thái. Gửi `currentPassword` tới `POST /api/auth/2fa/setup`. Khi thay thiết bị, gửi thêm `code` từ thiết bị hiện tại. Thiết bị cũ vẫn hoạt động trong lúc chờ xác nhận.
+3. **Kích hoạt.** Gửi mã từ thiết bị mới tới `POST /api/auth/2fa/enable` trong 10 phút rồi đăng nhập lại bằng mật khẩu và mã TOTP tiếp theo. Trước khi hoàn tất, API quản trị trả `403`.
+4. **Khôi phục hoặc thu hồi.** Khi mất thiết bị, người vận hành xác minh chủ tài khoản rồi dùng `recover`. Thao tác này giữ vai trò, xóa yếu tố cũ và thu hồi phiên. Dùng `revoke` khi cần gỡ quyền. Xem [quy trình vận hành](../06-running-guide.md#69-quản-trị-tài-khoản-admin).
+
+`TotpService` và `Rfc6238TotpProvider` dùng TOTP 6 chữ số theo RFC 6238, chu kỳ 30 giây. Khóa bí mật được mã hóa bằng AES-256-GCM. `totp_last_step` ngăn dùng lại một mã khi đăng nhập đồng thời.
+
+### Giao diện
+
+Giao diện tĩnh trong `frontend/` chạy trực tiếp, hỗ trợ tìm chuyến, đếm ngược thời gian giữ ghế theo header `Date`, xem lịch sử vé, cập nhật hồ sơ và đổi mật khẩu. Giao diện hướng tới WCAG 2.1 AA.
+
+Trang quản trị từ nhánh `vyndm/dev` nằm ở `/admin.html`, có đường dẫn ngắn `/admin`. Cả hai giao diện dùng chung [`frontend/shared/api.js`](../../frontend/shared/api.js) để quản lý phiên và CSRF.
+
+## 4. Triển khai và giám sát
+
+| Thành phần | Cấu hình và phạm vi |
+|---|---|
+| Nhiều backend | [Compose scale](../../deploy/compose.scale.yaml) dùng Nginx và Redis. Đặt `AUTH_RATE_LIMIT_BACKEND=redis` và `SPRING_DATA_REDIS_*` để chia sẻ hạn mức. Chỉ tin `X-Forwarded-For` từ proxy đã cấu hình. |
+| Bảo vệ tài khoản | Giới hạn theo tài khoản cho đăng nhập, đổi mật khẩu và thao tác thiết lập 2FA. |
+| HTTPS và mạng | [Compose TLS](../../deploy/compose.tls.yaml) dùng TLS 1.2/1.3 AEAD và Certbot ACME. Nginx giới hạn body ở `1m`. PostgreSQL, backend, Mailpit, Actuator (`8081`) và các cổng giám sát cục bộ chỉ lắng nghe trên địa chỉ loopback (`127.0.0.1`). |
+| Header bảo mật | CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` và HSTS với `includeSubDomains`. |
+| Mặc định | Health check, log console và audit. Log vận hành phụ `security.audit` trong volume `audit_logs` xoay vòng 90 ngày theo `logback-spring.xml`. Stack local đã bỏ Loki và Promtail, giữ lại volume cũ. |
+| Khi kiểm tải | [`--profile metrics`](../../deploy/observability/README.md) bật Prometheus và `postgres-exporter`. `--profile dashboard` thêm Grafana với dashboard `BusBooking`. |
+| CI và Render | [GitHub Actions](../../.github/workflows/ci.yml) kiểm tra ứng dụng, bộ công cụ kiểm tải và image. [Render Blueprint](../../render.yaml) đặt `checksPass` cho cả API và web trên `dev`. |
+
+## 5. Thay đổi API cần xử lý
+
+| API | Điều chỉnh phía client |
+|---|---|
+| `POST /api/auth/register` | Đọc `202 Accepted` và `MessageResponse`. Luồng cũ dùng `201 Created` với `UserResponse` hoặc `409`. |
+| `POST /api/auth/login` | Đọc `refreshExpiresIn` và nhận cookie phiên. Sau khi khớp mật khẩu, xử lý `403 EMAIL_NOT_VERIFIED` hoặc `403 TOTP_REQUIRED`. Với admin đã bật 2FA, gửi thêm `totpCode` 6 số. |
+| `POST /api/auth/refresh` và `POST /api/auth/logout` | Khi dùng cookie, lấy mã từ `GET /api/auth/csrf` và gửi header `X-XSRF-TOKEN` cùng cookie phiên. |
+| `POST /api/bookings` | Đọc `HELD` và `holdExpiresAt`. Gọi `POST /api/bookings/{bookingId}/confirm` trước khi hết hạn. |
+| `POST /api/admin/bookings/{id}/refund` | Ghi nhận việc hoàn tiền sau khi xử lý vé `REFUND_PENDING`. |
+| `GET /api/trips` và `GET /api/users/me/bookings` | Xử lý phân trang theo `PageQuery`. Mặc định `page=0`, `size=20`, tối đa 100 bản ghi. |
+| `POST /api/auth/2fa/disable` | Bỏ thao tác tự tắt 2FA của admin. Dùng quy trình thay thiết bị hoặc khôi phục ở mục 3. |
+| `PUT /api/admin/users/{userId}/role` | Bỏ lời gọi này vì endpoint đã bị xóa và trả `404`. Dùng quy trình cấp quyền ở mục 3. |
+
+Tìm chuyến, lịch sử vé và danh sách booking quản trị trả các header `X-Page`, `X-Page-Size`, `X-Total-Count` và `X-Total-Pages`. Khi trang tìm kiếm đầy, hệ thống chạy thêm một truy vấn `COUNT`. [SLO đọc sau thay đổi này vẫn cần được đo lại](verification-report.md#6-việc-cần-kiểm-chứng-và-cách-chạy-lại).
+
+## 6. Nâng cấp từ V16 lên V35
+
+### Chuẩn bị trước khi chạy Flyway
+
+- Kiểm tra lịch xe trùng và quyền tạo extension `btree_gist` trước `V18`. Xem [truy vấn kiểm tra](../02-database-design.md#26-migration-phase-2-v17v34).
+- Cấu hình `OTP_OUTBOX_SECRET` dạng Base64 giải mã thành đúng 32 byte. Các instance dùng chung DB phải dùng cùng khóa.
+- Ngoài profile `dev` và `test`, cấu hình DB audit riêng. Đặt `AUDIT_DB_URL`, `AUDIT_DB_USERNAME` và `AUDIT_DB_PASSWORD` cho tài khoản ghi chỉ có `INSERT` và `SELECT`. Dùng `AUDIT_DB_MIGRATION_USERNAME` và `AUDIT_DB_MIGRATION_PASSWORD` cho chủ schema.
+- Với Compose, service `audit-db` cần hai mật khẩu trên trong `.env`. Ứng dụng [kiểm tra kết nối và quyền của cả hai DB](../../src/main/java/com/example/busbooking/audit/internal/MigrationPreflight.java) trước khi chạy migration.
+
+### Các mốc cần chú ý
+
+| Mốc | Hành động hoặc tác động |
+|---|---|
+| `V27` | Migration cộng 7 giờ vào các cột `TIMESTAMP` cũ để chuyển về giờ Việt Nam. |
+| `V30` | Giữ 2FA đã kích hoạt. Phiên thiết lập còn dang dở từ `V29` phải bắt đầu lại. |
+| `V31` | Thông báo cho các tài khoản `SUPER_ADMIN` cũ về việc chuyển vai trò và đăng nhập lại. |
+| `V32` | Bổ sung `seat_capacity` vào mọi script hoặc dữ liệu kiểm thử chèn trực tiếp vào `trips`. |
+| Trước `V33` | Ngừng nhận yêu cầu mới, xả hết hàng đợi cũ rồi dừng bản cũ. Kiểm tra `verification_outbox` không còn yêu cầu chưa kết thúc và mọi `bookings.notice_due_at` đều là `NULL`. Bản mới chỉ đọc `notification_jobs`. |
+| `V34` | Kiểm tra cấu hình DB audit và quyền của tài khoản ghi, tách biệt với tài khoản chạy migration. |
+| `V35` | Phiên admin cũ bị thu hồi một lần. Yếu tố TOTP đã kích hoạt được giữ lại. Khi yếu tố thay đổi, phiên cũ cũng bị vô hiệu hóa. |
+
+**Tài liệu liên quan** · [Bản gốc](../../docs-upstream/) · [Tài liệu hệ thống 01–06](../) · [Kiến trúc](../03-system-architecture.md) · [Sơ đồ](diagrams/) · [Kiểm tải](../../load-tests/README.md) · [Đối chiếu tiêu chuẩn](standards-compliance.md)

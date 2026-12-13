@@ -1,104 +1,168 @@
-# Báo cáo kiểm chứng Phase 2
+# Phase 2 · Báo cáo kiểm chứng
 
-Baseline hiệu năng của `dev` ([`919bcef`](../../load-tests/results/phase2-before-after.json)) · Java 21, PostgreSQL 16, Redis 7, Nginx, Mailpit · [Tiêu chí nghiệm thu](../../load-tests/ACCEPTANCE.md)
+[CI trên `dev` tại `48477a5`](https://github.com/Akapi895/BusBooking/actions/runs/49057546197) đã đạt cả ba nhóm kiểm tra. **Khả năng chịu tải của bản modular monolith vẫn cần được đo lại.** Các số liệu hiệu năng API dưới đây thuộc bản `919bcef` ngày 24/11/2026.
 
-Tóm tắt thay đổi xem tại [what-changed.md](what-changed.md); ma trận đối chiếu tiêu chuẩn xem tại [standards-compliance.md](standards-compliance.md).
+[Phạm vi](#1-phạm-vi-kiểm-chứng) · [Nghiệp vụ](#2-nghiệp-vụ-và-tính-nhất-quán) · [Kiến trúc](#3-kiến-trúc-và-kiểm-toán) · [Baseline](#4-baseline-hiệu-năng-api) · [Truy vấn SQL](#5-kế-hoạch-truy-vấn-sql) · [Kiểm tra tiếp](#6-việc-cần-kiểm-chứng-và-cách-chạy-lại)
 
-CI ([`ci.yml`](../../.github/workflows/ci.yml)) chạy trên PostgreSQL 16 và Redis 7 gồm:
+## 1. Phạm vi kiểm chứng
 
-- 34 Flyway migration; `FlywayUpgradeIntegrationTest` kiểm tra cả DB trống và nâng cấp từ `V16`;
-- 393 JUnit test mặc định, gồm test kiến trúc module (cộng 2 `*SmokeIT` chạy riêng);
-- 33 frontend test (`frontend/app.test.cjs`);
-- 35 load-harness unit test (`load-tests/tests/`);
-- Docker build và Compose validation.
+| Mốc | Bằng chứng | Phạm vi kết luận |
+|---|---|---|
+| `dev` tại `48477a5`, schema `V35` | [GitHub Actions](https://github.com/Akapi895/BusBooking/actions/runs/49057546197) | Kiểm tra tự động, đóng gói và cấu hình triển khai |
+| Sau khi tách 8 module, schema `V34` | [Đối chiếu hai phiên bản và chạy JAR](#3-kiến-trúc-và-kiểm-toán) | Hợp đồng API, ranh giới module và ghi nhận sự kiện audit |
+| Đợt 24–25/11/2026 và các kiểm thử tích hợp | [Kịch bản nghiệp vụ](#2-nghiệp-vụ-và-tính-nhất-quán) | Đặt vé đồng thời, hoàn ghế, gửi email và giới hạn tần suất |
+| `919bcef` | [Dữ liệu baseline](../../load-tests/results/phase2-before-after.json) | Độ trễ và thông lượng API trong môi trường đo cũ |
+| Chỉ mục `V22` | [Phép đo SQL độc lập](#5-kế-hoạch-truy-vấn-sql) | Thời gian thực thi hai truy vấn trên bộ dữ liệu riêng |
 
-## 1. Kiểm chứng chức năng, dữ liệu và bảo mật
+### CI trên nhánh dev
 
-Tổng hợp kết quả đợt kiểm chứng 24–25/11/2026 và integration test hiện hành:
+Theo [cấu hình CI](../../.github/workflows/ci.yml), ba nhóm kiểm tra có phạm vi khác nhau.
 
-| Hạng mục | Kết quả |
+| Job | Nội dung | Kết quả tại `48477a5` |
+|---|---|---|
+| `verify` | Maven với PostgreSQL 16 và Redis 7, kiểm tra ranh giới trong JAR, hai bài kiểm thử HTTP và SMTP, kiểm thử frontend và Chromium | Đạt |
+| `load-harness` | Kiểm thử bộ công cụ tạo tải và xử lý báo cáo bằng Python | Đạt |
+| `docker-image` | Build image và kiểm tra cấu hình Compose mặc định, `metrics` và `dashboard` | Đạt |
+
+Job `load-harness` kiểm tra chính bộ công cụ. Để xác nhận SLO của ứng dụng cần chạy [bộ nghiệm thu](../../load-tests/ACCEPTANCE.md) trên phiên bản và môi trường cần đánh giá.
+
+### Nâng cấp cơ sở dữ liệu và quyền quản trị
+
+| Bài kiểm thử | Điều kiện được kiểm tra |
 |---|---|
-| Idempotency & timeout retry | Giữ row lock chuyến tới khi client timeout: request đầu commit khi nhả lock; retry cùng `Idempotency-Key` trả đúng booking ID, chỉ trừ ghế 1 lần; khác payload trả `409`. |
-| Concurrency & rollback | Cạnh tranh ghế cuối, hủy vé lặp lại và đặt vé đồng thời với đổi xe/hủy chuyến đều đạt. Lỗi ghi booking sau khi trừ ghế được rollback hoàn ghế; đối soát `0` lệch ghế và doanh thu. |
-| Schedule overlap & trip lifecycle | Integration test xác nhận chặn trùng giờ trên cùng xe (`V18` GiST), cho phép chuyến nối tiếp, chặn đặt chuyến đã khởi hành, khóa tuyến/giờ khi đã có vé và chuyển trạng thái `SCHEDULED → IN_PROGRESS → COMPLETED`. |
-| Seat hold & refund flow | Giữ chỗ `HELD → CONFIRMED` (`V26`), quá hạn tự chuyển `EXPIRED` hoàn ghế. Hủy chuyến chuyển vé `CONFIRMED` sang `REFUND_PENDING`, gửi email thông báo và admin đánh dấu `REFUNDED` (`V25`). |
-| Load shedding (`BookingAdmission`) | Giữ lock 1 chuyến với 20 request đồng thời: 8 request thành công sau khi nhả lock, 12 request trả `503` + `Retry-After`; DB ghi đúng 8 booking. |
-| SMTP outbox recovery | Tắt Mailpit khi đăng ký: API vẫn chấp nhận (đợt 24–25/11 trả `201`; bản hiện tại trả `202 Accepted`) và worker retry; bật lại Mailpit thì email gửi đủ, xác minh thành công. (Đợt này đo trên `verification_outbox`; từ V33 hàng đợi là `notification_jobs`, mã mới có hiệu lực ngay khi phát hành.) |
-| Shared Redis rate limit & proxy | 2 backend + 1 Redis sau Nginx (quota login = 2): 2 request đầu chia sẻ quota qua 2 backend, request thứ 3 trả `429`; giả mạo `X-Forwarded-For` không vượt quota. Dừng Redis thì auth API trả `503` + `Retry-After`, public API vẫn `200`. |
-| End-to-end smoke test | Auth flow và CRUD catalogue/booking đều đạt. |
-| Architecture boundary check | Quét bytecode constant pool của JAR trên 47 business class: `0` phụ thuộc trực tiếp vào các infrastructure package trong phạm vi kiểm tra. |
+| [`MigrationPreflightIntegrationTest`](../../src/test/java/com/example/busbooking/audit/internal/MigrationPreflightIntegrationTest.java) | Sai thông tin đăng nhập DB audit, thiếu quyền ghi hoặc thiếu quyền chạy migration trên DB chính đều phải dừng trước khi tạo lịch sử Flyway của hai DB. |
+| [`FlywayUpgradeIntegrationTest`](../../src/test/java/com/example/busbooking/integration/FlywayUpgradeIntegrationTest.java) | Cài trên DB trống, nâng cấp từ `V16`, bảo toàn quan hệ và số tiền của vé. `V35` thu hồi phiên admin cũ và giữ yếu tố TOTP đã kích hoạt. |
+| [`AdminEnrollmentIntegrationTest`](../../src/test/java/com/example/busbooking/integration/AdminEnrollmentIntegrationTest.java) | Cấp quyền, thiết lập lại 2FA, khôi phục và thu hồi quyền phải vô hiệu hóa phiên cũ. Số lần thử thiết lập được giới hạn theo tài khoản. |
 
-Chạy lại Java test suite cục bộ: `mvn -B verify` với PostgreSQL kiểm thử (thêm `TEST_REDIS_PORT` để chạy Redis test).
+## 2. Nghiệp vụ và tính nhất quán
 
-## 2. Baseline hiệu năng (`919bcef`)
+Các kết quả dưới đây tổng hợp đợt kiểm chứng ngày 24–25/11/2026 và các bài kiểm thử tích hợp. Những hành vi đã thay đổi theo phiên bản được ghi riêng.
 
-Testbed: máy Windows 16 luồng, Java 21 (`-Xmx1g`), PostgreSQL 16.15 Docker (`2 CPU`, `2 GiB RAM`). Baseline chạy trên DB sạch gồm `50.000` chuyến tương lai, `100` tuyến, `500` tài khoản tải.
+### Đặt vé và quản lý chuyến
 
-### 2.1 Tìm chuyến có lọc và đặt vé rải đều (40 VU)
-
-Cấu hình: `40 VU`, think time `30–70 ms`, warm-up `8 s`, đo `18 s`, lặp `3` lượt. Giá trị là trung vị 3 lượt (`min–max`).
-
-| Workload | Metric | `dev` (`919bcef`) |
-|---|---|---:|
-| Tìm chuyến có bộ lọc | p95 (ms) | 250 (109–328) |
-| Tìm chuyến có bộ lọc | p99 (ms) | 328 (140–437) |
-| Tìm chuyến có bộ lọc | Throughput (2xx/s) | 225,0 (187,0–450,5) |
-| Đặt vé rải đều | p95 (ms) | 234 (140–375) |
-| Đặt vé rải đều | p99 (ms) | 359 (203–531) |
-| Đặt vé rải đều | Throughput (booking/s) | 223,4 (170,1–321,7) |
-
-Cả hai workload ghi nhận `0` lỗi và `0` booking đã commit bị mất phản hồi.
-
-### 2.2 Danh sách chuyến không lọc
-
-`1` client tuần tự, `3` lượt warm-up, `12` mẫu đo:
-
-| Metric | `dev` (`919bcef`) |
-|---|---:|
-| Trips / response | 50.000 |
-| Median JSON payload | 23.216.895 byte |
-| Median latency | 1.812 ms |
-
-### 2.3 Hotspot contention trên 1 chuyến (20 / 80 / 160 client)
-
-Mỗi lượt dùng 1 chuyến mới `40` ghế, chạy `3` lượt/mức (mỗi client gửi 1 request):
-
-| Client | `201` / `409` / `503` | p95 mọi mã HTTP (ms) |
-|---:|---|---:|
-| 20 | 20 / 0 / 0 | 297 |
-| 80 | 40 / 40 / 0 | 907 |
-| 160 | 40 / 120 / 0 | 1.531 |
-
-Ở mức 160 client, p95 riêng cho phản hồi `201` là `578 ms` (`437–1.094`). Mọi lượt đối soát đúng booking, ghế còn lại và tổng tiền.
-
-Máy Windows chạy đồng thời bộ tạo tải, backend và PostgreSQL. Đồng hồ đo có độ phân giải 15,6 ms. Các số liệu này chỉ mô tả bản `919bcef`.
-
-## 3. Query plan của index `V22` (`EXPLAIN (ANALYZE, BUFFERS)`)
-
-Fixture riêng `50.000` chuyến và `100.000` booking (bật/tắt 3 index `V22` trong cùng transaction, tách khỏi bộ JSON API `e43c7c5`):
-
-| Truy vấn | Plan khi có `V22` | Execution time (không có → có `V22`) |
-|---|---|---:|
-| Đếm ghế xác nhận theo chuyến | `Index Scan` trên `idx_bookings_trip_status` | 5,984 → 0,222 ms |
-| Lọc chuyến tới mốc chuyển trạng thái | `BitmapOr` trên 2 partial index (`SCHEDULED`, `IN_PROGRESS`) | 3,700 → 0,016 ms |
-
-## 4. Sau tái cấu trúc modular monolith
-
-### 4.1 Kiểm chứng chức năng
-
-| Kiểm tra | Kết quả |
+| Tình huống | Kết quả quan sát |
 |---|---|
-| `mvnw verify` với PostgreSQL 16 + Redis 7 | 393 test, 0 fail, 0 error, 0 skip (chỉ `*SmokeIT` bị loại theo cấu hình) |
-| `ModularityTests` | 8 module, `ApplicationModules.verify()` không có vi phạm |
-| `GateRejectsViolationsTest` | 6 fixture cố tình vi phạm đều bị bắt: import `internal` chéo module, dùng hợp đồng ghi khi chỉ được đọc, vòng phụ thuộc, code ở package gốc, `REQUIRES_NEW`, SQL đọc bảng module khác |
-| So sánh hộp đen bản phân lớp và bản module | Cùng 120 bước gọi API (auth, danh mục, đặt/xác nhận/hủy vé, quản trị, lỗi), so status, body và header đã che phần thay đổi theo thời gian: 119/120 giống hệt. Bước khác duy nhất là API đổi vai trò đã bị bỏ có chủ đích: trước trả `403`, nay `404`. Bản thêm bản sao danh mục giống bản module 120/120 |
-| Smoke trên jar thật (profile `dev`, DB audit riêng, tài khoản ghi chỉ INSERT/SELECT, Mailpit) | Đăng ký → OTP qua mail → xác minh → đăng nhập → giữ 2 ghế → gửi lại cùng `Idempotency-Key` trả đúng booking cũ → xác nhận (ghế 4 → 2) → admin hủy chuyến → `REFUND_PENDING` → mail hủy chuyến tới → hoàn tiền → đăng xuất: tất cả đạt |
-| Nhật ký kiểm toán | `audit_log` có `auth.login` (thành công và bị từ chối), `auth.logout`, `trip.cancelled`, `booking.refunded`; không dòng nào chứa email thô; staging xả về 0. Tài khoản ghi chạy `UPDATE`/`DELETE` bị từ chối quyền; chủ DB chạy `DELETE` bị trigger chặn |
-| Sink audit lỗi | Thu hồi quyền `INSERT`: sự kiện ở lại staging và có sự kiện `audit.delivery_failed`; cấp lại quyền thì sự kiện được chuyển trong khoảng 2 giây, không trùng `event_id`, có `audit.delivery_recovered` |
-| Hết hạn giữ chỗ trên nhiều instance | Test tích hợp chạy job hết hạn từ nhiều instance cùng lúc với các lần xác nhận: mỗi booking kết thúc đúng một trạng thái, ghế được trả đúng một lần |
+| Client hết thời gian chờ khi dòng chuyến bị khóa | Khi nhả khóa, yêu cầu đầu tiên hoàn tất. Gửi lại cùng `Idempotency-Key` nhận đúng mã booking và chỉ trừ ghế một lần. Đổi nội dung nhưng giữ khóa trả `409`. |
+| Tranh ghế cuối, hủy lặp hoặc đặt vé đồng thời với đổi xe và hủy chuyến | Đối soát không phát hiện chênh lệch ghế hoặc doanh thu. Nếu ghi booking lỗi sau khi trừ ghế, giao dịch hoàn lại ghế. |
+| Hai chuyến dùng cùng xe | GiST ở `V18` chặn lịch chồng lấn và cho phép hai chuyến nối tiếp. Tuyến và giờ bị khóa khi đã có vé. |
+| Chuyến khởi hành | Chuyến đi qua `SCHEDULED → IN_PROGRESS → COMPLETED`. Hệ thống chặn đặt vé khi chuyến đã khởi hành. |
+| Giữ chỗ rồi xác nhận hoặc hết hạn | `HELD` chuyển sang `CONFIRMED` khi xác nhận. Quá hạn, vé sang `EXPIRED` và ghế được trả lại (`V26`). |
+| Job hết hạn chạy trên nhiều instance trong lúc khách xác nhận | Mỗi booking kết thúc ở đúng một trạng thái. Vé hết hạn chỉ hoàn ghế một lần. |
+| Hủy chuyến đã có vé xác nhận | Vé sang `REFUND_PENDING`, khách nhận email và quản trị viên đánh dấu `REFUNDED` sau khi hoàn tiền (`V25`). |
+| Giữ khóa một chuyến và gửi 20 yêu cầu đồng thời | `BookingAdmission` trả `503` kèm `Retry-After` cho 12 yêu cầu. Khi nhả khóa, 8 yêu cầu thành công và DB ghi đúng 8 booking. |
 
-### 4.2 Chưa chạy
+### Email, xác thực và giới hạn tần suất
 
-- Acceptance suite và soak 30 phút trên bản module.
-- `docker compose up` đầy đủ với service `audit-db` trong đợt kiểm chứng này (cấu hình Compose đã hợp lệ; smoke chạy jar trực tiếp với DB audit riêng).
-- Hotspot scaling 1 vs N backend trên bản module.
+- **SMTP gián đoạn.** Khi tắt Mailpit, yêu cầu đăng ký vẫn được chấp nhận. Worker thử lại và gửi đủ email sau khi Mailpit hoạt động trở lại. Người dùng xác minh thành công.
+- **Hạn mức dùng chung.** Hai backend sau Nginx dùng chung Redis với hạn mức 2 yêu cầu đăng nhập. Hai yêu cầu đầu dùng chung hạn mức, yêu cầu thứ ba nhận `429`. Thay đổi `X-Forwarded-For` từ client không vượt được giới hạn.
+- **Redis gián đoạn.** API xác thực trả `503` kèm `Retry-After`. API công khai vẫn trả `200`.
+- **Luồng đầu cuối.** Đợt này đã kiểm tra thành công luồng xác thực, các thao tác với danh mục và quy trình đặt vé.
+
+> Đợt kiểm tra SMTP dùng `verification_outbox` và API đăng ký trả `201`. Từ `V33`, hệ thống dùng `notification_jobs`. API đăng ký hiện trả `202 Accepted` và OTP mới có hiệu lực ngay khi phát hành.
+
+## 3. Kiến trúc và kiểm toán
+
+### Trước và sau khi tách module
+
+Đợt quét JAR ban đầu kiểm tra bảng hằng trong bytecode của 47 lớp nghiệp vụ. Trong phạm vi đó, không tìm thấy phụ thuộc trực tiếp vào các package hạ tầng.
+
+Tại mốc `V34`, `mvnw verify` với PostgreSQL 16 và Redis 7 chạy thành công 393 bài JUnit, không bỏ qua bài nào. Hai bài `*SmokeIT` chạy riêng. Hồ sơ cùng đợt ghi nhận 33 bài frontend và 35 bài kiểm thử bộ công cụ tạo tải.
+
+| Phép kiểm tra | Kết quả |
+|---|---|
+| `ModularityTests` | `ApplicationModules.verify()` kiểm tra cả 8 module và không phát hiện vi phạm. |
+| `GateRejectsViolationsTest` | Phát hiện đủ 6 vi phạm chủ động đưa vào bộ thử. |
+| Bản phân lớp so với bản module | 119/120 bước cho phản hồi giống nhau. Khác biệt duy nhất là API đổi vai trò đã bị xóa, mã phản hồi đổi từ `403` sang `404`. |
+| Bản module trước và sau khi thêm bản sao danh mục | 120/120 bước cho phản hồi giống nhau. |
+
+Sáu vi phạm gồm truy cập `internal` của module khác, dùng hợp đồng ghi khi chỉ được đọc, phụ thuộc vòng, đặt mã ở package gốc, dùng `REQUIRES_NEW` và truy vấn SQL vào bảng của module khác.
+
+Phép so sánh 120 bước bao gồm xác thực, danh mục, đặt vé, xác nhận, hủy vé, quản trị và phản hồi lỗi. Mỗi bước đối chiếu mã HTTP, nội dung và header sau khi che các giá trị thay đổi theo thời gian.
+
+### Luồng đầu cuối trên JAR
+
+Chạy JAR với profile `dev`, Mailpit và DB audit riêng. Tài khoản ghi audit chỉ có quyền `INSERT` và `SELECT`. Cả ba chặng đều đạt.
+
+1. **Tài khoản.** Đăng ký, nhận OTP qua email, xác minh và đăng nhập.
+2. **Đặt vé.** Giữ 2 ghế, gửi lại cùng `Idempotency-Key` và nhận booking cũ. Sau khi xác nhận, số ghế trống giảm từ 4 xuống 2.
+3. **Hoàn tiền.** Quản trị viên hủy chuyến, vé sang `REFUND_PENDING`, khách nhận email hủy chuyến. Hoàn tất ghi nhận hoàn tiền rồi đăng xuất.
+
+### Tính toàn vẹn của nhật ký kiểm toán
+
+| Tình huống | Kết quả |
+|---|---|
+| Ghi sự kiện bình thường | `audit_log` có `auth.login` thành công và bị từ chối, `auth.logout`, `trip.cancelled` và `booking.refunded`. Không có email thô trong bản ghi. Hàng đợi trung gian về 0. |
+| Thử sửa hoặc xóa bản ghi | DB từ chối `UPDATE` và `DELETE` từ tài khoản ghi. Trigger chặn cả lệnh `DELETE` của chủ DB. |
+| Thu hồi quyền `INSERT` | Sự kiện nằm lại trong hàng đợi trung gian. Hệ thống ghi nhận `audit.delivery_failed`. |
+| Cấp lại quyền `INSERT` | Sự kiện được chuyển trong khoảng 2 giây, không trùng `event_id`. Hệ thống ghi nhận `audit.delivery_recovered`. |
+
+## 4. Baseline hiệu năng API
+
+**Phiên bản đo** [`919bcef`, ngày 24/11/2026](../../load-tests/results/phase2-before-after.json). Máy Windows chạy đồng thời công cụ tạo tải, backend và PostgreSQL. Độ phân giải đồng hồ khoảng 15,6 ms. Chỉ dùng các số liệu này để tham chiếu cho môi trường và phiên bản đã đo.
+
+| Thành phần | Cấu hình |
+|---|---|
+| Máy và JVM | Windows, 16 luồng, Java 21, `-Xmx1g` |
+| PostgreSQL | 16.15 trong Docker, 2 CPU, 2 GiB RAM |
+| Dữ liệu | DB sạch với 50.000 chuyến tương lai, 100 tuyến và 500 tài khoản kiểm tải |
+
+### Tìm chuyến có lọc và đặt vé rải đều
+
+Mỗi kịch bản chạy 3 lượt với 40 người dùng ảo, nghỉ 30–70 ms giữa các thao tác. Mỗi lượt khởi động 8 giây và đo 18 giây. Bảng ghi trung vị của 3 lượt, kèm khoảng nhỏ nhất–lớn nhất trong ngoặc.
+
+| Kịch bản | p95 (ms) | p99 (ms) | Thông lượng |
+|---|---:|---:|---:|
+| Tìm chuyến có bộ lọc | 250 (109–328) | 328 (140–437) | 225,0 (187,0–450,5) phản hồi 2xx/s |
+| Đặt vé rải đều | 234 (140–375) | 359 (203–531) | 223,4 (170,1–321,7) booking/s |
+
+Cả hai kịch bản đều không ghi nhận lỗi. Không có trường hợp DB đã lưu booking nhưng client mất phản hồi.
+
+### Danh sách chuyến không lọc
+
+Một client gửi yêu cầu tuần tự, khởi động 3 lượt và thu 12 mẫu đo.
+
+| Số chuyến mỗi phản hồi | Dung lượng JSON trung vị | Độ trễ trung vị |
+|---:|---:|---:|
+| 50.000 | 23.216.895 byte | 1.812 ms |
+
+### Nhiều khách tranh ghế trên cùng một chuyến
+
+Mỗi lượt dùng một chuyến mới có 40 ghế. Mỗi client gửi một yêu cầu. Mỗi mức đồng thời chạy 3 lượt.
+
+| Client đồng thời | HTTP `201` | HTTP `409` | HTTP `503` | p95 mọi phản hồi (ms) |
+|---:|---:|---:|---:|---:|
+| 20 | 20 | 0 | 0 | 297 |
+| 80 | 40 | 40 | 0 | 907 |
+| 160 | 40 | 120 | 0 | 1.531 |
+
+Ở mức 160 client, p95 riêng của phản hồi `201` là **578 ms** (437–1.094 ms). Tất cả các lượt đều đối soát đúng số booking, số ghế còn lại và tổng tiền.
+
+## 5. Kế hoạch truy vấn SQL
+
+Phép đo `EXPLAIN (ANALYZE, BUFFERS)` dùng bộ dữ liệu riêng gồm 50.000 chuyến và 100.000 booking. Ba chỉ mục `V22` được bật và tắt trong cùng giao dịch. Thời gian dưới đây chỉ tính thực thi SQL, tách biệt với phép đo API.
+
+| Truy vấn | Kế hoạch khi có chỉ mục `V22` | Không có `V22` | Có `V22` |
+|---|---|---:|---:|
+| Đếm ghế đã xác nhận theo chuyến | `Index Scan` trên `idx_bookings_trip_status` | 5,984 ms | 0,222 ms |
+| Lọc chuyến đến mốc chuyển trạng thái | `BitmapOr` trên 2 chỉ mục một phần cho `SCHEDULED` và `IN_PROGRESS` | 3,700 ms | 0,016 ms |
+
+## 6. Việc cần kiểm chứng và cách chạy lại
+
+| Hạng mục | Cần kiểm chứng thêm |
+|---|---|
+| Hiệu năng bản module | Chạy bộ nghiệm thu đầy đủ và kiểm tra SLO đọc sau khi bổ sung truy vấn `COUNT` cho trang tìm kiếm đầy. |
+| Tải kéo dài | Chạy soak 30 phút trên bản module theo [kịch bản kiểm tải](../../load-tests/README.md). |
+| Tranh chấp ghế | So sánh một và nhiều backend khi nhiều khách đặt cùng chuyến trên bản module. |
+| Khởi động toàn bộ bằng Compose | Đợt kiểm chứng đã kiểm tra cấu hình Compose và chạy JAR với DB audit riêng. Chưa chạy đầy đủ `docker compose up` cùng service `audit-db` trong đợt này. |
+
+### Chạy lại các kiểm tra tự động
+
+Dùng PostgreSQL kiểm thử theo [hướng dẫn chạy hệ thống](../06-running-guide.md). Đặt `TEST_REDIS_PORT` để chạy các bài kiểm thử Redis. Bộ kiểm thử Python dùng các gói trong [`requirements-kaggle.txt`](../../load-tests/requirements-kaggle.txt).
+
+```sh
+mvn -B verify
+mvn -B -Dtest=AuthLiveHttpSmokeIT,SmtpMailpitSmokeIT test
+python -B -m unittest discover -s load-tests/tests -v
+```
+
+**Tài liệu liên quan** · [Thay đổi Phase 2](what-changed.md) · [Đối chiếu tiêu chuẩn](standards-compliance.md) · [Tiêu chí nghiệm thu](../../load-tests/ACCEPTANCE.md)
