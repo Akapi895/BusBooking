@@ -87,6 +87,17 @@ async function browserPage(t, { loggedIn = true } = {}) {
 
 const options = { timeout: 45000, skip: !chromium && 'Install Playwright or set PLAYWRIGHT_MODULE; see frontend/README.md' };
 
+for (const loggedIn of [false, true]) {
+  test(`real browser: ${loggedIn ? 'USER' : 'GUEST'} navigation only exposes passenger views`, options, async (t) => {
+    const { page, state } = await browserPage(t, { loggedIn });
+    const menu = await page.locator('nav [data-view]:visible').evaluateAll(buttons => buttons.map(b => b.dataset.view));
+    assert.deepEqual(menu, loggedIn ? ['search', 'bookings', 'account'] : ['search']);
+    const views = await page.locator('section[id^="view-"]').evaluateAll(sections => sections.map(s => s.id));
+    assert.deepEqual(views, ['view-search', 'view-bookings', 'view-account', 'view-auth']);
+    assert.equal(state.creates, 0);
+  });
+}
+
 test('real browser: X, countdown, reopen, F5 and confirmation preserve a single hold', options, async (t) => {
   const p = await browserPage(t);
   await p.hold();

@@ -33,7 +33,6 @@
         <button type="button" data-view="search">Tìm chuyến</button>
         <button type="button" data-view="bookings" class="auth-only">Vé của tôi</button>
         <button type="button" data-view="account" class="auth-only">Tài khoản</button>
-        <button type="button" data-view="stress" class="auth-only">Thử tải</button>
       </nav>
       <div class="account">
         <span id="who" class="auth-only user-pill"></span>
@@ -234,22 +233,6 @@
           <button class="primary">Đổi mật khẩu</button>
         </form>
       </div>
-    </section>
-
-    <section id="view-stress" class="wrap page" hidden>
-      <div class="page-head">
-        <h1>Thử tải đặt vé đồng thời</h1>
-        <p class="intro">Gửi N yêu cầu giữ ghế song song vào cùng một chuyến (mỗi yêu cầu 1 ghế) để kiểm chứng không
-          vượt quá số ghế còn trống.</p>
-      </div>
-      <form id="stress-form" class="panel inline-form">
-        <label>Mã chuyến <input id="stress-trip" type="number" name="tripId" inputmode="numeric" autocomplete="off"
-            required></label>
-        <label>Số yêu cầu đồng thời (N) <input id="stress-n" type="number" name="n" inputmode="numeric" min="1"
-            max="500" value="50" autocomplete="off" required></label>
-        <button class="primary">Chạy kiểm thử</button>
-      </form>
-      <pre id="stress-out" class="console"></pre>
     </section>
 
     <section id="view-auth" class="wrap page" hidden>
