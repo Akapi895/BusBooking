@@ -117,7 +117,7 @@ Nginx khi đó nghe cổng 443, cổng 80 chỉ chuyển hướng sang HTTPS, v�
    - **Có domain riêng:** xác minh domain (SPF, DKIM) và đặt `SMTP_FROM` là địa chỉ thuộc domain đó (ví dụ `no-reply@tenmien.vn`) để gửi được cho mọi người.
    - **Không có domain (chế độ thử):** dùng địa chỉ sandbox của nhà cung cấp SMTP (thường chỉ giao thư tới email chủ tài khoản để tự xác minh tài khoản quản trị).
 3. **Triển khai từ Blueprint (`render.yaml`):** trỏ vào repo và nhánh, rồi nhập các biến môi trường `sync: false` (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SMTP_PASSWORD`, `SMTP_FROM` và các biến SMTP tương ứng). Ba secret JWT/OTP được tự sinh.
-4. Frontend gọi `/api` trên cùng origin để trình duyệt giữ refresh cookie `Secure`. Trong `render.yaml`, đặt `CORS_ALLOWED_ORIGINS` của backend thành origin của frontend và trỏ rule rewrite `/api/*` về đúng URL backend. Triển khai frontend và backend từ cùng bản phát hành. Người dùng có phiên cũ trong `sessionStorage` cần đăng nhập lại một lần.
+4. Frontend gọi `/api` trên cùng origin để trình duyệt giữ refresh cookie `Secure`. Trong `render.yaml`, đặt `CORS_ALLOWED_ORIGINS` của backend thành origin của frontend và trỏ rule rewrite `/api/*` về đúng URL backend. Triển khai frontend và backend từ cùng bản phát hành. Tài khoản có phiên cũ trong `sessionStorage` cần đăng nhập lại một lần.
 5. **Dữ liệu:** `render.yaml` đặt `SPRING_FLYWAY_LOCATIONS` để Flyway nạp danh mục và chuyến mẫu (`src/main/resources/db/catalogue/R__demo_catalogue.sql`, từ 14 ngày trước tới 60 ngày sau ngày chạy), không có tài khoản hay vé. Flyway chỉ chạy lại file khi nội dung file đổi.
 6. **Audit DB:** tạo một database PostgreSQL thứ hai, một tài khoản chủ (cho `AUDIT_DB_MIGRATION_*`) và một tài khoản chỉ có `INSERT`/`SELECT` trên bảng (cho `AUDIT_DB_USERNAME`/`AUDIT_DB_PASSWORD`), rồi nhập các biến này trong `render.yaml`.
 7. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Dùng quy trình [cấp quyền và khôi phục 2FA](#69-quản-trị-tài-khoản-admin) sau khi backend đã áp dụng migration V35.
@@ -317,13 +317,13 @@ Suite kiểm tra cài schema trên DB trống, nâng cấp dữ liệu V16 lên 
 
 ## 6.9. Quản trị tài khoản ADMIN
 
-Người vận hành chạy [deploy/admin-account.sql](../deploy/admin-account.sql) trên **DB ứng dụng** bằng tài khoản DB có quyền cập nhật người dùng, thu hồi refresh token và ghi sự kiện audit. Các ví dụ dùng cấu hình kết nối PostgreSQL tên `busbooking-prod`. Dùng kết nối trực tiếp và cơ chế lưu thông tin đăng nhập của PostgreSQL.
+Người vận hành chạy [deploy/admin-account.sql](../deploy/admin-account.sql) trên **DB ứng dụng** bằng tài khoản DB có quyền cập nhật tài khoản, thu hồi refresh token và ghi sự kiện audit. Các ví dụ dùng cấu hình kết nối PostgreSQL tên `busbooking-prod`. Dùng kết nối trực tiếp và cơ chế lưu thông tin đăng nhập của PostgreSQL.
 
 ### Cấp và thu quyền
 
 1. Yêu cầu người nhận quyền đăng ký tài khoản `USER` và xác minh email. Xác minh người nhận quyền và ghi một mã yêu cầu trong hệ thống vận hành.
 2. Chạy lệnh dưới đây từ thư mục gốc của dự án. Dùng `revoke` thay cho `grant` khi cần thu quyền.
-3. Quản trị viên đăng nhập lại, vào **Quản trị → Tài khoản & bảo mật** và nhập mật khẩu hiện tại. Thêm khóa vào ứng dụng xác thực, xác nhận bằng mã 6 số, rồi đăng nhập lại bằng mật khẩu và mã mới. API quản trị trả `403` trước khi xác nhận 2FA.
+3. `ADMIN` đăng nhập lại, vào **Quản trị → Tài khoản & bảo mật** và nhập mật khẩu hiện tại. Thêm khóa vào ứng dụng xác thực, xác nhận bằng mã 6 số, rồi đăng nhập lại bằng mật khẩu và mã mới. API quản trị trả `403` trước khi xác nhận 2FA.
 
 ```powershell
 psql -X "service=busbooking-prod" --set=action=grant --set=account_email=operator@example.com --set=change_ref=OPS-123 --file=deploy/admin-account.sql

@@ -31,7 +31,7 @@ Job `load-harness` kiểm tra chính bộ công cụ. Để xác nhận SLO củ
 | Bài kiểm thử | Điều kiện được kiểm tra |
 |---|---|
 | [`MigrationPreflightIntegrationTest`](../../src/test/java/com/example/busbooking/audit/internal/MigrationPreflightIntegrationTest.java) | Sai thông tin đăng nhập DB audit, thiếu quyền ghi hoặc thiếu quyền chạy migration trên DB chính đều phải dừng trước khi tạo lịch sử Flyway của hai DB. |
-| [`FlywayUpgradeIntegrationTest`](../../src/test/java/com/example/busbooking/integration/FlywayUpgradeIntegrationTest.java) | Cài trên DB trống, nâng cấp từ `V16`, bảo toàn quan hệ và số tiền của vé. `V35` thu hồi phiên admin cũ và giữ yếu tố TOTP đã kích hoạt. |
+| [`FlywayUpgradeIntegrationTest`](../../src/test/java/com/example/busbooking/integration/FlywayUpgradeIntegrationTest.java) | Cài trên DB trống, nâng cấp từ `V16`, bảo toàn quan hệ và số tiền của vé. `V35` thu hồi phiên `ADMIN` cũ và giữ yếu tố TOTP đã kích hoạt. |
 | [`AdminEnrollmentIntegrationTest`](../../src/test/java/com/example/busbooking/integration/AdminEnrollmentIntegrationTest.java) | Cấp quyền, thiết lập lại 2FA, khôi phục và thu hồi quyền phải vô hiệu hóa phiên cũ. Số lần thử thiết lập được giới hạn theo tài khoản. |
 
 ## 2. Nghiệp vụ và tính nhất quán
@@ -47,13 +47,13 @@ Các kết quả dưới đây tổng hợp đợt kiểm chứng ngày 24–25/
 | Hai chuyến dùng cùng xe | GiST ở `V18` chặn lịch chồng lấn và cho phép hai chuyến nối tiếp. Tuyến và giờ bị khóa khi đã có vé. |
 | Chuyến khởi hành | Chuyến đi qua `SCHEDULED → IN_PROGRESS → COMPLETED`. Hệ thống chặn đặt vé khi chuyến đã khởi hành. |
 | Giữ chỗ rồi xác nhận hoặc hết hạn | `HELD` chuyển sang `CONFIRMED` khi xác nhận. Quá hạn, vé sang `EXPIRED` và ghế được trả lại (`V26`). |
-| Job hết hạn chạy trên nhiều instance trong lúc khách xác nhận | Mỗi booking kết thúc ở đúng một trạng thái. Vé hết hạn chỉ hoàn ghế một lần. |
-| Hủy chuyến đã có vé xác nhận | Vé sang `REFUND_PENDING`, khách nhận email và quản trị viên đánh dấu `REFUNDED` sau khi hoàn tiền (`V25`). |
+| Job hết hạn chạy trên nhiều instance trong lúc `USER` xác nhận | Mỗi booking kết thúc ở đúng một trạng thái. Vé hết hạn chỉ hoàn ghế một lần. |
+| Hủy chuyến đã có vé xác nhận | Vé sang `REFUND_PENDING`, `USER` nhận email và `ADMIN` đánh dấu `REFUNDED` sau khi hoàn tiền (`V25`). |
 | Giữ khóa một chuyến và gửi 20 yêu cầu đồng thời | `BookingAdmission` trả `503` kèm `Retry-After` cho 12 yêu cầu. Khi nhả khóa, 8 yêu cầu thành công và DB ghi đúng 8 booking. |
 
 ### Email, xác thực và giới hạn tần suất
 
-- **SMTP gián đoạn.** Khi tắt Mailpit, yêu cầu đăng ký vẫn được chấp nhận. Worker thử lại và gửi đủ email sau khi Mailpit hoạt động trở lại. Người dùng xác minh thành công.
+- **SMTP gián đoạn.** Khi tắt Mailpit, yêu cầu đăng ký vẫn được chấp nhận. Worker thử lại và gửi đủ email sau khi Mailpit hoạt động trở lại. `GUEST` xác minh email thành công.
 - **Hạn mức dùng chung.** Hai backend sau Nginx dùng chung Redis với hạn mức 2 yêu cầu đăng nhập. Hai yêu cầu đầu dùng chung hạn mức, yêu cầu thứ ba nhận `429`. Thay đổi `X-Forwarded-For` từ client không vượt được giới hạn.
 - **Redis gián đoạn.** API xác thực trả `503` kèm `Retry-After`. API công khai vẫn trả `200`.
 - **Luồng đầu cuối.** Đợt này đã kiểm tra thành công luồng xác thực, các thao tác với danh mục và quy trình đặt vé.
@@ -85,7 +85,7 @@ Chạy JAR với profile `dev`, Mailpit và DB audit riêng. Tài khoản ghi au
 
 1. **Tài khoản.** Đăng ký, nhận OTP qua email, xác minh và đăng nhập.
 2. **Đặt vé.** Giữ 2 ghế, gửi lại cùng `Idempotency-Key` và nhận booking cũ. Sau khi xác nhận, số ghế trống giảm từ 4 xuống 2.
-3. **Hoàn tiền.** Quản trị viên hủy chuyến, vé sang `REFUND_PENDING`, khách nhận email hủy chuyến. Hoàn tất ghi nhận hoàn tiền rồi đăng xuất.
+3. **Hoàn tiền.** `ADMIN` hủy chuyến, vé sang `REFUND_PENDING`, `USER` nhận email hủy chuyến. Hoàn tất ghi nhận hoàn tiền rồi đăng xuất.
 
 ### Tính toàn vẹn của nhật ký kiểm toán
 
@@ -108,7 +108,7 @@ Chạy JAR với profile `dev`, Mailpit và DB audit riêng. Tài khoản ghi au
 
 ### Tìm chuyến có lọc và đặt vé rải đều
 
-Mỗi kịch bản chạy 3 lượt với 40 người dùng ảo, nghỉ 30–70 ms giữa các thao tác. Mỗi lượt khởi động 8 giây và đo 18 giây. Bảng ghi trung vị của 3 lượt, kèm khoảng nhỏ nhất–lớn nhất trong ngoặc.
+Mỗi kịch bản chạy 3 lượt với 40 người dùng ảo (VU) với vai trò `USER`, nghỉ 30–70 ms giữa các thao tác. Mỗi lượt khởi động 8 giây và đo 18 giây. Bảng ghi trung vị của 3 lượt, kèm khoảng nhỏ nhất–lớn nhất trong ngoặc.
 
 | Kịch bản | p95 (ms) | p99 (ms) | Thông lượng |
 |---|---:|---:|---:|
@@ -125,7 +125,7 @@ Một client gửi yêu cầu tuần tự, khởi động 3 lượt và thu 12 m
 |---:|---:|---:|
 | 50.000 | 23.216.895 byte | 1.812 ms |
 
-### Nhiều khách tranh ghế trên cùng một chuyến
+### Nhiều USER tranh ghế trên cùng một chuyến
 
 Mỗi lượt dùng một chuyến mới có 40 ghế. Mỗi client gửi một yêu cầu. Mỗi mức đồng thời chạy 3 lượt.
 
@@ -152,7 +152,7 @@ Phép đo `EXPLAIN (ANALYZE, BUFFERS)` dùng bộ dữ liệu riêng gồm 50.00
 |---|---|
 | Hiệu năng bản module | Chạy bộ nghiệm thu đầy đủ và kiểm tra SLO đọc sau khi bổ sung truy vấn `COUNT` cho trang tìm kiếm đầy. |
 | Tải kéo dài | Chạy soak 30 phút trên bản module theo [kịch bản kiểm tải](../../load-tests/README.md). |
-| Tranh chấp ghế | So sánh một và nhiều backend khi nhiều khách đặt cùng chuyến trên bản module. |
+| Tranh chấp ghế | So sánh một và nhiều backend khi nhiều `USER` đặt cùng chuyến trên bản module. |
 | Khởi động toàn bộ bằng Compose | Đợt kiểm chứng đã kiểm tra cấu hình Compose và chạy JAR với DB audit riêng. Chưa chạy đầy đủ `docker compose up` cùng service `audit-db` trong đợt này. |
 
 ### Chạy lại các kiểm tra tự động

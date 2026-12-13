@@ -1,6 +1,6 @@
 @startuml
 autonumber
-actor Passenger
+actor USER
 participant "Frontend" as FE
 participant "Spring Security / JWT Filter" as Sec
 participant "BookingController & BookingHolds" as API
@@ -8,7 +8,7 @@ participant "BookingService" as Service
 participant "Repository Adapters (JPA / JDBC)" as Repo
 database "PostgreSQL" as DB
 
-Passenger -> FE : Choose trip, seats, passenger details
+USER -> FE : Choose trip, seats, passenger details
 FE -> Sec : POST /api/bookings\nBearer JWT, optional Idempotency-Key
 Sec -> Repo : Verify HS256 JWT, load active verified principal
 Repo -> DB : SELECT id, email, role, token_version FROM users
@@ -19,7 +19,7 @@ Sec --> API : Forward request
 API -> API : BookingHolds: BookingAdmission check outside any transaction (per-trip & total in-flight)
 alt Overloaded
     API --> FE : 503 Service Unavailable + Retry-After
-    FE --> Passenger : Ask to retry with same Idempotency-Key
+    FE --> USER : Ask to retry with same Idempotency-Key
 else Admitted
     API -> Service : create(userId, tripId, passenger, qty, key)
     Service -> DB : BEGIN transaction
@@ -38,11 +38,11 @@ else Admitted
         Repo --> Service : Existing Booking
         Service --> API : BookingResponse (existing)
         API --> FE : 201 Created + Date header
-        FE --> Passenger : Display booking
+        FE --> USER : Display booking
     else Replayed key with different payload hash
         Service --> API : IdempotencyConflictException (ROLLBACK)
         API --> FE : 409 Conflict
-        FE --> Passenger : Show conflict error
+        FE --> USER : Show conflict error
     else New booking request
         Service -> Repo : reserveSeats(tripId, qty, now)
         Repo -> DB : UPDATE trips SET available_seats = available_seats - qty\nWHERE SCHEDULED & future & enough seats RETURNING price, departure_time
@@ -55,7 +55,7 @@ else Admitted
             Repo --> Service : Saved Booking
             Service --> API : BookingResponse (HELD + holdExpiresAt)
             API --> FE : 201 Created + Date header
-            FE --> Passenger : Display booking hold countdown
+            FE --> USER : Display booking hold countdown
         else Miss (not found / departed / insufficient seats)
             Service -> Repo : findReservationForUpdate(tripId)
             Repo -> DB : SELECT trip FOR UPDATE (diagnose or retry)
@@ -63,12 +63,12 @@ else Admitted
             Repo --> Service : Diagnose failure & ROLLBACK
             Service --> API : Business / NotFound / InsufficientSeats exception
             API --> FE : 404 / 400 / 409 ErrorResponse
-            FE --> Passenger : Show booking error
+            FE --> USER : Show booking error
         end
     end
 end
 
-Passenger -> FE : Confirm booking before holdExpiresAt
+USER -> FE : Confirm booking before holdExpiresAt
 FE -> Sec : POST /api/bookings/{bookingId}/confirm\nBearer JWT
 Sec --> API : Authenticated principal (USER / ADMIN)
 API -> Service : confirm(userId, isAdmin, bookingId)
@@ -80,7 +80,7 @@ Repo --> Service : Booking
 alt Already CONFIRMED
     Service --> API : Unchanged BookingResponse
     API --> FE : 200 OK
-    FE --> Passenger : Show confirmed ticket
+    FE --> USER : Show confirmed ticket
 else Valid HELD before hold_expires_at & trip SCHEDULED
     Service -> Repo : confirm(bookingId)
     Repo -> DB : UPDATE bookings SET status='CONFIRMED', hold_expires_at=NULL, COMMIT
@@ -88,11 +88,11 @@ else Valid HELD before hold_expires_at & trip SCHEDULED
     Repo --> Service : Confirmed Booking
     Service --> API : BookingResponse (CONFIRMED)
     API --> FE : 200 OK
-    FE --> Passenger : Show confirmed ticket
+    FE --> USER : Show confirmed ticket
 else Hold expired
     Service --> API : HoldExpiredException (ROLLBACK)
     API --> FE : 409 Conflict (HOLD_EXPIRED)
-    FE --> Passenger : Notify hold expired
+    FE --> USER : Notify hold expired
     note over Service, DB : Scheduled expireHolds (15s) marks lapsed HELD rows EXPIRED and restores trips.available_seats
 end
 @enduml

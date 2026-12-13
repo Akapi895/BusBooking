@@ -2,7 +2,7 @@
 left to right direction
 skinparam componentStyle uml2
 
-actor "Browser / API Client" as browser
+actor "GUEST / USER / ADMIN\nBrowser / API Client" as browser
 
 package "Client / Presentation Layer" {
     component "Static Frontend\n(HTML / JS / CSS)" as frontend
@@ -11,7 +11,7 @@ package "Client / Presentation Layer" {
 
 package "Backend: modular monolith (Java 21 + Spring Boot 4)" {
     component "Spring Security & HTTP Filters\n(identity: CORS, Rate Limit, JWT, CSRF)" as security
-    component "workflows\n(admin trip create / update / cancel)" as workflows
+    component "workflows\n(ADMIN trip create / update / cancel)" as workflows
     component "discovery\n(public trip search & detail)" as discovery
     component "core\n(trips, seat counter, bookings,\nidempotency, scheduled jobs)" as core
     component "catalogue\n(locations, routes, operators, vehicles,\nin-memory snapshot)" as catalogue

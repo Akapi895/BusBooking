@@ -60,7 +60,7 @@ python run_soak.py --dsn postgresql://busbooking_user:PW@127.0.0.1:5435/busbooki
 
 Profile `metrics` chỉ bật Prometheus và postgres-exporter, đủ cho `run_soak.py`. Thay bằng `--profile dashboard` nếu muốn thêm Grafana. Sau khi đo, dừng riêng monitoring bằng `docker compose -f compose.yaml -f deploy/compose.scale.yaml --profile dashboard stop grafana prometheus postgres-exporter`; backend vẫn chạy. Xem [hướng dẫn monitoring](../deploy/observability/README.md).
 
-Kịch bản: 300 khách ảo, nghỉ 0,2–0,6 s giữa các thao tác, 4 tiến trình Locust. Mỗi khách:
+Kịch bản: 300 người dùng ảo (VU) với vai trò `USER`, nghỉ 0,2–0,6 s giữa các thao tác, 4 tiến trình Locust. Mỗi `USER` thực hiện các thao tác sau.
 
 - tìm chuyến theo tuyến và ngày trong 14 ngày tới (trọng số 6);
 - xem vé của mình (trọng số 1);

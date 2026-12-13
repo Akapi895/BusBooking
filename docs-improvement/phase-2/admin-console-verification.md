@@ -9,9 +9,9 @@ Ngày thực hiện: 11/12/2026. Branch giữ nguyên `vyndm/dev`, HEAD ban đ�
 - Runtime roles chỉ ADMIN/USER. V30 chuyển legacy privileged accounts sang ADMIN, giữ IDs/relationships/TOTP/password/status và revoke sessions liên quan. V1–V29 không đổi.
 - Removed HTTP role assignment/controller/service/repository/DTO/event. Cả ADMIN và USER đều bị deny ở retired route.
 - `BootstrapAdminService` provision account mới, dev/test opt-in, chưa verified; không default ADMIN password, không promote/reset/reactivate existing USER/accounts. Fresh seed chỉ có USER demo.
-- ADMIN và USER dùng shared session/API/refresh/error client; Admin có Dashboard, Locations, Operators, Routes, Vehicles, Trips, Bookings/manual refund và Account/TOTP.
+- ADMIN và USER dùng shared session/API/refresh/error client. ADMIN có Dashboard, Locations, Operators, Routes, Vehicles, Trips, Bookings/manual refund và Account/TOTP.
 - TOTP status API không trả secret; atomic setup giữ factor đang bật, enable gắn với secret đã verify, mutations có account quota.
-- Admin booking list giữ array body và bổ sung filtered pagination headers/count snapshot.
+- ADMIN booking list giữ array body và bổ sung filtered pagination headers/count snapshot.
 - Một Nginx phục vụ cả hai UI; `/admin` alias dùng relative redirect để giữ published port. Cloud routes chỉ cập nhật configuration, không deploy.
 - OpenAPI xuất từ image mới, 42 business operations; server base trong checked-in JSON được chuẩn hóa thành relative `/`. Framework `/error` bị loại khỏi business spec.
 
@@ -34,7 +34,7 @@ Các lần chạy trung gian đã phát hiện stale role-count/OpenAPI assertio
 
 ## Real-backend E2E scope
 
-Đã test: ADMIN login/redirect, create catalogue/trip và edit location qua UI; USER registration/OTP/login, bị cấm admin APIs, giữ chỗ, X, countdown, F5 khôi phục cùng booking, confirm/cancel; ADMIN cancel trip → REFUND_PENDING → recorded REFUNDED. Kiểm tra trip seats restored. Không có console/script/API errors trong browser happy path. Security-negative requests dùng test HTTP client riêng. Không gọi payment provider và không chuyển tiền.
+Đã test: ADMIN login/redirect, create catalogue/trip và edit location qua UI; USER registration/OTP/login, bị cấm gọi API ADMIN, giữ chỗ, X, countdown, F5 khôi phục cùng booking, confirm/cancel; ADMIN cancel trip → REFUND_PENDING → recorded REFUNDED. Kiểm tra trip seats restored. Không có console/script/API errors trong browser happy path. Security-negative requests dùng test HTTP client riêng. Không gọi payment provider và không chuyển tiền.
 
 Tất cả mutations của E2E chạy trên database disposable, không phải development database của người dùng. Đây là automated E2E; không đánh dấu Manual E2E PASS thay người dùng.
 
@@ -60,7 +60,7 @@ Backup và full execution logs được giữ ngoài repository ở thư mục p
 
 ## Local runtime
 
-Backend image đã so khớp với image build cuối: `sha256:a57db8cd31c35dea8ac4eee0ebff256c2eceb1e5029695d10e70014266d07352`. Container backend recreated; không dùng restart để giả định code mới đã nạp. Health `healthy`, management health HTTP 200; USER/Admin/shared assets HTTP 200. Read-only Chrome smoke trên local 5173 render 20 chuyến và chuyển guest từ /admin tới shared login, không console errors. Database V30, chỉ hai roles.
+Backend image đã so khớp với image build cuối: `sha256:a57db8cd31c35dea8ac4eee0ebff256c2eceb1e5029695d10e70014266d07352`. Container backend recreated; không dùng restart để giả định code mới đã nạp. Health `healthy`, management health HTTP 200; USER/ADMIN/shared assets HTTP 200. Read-only Chrome smoke trên local 5173 render 20 chuyến và chuyển GUEST từ /admin tới shared login, không console errors. Database V30, chỉ hai roles.
 
 - USER: http://127.0.0.1:5173/
 - ADMIN: http://127.0.0.1:5173/admin.html hoặc `/admin`
@@ -79,7 +79,7 @@ Danh sách file đầy đủ: [implementation-files.md](implementation-files.md)
 - Postman samples đã cập nhật/parse YAML; chưa claim chạy Postman CLI collection.
 - CI workflow đã cập nhật, chưa có GitHub-hosted run vì không push.
 - TLS/cloud/scaling runtime, full manual accessibility, Windows/Linux keyboard và thiết bị khác chưa được kiểm thử trong đợt này.
-- Admin catalogue/trip lists vẫn theo APIs unpaged; dataset lớn có thể cần server pagination trong một thay đổi riêng.
+- ADMIN catalogue/trip lists vẫn theo APIs unpaged; dataset lớn có thể cần server pagination trong một thay đổi riêng.
 - sessionStorage tokens script-readable; refresh lifecycle còn sliding expiry/multiple adapter transactions; pending TOTP setup chưa có TTL/recovery codes.
 - Existing trip create/replacement-time validation chưa yêu cầu mọi departure ở tương lai; USER cancel cutoff hiện áp dụng cả HELD. Lock ordering giữa cancel trip/booking vẫn có retryable-deadlock possibility.
 - Bootstrap opt-in chỉ dev/test; production provisioning automation không được triển khai trong scope local này.

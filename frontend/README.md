@@ -1,21 +1,21 @@
 # BusBooking static frontend
 
-Một Nginx phục vụ USER (`/`) và ADMIN (`/admin.html`, alias `/admin`). Không có framework, bundler hoặc frontend runtime service thứ hai.
+Một Nginx phục vụ GUEST và USER (`/`) cùng ADMIN (`/admin.html`, alias `/admin`). Không có framework, bundler hoặc frontend runtime service thứ hai.
 
 | File | Responsibility |
 |---|---|
-| index.html / app.js / style.css | Public/auth và User booking flow hiện có |
-| admin.html / admin/admin.js / admin/admin.css | Guarded Admin Dashboard, catalogue/trips/bookings/account UI |
+| index.html / app.js / style.css | Tra cứu, đăng ký và đăng nhập cho GUEST, đặt vé cho USER |
+| admin.html / admin/admin.js / admin/admin.css | Guarded ADMIN Dashboard, catalogue/trips/bookings/account UI |
 | admin/resources.js | Form metadata theo DTO create/update |
 | shared/api.js | Session, API client, refresh single-flight, errors/pagination, logout |
 | shared/ui.js | Shared password/escaping/presentation utilities |
 | config.js | Optional BUSBOOKING_API origin; mặc định same-origin /api |
 
-`/auth/me` quyết định redirect sau login/reload. ADMIN dùng Admin UI; USER không được mở Admin shell bằng direct URL. Client guard không thay backend authorization. Access token nằm trong `sessionStorage` (script đọc được); refresh token nằm trong cookie HttpOnly. Refresh và logout gửi CSRF token lấy từ `/api/auth/csrf`, các tab dùng chung Web Lock khi xoay phiên.
+`/auth/me` quyết định redirect sau login/reload. GUEST được chuyển tới trang đăng nhập khi mở `/admin`. USER không có quyền truy cập giao diện ADMIN. Client guard không thay backend authorization. Access token nằm trong `sessionStorage` (script đọc được); refresh token nằm trong cookie HttpOnly. Refresh và logout gửi CSRF token lấy từ `/api/auth/csrf`, các tab dùng chung Web Lock khi xoay phiên.
 
-Admin Dashboard lấy catalogue/trips và paginated booking totals từ backend, không fake statistics. Catalogue/trip APIs chưa có server pagination nên UI chỉ có filters/list counts; bookings dùng X-Page/X-Page-Size/X-Total-Count/X-Total-Pages. Booking lookup/details/cancel và manual refund có confirmation/error feedback. Không có monetary payment/refund integration hoặc UI cấp ADMIN.
+Dashboard ADMIN lấy catalogue/trips và paginated booking totals từ backend, không fake statistics. Catalogue/trip APIs chưa có server pagination nên UI chỉ có filters/list counts; bookings dùng X-Page/X-Page-Size/X-Total-Count/X-Total-Pages. Booking lookup/details/cancel và manual refund có confirmation/error feedback. Không có monetary payment/refund integration hoặc UI cấp ADMIN.
 
-ADMIN account dùng chung API hồ sơ và mật khẩu. Quản trị viên chưa xác nhận 2FA chỉ thấy phần tài khoản. Thiết lập và thay thiết bị cần mật khẩu hiện tại, riêng thay thiết bị cần mã từ thiết bị cũ. Mã xác nhận có hạn 10 phút. Sau khi xác nhận, đăng nhập lại bằng mã mới. Khi mất thiết bị, sử dụng quy trình khôi phục của người vận hành trong Running Guide. Native password selection/show-hide được giữ.
+USER và ADMIN dùng chung API hồ sơ và mật khẩu. ADMIN chưa xác nhận 2FA chỉ thấy phần tài khoản. Thiết lập và thay thiết bị cần mật khẩu hiện tại, riêng thay thiết bị cần mã từ thiết bị cũ. Mã xác nhận có hạn 10 phút. Sau khi xác nhận, đăng nhập lại bằng mã mới. Khi mất thiết bị, sử dụng quy trình khôi phục của người vận hành trong Running Guide. Native password selection/show-hide được giữ.
 
 Datetime-local inputs là giờ Việt Nam, không convert sang browser timezone. Sidebar/table/dialog responsive; table có horizontal scroll bên trong, không làm tràn document.
 

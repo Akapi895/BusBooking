@@ -1,11 +1,11 @@
 # Use Case Diagram
 
-Use case của 3 actor (`Guest`, `USER`, `ADMIN`) trên 42 REST endpoint theo `SecurityConfig` và [API Design](../../../04-api-design.md).
+Ba tác nhân `GUEST`, `USER` và `ADMIN` sử dụng 42 endpoint REST theo [ma trận phân quyền](../../../04-api-design.md#ma-trận-quyền-tổng-quát). `GUEST` là trạng thái chưa đăng nhập. Chỉ `USER` và `ADMIN` được lưu trong DB. `ADMIN` phải bật 2FA và đăng nhập lại trước khi thực hiện các thao tác quản trị.
 
 ```mermaid
 flowchart LR
-    guest["Guest"]
-    user["USER (Passenger)"]
+    guest["GUEST"]
+    user["USER"]
     admin["ADMIN"]
 
     subgraph system["BusBooking System"]
@@ -63,11 +63,11 @@ flowchart LR
     admin --> admin_bookings
 
     hold -.->|includes JWT & USER role| login
-    confirm -.->|includes JWT & ownership/admin| login
-    cancel_booking -.->|includes JWT & ownership/admin| login
-    manage_trips -.->|includes ADMIN role| login
+    confirm -.->|USER owner or ADMIN with 2FA| login
+    cancel_booking -.->|USER owner or ADMIN with 2FA| login
+    manage_trips -.->|ADMIN with 2FA| login
     totp -.->|includes ADMIN role| login
-    admin_bookings -.->|includes ADMIN role| login
+    admin_bookings -.->|ADMIN with 2FA| login
 ```
 
 ## Source

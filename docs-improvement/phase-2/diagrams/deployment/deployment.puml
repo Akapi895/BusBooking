@@ -1,7 +1,7 @@
 @startuml
 skinparam nodeStyle uml2
 
-actor "User Browser / API Client" as user
+actor "GUEST / USER / ADMIN\nBrowser / API Client" as user
 
 node "Local / Self-Hosted (Docker Compose)" {
     node "Frontend Container" as c_fe {
