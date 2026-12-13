@@ -7,7 +7,7 @@
 - **PostgreSQL 16** lưu nghiệp vụ trong schema `public` và nhật ký kiểm toán trong `audit`. Flyway quản lý cả hai.
 - **SMTP:** dùng để gửi mã xác thực email (OTP). Có thể dùng **Mailpit** để kiểm tra email trong môi trường phát triển.
 - **Frontend Nginx:** phục vụ giao diện tĩnh trong `frontend/` và chuyển `/api/` sang backend; Compose publish ở `http://localhost:5173`.
-- **Swagger/OpenAPI:** thử các endpoint; hệ thống hiện có **42 endpoint REST** (xem [Thiết kế API](04-api-design.md)).
+- **Swagger/OpenAPI:** thử các endpoint; hệ thống hiện có **43 endpoint REST** (xem [Thiết kế API](04-api-design.md)).
 
 ## 6.2. Yêu cầu môi trường
 
@@ -73,7 +73,7 @@ docker compose ps
 
 **Bước 3.** Xem log khởi động để kiểm tra kết nối database và Flyway:
 
-Log `Database migration preflight passed` xác nhận các kiểm tra trước migration đã đạt. Khi khởi tạo DB mới, Flyway cần quyền tạo schema và extension `btree_gist`. Sau V5, backend kiểm tra riêng [quyền của tài khoản ứng dụng](phase-2/adr/ADR-006-audit-schema.md#quyền-và-thời-hạn-lưu) trên schema `audit` và bảng `audit.audit_log` trước khi phục vụ API.
+Log `Database migration preflight passed` xác nhận các kiểm tra trước migration đã đạt. Khi khởi tạo DB mới, Flyway cần quyền tạo schema và extension `btree_gist`. Sau V7, backend kiểm tra riêng [quyền của tài khoản ứng dụng](phase-2/adr/ADR-006-audit-schema.md#quyền-và-thời-hạn-lưu) trên schema `audit` và bảng `audit.audit_log` trước khi phục vụ API.
 
 ```powershell
 docker compose logs --tail=100
@@ -119,7 +119,7 @@ Nginx khi đó nghe cổng 443, cổng 80 chỉ chuyển hướng sang HTTPS, v�
 4. Frontend gọi `/api` trên cùng origin để trình duyệt giữ refresh cookie `Secure`. Trong `render.yaml`, đặt `CORS_ALLOWED_ORIGINS` của backend thành origin của frontend và trỏ rule rewrite `/api/*` về đúng URL backend. Triển khai frontend và backend từ cùng bản phát hành. Tài khoản có phiên cũ trong `sessionStorage` cần đăng nhập lại một lần.
 5. **Dữ liệu.** `render.yaml` chỉ dùng `classpath:db/migration`. Dùng một DB trống cho lần triển khai đầu tiên với lịch sử mới. Không cho phép chạy tự động trên DB mang lịch sử cũ.
 6. **Quyền.** Chuẩn bị hai tài khoản trên cùng DB theo [hướng dẫn Flyway](phase-2/db/02-migration-map.md). `DB_USERNAME` là LOGIN thông thường. `DB_MIGRATION_USERNAME` là chủ DB. Đặt mật khẩu tương ứng vào `DB_PASSWORD` và `DB_MIGRATION_PASSWORD`.
-7. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Dùng quy trình [cấp quyền và khôi phục 2FA](#69-quản-trị-tài-khoản-admin) sau khi backend đã áp dụng migration V1–V5.
+7. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Dùng quy trình [cấp quyền và khôi phục 2FA](#69-quản-trị-tài-khoản-admin) sau khi backend đã áp dụng migration V1–V7.
 
 Giới hạn trên gói tài nguyên miễn phí:
 
@@ -255,7 +255,7 @@ Swagger có thể bị tắt ngoài profile `dev`/`test` nếu chưa bật `API_
 5. `POST /api/bookings` — giữ ghế cho chuyến còn chỗ (vé `HELD`, giữ 10 phút theo `BOOKING_HOLD_MINUTES`); `POST /api/bookings/{id}/confirm` để xác nhận trước hạn, quá hạn thì vé thành `EXPIRED` và ghế được trả lại; kiểm tra xem/hủy booking theo quyền.
 6. Dùng tài khoản có quyền phù hợp để thử API quản trị; `USER` không được truy cập endpoint chỉ dành cho `ADMIN`.
 
-Chi tiết request/response, quyền và 42 endpoint: [`04-api-design.md`](04-api-design.md). `docs-improvement/openapi.json` hiện còn lỗi response/validation; chỉ xuất lại JSON không bảo đảm các lỗi đặc tả đã được sửa.
+Chi tiết request/response, quyền và 43 endpoint: [`04-api-design.md`](04-api-design.md). `docs-improvement/openapi.json` hiện còn lỗi response/validation; chỉ xuất lại JSON không bảo đảm các lỗi đặc tả đã được sửa.
 
 ## 6.7. Kiểm thử và benchmark
 
@@ -343,7 +343,11 @@ Mỗi thao tác cập nhật tài khoản và ghi sự kiện trong cùng giao d
 
 ### Tra cứu nhật ký kiểm toán
 
-Hệ thống chưa có API tra cứu audit. Dùng kết nối tới DB ứng dụng có `USAGE` trên schema `audit` và `SELECT` trên bảng `audit.audit_log`. Ví dụ sau đối chiếu hai mã yêu cầu ở trên. Thay chúng bằng mã thực tế khi kiểm tra.
+`ADMIN` đã đăng nhập với 2FA có thể gọi `GET /api/admin/audit-logs?action=admin.role_granted&outcome=SUCCEEDED&page=0&size=20` bằng Bearer token. `GUEST` nhận `401`. `USER` và `ADMIN` chưa hoàn tất 2FA nhận `403`.
+
+Mỗi sự kiện trả về `eventId`, `occurredAt`, `action`, `outcome`, `actorId`, `subjectType`, `subjectId`, `requestId` và hai trường metadata được phép là `reason`, `changeRef`. Dùng `requestId` để đối chiếu HTTP hoặc cặp `subjectType` và `subjectId` để xem lịch sử đối tượng. Mặc định trang 0, 20 dòng, tối đa 100 dòng mỗi trang. API chỉ đọc và phản hồi đặt `Cache-Control: no-store`.
+
+Nếu cần xem role PostgreSQL đã thực hiện thao tác ngoài HTTP, dùng kết nối tới DB ứng dụng có `USAGE` trên schema `audit` và `SELECT` trên bảng `audit.audit_log`. Ví dụ sau đối chiếu hai mã yêu cầu ở trên. Thay chúng bằng mã thực tế khi kiểm tra.
 
 ```sql
 SELECT occurred_at, event_id, action, outcome, subject_id,

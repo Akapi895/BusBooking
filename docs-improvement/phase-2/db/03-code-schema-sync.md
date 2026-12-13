@@ -8,7 +8,7 @@
 | `core` | Quản lý lịch chuyến, sức chứa, booking và idempotency. Khóa chuyến trước khi xác nhận, hủy hoặc hết hạn giữ chỗ. |
 | `discovery` và `workflows` | Ghép kết quả tra cứu và điều phối quản trị qua hợp đồng giữa các module. |
 | `identity` | Tài khoản, phiên, OTP và TOTP. |
-| `notification` và `audit` | Gửi email bất đồng bộ và ghi nhật ký trực tiếp trong transaction nghiệp vụ. |
+| `notification` và `audit` | Gửi email bất đồng bộ. Module audit ghi sự kiện, phục vụ tra cứu cho ADMIN đã xác thực 2FA và dọn sự kiện quá 90 ngày. |
 | `platform` | Cung cấp tiện ích kỹ thuật dùng chung. Quyết định nghiệp vụ vẫn nằm trong module chủ quản. |
 
 ## Các điểm đã kiểm tra

@@ -148,13 +148,15 @@ JOIN seed_vehicles v ON v.dir_no = s.dir_no AND v.slot = s.slot
 JOIN vehicles veh ON veh.license_plate = v.plate AND veh.status = 'ACTIVE'
 JOIN bus_operators op ON op.id = veh.operator_id AND op.status = 'ACTIVE';
 
-INSERT INTO trips (id, route_id, vehicle_id, departure_time, arrival_time, price, seat_capacity, available_seats, status)
+INSERT INTO trips (id, route_id, vehicle_id, departure_time, arrival_time, price, seat_capacity, available_seats, status, created_at)
 SELECT t.id, t.route_id, t.vehicle_id, t.departure_time, t.arrival_time, t.price, t.capacity, t.capacity,
        CASE WHEN t.cancelled THEN 'CANCELLED'
             WHEN t.arrival_time <= pg_temp.vn_now() THEN 'COMPLETED'
             WHEN t.departure_time <= pg_temp.vn_now() THEN 'IN_PROGRESS'
             ELSE 'SCHEDULED'
-       END
+       END,
+       -- A demo booking can predate departure by ten days or be made earlier today.
+       least(t.departure_time - interval '11 days', pg_temp.vn_now() - interval '1 day')
 FROM seed_trips t
 WHERE NOT EXISTS (SELECT 1 FROM trips x WHERE x.id = t.id)
   AND NOT EXISTS (

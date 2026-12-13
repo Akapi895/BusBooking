@@ -62,7 +62,7 @@ Cập nhật dataset bằng kit mới và import notebook mới trước khi ch�
 |---|---|
 | Architecture | Quét constant pool trong JAR của 8 module để phát hiện tham chiếu ngoài package API được phép. CI chạy cùng bộ quét sau `mvn verify`. Thiếu module thì kết quả là `UNKNOWN` |
 | Schema | Flyway migrate DB rỗng, checksum/version migration trong manifest, Hibernate validate khi app khởi động |
-| API | Quan sát thành công toàn bộ 42 method–path của controller hiện tại; CRUD catalog/trip, profile, auth (đổi/đặt lại mật khẩu, logout), booking, hoàn tiền và đổi role |
+| API | Quan sát thành công toàn bộ 43 method–path của controller hiện tại; CRUD catalog/trip, profile, auth (đổi/đặt lại mật khẩu, logout), booking, hoàn tiền và đổi role |
 | Business | Lọc ngày/tuyến, dữ liệu rỗng/sai, giá × quantity, history, ownership, hủy booking/hủy chuyến đúng chính sách hiện tại |
 | Security | Thiếu token/sai role trên API ADMIN, USER-only booking/history, role đổi có hiệu lực với token cũ, inactive bị từ chối, profile không tự nâng role |
 | Rate limit | Giữ nguyên default: 10 login sai rồi request thứ 11 nhận 429; không tăng giới hạn để làm đẹp baseline |
@@ -174,4 +174,4 @@ Notebook tạo venv riêng không dùng ensurepip, chạy unit checks trước k
 
 ## Hợp đồng hiện tại
 
-Bộ kiểm tải dùng DB trống với Flyway V1–V5. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/04-api-design.md) có 42 thao tác. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.
+Bộ kiểm tải dùng DB trống với Flyway V1–V7. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/04-api-design.md) có 42 thao tác. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.

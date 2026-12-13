@@ -218,6 +218,9 @@ class Acceptance:
         _, refunded = self.request("POST", refund, "ADMIN", expected=200)
         assert refunded["status"] == "REFUNDED"
         self.request("POST", refund, "ADMIN", expected=400)
+        _, events = self.request("GET", f"/api/admin/audit-logs?action=booking.refunded&subjectType=booking&subjectId={booked['id']}",
+                                 "ADMIN", expected=200)
+        assert any(e["outcome"] == "SUCCEEDED" and "metadata" not in e for e in events)
         return {"crud": resources, "lifecycle": True, "trip_cancel_refund": True}
 
     def security(self):

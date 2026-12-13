@@ -7,7 +7,7 @@ Backend có 8 module, quy trình giữ ghế và hoàn tiền, cùng nhật ký 
 | Hạng mục | [Bản gốc `fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system/tree/fd6b5f3026412d2359d70bfad681fc0773c8bcae) | Kiến trúc hiện tại |
 |---|---|---|
 | Backend | Phân lớp `api`, `business`, `data`, `domain` | Modular monolith, kiểm tra ranh giới bằng Spring Modulith và ArchUnit |
-| Cơ sở dữ liệu | Flyway `V1`–`V16`, 9 bảng | Một DB, hai schema và 14 bảng, Flyway `V1`–`V5` |
+| Cơ sở dữ liệu | Flyway `V1`–`V16`, 9 bảng | Một DB, hai schema và 14 bảng, Flyway `V1`–`V7` |
 | Kiểm thử | 37 lớp `*Test` | JUnit, kiểm thử tích hợp, trình duyệt, bộ công cụ kiểm tải và kiểm tra kiến trúc |
 | Vận hành | Docker Compose cơ bản | Nhiều backend qua Nginx và Redis, TLS, giám sát tùy chọn, CI và Render |
 
@@ -28,8 +28,14 @@ Tám module gồm `core`, `catalogue`, `discovery`, `identity`, `notification`, 
 
 `platform.api.ApiException` mang mã lỗi và trạng thái HTTP để `GlobalExceptionHandler` xử lý chung. `ApiSurfaceTest` và `ErrorContractTest` kiểm tra hợp đồng HTTP và phản hồi lỗi.
 
+### Tính nhất quán của vé và dữ liệu demo
+
+V6 sửa mốc tạo tài khoản `USER`, ngày tạo chuyến và thời điểm hoàn tiền của dữ liệu mẫu. Migration giữ nguyên tài khoản `ADMIN`, phiên đăng nhập và mã vé. PostgreSQL kiểm tra tổng tiền theo đơn giá và số lượng, thời hạn giữ ghế theo trạng thái `HELD` và thời điểm hoàn tiền sau lúc đặt đối với `REFUNDED`.
+
 ### Email và nhật ký kiểm toán
 
+- **Tra cứu.** `ADMIN` đã xác thực 2FA dùng [`GET /api/admin/audit-logs`](../06-running-guide.md#tra-cứu-nhật-ký-kiểm-toán) để lọc và phân trang sự kiện.
+- **Lưu trữ.** V7 tự dọn tối đa 1.000 sự kiện quá 90 ngày mỗi lượt qua hàm riêng. Trigger vẫn bảo vệ lịch sử, tài khoản runtime không có quyền xóa trực tiếp.
 - **Email.** [`notification_jobs`](adr/ADR-005-notification-jobs.md) tiếp nhận OTP, đặt lại mật khẩu, cảnh báo đăng ký trùng và thông báo hủy chuyến. Payload được mã hóa bằng AES-256-GCM. Worker thử gửi lại nếu SMTP gián đoạn.
 - **Kiểm toán.** Hệ thống ghi thay đổi nghiệp vụ và sự kiện trong [`audit.audit_log`](adr/ADR-006-audit-schema.md) cùng giao dịch. Một số lần từ chối dùng giao dịch riêng. Tài khoản ứng dụng tách riêng chỉ có quyền thêm và đọc trên bảng này.
 - **Dữ liệu mẫu.** Danh mục chung nằm trong `db/catalogue/R__demo_catalogue.sql`. Tài khoản và vé mẫu trong `db/seed/R__dev_seed_data.sql` chỉ được nạp với profile `dev`. Chuyến mới có đủ ghế theo sức chứa. Mỗi vé mẫu được xác nhận chỉ trừ ghế một lần, kể cả khi chạy lại seed.

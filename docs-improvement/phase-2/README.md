@@ -2,7 +2,7 @@
 
 - **Mốc gốc:** [`BuiHuy16/Bus-booking-system@fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system)
 - **Nhánh:** `dev`
-- **Schema** gồm 13 bảng `public` và một bảng `audit.audit_log` trong cùng PostgreSQL, Flyway V1–V5.
+- **Schema** gồm 13 bảng `public` và một bảng `audit.audit_log` trong cùng PostgreSQL, Flyway V1–V7.
 
 Phase 2 tập trung vào cải tiến thiết kế hệ thống và hiệu năng:
 
@@ -45,7 +45,6 @@ Tài liệu gốc tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../doc
 |---|---|---|
 | Bảo mật | Giới hạn số phiên (USER 5, ADMIN 2); đăng xuất chỉ phiên hiện tại, thêm "đăng xuất mọi nơi" | Hiện đăng xuất thu hồi mọi phiên, đúng yêu cầu gốc |
 | Bảo mật | Ghi audit cho request bị giới hạn tần suất theo IP (`429`) | Hiện chỉ giới hạn theo tài khoản mới được ghi |
-| Audit | API tra cứu và job dọn bản ghi quá 90 ngày | Cần xác định quyền tra cứu |
 | Dữ liệu | Backup, PITR, archive, chính sách lưu trữ booking và đối soát định kỳ | Thời hạn lưu booking chưa được chốt |
 | Hiệu năng | Giới hạn số phép BCrypt chạy đồng thời | BCrypt dùng chung CPU với các tác vụ đọc |
 | Hiệu năng | Giới hạn đặt vé toàn cụm cho chuyến nóng | `BookingAdmission` hiện tính theo từng instance |

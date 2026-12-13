@@ -139,6 +139,34 @@ class AdminEnrollmentIntegrationTest {
         admin(admin).andExpect(status().isForbidden());
     }
 
+    @Test
+    void auditSearchRequiresEnrolledAdminAndLimitsReturnedFields() throws Exception {
+        String path = "/api/admin/audit-logs";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).header("Authorization", bearer(login(null)))).andExpect(status().isForbidden());
+        operate("grant");
+        Session pending = login(null);
+        mvc.perform(get(path).header("Authorization", bearer(pending))).andExpect(status().isForbidden());
+        String secret = json(setup(pending, PASSWORD)).get("secret").asString();
+        confirm(pending, code(secret, 0)).andExpect(status().isNoContent());
+        atStep(2);
+        String auth = bearer(login(code(secret, 2)));
+        mvc.perform(get(path).header("Authorization", auth).param("size", "1")
+                        .param("action", "admin.role_granted").param("outcome", "SUCCEEDED")
+                        .param("subjectType", "user").param("subjectId", id.toString()))
+                .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "1"))
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$[0].changeRef").value("MFA-test"))
+                .andExpect(jsonPath("$[0].eventId").isNotEmpty())
+                .andExpect(jsonPath("$[0].metadata").doesNotExist())
+                .andExpect(jsonPath("$[0].dbRole").doesNotExist());
+        mvc.perform(get(path).header("Authorization", auth).param("size", "101"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get(path).header("Authorization", auth).param("actorId", id.toString())
+                        .param("requestId", "missing-" + id))
+                .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "0"));
+    }
+
     private void operate(String action) throws Exception {
         // Use the same SQL block as psql. Bind fixture values through the transaction settings.
         String script = Files.readString(Path.of("deploy/admin-account.sql"));

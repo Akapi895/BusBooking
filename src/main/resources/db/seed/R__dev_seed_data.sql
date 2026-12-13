@@ -22,16 +22,21 @@ $$;
 CREATE OR REPLACE FUNCTION pg_temp.vn_today() RETURNS date
     LANGUAGE sql STABLE AS $$ SELECT pg_temp.vn_now()::date $$;
 
+-- Allow for 14 days of trip history and bookings up to ten days before departure.
+CREATE OR REPLACE FUNCTION pg_temp.demo_signup() RETURNS timestamptz
+    LANGUAGE sql STABLE AS $$
+    SELECT (pg_temp.vn_now() - interval '30 days') AT TIME ZONE 'Asia/Ho_Chi_Minh'
+$$;
 -- ---------- Users (password: matkhau123) ----------
-INSERT INTO users (full_name, email, password, phone, role_id, status, email_verified)
+INSERT INTO users (full_name, email, password, phone, role_id, status, email_verified, created_at, updated_at)
 VALUES
     ('Nguyễn Minh Anh', 'demo@busbooking.local', '$sha256-bcrypt$$2a$10$JvED9f8GFh4RwcZ/j/wvTOQeCp0Ss9/D4MvHo.z1wqrd9znjgWLJa',
-     '0912345678', (SELECT id FROM roles WHERE name = 'USER'), 'ACTIVE', TRUE),
+     '0912345678', (SELECT id FROM roles WHERE name = 'USER'), 'ACTIVE', TRUE, pg_temp.demo_signup(), pg_temp.demo_signup()),
     ('Quản trị viên', 'admin@busbooking.local', '$sha256-bcrypt$$2a$10$uujDfav0ettNH2rjrHsP6eXvXjqQCyh3kC.R6uGwB5WSsLDUdydYm',
-     '0987000111', (SELECT id FROM roles WHERE name = 'ADMIN'), 'ACTIVE', TRUE)
+     '0987000111', (SELECT id FROM roles WHERE name = 'ADMIN'), 'ACTIVE', TRUE, pg_temp.demo_signup(), pg_temp.demo_signup())
 ON CONFLICT (email) DO NOTHING;
 
-INSERT INTO users (full_name, email, password, phone, role_id, status, email_verified)
+INSERT INTO users (full_name, email, password, phone, role_id, status, email_verified, created_at, updated_at)
 SELECT (ARRAY['Nguyễn', 'Trần', 'Lê', 'Phạm', 'Hoàng', 'Huỳnh', 'Phan', 'Vũ', 'Võ', 'Đặng', 'Bùi', 'Đỗ', 'Hồ', 'Ngô', 'Dương', 'Lý'])[1 + pg_temp.h('ho:' || n, 16)]
            || ' ' || (ARRAY['Văn', 'Thị', 'Minh', 'Ngọc', 'Thanh', 'Quốc', 'Gia', 'Thu', 'Hoài', 'Đức', 'Bảo', 'Anh'])[1 + pg_temp.h('dem:' || n, 12)]
            || ' ' || (ARRAY['An', 'Bình', 'Châu', 'Dũng', 'Giang', 'Hà', 'Hải', 'Hùng', 'Khánh', 'Lan', 'Linh', 'Long', 'Mai', 'Nam',
@@ -39,7 +44,7 @@ SELECT (ARRAY['Nguyễn', 'Trần', 'Lê', 'Phạm', 'Hoàng', 'Huỳnh', 'Phan'
        'khach' || lpad(n::text, 3, '0') || '@busbooking.local',
        '$sha256-bcrypt$$2a$10$QInwBXIQ0RK81x62Fj6tcuxwvGI8Lj2dsKoHrcJFJLMNB5h/68Re2',
        '09' || lpad((10000000 + n * 379721 % 89999999)::text, 8, '0'),
-       (SELECT id FROM roles WHERE name = 'USER'), 'ACTIVE', TRUE
+       (SELECT id FROM roles WHERE name = 'USER'), 'ACTIVE', TRUE, pg_temp.demo_signup(), pg_temp.demo_signup()
 FROM generate_series(1, 150) AS n
 ON CONFLICT (email) DO NOTHING;
 
@@ -62,7 +67,10 @@ WHERE t.id BETWEEN 100000000000 AND 999999999999
 
 -- Only newly inserted confirmed bookings consume seats, even when Flyway reruns this seed.
 WITH candidates AS (
-    SELECT b.*, 'BK' || upper(substr(md5(b.k), 1, 16)) AS code,
+    SELECT b.*,
+           least(pg_temp.vn_now() - make_interval(mins => 5 + pg_temp.h('bt:' || b.k, 600)),
+                 b.departure_time - make_interval(days => 1 + pg_temp.h('bd:' || b.k, 10))) AS booked_at,
+           'BK' || upper(substr(md5(b.k), 1, 16)) AS code,
            least(b.seat_capacity, 1 + pg_temp.h('qty:' || b.k, 3)) AS quantity,
            CASE WHEN b.trip_status = 'CANCELLED'
                     THEN (ARRAY['REFUND_PENDING', 'REFUNDED'])[1 + pg_temp.h('rf:' || b.k, 2)]
@@ -81,9 +89,11 @@ WITH candidates AS (
     SELECT b.code, b.user_id, b.trip_id,
            CASE WHEN pg_temp.h('pn:' || b.k, 4) = 0 THEN 'Trần Thu Hà' ELSE b.full_name END,
            b.phone, b.quantity, b.price, b.price * b.quantity, b.status,
-           least(pg_temp.vn_now() - make_interval(mins => 5 + pg_temp.h('bt:' || b.k, 600)),
-                 b.departure_time - make_interval(days => 1 + pg_temp.h('bd:' || b.k, 10))),
-           CASE WHEN b.status = 'REFUNDED' THEN now() - interval '1 day' END
+           b.booked_at,
+           CASE WHEN b.status = 'REFUNDED' THEN
+               (b.booked_at + (least(pg_temp.vn_now(), b.departure_time) - b.booked_at) / 2)
+                   AT TIME ZONE 'Asia/Ho_Chi_Minh'
+           END
     FROM pending b
     WHERE b.status <> 'CONFIRMED' OR b.seats_needed <= b.available_seats
     ON CONFLICT (booking_code) DO NOTHING

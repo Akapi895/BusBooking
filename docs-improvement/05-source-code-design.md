@@ -50,7 +50,7 @@ src/
 │   └── resources/
 │       ├── application.properties, application-dev.properties, application-test.properties
 │       └── db/
-│           ├── migration/                  # Flyway V1–V5 (public + audit)
+│           ├── migration/                  # Flyway V1–V7 (public + audit)
 │           ├── catalogue/                  # R__demo_catalogue.sql (danh mục và chuyến demo)
 │           └── seed/                       # R__dev_seed_data.sql (tài khoản demo, chỉ profile dev)
 └── test/java/com/example/busbooking/
@@ -124,6 +124,7 @@ src/
 
 - `JdbcAuditRecorder` hiện thực `AuditRecorder` và ghi thẳng vào `audit.audit_log` bằng `JdbcTemplate`.
 - `record` yêu cầu giao dịch đang mở. `recordOutcome` dùng giao dịch riêng, ghi ngay khi không có đồng bộ giao dịch hoặc qua `afterCompletion` sau commit hay rollback. Xem [ADR-006](phase-2/adr/ADR-006-audit-schema.md) để phân biệt các trường hợp `DENIED`.
+- `AdminAuditController` gọi `AuditLogQuery` để phân trang và lọc sự kiện. `AuditRetentionJob` gọi hàm `audit.prune_expired()` của V7.
 - `MigrationPreflight` kiểm tra kết nối và quyền cho Flyway và runtime trên cùng một PostgreSQL.
 
 ### Workflows

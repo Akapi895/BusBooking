@@ -9,10 +9,12 @@
 | V3 · Core | Chuyến, vé, tồn ghế, idempotency và `btree_gist` |
 | V4 · Notification | Hàng đợi email có mã hóa |
 | V5 · Audit | Nhật ký, trigger chống sửa và phân quyền cho ứng dụng |
+| V6 · Booking | Sửa thời gian dữ liệu mẫu và ràng buộc tiền, thời hạn giữ ghế, thời điểm hoàn tiền |
+| V7 · Audit | Hàm dọn sự kiện quá 90 ngày, chỉ cho ứng dụng gọi theo lô giới hạn |
 
 ## Trước lần chạy đầu tiên
 
-Dùng DB trống. Nếu lịch sử Flyway đã khác, kể cả bản V5 dùng hai database trước đây, cần tạo lại DB phát triển hoặc chọn DB mới. Việc tạo lại DB sẽ mất dữ liệu. Không dùng `repair` để bỏ qua checksum. Không reset tự động khi khởi động.
+DB đã chạy V1–V5 theo module có thể nâng cấp trực tiếp lên V7. Giữ nguyên lịch sử và tài khoản. V6 chỉ sửa dữ liệu mẫu nhận diện qua mã chuyến, email và mã vé. Nếu dữ liệu nghiệp vụ vi phạm ràng buộc, V6 rollback để đối soát trước khi chạy lại. Khi cài mới, dùng DB trống. Nếu lịch sử Flyway đã khác, kể cả bản V5 dùng hai database trước đây, cần tạo lại DB phát triển hoặc chọn DB mới. Việc tạo lại DB sẽ mất dữ liệu. Không dùng `repair` để bỏ qua checksum. Không reset tự động khi khởi động.
 
 1. Docker Compose khởi tạo `busbooking_user` làm chủ database và [tạo `busbooking_app`](../../../deploy/postgres/01-runtime.sh) trên volume trống. Cấu hình `DB_MIGRATION_PASSWORD` và `DB_PASSWORD` khác nhau trong `.env`.
 2. Với PostgreSQL quản lý riêng, tạo tài khoản LOGIN thường cho runtime, không cấp quyền sở hữu hoặc thành viên của role chạy Flyway. Đặt `DB_USERNAME` và `DB_PASSWORD` cho runtime. Đặt `DB_MIGRATION_USERNAME` và `DB_MIGRATION_PASSWORD` cho chủ DB. Cả hai dùng cùng `DB_URL`. Role ứng dụng dùng tên chữ, số và dấu gạch dưới.

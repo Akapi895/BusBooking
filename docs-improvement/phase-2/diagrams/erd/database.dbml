@@ -1,6 +1,6 @@
 Project busbooking {
   database_type: 'PostgreSQL'
-  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V5 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
+  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V7 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
 }
 
 Table roles {
@@ -167,7 +167,10 @@ Table bookings {
   }
 
   checks {
-    `status <> 'HELD' OR hold_expires_at IS NOT NULL` [name: 'ck_bookings_hold_expiry']
+    `(status = 'HELD') = (hold_expires_at IS NOT NULL)` [name: 'ck_bookings_hold_expiry']
+    `total_amount = unit_price * quantity` [name: 'ck_bookings_amount']
+    `(status = 'REFUNDED') = (refunded_at IS NOT NULL)` [name: 'ck_bookings_refund_state']
+    `refunded_at > (booked_at AT TIME ZONE 'Asia/Ho_Chi_Minh')` [name: 'ck_bookings_refund_time']
   }
 }
 

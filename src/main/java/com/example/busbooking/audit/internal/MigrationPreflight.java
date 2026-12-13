@@ -57,10 +57,11 @@ final class MigrationPreflight implements FlywayMigrationStrategy {
 
         LOG.info("Database migration preflight passed");
         application.migrate();
-        writer.require("read and append access to audit.audit_log", """
+        writer.require("read and append access to audit.audit_log and EXECUTE on audit.prune_expired()", """
                 SELECT has_schema_privilege('audit', 'USAGE')
                    AND has_table_privilege('audit.audit_log', 'SELECT')
                    AND has_table_privilege('audit.audit_log', 'INSERT')
+                   AND has_function_privilege('audit.prune_expired()', 'EXECUTE')
                 """);
         if (separate) {
             writer.require("an append-only application role", """

@@ -21,7 +21,7 @@ Header đáng chú ý: mọi response của `/api/auth/**` và `PUT /api/users/m
 
 ## 4.2. Danh sách các API đã triển khai
 
-Hệ thống có **42 endpoint** REST. Danh sách method + path được cố định trong `src/test/resources/api-surface.txt` và kiểm tra bằng `ApiSurfaceTest`.
+Hệ thống có **43 endpoint** REST. Danh sách method + path được cố định trong `src/test/resources/api-surface.txt` và kiểm tra bằng `ApiSurfaceTest`.
 
 | # | Method | Endpoint | Nhóm | Quyền truy cập | Mô tả |
 |---:|---|---|---|---|---|
@@ -67,7 +67,7 @@ Hệ thống có **42 endpoint** REST. Danh sách method + path được cố đ
 | 40 | GET | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Danh sách phương tiện |
 | 41 | POST | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Tạo phương tiện |
 | 42 | PUT | `/api/admin/vehicles/{vehicleId}` | Admin Vehicle | ADMIN | Sửa phương tiện |
-
+| 43 | GET | `/api/admin/audit-logs` | Audit | ADMIN | Tra cứu sự kiện kiểm toán sau khi xác thực 2FA |
 
 ## 4.3. Hợp đồng và quy tắc nghiệp vụ chính
 
@@ -134,7 +134,7 @@ Content-Type: application/json
 
 Lịch sử cá nhân và danh sách booking quản trị nhận `page` (mặc định 0), `size` (mặc định 20, tối đa 100) và trả mảng JSON, sắp xếp theo thời điểm đặt mới nhất rồi theo ID giảm dần. Lịch sử cá nhân nhận thêm bộ lọc `status` (tùy chọn).
 
-Ba danh sách phân trang (`GET /api/trips`, `GET /api/users/me/bookings`, `GET /api/admin/bookings`) trả kèm header `X-Page`, `X-Page-Size`, `X-Total-Count`, `X-Total-Pages`; CORS expose các header này.
+Bốn danh sách phân trang (`GET /api/trips`, `GET /api/users/me/bookings`, `GET /api/admin/bookings`, `GET /api/admin/audit-logs`) trả kèm header `X-Page`, `X-Page-Size`, `X-Total-Count`, `X-Total-Pages`; CORS expose các header này.
 
 ```json
 {
@@ -200,6 +200,7 @@ Khi tạo booking, PostgreSQL giảm ghế và trả giá bằng một `UPDATE �
 | `POST /api/admin/trips` | `routeId`, `vehicleId`, `departureTime`, `arrivalTime`, `price` | Tạo `SCHEDULED`; sức chứa và số ghế ban đầu chép từ xe; trả `201`, header `Location: /api/trips/{id}` |
 | `PUT /api/admin/trips/{tripId}` | Các trường Trip tương ứng | Chỉ cập nhật chuyến `SCHEDULED`; áp dụng kiểm tra đổi xe/sức chứa |
 | `DELETE /api/admin/trips/{tripId}` | `tripId` | Hủy mềm Trip; không xóa DB record |
+| `GET /api/admin/audit-logs` | `action`, `outcome`, `actorId`, `subjectType`, `subjectId`, `requestId`, `page`, `size` | Lọc chính xác theo tất cả điều kiện đã nhập. Mới nhất trước, thứ tự `occurred_at DESC, id DESC`. [Ví dụ và trường trả về](06-running-guide.md#tra-cứu-nhật-ký-kiểm-toán) |
 | `GET /api/admin/bookings` | `userId`, `tripId`, `status`, `page`, `size` (tùy chọn) | Xem danh sách booking toàn hệ thống theo trang; lọc `status=REFUND_PENDING` để xem vé chờ hoàn tiền |
 | `POST /api/admin/bookings/{id}/refund` | `id` | Đánh dấu vé `REFUND_PENDING` là `REFUNDED` sau khi đã hoàn tiền thủ công; trạng thái khác trả `400 BUSINESS_ERROR` |
 
@@ -311,12 +312,9 @@ Kết quả lỗi phải được chuẩn hóa bởi exception/security boundary
 
 ## 4.5. OpenAPI, Swagger
 
-Swagger UI và JSON OpenAPI phụ thuộc profile/cấu hình đang bật (mặc định bật ở `dev`/`test`, tắt ở profile khác trừ khi `API_DOCS_ENABLED=true`). Bản [`openapi.json`](openapi.json) có đủ 42 operation khớp controller, không còn `/error`. Các hạn chế còn lại chưa được sửa trong JSON:
+Swagger UI và JSON OpenAPI phụ thuộc profile/cấu hình đang bật (mặc định bật ở `dev`/`test`, tắt ở profile khác trừ khi `API_DOCS_ENABLED=true`). Bản [`openapi.json`](openapi.json) có đủ 43 operation khớp controller, không còn `/error`. Bản xuất dùng đường dẫn tương đối, không gắn địa chỉ máy chạy kiểm thử.
 
-- thiếu response `200` cho `GET /api/auth/me`, `GET`/`PUT /api/users/me` và `POST /api/bookings/{bookingId}/confirm`;
-- ghi `200` thay vì `201` cho POST Admin Location/Operator/Route/Vehicle;
-- thiếu schema `CurrentUserResponse`;
-- các request auth/profile chưa thể hiện đầy đủ `required` và validation `@AuthField`. Với backend local chạy trên cổng `8085`, địa chỉ thường dùng:
+Khi chạy local với cổng `8085`, có thể mở các địa chỉ sau.
 
 - Swagger UI: `http://localhost:8085/swagger-ui/index.html`
 - OpenAPI JSON: `http://localhost:8085/v3/api-docs`
