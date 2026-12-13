@@ -8,6 +8,7 @@ import com.example.busbooking.platform.api.ForbiddenOperationException;
 import com.example.busbooking.platform.api.PageQuery;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -37,11 +38,13 @@ public class BookingController {
     @PostMapping("/bookings")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Hold seats on an upcoming trip",
-            description = "The booking starts HELD; confirm it before holdExpiresAt or its seats go back to the trip.")
+            description = "Creating a HELD booking reserves seats. Confirm before holdExpiresAt. "
+                    + "The expiry job releases seats for expired holds.")
     @ApiResponse(responseCode = "409", description = "Insufficient seats or idempotency key reused with a different request",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    @ApiResponse(responseCode = "503", description = "Temporarily unavailable; retry using the same key",
-            headers = @io.swagger.v3.oas.annotations.headers.Header(name = "Retry-After", description = "Retry delay in seconds"),
+    @ApiResponse(responseCode = "503", description = "Admission limit or temporary database failure. Retry with the same key and payload.",
+            headers = @Header(name = "Retry-After", description = "Retry delay in seconds",
+                    schema = @Schema(type = "integer")),
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public ResponseEntity<BookingResponse> create(@Valid @RequestBody BookingRequest request,
                                                    @Parameter(description = "Optional key scoped to the account for 24 hours",
@@ -62,7 +65,7 @@ public class BookingController {
 
     @PostMapping("/bookings/{bookingId}/confirm")
     @Operation(summary = "Confirm a held booking before its hold expires",
-            description = "Confirming an already confirmed booking returns it unchanged.")
+            description = "Confirmation leaves available seats unchanged. Repeating it returns the confirmed booking.")
     @ApiResponse(responseCode = "409", description = "HOLD_EXPIRED: the hold lapsed before confirmation",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "200", description = "Confirmed booking", content = @Content(schema = @Schema(implementation = BookingResponse.class)))
@@ -72,7 +75,7 @@ public class BookingController {
 
     @DeleteMapping("/bookings/{bookingId}")
     @Operation(summary = "Cancel a booking",
-            description = "Repeated cancellation returns the cancelled booking without restoring seats again.")
+            description = "Cancellation restores seats once. Repeating it returns the cancelled booking.")
     public BookingResponse cancel(@PathVariable Long bookingId, Authentication authentication) {
         Long userId = userId(authentication);
         return mapper.toResponse(bookingService.cancel(userId, isAdmin(authentication), bookingId));

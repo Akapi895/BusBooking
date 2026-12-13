@@ -2,11 +2,11 @@
 
 Chỉ chạy trên DB tạm có thể bỏ sau kiểm thử. Script tạo dữ liệu ghi thêm chuyến và vé. Script so sánh chỉ mục dùng `DROP INDEX` trong giao dịch và giữ khóa đến khi `ROLLBACK`. Không chạy trên DB dùng chung.
 
-Kịch bản này đo các câu SQL của schema hiện tại. [Số liệu lịch sử V22](../../docs-improvement/phase-2/verification-report.md#5-kế-hoạch-truy-vấn-sql) dùng bộ dữ liệu và tập chỉ mục khác.
+Kịch bản này đo các câu SQL của schema hiện tại. [Số liệu lịch sử V22](../../docs-improvement/08-verification-and-validation.md#kế-hoạch-truy-vấn-sql) dùng bộ dữ liệu và tập chỉ mục khác.
 
 ## Chuẩn bị
 
-Dùng PostgreSQL 16 với DB riêng đã áp dụng [V1–V5](../../docs-improvement/02-database-design.md#26-migration-theo-module), [danh mục mẫu](../../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [dữ liệu dev](../../src/main/resources/db/seed/R__dev_seed_data.sql). Dừng ứng dụng trước khi đo để các job nền không thay đổi dữ liệu.
+Dùng PostgreSQL 16 với DB riêng đã áp dụng [V1–V5](../../docs-improvement/04-database-design.md#46-migration-theo-module), [danh mục mẫu](../../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [dữ liệu dev](../../src/main/resources/db/seed/R__dev_seed_data.sql). Dừng ứng dụng trước khi đo để các job nền không thay đổi dữ liệu.
 
 Từ thư mục gốc repo, chạy bằng `psql` trong Linux hoặc container PostgreSQL. Thay `busbooking_explain` bằng tên DB tạm đã chuẩn bị. Giữ năm file SQL trong cùng thư mục để `\ir` tìm được hai file truy vấn con.
 
@@ -34,4 +34,4 @@ Chạy [script tạo dữ liệu](../../load-tests/sql/scale-explain-data.sql) m
 
 ## Cách diễn giải
 
-Đọc `Execution Time`, số dòng, `Buffers` và loại scan. Chú ý số dòng thực tế ở cả hai lượt, nhất là khi hàng đợi trống. Đo riêng chi phí lọc, cập nhật và duy trì chỉ mục. Q1–Q2 đo câu lấy trang chuyến. [Truy vấn đếm tổng số chuyến](../../docs-improvement/phase-2/adr/ADR-002-discovery-read-composition.md#quyết-định), thời gian gọi HTTP và ghép dữ liệu danh mục nằm ngoài phép đo này. Để kiểm tra SLO của ứng dụng, dùng [bộ nghiệm thu](../ACCEPTANCE.md).
+Đọc `Execution Time`, số dòng, `Buffers` và loại scan. Chú ý số dòng thực tế ở cả hai lượt, nhất là khi hàng đợi trống. Đo riêng chi phí lọc, cập nhật và duy trì chỉ mục. Q1–Q2 đo câu lấy trang chuyến. [Truy vấn đếm tổng số chuyến](../../docs-improvement/adr/ADR-002-compose-trip-read-models.md#quyết-định-decision), thời gian gọi HTTP và ghép dữ liệu danh mục nằm ngoài phép đo này. Để kiểm tra SLO của ứng dụng, dùng [bộ nghiệm thu](../ACCEPTANCE.md).

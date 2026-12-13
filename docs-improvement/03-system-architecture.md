@@ -1,15 +1,17 @@
 # 3. Kiến trúc hệ thống
 
+[Tổng quan](#31-tổng-quan) · [Kiến trúc logic](#32-kiến-trúc-logic-logical-architecture) · [Sở hữu dữ liệu](#33-sở-hữu-dữ-liệu) · [Bên trong một module](#34-bên-trong-một-module) · [Luồng nghiệp vụ chính](#35-luồng-nghiệp-vụ-chính) · [Giao dịch và khóa](#36-ranh-giới-transaction-và-thứ-tự-khóa) · [Bảo mật và xử lý lỗi](#37-bảo-mật-và-xử-lý-lỗi) · [Kiến trúc triển khai](#38-kiến-trúc-triển-khai) · [Kiểm soát kiến trúc](#39-kiểm-soát-kiến-trúc-architecture-governance)
+
 ## 3.1. Tổng quan
 
 BusBooking là backend đặt vé xe khách viết bằng **Java 21, Spring Boot 4**, cung cấp **REST/JSON** và lưu dữ liệu trên **PostgreSQL** với schema quản lý bằng **Flyway**. Hệ thống gồm:
 
-- **Một ứng dụng backend duy nhất**, tổ chức theo kiến trúc **modular monolith**: tám module do Spring Modulith kiểm tra ranh giới ([ADR-001](phase-2/adr/ADR-001-modular-monolith.md)). Có thể chạy nhiều instance giống nhau sau Nginx.
+- **Một ứng dụng backend duy nhất**, tổ chức theo kiến trúc **modular monolith**: tám module do Spring Modulith kiểm tra ranh giới ([ADR-001](adr/ADR-001-adopt-modular-monolith.md)). Có thể chạy nhiều instance giống nhau sau Nginx.
 - **PostgreSQL** lưu nghiệp vụ trong `public` và nhật ký chỉ ghi thêm trong `audit`.
 - **Redis tùy chọn**, chỉ dùng cho giới hạn tần suất xác thực khi chạy nhiều instance.
 - **Giao diện web tĩnh** (`frontend/`) dùng HTML, JavaScript và CSS, không cần bước build. Khi `window.BUSBOOKING_API` trong `frontend/config.js` để trống, trình duyệt gọi `/api` cùng origin. Nginx chuyển tiếp yêu cầu khi chạy Docker Compose. Trên Render, quy tắc rewrite chuyển `/api/*` tới backend.
 
-Bộ sơ đồ nguồn (Mermaid/PlantUML) nằm ở [`phase-2/diagrams/`](phase-2/diagrams/).
+Bộ sơ đồ nguồn (Mermaid/PlantUML) nằm ở [`diagrams/`](diagrams/).
 
 ```mermaid
 flowchart LR
@@ -31,22 +33,46 @@ flowchart LR
 
 Mũi tên giữa các module là **phụ thuộc mã nguồn được phép**, không phải mọi lời gọi lúc chạy.
 
-## 3.2. Các module
+## 3.2. Kiến trúc logic (Logical Architecture)
 
-Mỗi package con trực tiếp của `com.example.busbooking` là một module. Module chỉ công bố các package dưới `api/` (named interface). Mọi thứ trong `internal/` là riêng tư, module khác không được import.
+### 3.2.1. Thành phần logic (Logical Components)
+
+Một thành phần logic tập hợp các trách nhiệm phục vụ cùng một mục đích nghiệp vụ. BusBooking có chín nhóm trách nhiệm được triển khai trong tám module. Chẳng hạn, `core` đảm nhiệm cả quản lý tồn ghế, lập lịch chuyến và xử lý vé. `platform` cung cấp tiện ích kỹ thuật dùng chung.
+
+Khi tìm chuyến, `discovery` hiển thị số ghế còn lại để hành khách lựa chọn. Khi đặt vé, `core` kiểm tra lại tồn ghế trong giao dịch trước khi cấp chỗ. Cách phân công này giữ quyền quyết định số ghế ở một nơi theo [ASR-01](02-architecture-drivers.md#asr-01--tính-đúng-đắn-của-giao-dịch).
+
+### 3.2.2. Trách nhiệm và hợp đồng của module (Responsibilities)
+
+Mỗi package con trực tiếp của `com.example.busbooking` là một module. Các module gọi nhau qua hợp đồng công bố dưới `api/` (named interface). Mã trong `internal/` chỉ dùng bên trong module sở hữu. [ADR-001](adr/ADR-001-adopt-modular-monolith.md#quyết-định-decision) giải thích lựa chọn này.
 
 | Module | Trách nhiệm | Hợp đồng công bố |
 |---|---|---|
-| `core` | Chuyến xe, lịch xe, tồn ghế (bộ đếm `trips.available_seats`), giữ chỗ, xác nhận, hủy, hoàn tiền, idempotency; job hết hạn giữ chỗ và vòng đời chuyến | `core::read` (`TripReadQueries`, `TripSnapshot`, `TripStatus`); `core::commands` (`TripCommands`, `SaveTripCommand`, `AssignedVehicle`, `TripCancellation`); `core::coordination` (`TripUsageQueries`), `core::reporting` (`BookingStatistics`) |
-| `catalogue` | Địa điểm, tuyến, nhà xe, phương tiện; luật "đang được dùng thì không được sửa"; bản sao danh mục trong bộ nhớ | `catalogue::read` (`CatalogueQueries`, `CatalogueStatistics`, `RouteSummary`, `VehicleSummary`); `catalogue::coordination` (`TripResources`, SPI `CatalogueUsageGuard`) |
-| `discovery` | Tìm chuyến công khai và xem chi tiết chuyến, ghép dữ liệu Core và Catalogue | `discovery::api` (`TripViews`, `TripView`) |
-| `identity` | Tài khoản, đăng nhập, JWT và refresh token, TOTP cho ADMIN, OTP xác minh email và đặt lại mật khẩu, giới hạn tần suất, cấu hình Spring Security | `identity::api` (`IdentityQueries`) |
-| `notification` | Hàng đợi email bền vững `notification_jobs`, worker gửi, mẫu email SMTP | `notification::api` (`NotificationCommands`, `NotificationRequest`, `NotificationKind`) |
-| `audit` | Ghi trực tiếp sự kiện cùng giao dịch nghiệp vụ hoặc ghi riêng qua `recordOutcome`; tra cứu nhật ký và dọn sự kiện quá 90 ngày | `audit::api` (`AuditRecorder`, `AuditEvent`, `AuditOutcome`) |
-| `workflows` | Use case cần nhiều module: tạo, sửa, hủy, liệt kê chuyến và tổng hợp số liệu Dashboard cho ADMIN; cung cấp dữ kiện sử dụng cho Catalogue | không công bố gì; không module nào được phụ thuộc vào nó |
-| `platform` | Kernel kỹ thuật trung lập: `ApiException`/`ApiError` và xử lý lỗi HTTP, `Actor`, `PageQuery`, `TravelTime`, `PayloadCipher`, filter request ID, OpenAPI, `Clock`, bật scheduling | `platform::api` |
+| `core` | Quản lý chuyến, lịch xe, số ghế, vòng đời vé và hoàn tiền. Kiểm tra yêu cầu gửi lại và thu hồi chỗ hết hạn. | `core::read` (`TripReadQueries`, `TripSnapshot`, `TripStatus`). `core::commands` (`TripCommands`, `SaveTripCommand`, `AssignedVehicle`, `TripCancellation`). `core::coordination` (`TripUsageQueries`), `core::reporting` (`BookingStatistics`) |
+| `catalogue` | Quản lý địa điểm, tuyến, nhà xe, phương tiện và bản sao danh mục. Kiểm tra dữ liệu đang được sử dụng trước khi cho phép sửa. | `catalogue::read` (`CatalogueQueries`, `CatalogueStatistics`, `RouteSummary`, `VehicleSummary`). `catalogue::coordination` (`TripResources`, SPI `CatalogueUsageGuard`) |
+| `discovery` | Ghép lịch chuyến và số ghế từ `core` với thông tin từ `catalogue` để phục vụ tra cứu công khai. | `discovery::api` (`TripViews`, `TripView`) |
+| `identity` | Quản lý tài khoản, phiên, JWT, OTP, TOTP, giới hạn tần suất và quyền truy cập HTTP. | `identity::api` (`IdentityQueries`) |
+| `notification` | Lưu yêu cầu gửi thư trong `notification_jobs`, tạo nội dung, gửi qua SMTP và xử lý các lần thử lại. | `notification::api` (`NotificationCommands`, `NotificationRequest`, `NotificationKind`) |
+| `audit` | Ghi sự kiện trong giao dịch nghiệp vụ hoặc qua `recordOutcome`, hỗ trợ tra cứu và dọn nhật ký sau thời hạn lưu. | `audit::api` (`AuditRecorder`, `AuditEvent`, `AuditOutcome`) |
+| `workflows` | Điều phối tạo, sửa, hủy và liệt kê chuyến, tổng hợp số liệu cho `ADMIN` và cung cấp thông tin sử dụng danh mục. | Không công bố API cho module khác |
+| `platform` | Cung cấp xử lý lỗi HTTP, `Actor`, phân trang, thời gian, mã hóa, mã yêu cầu, OpenAPI và cấu hình lập lịch. | `platform::api` |
 
-### Phụ thuộc được phép
+### 3.2.3. Ánh xạ yêu cầu (Requirements Mapping)
+
+Bảng dưới nối [26 yêu cầu chức năng](01-overview-and-requirements.md#15-yêu-cầu-chức-năng-functional-requirements) với thành phần logic và module thực hiện. Một yêu cầu có thể cần nhiều thành phần. Ví dụ, FR-23 liên quan đến lịch chuyến, vé và thông báo.
+
+| Thành phần logic | Chức năng | Trách nhiệm và giới hạn | Module |
+|---|---|---|---|
+| Tài khoản và kiểm soát truy cập | FR-01–10 | Quản lý danh tính, xác minh, phiên và quyền quản trị. Thành phần quản lý vé kiểm tra quyền sở hữu từng vé. | `identity` |
+| Danh mục và tra cứu địa điểm | FR-11, FR-19–22 | Quản lý nhà xe, địa điểm, tuyến và xe. Kiểm tra ảnh hưởng đến chuyến trước khi cho phép sửa dữ liệu đang dùng. | `catalogue`, `workflows` phối hợp kiểm tra |
+| Tìm và xem chuyến | FR-12–13 | Ghép thông tin lịch, số ghế và danh mục để hiển thị. Việc xem chuyến không tạo giữ chỗ. | `discovery` |
+| Tồn ghế và vòng đời vé | FR-14–18 | Kiểm tra hạn mức, xử lý yêu cầu gửi lại, giữ đủ ghế, xác nhận, hủy và thu hồi chỗ hết hạn. | `core` |
+| Lập lịch và điều hành chuyến | FR-23 | Kiểm tra tuyến, xe, lịch và sức chứa. Khi hủy chuyến, xác định cách xử lý từng vé. | `core` quản lý lịch và vé, `workflows` điều phối |
+| Quản trị vé và hoàn tiền | FR-16–18, FR-24 | Tra cứu vé toàn hệ thống, áp dụng cùng quy tắc vòng đời vé và ghi nhận khoản đã hoàn bên ngoài. | `core` |
+| Thông báo | FR-01–03, FR-06, FR-23 | Gửi email, thử lại khi gặp lỗi và loại bỏ thư chứa mã đã hết hiệu lực. | `notification` |
+| Kiểm toán | FR-25, BR-15 | Ghi sự kiện từ các nghiệp vụ, cung cấp bộ lọc tra cứu và quản lý thời hạn lưu. | `audit` |
+| Tổng quan quản trị | FR-26 | Tổng hợp số liệu danh mục, chuyến và vé từ các thành phần sở hữu dữ liệu. | `workflows` |
+
+### 3.2.4. Quan hệ phụ thuộc (Component Dependencies)
 
 Mỗi `package-info.java` khai báo `@ApplicationModule(allowedDependencies = …)` như một danh sách đóng.
 
@@ -61,19 +87,19 @@ Mỗi `package-info.java` khai báo `@ApplicationModule(allowedDependencies = �
 | `workflows` | `core::{commands, read, reporting, coordination}`, `catalogue::{read, coordination}`, `discovery::api`, `identity::api`, `notification::api`, `audit::api`, `platform::api` |
 | `platform` | không gì cả |
 
-Đồ thị phụ thuộc không có vòng. Có một chỗ phụ thuộc theo chiều ngược về mặt nghiệp vụ: Catalogue cần biết xe hay tuyến còn chuyến hay không. Chiều này đi qua SPI `CatalogueUsageGuard` do Catalogue định nghĩa và Workflows hiện thực ([ADR-003](phase-2/adr/ADR-003-catalogue-usage-guard.md)).
+Đồ thị phụ thuộc không có vòng. Có một chỗ phụ thuộc theo chiều ngược về mặt nghiệp vụ: Catalogue cần biết xe hay tuyến còn chuyến hay không. Chiều này đi qua SPI `CatalogueUsageGuard` do Catalogue định nghĩa và Workflows hiện thực ([ADR-003](adr/ADR-003-enforce-catalogue-usage-rules.md)).
 
 ## 3.3. Sở hữu dữ liệu
 
 | Bảng | Module sở hữu | Ghi chú |
 |---|---|---|
-| `trips`, `bookings`, `booking_idempotency` | core | `trips.seat_capacity` là sức chứa của chuyến, chốt khi gán xe ([ADR-004](phase-2/adr/ADR-004-trip-seat-capacity.md)) |
+| `trips`, `bookings`, `booking_idempotency` | core | `trips.seat_capacity` là sức chứa của chuyến, chốt khi gán xe ([ADR-004](adr/ADR-004-store-trip-seat-capacity.md)) |
 | `locations`, `routes`, `vehicles`, `bus_operators` | catalogue | Khóa ngoại từ `trips` vẫn giữ trong DB |
 | `users`, `roles`, `email_verifications`, `password_resets`, `refresh_tokens` | identity | |
 | `notification_jobs` | notification | Người nhận và dữ liệu được mã hóa AES-GCM |
 | `audit.audit_log` | `audit` | Ghi sự kiện, tra cứu qua API quản trị và dọn lịch sử quá 90 ngày |
 
-SQL của một module chỉ được nêu tên bảng của chính module đó. Dữ liệu của module khác được lấy qua hợp đồng và tham chiếu bằng ID. Luồng tìm chuyến ghép dữ liệu theo lô, không JOIN chéo module ([ADR-002](phase-2/adr/ADR-002-discovery-read-composition.md)).
+SQL của một module chỉ được nêu tên bảng của chính module đó. Dữ liệu của module khác được lấy qua hợp đồng và tham chiếu bằng ID. Luồng tìm chuyến ghép dữ liệu theo lô, không JOIN chéo module ([ADR-002](adr/ADR-002-compose-trip-read-models.md)).
 
 ## 3.4. Bên trong một module
 
@@ -114,7 +140,7 @@ sequenceDiagram
     Client->>SEC: POST /api/bookings, Bearer token, Idempotency-Key tùy chọn
     SEC->>API: Tài khoản còn hoạt động và có quyền
     API->>H: hold(...)
-    H->>H: BookingAdmission: giới hạn số yêu cầu đang xử lý theo chuyến và tổng, vượt thì 503
+    H->>H: BookingAdmission kiểm tra suất theo chuyến và toàn instance, trả 503 nếu hết chỗ chờ hoặc quá hạn
     H->>BS: create(...) mở transaction
     BS->>DB: Giữ hoặc đọc Idempotency-Key của tài khoản
     alt Key đã có booking, cùng nội dung
@@ -127,10 +153,11 @@ sequenceDiagram
     API-->>Client: 201 Created
     Client->>API: POST /api/bookings/{bookingId}/confirm trước hạn
     API->>BS: confirm: khóa chuyến rồi booking, kiểm tra còn hạn và chuyến chưa khởi hành
-    BS-->>Client: 200 OK, CONFIRMED
+    BS-->>API: CONFIRMED, số ghế trống giữ nguyên
+    API-->>Client: 200 OK, CONFIRMED
 ```
 
-- [Giữ ghế](phase-2/adr/ADR-012-booking-lifecycle.md) dùng một câu `UPDATE … RETURNING` có điều kiện, nên PostgreSQL là nơi duy nhất quyết định số ghế bán được.
+- [Giữ ghế](adr/ADR-012-implement-booking-lifecycle.md) dùng một câu `UPDATE … RETURNING` có điều kiện, nên PostgreSQL là nơi duy nhất quyết định số ghế bán được.
   - Service kiểm tra lại giờ đi sau khi câu lệnh lấy được khóa.
   - Khi không giữ được ghế, service đọc dòng chuyến dưới khóa để phân biệt chuyến không tồn tại, không còn bán hay hết ghế.
 - `BookingAdmission` kiểm soát số yêu cầu trước transaction. Mỗi JVM mặc định cho phép 8 yêu cầu giữ ghế đang xử lý, tối đa 4 trên một chuyến. Tối đa 128 yêu cầu có thể chờ. Bước chờ theo chuyến và bước chờ suất chung cùng dùng một hạn 500 ms, chưa chiếm kết nối DB của giao dịch đặt vé. Khi hàng đợi đầy hoặc quá hạn, API trả `503` kèm `Retry-After`. Xem [cách phân loại và đo tải](../load-tests/README.md#3-so-một-và-hai-backend-khi-tranh-ghế).
@@ -139,12 +166,18 @@ sequenceDiagram
   - Xác nhận một hold đã quá hạn bị từ chối (`HOLD_EXPIRED`) kể cả khi job chưa chạy.
   - Key idempotency quá 24 giờ được dọn mỗi 60 s.
 
+#### Hai nhóm cùng đặt ghế cuối
+
+Trong [BF-02](01-overview-and-requirements.md#bf-02---tìm-kiếm-chuyến-xe), cả hai nhóm đều thấy 3 ghế trống. Mỗi nhóm yêu cầu 2 ghế trong [BF-03](01-overview-and-requirements.md#bf-03---tạo-và-xác-nhận-booking). Sau khi một nhóm giữ thành công, chỉ còn 1 ghế. Nếu chưa có lượt trả ghế, `core` từ chối toàn bộ yêu cầu của nhóm còn lại.
+
+Tạo vé và trừ ghế phải cùng thành công. Nếu nhóm đã giữ chỗ bị mất phản hồi, gửi lại cùng khóa và nội dung theo BR-16 sẽ trả về vé gốc. Nếu sau này tách hai thao tác ghi sang hai dịch vụ, thiết kế mới vẫn phải bảo đảm điều kiện này.
+
 ### Tìm và xem chuyến: `GET /api/trips`, `GET /api/trips/{tripId}`
 
 `TripDiscovery` lấy một trang chuyến từ Core (chỉ chuyến `SCHEDULED`, chưa khởi hành, còn ghế, sắp theo giờ đi), rồi bổ sung tên tuyến, địa điểm, loại xe và nhà xe từ Catalogue theo lô.
 
-- Catalogue phục vụ phần thông tin hiển thị này từ một bản sao trong bộ nhớ, làm mới mỗi 30 s và bỏ ngay sau khi có thay đổi danh mục được commit ([ADR-008](phase-2/adr/ADR-008-catalogue-snapshot.md)).
-- Ghế trống, giá và trạng thái luôn đọc từ DB. [ADR-002](phase-2/adr/ADR-002-discovery-read-composition.md#quyết-định) mô tả trường hợp cần đếm thêm tổng số chuyến để trả header phân trang.
+- Mỗi instance giữ bản sao danh mục riêng. Khi TTL hết hạn (mặc định 30 giây), truy vấn tiếp theo kích hoạt nạp lại. Sau khi ghi danh mục và commit, chỉ instance thực hiện ghi đánh dấu bản sao của mình là cũ. Trong lúc nạp lại, các truy vấn khác có thể dùng bản trước đó. Xem [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md).
+- Ghế trống, giá và trạng thái luôn đọc từ DB. [ADR-002](adr/ADR-002-compose-trip-read-models.md#quyết-định-decision) mô tả trường hợp cần đếm thêm tổng số chuyến để trả header phân trang.
 
 ### Đăng ký, xác minh email, quên mật khẩu
 
@@ -159,7 +192,7 @@ sequenceDiagram
 
 ### Đăng nhập: `POST /api/auth/login`
 
-Đăng nhập chia hai giai đoạn để không giữ connection trong lúc BCrypt chạy ([ADR-009](phase-2/adr/ADR-009-two-phase-login.md)):
+Đăng nhập chia hai giai đoạn để không giữ connection trong lúc BCrypt chạy ([ADR-009](adr/ADR-009-use-two-phase-authentication.md)):
 
 1. **Không transaction:** đọc tài khoản và so mật khẩu.
 2. **Một transaction ngắn:**
@@ -182,14 +215,15 @@ stateDiagram-v2
 
 Job vòng đời (mặc định 30 s, `booking.lifecycle.interval-ms`) chuyển trạng thái bằng một câu `UPDATE` so với giờ Việt Nam hiện tại.
 
-Khi ADMIN hủy chuyến, `TripScheduling.cancel` (workflows) làm mọi việc trong **một transaction**:
-- booking `HELD` → `CANCELLED`;
-- booking `CONFIRMED` → `REFUND_PENDING`;
-- trả ghế cho chuyến;
-- ghi sự kiện audit `trip.cancelled`;
-- enqueue một email `TRIP_CANCELLED` cho mỗi booking cần hoàn tiền, với email người nhận lấy qua `IdentityQueries`.
+#### Hủy chuyến khi dịch vụ email gián đoạn
 
-Email chỉ được gửi sau commit. Sau khi hoàn tiền ngoài hệ thống, ADMIN gọi `POST /api/admin/bookings/{id}/refund` để chuyển booking sang `REFUNDED`.
+Trong [BF-05](01-overview-and-requirements.md#bf-05---quản-trị-chuyến-xe), khi `ADMIN` hủy chuyến, [`TripScheduling.cancel`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java) của `workflows` điều phối các bước sau trong **một giao dịch**.
+
+1. `core` hủy chuyến, chuyển vé `HELD` sang `CANCELLED`, vé `CONFIRMED` sang `REFUND_PENDING` và trả ghế.
+2. `audit` ghi sự kiện `trip.cancelled`. Nếu có vé chờ hoàn tiền, `workflows` lấy thông tin tuyến từ `catalogue` và email chủ vé qua `IdentityQueries`.
+3. `notification` lưu yêu cầu gửi thư `TRIP_CANCELLED` cho từng vé đủ thông tin. Nếu thiếu tuyến hoặc email, hệ thống ghi sự kiện `trip.cancellation_notice` để xử lý thủ công. Vé vẫn ở trạng thái `REFUND_PENDING`.
+
+Sau khi giao dịch hoàn tất, [worker gửi email](adr/ADR-005-use-transactional-email-outbox.md) có thể thử lại khi SMTP phục hồi. Sự cố SMTP không làm mất kết quả hủy chuyến. Chỉ sau khi hoàn tiền bên ngoài, `ADMIN` mới gọi `POST /api/admin/bookings/{id}/refund` để chuyển vé sang `REFUNDED`.
 
 ```mermaid
 stateDiagram-v2
@@ -207,7 +241,8 @@ stateDiagram-v2
 | Use case | Transaction do ai mở | Thứ tự khóa | Ghi kèm trong cùng transaction |
 |---|---|---|---|
 | Giữ chỗ | `BookingService.create` (admission ở `BookingHolds`, bên ngoài) | chuyến (`UPDATE … RETURNING`) | booking, Idempotency-Key |
-| Xác nhận, hủy booking | `BookingService.confirm` / `cancel` | chuyến → booking | trả ghế; audit khi ADMIN hủy |
+| Xác nhận vé | `BookingService.confirm` | chuyến → booking | `HELD` → `CONFIRMED`, xóa hạn giữ và giữ nguyên số ghế trống |
+| Hủy vé | `BookingService.cancel` | chuyến → booking | chuyển vé sang `CANCELLED`, trả ghế đúng một lần và ghi audit nếu ADMIN hủy |
 | Hết hạn giữ chỗ | `BookingService.expireHolds` (job) | chuyến (`SKIP LOCKED`) → booking | trả ghế |
 | Đánh dấu hoàn tiền | `BookingService.markRefunded` | booking | audit `booking.refunded` |
 | Tạo chuyến | `TripScheduling.create` (workflows); Core dùng `MANDATORY` | tuyến → xe → chuyến | audit |
@@ -217,7 +252,7 @@ stateDiagram-v2
 | Đăng ký, gửi lại OTP, quên mật khẩu | service của Identity | tài khoản | challenge + job email (thay thế job cũ) |
 | Xác minh email, đặt lại mật khẩu | adapter / service của Identity | tài khoản → challenge | lần sai vẫn được commit; đặt lại: hash mới, `token_version + 1`, audit |
 | Đăng nhập, đổi mật khẩu | giai đoạn 2 của `AuthService.login` / `UserService.changePassword` | tài khoản (`FOR NO KEY UPDATE`) | refresh token hoặc hash mới, audit |
-| Làm mới phiên | `AuthService.refresh` | tài khoản (`lockOwner`) | xoay vòng token; dùng lại token cũ thì thu hồi mọi phiên và ghi audit |
+| Làm mới phiên | `AuthService.refresh` | tài khoản (`lockOwner`) | Xoay token. Chỉ khi dùng lại token đã xoay, còn hạn và khớp phiên bản của tài khoản hợp lệ, hệ thống mới thu hồi mọi phiên và ghi audit cho việc dùng lại. |
 
 Quy tắc chung:
 
@@ -230,18 +265,18 @@ Quy tắc chung:
 
 ### Xác thực và phân quyền
 
-- **Truy cập và vai trò.** `GUEST` dùng các API công khai trước khi đăng nhập. Hai vai trò tài khoản là `USER` và `ADMIN`. Tài khoản `ADMIN` được cấp ngoài hệ thống bằng SQL; không có API đổi vai trò ([ADR-007](phase-2/adr/ADR-007-super-admin-demotion.md)).
+- **Truy cập và vai trò.** `GUEST` dùng các API công khai trước khi đăng nhập. Hai vai trò tài khoản là `USER` và `ADMIN`. Tài khoản `ADMIN` được cấp ngoài hệ thống bằng SQL; không có API đổi vai trò ([ADR-007](adr/ADR-007-manage-admin-privileges-externally.md)).
 - **Quy tắc truy cập:** `SecurityConfig` khai báo quy tắc theo method và path. Quyền sở hữu booking được kiểm tra trong `BookingService`.
 - **Access token:** JWT HS256, 15 phút, mang claim `ver`. `CurrentUserLoader` từ chối token khi `ver` khác `users.token_version`. Đăng xuất, đổi mật khẩu và đặt lại mật khẩu tăng `token_version`, nên mọi token cũ bị thu hồi ngay.
-- **Refresh token:** chuỗi ngẫu nhiên 7 ngày, lưu dạng SHA-256 trong `refresh_tokens`, gửi qua cookie HttpOnly. Mỗi lần làm mới, token được xoay vòng. Xem [ADR-011](phase-2/adr/ADR-011-browser-sessions.md) về hạn phiên, CSRF và điều kiện thu hồi mọi phiên khi dùng lại token cũ.
+- **Refresh token** nằm trong cookie HttpOnly. DB lưu mã băm SHA-256 trong `refresh_tokens`. Các lần xoay token giữ nguyên hạn phiên tính từ lần đăng nhập, mặc định 7 ngày. [ADR-011](adr/ADR-011-secure-browser-sessions.md) mô tả điều kiện thu hồi phiên và cách dùng CSRF.
 - **TOTP (RFC 6238) cho ADMIN:** API quản trị yêu cầu 2FA đã xác nhận. Bước thiết lập (`/2fa/setup`) chỉ lưu secret chờ xác nhận; bước xác nhận (`/2fa/enable`) mới thu hồi phiên cũ khi kích hoạt hoặc thay thiết bị. Khôi phục qua script vận hành có audit. Secret mã hóa AES-GCM, mỗi bước 30 giây chỉ dùng được một lần.
 - **Mật khẩu và OTP:** `BCryptPasswordHasher` băm SHA-256 trước BCrypt (`$sha256-bcrypt$`). `HmacVerificationCodeProvider` lưu OTP dưới dạng HMAC digest.
 - **Giới hạn tần suất:**
   - `AuthRateLimitFilter` đếm riêng theo từng cặp IP và endpoint cho `register`, `login`, `refresh`, `verify-email`, `resend-verification`, `forgot-password` và `reset-password`. Ba endpoint `verify-email`, `reset-password` và `refresh` cùng dùng cấu hình `verifyLimit`, mặc định mỗi endpoint cho phép 20 yêu cầu trong 60 giây từ một IP.
-  - `AuthController` và `UserController` giới hạn thêm theo tài khoản cho đăng nhập, đổi mật khẩu và thiết lập hoặc xác nhận 2FA.
+  - Giới hạn theo tài khoản mặc định là 5 lần trong 60 giây. Đăng nhập và đổi mật khẩu có bộ đếm riêng. Thiết lập và xác nhận 2FA dùng chung một bộ đếm cho mỗi tài khoản.
   - Bộ đếm nằm trong bộ nhớ (`local`, mặc định) hoặc Redis (`AUTH_RATE_LIMIT_BACKEND=redis`, dùng chung giữa các instance). Redis lỗi thì trả `503`.
   - Compose chỉ tin `X-Forwarded-For` từ IP của Nginx.
-- **Nhật ký kiểm toán:** module `audit` ghi đăng nhập, đăng xuất, làm mới phiên, đổi và đặt lại mật khẩu, thay đổi 2FA, thao tác quản trị chuyến, hủy booking của ADMIN, hoàn tiền và sửa tuyến, xe, nhà xe ([ADR-006](phase-2/adr/ADR-006-audit-schema.md)). Logger `security.audit` chỉ còn là log vận hành phụ.
+- **Nhật ký kiểm toán:** module `audit` ghi đăng nhập, đăng xuất, làm mới phiên, đổi và đặt lại mật khẩu, thay đổi 2FA, thao tác quản trị chuyến, hủy booking của ADMIN, hoàn tiền và sửa tuyến, xe, nhà xe ([ADR-006](adr/ADR-006-isolate-audit-schema.md)). Logger `security.audit` chỉ còn là log vận hành phụ.
 
 ### Xử lý lỗi
 
@@ -259,7 +294,7 @@ flowchart TD
     F -->|Không| J["ApiException → lỗi 4xx/409/503 tương ứng"] --> K
 ```
 
-## 3.8. Dữ liệu và triển khai
+## 3.8. Kiến trúc triển khai
 
 ### Database
 
@@ -273,7 +308,7 @@ flowchart TD
   - Bean `Clock` chạy theo UTC; `platform.api.TravelTime` quy đổi sang `Asia/Ho_Chi_Minh` cho mọi so sánh nghiệp vụ.
   - Mỗi connection Hikari đặt múi giờ Việt Nam và `lock_timeout`.
 
-Thiết kế bảng, ràng buộc và index: [`02-database-design.md`](02-database-design.md).
+Thiết kế bảng, ràng buộc và index: [`04-database-design.md`](04-database-design.md).
 
 ### Môi trường chạy
 
@@ -305,7 +340,7 @@ flowchart LR
 - **Triển khai cloud (`render.yaml`):** backend Docker và frontend tĩnh, không có bước build frontend. `frontend/config.js` để trống URL API; Render rewrite `/api/*` tới backend để trình duyệt gọi API cùng origin. PostgreSQL chạy ở dịch vụ bên ngoài.
 - **Job nền** (hết hạn giữ chỗ, vòng đời chuyến, dọn key, gửi email) chạy trên mọi instance, không bầu leader. Tính an toàn dựa vào khóa dòng, `SKIP LOCKED` và lease.
 
-## 3.9. Kiểm tra kiến trúc tự động
+## 3.9. Kiểm soát kiến trúc (Architecture Governance)
 
 Các test sau chạy trong `mvn verify` của CI:
 
@@ -313,10 +348,12 @@ Các test sau chạy trong `mvn verify` của CI:
 |---|---|
 | `ModularityTests` | Có đúng 8 module; `ApplicationModules.verify()`: không vòng, không truy cập `internal` của module khác, đúng danh sách phụ thuộc |
 | `ArchitectureRulesTest` | Kiểm tra hợp đồng API, package gốc, phụ thuộc của Platform, ranh giới transaction và phân tách scheduler. Đối chiếu `@Table` và tham chiếu SQL tĩnh với module sở hữu bảng. |
-| `FlywaySchemaIntegrationTest` | Đối chiếu danh sách bảng với schema thật sau khi chạy cả hai nhóm migration. |
+| `FlywaySchemaIntegrationTest` | Kiểm tra [một lịch sử Flyway V1–V5](adr/ADR-010-use-module-owned-migrations.md) và đối chiếu danh sách bảng trên hai schema `public` và `audit` với module sở hữu. |
 | `GateRejectsViolationsTest` | Fixture cố tình vi phạm phải bị bắt: import `internal` chéo module, dùng hợp đồng ghi khi chỉ được đọc, vòng phụ thuộc, code ở package gốc, `REQUIRES_NEW`, SQL đọc bảng module khác |
 | `@ApplicationModuleTest` | Khởi động độc lập từng module trong cả 8 module và giả lập các hợp đồng bên ngoài khi cần. |
 | `ApiSurfaceTest` | Danh sách method + path của API khớp `src/test/resources/api-surface.txt` |
 | `ErrorContractTest` | Status, mã lỗi, thông điệp, chi tiết và header của mọi exception API không đổi |
 
 Sau khi đóng gói, CI chạy `load-tests/scripts/bbtest/architecture.py` trên JAR thực tế. Bộ kiểm tải dùng cùng phép kiểm tra. Khi thay đổi hợp đồng công khai, cập nhật `ALLOWED_PACKAGES` cùng với các khai báo `package-info.java`. Bộ quét SQL tĩnh không đảm bảo phát hiện mọi câu truy vấn dựng động.
+
+**Đọc tiếp** · [Mục lục](README.md) · [04 · Thiết kế cơ sở dữ liệu](04-database-design.md)

@@ -40,7 +40,7 @@ class OpenApiConsoleContractTest {
         Files.writeString(Path.of("target/openapi.actual.json"), generated.toPrettyString());
         assertThat(generated).withFailMessage(
                 "OpenAPI drift: compare docs-improvement/openapi.json with target/openapi.actual.json "
-                        + "and refresh the published spec (docs-improvement/06-running-guide.md, section 6.6).")
+                        + "and refresh the published spec (docs-improvement/07-deployment-and-operations.md, section 7.6).")
                 .isEqualTo(published);
     }
 
@@ -84,6 +84,59 @@ class OpenApiConsoleContractTest {
     }
 
     @Test
+    void cookieSessionRequiresBothCsrfCredentialsAndLogoutAlsoAcceptsBearerAlone() throws Exception {
+        var api = generatedSpec();
+        var schemes = api.at("/components/securitySchemes");
+        for (var cookie : Set.of("refreshCookie", "csrfCookie")) {
+            assertThat(schemes.path(cookie).path("type").asString()).isEqualTo("apiKey");
+            assertThat(schemes.path(cookie).path("in").asString()).isEqualTo("cookie");
+        }
+        assertThat(schemes.at("/refreshCookie/name").asString()).isEqualTo("busbooking-refresh");
+        assertThat(schemes.at("/csrfCookie/name").asString()).isEqualTo("busbooking-csrf");
+        assertThat(schemes.at("/csrfHeader/in").asString()).isEqualTo("header");
+        assertThat(schemes.at("/csrfHeader/name").asString()).isEqualTo("X-XSRF-TOKEN");
+
+        var cookieSession = json.readTree("""
+                {"refreshCookie": [], "csrfCookie": [], "csrfHeader": []}
+                """);
+        var bearer = json.readTree("""
+                {"bearerAuth": []}
+                """);
+        var paths = api.get("paths");
+        assertThat(paths.get("/api/auth/refresh").at("/post/security").values())
+                .containsExactly(cookieSession);
+        assertThat(paths.get("/api/auth/logout").at("/post/security").values())
+                .containsExactlyInAnyOrder(bearer, cookieSession);
+    }
+
+    @Test
+    void rateLimitResponsesMatchIpAndAccountLimits() throws Exception {
+        var paths = generatedSpec().get("paths");
+        var limited = Set.of("register", "login", "refresh", "verify-email", "resend-verification",
+                "forgot-password", "reset-password", "2fa/setup", "2fa/enable");
+        for (var endpoint : limited) {
+            assertRateLimitResponses(paths.get("/api/auth/" + endpoint).get("post"), true);
+        }
+        assertRateLimitResponses(paths.get("/api/users/me/password").get("put"), true);
+        assertRateLimitResponses(paths.get("/api/auth/logout").get("post"), false);
+        for (var endpoint : Set.of("me", "csrf", "2fa")) {
+            assertRateLimitResponses(paths.get("/api/auth/" + endpoint).get("get"), false);
+        }
+    }
+
+    private void assertRateLimitResponses(JsonNode operation, boolean limited) {
+        for (String status : Set.of("429", "503")) {
+            var response = operation.path("responses").path(status);
+            assertThat(response.isMissingNode()).as("%s HTTP %s", operation.get("operationId"), status)
+                    .isEqualTo(!limited);
+            if (limited) {
+                assertThat(response.at("/headers/Retry-After/schema/type").asString()).isEqualTo("integer");
+                assertThat(response.path("content").toString()).contains("#/components/schemas/ErrorResponse");
+            }
+        }
+    }
+
+    @Test
     void documentsTheTwoRoleConsoleAndAccurateSuccessAndPaginationContracts() throws Exception {
         var api = generatedSpec();
         assertThat(api.toString()).doesNotContain("SUPER_ADMIN");
@@ -94,6 +147,8 @@ class OpenApiConsoleContractTest {
         assertThat(paths.get("/api/auth/2fa/setup").get("post").get("requestBody").get("required").asBoolean())
                 .isTrue();
         int operations=0;
+        assertThat(paths.get("/api/bookings").at("/post/responses/503/headers/Retry-After/schema/type").asString())
+                .isEqualTo("integer");
         for (var path:paths) for (var method:Set.of("get","post","put","delete","patch")) if(path.has(method)) operations++;
         assertThat(operations).isEqualTo(44);
         for (String resource:Set.of("locations","operators","routes","vehicles")) {

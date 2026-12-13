@@ -40,7 +40,6 @@ import org.springframework.web.bind.annotation.*;
 @ApiResponses({
         @ApiResponse(responseCode = "400", description = "Invalid request or verification code", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
         @ApiResponse(responseCode = "401", description = "Authentication failed", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "429", description = "Request limit or resend cooldown", content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
         @ApiResponse(responseCode = "500", description = "Internal error", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 })
 public class AuthController {
@@ -66,8 +65,9 @@ public class AuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    @ApiResponse(responseCode = "503", description = "Verification request temporarily unavailable", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    @Operation(summary = "Register a USER and request an email verification code")
+    @RateLimitedResponses
+    @Operation(summary = "Register a USER and request an email verification code",
+            description = "With synchronous mail delivery, SMTP failure can also return 503 EMAIL_DELIVERY_UNAVAILABLE.")
     public ResponseEntity<MessageResponse> register(@Valid @RequestBody RegisterRequest request) {
         auth.register(mapper.command(request));
         return ResponseEntity.accepted().cacheControl(CacheControl.noStore())
@@ -75,6 +75,7 @@ public class AuthController {
     }
 
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @RateLimitedResponses
     @ApiResponse(responseCode = "200", description = "Access JWT and account details",
             headers = @Header(name = HttpHeaders.SET_COOKIE, description = "HttpOnly refresh cookie",
                     schema = @Schema(type = "string")),
@@ -95,13 +96,15 @@ public class AuthController {
     }
 
     @PostMapping("/refresh")
+    @RateLimitedResponses
+    @SecurityRequirement(name = "refreshCookie")
     @ApiResponse(responseCode = "200", description = "New access JWT and account details",
             headers = @Header(name = HttpHeaders.SET_COOKIE, description = "Rotated HttpOnly refresh cookie",
                     schema = @Schema(type = "string")),
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = LoginResponse.class)))
     @ApiResponse(responseCode = "403", description = "Missing or invalid CSRF token", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @Operation(summary = "Refresh the access JWT and rotate the HttpOnly session cookie",
-            description = "Send the session cookie and the X-XSRF-TOKEN header from GET /api/auth/csrf. "
+            description = "Send the refresh cookie, the CSRF cookie and the X-XSRF-TOKEN header from GET /api/auth/csrf. "
                     + "Rotation preserves the existing session deadline. refreshExpiresIn is the remaining time in seconds.")
     public ResponseEntity<LoginResponse> refresh(HttpServletRequest request, HttpServletResponse response) {
         try {
@@ -119,6 +122,7 @@ public class AuthController {
     }
 
     @PostMapping("/verify-email")
+    @RateLimitedResponses
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Verify a six-digit email code; does not issue a JWT")
     public ResponseEntity<Void> verify(@Valid @RequestBody VerifyEmailRequest request) {
@@ -128,8 +132,9 @@ public class AuthController {
 
     @PostMapping("/resend-verification")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    @ApiResponse(responseCode = "503", description = "Verification request temporarily unavailable", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    @Operation(summary = "Request another code if the account is eligible")
+    @RateLimitedResponses
+    @Operation(summary = "Request another code if the account is eligible",
+            description = "With synchronous mail delivery, SMTP failure can also return 503 EMAIL_DELIVERY_UNAVAILABLE.")
     public ResponseEntity<MessageResponse> resend(@Valid @RequestBody ResendVerificationRequest request) {
         verification.resend(request.email());
         return ResponseEntity.accepted().cacheControl(CacheControl.noStore())
@@ -138,8 +143,9 @@ public class AuthController {
 
     @PostMapping("/forgot-password")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    @ApiResponse(responseCode = "503", description = "SMTP unavailable", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    @Operation(summary = "Email a password-reset code if the account is eligible")
+    @RateLimitedResponses
+    @Operation(summary = "Email a password-reset code if the account is eligible",
+            description = "With synchronous mail delivery, SMTP failure can also return 503 EMAIL_DELIVERY_UNAVAILABLE.")
     public ResponseEntity<MessageResponse> forgotPassword(@Valid @RequestBody ResendVerificationRequest request) {
         passwordReset.request(request.email());
         return ResponseEntity.accepted().cacheControl(CacheControl.noStore())
@@ -147,6 +153,7 @@ public class AuthController {
     }
 
     @PostMapping("/reset-password")
+    @RateLimitedResponses
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Set a new password with the emailed code; every existing access token is revoked")
     public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
@@ -156,10 +163,11 @@ public class AuthController {
 
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @SecurityRequirement(name = "bearerAuth")
     @ApiResponse(responseCode = "403", description = "Missing or invalid CSRF token for cookie logout", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @Operation(summary = "Revoke the current account's sessions and clear its refresh cookie",
-            description = "Send the cookie and X-XSRF-TOKEN, or use a Bearer token without a cookie.")
+            security = {@SecurityRequirement(name = "bearerAuth"), @SecurityRequirement(name = "refreshCookie")},
+            description = "Use a Bearer JWT without a refresh cookie. When a refresh cookie is present, "
+                    + "send the CSRF cookie and X-XSRF-TOKEN from GET /api/auth/csrf, even with a Bearer JWT.")
     public ResponseEntity<Void> logout(@AuthenticationPrincipal AuthenticatedPrincipal principal, HttpServletRequest request) {
         String refreshToken = sessionCookies.refreshToken(request);
         if (refreshToken == null && principal != null) {
@@ -190,6 +198,7 @@ public class AuthController {
     }
 
     @PostMapping("/2fa/setup")
+    @RateLimitedResponses
     @SecurityRequirement(name = "bearerAuth")
     @ApiResponse(responseCode = "200", description = "Pending TOTP secret and authenticator enrollment URI",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = TotpSetupResponse.class)))
@@ -205,6 +214,7 @@ public class AuthController {
     }
 
     @PostMapping("/2fa/enable")
+    @RateLimitedResponses
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @SecurityRequirement(name = "bearerAuth")
     @Operation(summary = "Verify TOTP code and enable 2FA for an ADMIN account")

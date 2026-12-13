@@ -12,9 +12,9 @@ Chạy các lệnh từ thư mục gốc repository. Monitoring không cần thi
 
 - Actuator health: <http://127.0.0.1:8087/actuator/health>. Endpoint `metrics` và `prometheus` vẫn có trên cổng quản trị để đọc khi cần; không có collector chạy mặc định.
 - Console log: `docker compose logs --tail 100 backend`.
-- **Nhật ký kiểm toán** nằm trong `audit.audit_log` của PostgreSQL. [Tra cứu bằng SQL](../../docs-improvement/06-running-guide.md#tra-cứu-nhật-ký-kiểm-toán) để xác nhận giao dịch đã commit, kể cả thay đổi quyền `ADMIN` qua script.
+- **Nhật ký kiểm toán** nằm trong `audit.audit_log` của PostgreSQL. [Tra cứu bằng SQL](../../docs-improvement/07-deployment-and-operations.md#tra-cứu-nhật-ký-kiểm-toán) để xác nhận giao dịch đã commit, kể cả thay đổi quyền `ADMIN` qua script.
 - **Log vận hành** do logger `security.audit` của Java ghi ra console và `/var/log/busbooking/security-audit.log` trong volume `audit_logs`. Log có thể xuất hiện trước khi giao dịch rollback. Script quản trị chạy trực tiếp bằng SQL nên không ghi file này.
-- [Logback](../../src/main/resources/logback-spring.xml) xoay file hằng ngày. Mặc định giữ tối đa 90 ngày (`SECURITY_AUDIT_RETENTION_DAYS`). Các file nén có thể bị dọn sớm hơn khi tổng dung lượng vượt 1 GiB. Thay đổi biến này không ảnh hưởng đến [thời hạn bảo vệ bản ghi trong DB](../../docs-improvement/phase-2/adr/ADR-006-audit-schema.md#quyền-và-thời-hạn-lưu).
+- [Logback](../../src/main/resources/logback-spring.xml) xoay file hằng ngày. Mặc định giữ tối đa 90 ngày (`SECURITY_AUDIT_RETENTION_DAYS`). Các file nén có thể bị dọn sớm hơn khi tổng dung lượng vượt 1 GiB. Thay đổi biến này không ảnh hưởng đến [thời hạn bảo vệ bản ghi trong DB](../../docs-improvement/adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu).
 - PostgreSQL ghi các lần chờ khóa dài qua `log_lock_waits`.
 
 ## Khi kiểm tải
