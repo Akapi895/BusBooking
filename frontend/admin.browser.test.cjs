@@ -75,6 +75,18 @@ async function setup(t, role = 'ADMIN', initial = 'admin.html', enrolled = true)
     else if(/^\/api\/trips\/\d+$/.test(path)) body=state.trips.find(x=>x.id===Number(path.split('/').at(-1)));
     else if(/^\/api\/bookings\/\d+$/.test(path)) { body=state.bookings.find(x=>x.id===Number(path.split('/').at(-1)));if(method==='DELETE')body.status='CANCELLED'; }
     else if(/^\/api\/admin\/bookings\/\d+\/refund$/.test(path)) { body=state.bookings.find(x=>x.id===Number(path.split('/').at(-2)));body.status='REFUNDED'; }
+    else if(path==='/api/admin/audit-logs') {
+      const params=url.searchParams;
+      const events=Array.from({length:22},(_,i)=>({
+        eventId:'event-'+i,occurredAt:new Date(Date.parse('2026-12-12T17:21:00Z')-i*60000).toISOString(),
+        action:'auth.login',outcome:i===0?'DENIED':'SUCCEEDED',actorId:7,subjectType:'user',subjectId:'7',
+        requestId:'request-'+i,reason:'<b>fixture</b>',changeRef:null,
+      }));
+      body=paged(events.filter(e=>
+        (!params.has('from')||Date.parse(e.occurredAt)>=Date.parse(params.get('from'))) &&
+        (!params.has('to')||Date.parse(e.occurredAt)<Date.parse(params.get('to'))) &&
+        ['action','outcome','actorId','subjectType','subjectId','requestId'].every(k=>!params.has(k)||String(e[k])===params.get(k))));
+    }
     else if(path.startsWith('/api/admin/')) {
       const [, , ,resource,id]=path.split('/');const items=state[resource];
       if(!items)throw new Error('Unhandled fixture '+path);
@@ -148,6 +160,61 @@ test('admin browser: booking pagination, details, cancellation and manual refund
   await page.locator('#admin-filters [name="status"]').selectOption('CONFIRMED');await page.locator('#admin-filters button.primary').click();await page.getByRole('button',{name:'Hủy vé',exact:true}).first().click();await page.locator('#admin-confirm-form button.primary').click();await page.locator('#admin-confirm-dialog').waitFor({state:'hidden'});assert.equal(state.bookings[1].status,'CANCELLED');
   await navigate(page,'trips');await page.getByRole('button',{name:'Hủy chuyến'}).click();await page.locator('#admin-confirm-form button.primary').click();await page.locator('#admin-confirm-dialog').waitFor({state:'hidden'});assert.equal(state.trips[0].status,'CANCELLED');
 });
+test('admin browser: read-only audit log uses Vietnam time, filters, paging and event details',options,async t=>{
+  const {page,state}=await setup(t,'ADMIN','admin.html#audit-logs');
+  const auditRequests=()=>state.requests.filter(r=>r.path==='/api/admin/audit-logs');
+  const form=page.locator('#admin-filters');
+  const field=name=>form.locator('[name="'+name+'"]');
+  const rows=page.locator('#admin-table tbody tr');
+  await rows.first().waitFor();
+  assert.equal(await rows.count(),20);
+  assert.equal(await page.locator('#admin-create').isVisible(),false);
+  assert.equal(await page.locator('[data-action="edit"]').count(),0);
+  assert.match(await rows.first().textContent(),/00:21:00/);
+  assert.match(await rows.first().textContent(),/Bị từ chối/);
+  await rows.nth(1).locator('button').click();
+  assert.match(await page.locator('#admin-detail').textContent(),/request-1/);
+  assert.match(await page.locator('#admin-detail').textContent(),/<b>fixture<\/b>/);
+  assert.equal(await page.locator('#admin-detail b').count(),0);
+  await page.keyboard.press('Escape');
+  await field('from').fill('2026-12-13T00:00');
+  await field('to').fill('2026-12-13T00:00');
+  await form.locator('.primary').click();
+  assert.equal(await field('to').evaluate(el=>el.validity.customError),true);
+  assert.equal(auditRequests().length,1);
+  await field('to').fill('2026-12-13T00:21');
+  await field('outcome').selectOption('SUCCEEDED');
+  await field('action').fill('auth.login');
+  await form.locator('.primary').click();
+  await page.getByText('21 sự kiện · Trang 1/2').waitFor();
+  await page.locator('#admin-pager [data-page="1"]').first().click();
+  await page.getByText('21 sự kiện · Trang 2/2').waitFor();
+  assert.equal(await rows.count(),1);
+  assert.match(await rows.first().textContent(),/00:00:00/);
+  const params=new URLSearchParams(auditRequests().at(-1).query);
+  assert.equal(params.get('from'),'2026-12-12T17:00:00.000Z');
+  assert.equal(params.get('to'),'2026-12-12T17:21:00.000Z');
+  assert.equal(params.get('action'),'auth.login');
+  assert.equal(params.get('outcome'),'SUCCEEDED');
+  await form.locator('summary').click();
+  await field('requestId').fill('missing');
+  await form.locator('.primary').click();
+  await page.locator('#admin-empty').waitFor();
+  assert.equal(new URLSearchParams(auditRequests().at(-1).query).get('page'),'0');
+  await page.locator('#admin-filter-reset').click();
+  await page.getByText('22 sự kiện · Trang 1/2').waitFor();
+  assert.equal(await field('from').inputValue(),'');
+  await page.setViewportSize({width:390,height:850});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  state.fail={path:'/api/admin/audit-logs',status:503,message:'Thử lại sau',code:'SERVICE_UNAVAILABLE'};
+  await page.locator('#audit-refresh').click();
+  await page.locator('#admin-status.error').waitFor();
+  assert.equal(await rows.count(),0);
+  await page.locator('#audit-refresh').click();
+  await rows.first().waitFor();
+  assert.ok(auditRequests().every(r=>r.method==='GET'));
+  assert.equal(state.requests.some(r=>r.path.startsWith('/api/admin/')&&r.path!=='/api/admin/audit-logs'),false);
+});
 test('admin browser: account, password editing and responsive navigation',options,async t=>{
   const {page,state}=await setup(t);await navigate(page,'account');
   // The account data arrives after navigation; filling earlier would be overwritten by it.
@@ -162,6 +229,7 @@ test('admin browser: enrollment gates all console resources and requires a fresh
   const { page, state } = await setup(t, 'ADMIN', 'admin.html#vehicles', false);
   await page.locator('#admin-account').waitFor({state:'visible'});
   assert.equal(await page.locator('[data-admin-view="vehicles"]').isVisible(), false);
+  assert.equal(await page.locator('[data-admin-view="audit-logs"]').isVisible(), false);
   assert.equal(state.requests.some(r => r.path.startsWith('/api/admin/')), false);
   const password = page.locator('#totp-setup-form [name="currentPassword"]');
   await password.fill('incorrect');

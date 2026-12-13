@@ -8,6 +8,13 @@
   const BOOKING = ['HELD', 'CONFIRMED', 'CANCELLED', 'EXPIRED', 'REFUND_PENDING', 'REFUNDED'];
   const TRIP = ['SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
   const labels = { ACTIVE: 'Hoạt động', INACTIVE: 'Ngừng hoạt động', MAINTENANCE: 'Bảo trì', SCHEDULED: 'Sắp khởi hành', IN_PROGRESS: 'Đang chạy', COMPLETED: 'Hoàn thành', CANCELLED: 'Đã hủy', HELD: 'Đang giữ chỗ', CONFIRMED: 'Đã xác nhận', EXPIRED: 'Hết hạn', REFUND_PENDING: 'Chờ hoàn tiền', REFUNDED: 'Đã ghi nhận hoàn tiền' };
+  const AUDIT = 'audit-logs';
+  const outcomes = { SUCCEEDED: 'Thành công', DENIED: 'Bị từ chối', FAILED: 'Thất bại' };
+  const outcomeStyles = { SUCCEEDED: 'ok', DENIED: 'warn', FAILED: 'err' };
+  const auditClock = new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+  });
   const badge = (value) => `<span class="chip ${['ACTIVE', 'CONFIRMED', 'SCHEDULED'].includes(value) ? 'ok' : ['HELD', 'REFUND_PENDING'].includes(value) ? 'warn' : ''}">${esc(labels[value] || value)}</span>`;
   let me, view = 'overview', generation = 0, page = 0, rows = new Map(), editing = null, confirmAction = null;
   let references = {};
@@ -41,7 +48,7 @@
     return `${item.name}${item.province ? ' · ' + item.province : ''}${item.status ? ' (' + (labels[item.status] || item.status) + ')' : ''}`;
   }
   function options(source, current = '', blank = 'Tất cả') {
-    const values = Array.isArray(source) ? source.map((v) => ({ value: v, label: labels[v] || v }))
+    const values = Array.isArray(source) ? source.map((v) => ({ value: v, label: labels[v] || outcomes[v] || v }))
       : (references[source] || []).map((item) => ({ value: item.id, label: optionLabel(source, item) }));
     return `<option value="">${esc(blank)}</option>` + values.map((item) => `<option value="${esc(item.value)}" ${String(item.value) === String(current) ? 'selected' : ''}>${esc(item.label)}</option>`).join('');
   }
@@ -55,6 +62,20 @@
   }
   function renderFilters() {
     let fields = '';
+    $('#admin-filters').classList.toggle('audit-filters', view === AUDIT);
+    if (view === AUDIT) {
+      fields = filterField('from', 'Từ lúc', null, 'datetime-local')
+        + filterField('to', 'Đến trước', null, 'datetime-local')
+        + filterField('action', 'Hành động')
+        + filterField('outcome', 'Kết quả', Object.keys(outcomes))
+        + '<p class="hint">Giờ Việt Nam (UTC+7). Có thể để trống một hoặc cả hai mốc thời gian.</p>'
+        + '<details><summary>Bộ lọc nâng cao</summary><div>'
+        + filterField('actorId', 'ID người thực hiện', null, 'number')
+        + filterField('subjectType', 'Loại đối tượng')
+        + filterField('subjectId', 'ID đối tượng')
+        + filterField('requestId', 'Mã yêu cầu')
+        + '</div></details>';
+    }
     if (['locations', 'operators', 'vehicles'].includes(view)) fields += filterField('q', 'Tìm theo tên / thông tin');
     if (view === 'vehicles') fields += filterField('operatorId', 'Nhà xe', 'operators');
     if (view === 'routes') fields += filterField('originId', 'Điểm đi', 'locations') + filterField('destinationId', 'Điểm đến', 'locations');
@@ -63,10 +84,18 @@
     const statuses = view === 'bookings' ? BOOKING : view === 'trips' ? TRIP : resources[view]?.statuses;
     if (statuses) fields += filterField('status', 'Trạng thái', statuses);
     $('#admin-filters').innerHTML = fields + '<button class="primary">Áp dụng</button><button type="button" id="admin-filter-reset" class="ghost">Xóa bộ lọc</button>';
+    if (view === AUDIT) $('#admin-filters').elements.action.placeholder = 'Ví dụ auth.login';
   }
   const cell = (value) => esc(value ?? '—');
+  const rowKey = (row) => String(row.eventId ?? row.id);
+  const auditSubject = (row) => [row.subjectType, row.subjectId].filter(Boolean).join(' · ') || '—';
   function tableData(resource, row) {
     switch (resource) {
+      case AUDIT: return [
+        cell(auditClock.format(new Date(row.occurredAt))), cell(row.action),
+        `<span class="chip ${outcomeStyles[row.outcome] || ''}">${cell(outcomes[row.outcome] || row.outcome)}</span>`,
+        cell(row.actorId), cell(auditSubject(row)),
+      ];
       case 'locations': return [cell(row.id), cell(row.name), cell(row.province), cell(row.address)];
       case 'operators': return [cell(row.id), cell(row.name), cell(row.email), cell(row.phone), cell(row.address), badge(row.status)];
       case 'routes': return [cell(row.id), cell(row.origin?.name), cell(row.destination?.name), cell(row.estimatedDurationMinutes + ' phút'), badge(row.status)];
@@ -77,8 +106,9 @@
     }
   }
   function renderTable(items) {
-    rows = new Map(items.map((row) => [String(row.id), row]));
+    rows = new Map(items.map((row) => [rowKey(row), row]));
     const headings = {
+      [AUDIT]: ['Thời gian · VN', 'Hành động', 'Kết quả', 'ID người thực hiện', 'Đối tượng'],
       locations: ['ID', 'Tên địa điểm', 'Tỉnh / Thành phố', 'Địa chỉ'],
       operators: ['ID', 'Nhà xe', 'Email', 'Điện thoại', 'Địa chỉ', 'Trạng thái'],
       routes: ['ID', 'Điểm đi', 'Điểm đến', 'Thời gian', 'Trạng thái'],
@@ -89,15 +119,16 @@
     $('#admin-table thead').innerHTML = '<tr>' + [...headings[view], 'Thao tác'].map((h) => `<th scope="col">${esc(h)}</th>`).join('') + '</tr>';
     $('#admin-table tbody').innerHTML = items.map((row) => {
       let actions = '';
-      const action = (name, label) => `<button type="button" class="ghost" data-action="${name}" data-id="${row.id}">${label}</button>`;
-      if (view !== 'bookings' && (view !== 'trips' || row.status === 'SCHEDULED')) actions += action('edit', 'Chỉnh sửa');
+      const action = (name, label) => `<button type="button" class="ghost" data-action="${name}" data-id="${esc(rowKey(row))}">${label}</button>`;
+      if (view === AUDIT) actions = action('audit-detail', 'Chi tiết');
+      if (resources[view].fields && (view !== 'trips' || row.status === 'SCHEDULED')) actions += action('edit', 'Chỉnh sửa');
       if (view === 'trips' && row.status === 'SCHEDULED') actions += action('cancel-trip', 'Hủy chuyến');
       if (view === 'bookings') {
         actions += action('detail', 'Chi tiết');
         if (['HELD', 'CONFIRMED'].includes(row.status)) actions += action('cancel-booking', 'Hủy vé');
         if (row.status === 'REFUND_PENDING') actions += action('refund', 'Ghi nhận hoàn tiền');
       }
-      return '<tr>' + tableData(view, row).map((value) => `<td>${value}</td>`).join('') + `<td><div class="admin-row-actions">${actions || '—'}</div></td></tr>`;
+      return '<tr>' + tableData(view, row).map((value, i) => `<td data-label="${esc(headings[view][i])}">${value}</td>`).join('') + `<td><div class="admin-row-actions">${actions || '—'}</div></td></tr>`;
     }).join('');
     $('#admin-empty').hidden = items.length !== 0;
   }
@@ -114,15 +145,25 @@
     const request = ++generation, resource = view;
     status('Đang tải dữ liệu…'); $('#admin-data').setAttribute('aria-busy', 'true');
     $('#admin-table tbody').innerHTML = ''; $('#admin-empty').hidden = true; $('#admin-pager').hidden = true;
+    $('#data-count').textContent = '';
     try {
       const query = new URLSearchParams(filters);
-      if (resource === 'bookings') { query.set('page', page); query.set('size', 20); }
-      const result = resource === 'bookings' ? await apiPage('/admin/bookings?' + query) : { items: await api('/admin/' + resource + '?' + query) };
+      if (resource === AUDIT) {
+        for (const key of ['from', 'to']) {
+          // datetime-local has no offset. Always interpret the field in Vietnam, even when travelling.
+          if (filters[key]) query.set(key, new Date(filters[key] + '+07:00').toISOString());
+        }
+      }
+      const paged = resources[resource].paged;
+      if (paged) { query.set('page', page); query.set('size', 20); }
+      const path = '/admin/' + resource + '?' + query;
+      const result = paged ? await apiPage(path) : { items: await api(path) };
       if (request !== generation) return;
-      if (resource === 'bookings' && page > 0 && page >= result.totalPages) { page = Math.max(0, result.totalPages - 1); return loadData(); }
+      if (paged && page > 0 && page >= result.totalPages) { page = Math.max(0, result.totalPages - 1); return loadData(); }
       renderTable(result.items);
-      if (resource === 'bookings') renderPager(result);
-      $('#data-count').textContent = resource === 'bookings' ? `${result.total} đặt vé · Trang ${result.page + 1}/${Math.max(1, result.totalPages)}` : `${result.items.length} bản ghi phù hợp · Danh sách theo bộ lọc API`;
+      if (paged) renderPager(result);
+      const unit = resource === AUDIT ? 'sự kiện' : 'đặt vé';
+      $('#data-count').textContent = paged ? `${result.total} ${unit} · Trang ${result.page + 1}/${Math.max(1, result.totalPages)}` : `${result.items.length} bản ghi phù hợp · Danh sách theo bộ lọc API`;
       status();
     } catch (error) { if (request === generation) status(message(error), true); }
     finally { if (request === generation) $('#admin-data').removeAttribute('aria-busy'); }
@@ -157,14 +198,24 @@
     status();
     if (view === 'overview') return overview();
     if (view === 'account') return loadAccount();
-    $('#data-title').textContent = resources[view].title; $('#table-caption').textContent = resources[view].title;
-    $('#admin-create').hidden = view === 'bookings'; $('#booking-lookup').hidden = view !== 'bookings';
+    $('#data-title').textContent = view === AUDIT ? 'Tra cứu sự kiện' : resources[view].title;
+    $('#table-caption').textContent = resources[view].title;
+    $('#admin-create').hidden = !resources[view].fields;
+    $('#booking-lookup').hidden = view !== 'bookings';
+    $('#audit-refresh').hidden = view !== AUDIT;
+    $('#admin-table').classList.toggle('audit-table', view === AUDIT);
+    $('#admin-empty').textContent = view === AUDIT ? 'Không tìm thấy sự kiện. Hãy thử khoảng thời gian khác hoặc xóa bộ lọc.' : 'Không có dữ liệu phù hợp. Hãy thay đổi bộ lọc hoặc thêm bản ghi mới.';
+    $('#admin-table thead').innerHTML = '';
     const request = generation;
     $('#admin-filters').hidden = true;
     status('Đang tải dữ liệu…');
     $('#admin-table tbody').innerHTML = '';
     $('#data-count').textContent = '';
-    try { await loadReferences(); if (request !== generation) return; renderFilters(); $('#admin-filters').hidden = false; await loadData(); }
+    try {
+      if (view !== AUDIT) await loadReferences();
+      if (request !== generation) return;
+      renderFilters(); $('#admin-filters').hidden = false; await loadData();
+    }
     catch (error) { if (request === generation) status(message(error), true); }
   }
   async function openEdit(row = null) {
@@ -199,8 +250,23 @@
     });
   });
   $('#admin-create').addEventListener('click', () => { void openEdit(); });
+  $('#audit-refresh').addEventListener('click', () => { page = 0; void loadData(); });
+  $('#admin-filters').addEventListener('input', () => {
+    if (view === AUDIT) $('#admin-filters').elements.to.setCustomValidity('');
+  });
   $('#admin-filters').addEventListener('submit', (event) => {
-    event.preventDefault(); filters = Object.fromEntries([...new FormData(event.currentTarget)].filter(([, value]) => value !== '')); page = 0; void loadData();
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (view === AUDIT) {
+      const { from, to } = form.elements;
+      if (from.value && to.value && from.valueAsNumber >= to.valueAsNumber) {
+        to.setCustomValidity('Thời gian kết thúc phải sau thời gian bắt đầu.');
+        to.reportValidity();
+        return;
+      }
+    }
+    filters = Object.fromEntries([...new FormData(form)].filter(([, value]) => value !== ''));
+    page = 0; void loadData();
   });
   $('#admin-filters').addEventListener('click', (event) => { if (event.target.closest('#admin-filter-reset')) { filters = {}; page = 0; renderFilters(); void loadData(); } });
   $('#admin-pager').addEventListener('click', (event) => { const button = event.target.closest('[data-page]'); if (button && !button.disabled) { page = Number(button.dataset.page); void loadData(); } });
@@ -214,18 +280,34 @@
     event.preventDefault(); const operation = confirmAction;
     void submit(event.currentTarget, async () => { await operation(); $('#admin-confirm-dialog').close(); notify('Đã cập nhật trạng thái.'); await loadData(); });
   });
+  function showDetail(title, values, hint = '') {
+    $('#admin-detail-title').textContent = title;
+    $('#admin-detail').innerHTML = '<dl>' + values.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${cell(value)}</dd>`).join('') + '</dl>'
+      + (hint ? `<p class="hint">${esc(hint)}</p>` : '');
+    $('#admin-detail-dialog').showModal();
+  }
+  function auditDetail(row) {
+    showDetail('Chi tiết sự kiện', [
+      ['Thời gian · VN', auditClock.format(new Date(row.occurredAt))], ['Hành động', row.action],
+      ['Kết quả', outcomes[row.outcome] || row.outcome], ['ID người thực hiện', row.actorId],
+      ['Đối tượng', auditSubject(row)], ['Lý do', row.reason], ['Mã thay đổi', row.changeRef],
+      ['Mã yêu cầu', row.requestId], ['Mã sự kiện', row.eventId],
+    ]);
+  }
   async function detail(id) {
+    const request = generation;
     try {
       const row = await api('/bookings/' + id), trip = await api('/trips/' + row.tripId);
+      if (request !== generation) return;
       const values = [['ID', row.id], ['Mã đặt vé', row.bookingCode], ['Hành khách', row.passengerName], ['Điện thoại', row.passengerPhone], ['Trip ID', row.tripId], ['Hành trình', `${trip.origin} → ${trip.destination}`], ['Khởi hành · VN', vietnamTime(trip.departureTime)], ['Số ghế', row.quantity], ['Đơn giá', money(row.unitPrice)], ['Tổng tiền', money(row.totalAmount)], ['Trạng thái', labels[row.status]], ['Ngày tạo · VN', vietnamTime(row.bookedAt)], ['Hạn giữ chỗ · VN', vietnamTime(row.holdExpiresAt)]];
-      $('#admin-detail').innerHTML = '<dl>' + values.map(([name, value]) => `<dt>${esc(name)}</dt><dd>${esc(value)}</dd>`).join('') + '</dl><p class="hint">REFUNDED chỉ ghi nhận khoản hoàn đã thực hiện bên ngoài hệ thống; không tự chuyển tiền.</p>';
-      $('#admin-detail-dialog').showModal();
+      showDetail('Chi tiết đặt vé', values, 'REFUNDED chỉ ghi nhận khoản hoàn đã thực hiện bên ngoài hệ thống; không tự chuyển tiền.');
     } catch (error) { notify(message(error), true); }
   }
   $('#booking-lookup').addEventListener('submit', (event) => { event.preventDefault(); void detail(new FormData(event.currentTarget).get('bookingId')); });
   $('#admin-table tbody').addEventListener('click', (event) => {
     const button = event.target.closest('[data-action]'); if (!button) return;
     const row = rows.get(button.dataset.id); if (!row) return;
+    if (button.dataset.action === 'audit-detail') return auditDetail(row);
     if (button.dataset.action === 'edit') return void openEdit(row);
     if (button.dataset.action === 'detail') return void detail(row.id);
     if (button.dataset.action === 'cancel-trip') return confirm(`Hủy chuyến #${row.id}? Holds sẽ được hủy; vé đã xác nhận chuyển sang chờ hoàn tiền và được gửi thông báo.`, () => api('/admin/trips/' + row.id, { method: 'DELETE' }));

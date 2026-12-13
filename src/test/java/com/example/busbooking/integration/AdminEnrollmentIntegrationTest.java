@@ -167,6 +167,40 @@ class AdminEnrollmentIntegrationTest {
                 .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "0"));
     }
 
+    @Test
+    void auditRangeUsesEventTimeWithInclusiveStartAndExclusiveEnd() throws Exception {
+        operate("grant");
+        Session pending = login(null);
+        String secret = json(setup(pending, PASSWORD)).get("secret").asString();
+        confirm(pending, code(secret, 0)).andExpect(status().isNoContent());
+        atStep(2);
+        String auth = bearer(login(code(secret, 2)));
+        String path = "/api/admin/audit-logs";
+        String requestId = UUID.randomUUID().toString();
+        jdbc.update("""
+                INSERT INTO audit.audit_log(event_id, occurred_at, action, outcome, request_id)
+                SELECT gen_random_uuid(), timestamptz '2026-12-13 00:00:00+07' + minutes * interval '1 minute',
+                       'auth.login', 'SUCCEEDED', ?
+                FROM generate_series(-1, 1) AS minutes
+                """, requestId);
+        String start = "2026-12-13T00:00:00+07:00";
+        String end = "2026-12-12T17:01:00Z";
+        mvc.perform(get(path).header("Authorization", auth).param("requestId", requestId)
+                        .param("from", start).param("to", end).param("action", "auth.login"))
+                .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "1"))
+                .andExpect(jsonPath("$[0].occurredAt").value("2026-12-12T17:00:00Z"));
+        mvc.perform(get(path).header("Authorization", auth).param("requestId", requestId)
+                        .param("from", start).param("page", "1").param("size", "1"))
+                .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "2"))
+                .andExpect(jsonPath("$[0].occurredAt").value("2026-12-12T17:00:00Z"));
+        mvc.perform(get(path).header("Authorization", auth).param("requestId", requestId).param("to", start))
+                .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "1"));
+        for (String invalid : new String[]{end, "2026-12-13T00:02:00+07:00", "invalid", "2026-12-13T00:00:00"}) {
+            mvc.perform(get(path).header("Authorization", auth).param("from", invalid).param("to", end))
+                    .andExpect(status().isBadRequest());
+        }
+    }
+
     private void operate(String action) throws Exception {
         // Use the same SQL block as psql. Bind fixture values through the transaction settings.
         String script = Files.readString(Path.of("deploy/admin-account.sql"));

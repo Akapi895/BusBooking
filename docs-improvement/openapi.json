@@ -2446,7 +2446,7 @@
         "tags": [
           "admin-audit-controller"
         ],
-        "summary": "Read audit events, newest first, with optional exact-match filters",
+        "summary": "Read audit events, newest first, with optional filters",
         "operationId": "list_7",
         "parameters": [
           {
@@ -2501,6 +2501,26 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "description": "Inclusive event time, ISO 8601 with UTC offset",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Exclusive event time, ISO 8601 with UTC offset",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
             }
           },
           {
