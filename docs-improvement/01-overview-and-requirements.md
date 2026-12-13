@@ -23,7 +23,7 @@ BusBooking Pha 1 tập trung vào **backend và nghiệp vụ cốt lõi**, chư
 - **Đặt vé:** tạo booking ở trạng thái giữ chỗ (`HELD`), xác nhận booking, xem booking của mình, xem chi tiết booking, hủy booking và hoàn ghế khi hủy hợp lệ; giữ chỗ quá hạn tự hết hạn và trả ghế.
 - **Quản trị danh mục:** xem danh sách, tạo và cập nhật nhà xe, địa điểm, phương tiện, tuyến đường; kiểm soát trạng thái và ràng buộc liên quan.
 - **Quản trị vận hành:** xem danh sách, tạo, cập nhật, hủy chuyến xe (đổi trạng thái, không xóa bản ghi), tra cứu booking toàn hệ thống và đánh dấu booking `REFUND_PENDING` là `REFUNDED` sau khi hoàn tiền ngoài hệ thống.
-- **Nhật ký kiểm toán:** ghi lại các thao tác nhạy cảm về tài khoản và quản trị vào [`audit.audit_log`](phase-2/adr/ADR-006-audit-schema.md). Ứng dụng chỉ được đọc và thêm sự kiện.
+- **Nhật ký kiểm toán:** ghi lại các thao tác nhạy cảm về tài khoản và quản trị vào [`audit.audit_log`](phase-2/adr/ADR-006-audit-schema.md). `ADMIN` đã xác thực 2FA có thể tra cứu nhật ký qua `GET /api/admin/audit-logs`. Ứng dụng chỉ được đọc và thêm sự kiện; các sự kiện quá 90 ngày được dọn theo lô.
 - **Tài liệu và kiểm thử:** Swagger/OpenAPI, kiểm thử chức năng và bộ baseline kiểm thử tải Pha 1.
 
 ### 1.2.2. Ngoài phạm vi
@@ -31,11 +31,11 @@ BusBooking Pha 1 tập trung vào **backend và nghiệp vụ cốt lõi**, chư
 - Thanh toán trực tuyến, hoàn tiền tự động và đối soát thanh toán (hệ thống chỉ ghi nhận trạng thái hoàn tiền do `ADMIN` thực hiện ngoài hệ thống).
 - Chọn số ghế/vị trí ghế cụ thể trên sơ đồ xe; hệ thống hiện quản lý **số lượng ghế**.
 - Hệ thống nhân viên (`STAFF`) hoặc tài khoản riêng cho nhân viên nhà xe.
-- Ứng dụng mobile riêng; frontend hoàn chỉnh không phải phạm vi của backend này.
+- Ứng dụng mobile riêng; giao diện web hiện tại phục vụ `GUEST`, `USER` và `ADMIN`.
 - Đánh giá nhà xe, khuyến mãi, trò chuyện và thông báo thời gian thực.
 - Xóa vật lý dữ liệu nền tảng như nhà xe, phương tiện, địa điểm, tuyến đường đã có quan hệ nghiệp vụ.
 - API liệt kê toàn bộ tài khoản, đổi trạng thái `ACTIVE/INACTIVE` hoặc thay đổi vai trò tài khoản.
-- Các cơ chế vận hành quy mô lớn như phân tán tải, message queue và auto-scaling.
+- Các cơ chế vận hành quy mô lớn như phân tán tải, message queue và auto-scaling. (pending)
 
 ## 1.3. Tác nhân (Actors)
 
@@ -45,7 +45,7 @@ Sơ đồ ca sử dụng nằm trong [`phase-2/diagrams/use-case/`](phase-2/diag
 |---|---|
 | **GUEST** | Xem địa điểm, tìm và xem chuyến xe, đăng ký, đăng nhập, xác minh hoặc gửi lại OTP, yêu cầu mã và đặt lại mật khẩu. |
 | **USER** | Các chức năng công khai; xem/cập nhật hồ sơ, đổi mật khẩu, đăng xuất, tạo và xác nhận booking, xem lịch sử/chi tiết và hủy booking của chính mình. |
-| **ADMIN** | Thiết lập 2FA và đăng nhập lại để quản lý nhà xe, địa điểm, phương tiện, tuyến đường, chuyến xe, tra cứu và xử lý booking, ghi nhận hoàn tiền. |
+| **ADMIN** | Thiết lập 2FA và đăng nhập lại để quản lý nhà xe, địa điểm, phương tiện, tuyến đường, chuyến xe, tra cứu và xử lý booking, ghi nhận hoàn tiền và tra cứu nhật ký kiểm toán. |
 
 `GUEST` là trạng thái truy cập trước khi đăng nhập. Cơ sở dữ liệu chỉ lưu hai vai trò `USER` và `ADMIN`. Đăng ký công khai tạo tài khoản `USER`. Người vận hành cấp quyền `ADMIN` qua [quy trình quản trị tài khoản](06-running-guide.md#69-quản-trị-tài-khoản-admin).
 

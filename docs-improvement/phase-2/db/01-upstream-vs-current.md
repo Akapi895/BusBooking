@@ -1,12 +1,12 @@
 # 1. So sánh DB gốc và DB theo module
 
-Cột gốc ghi lại kết quả đo trên PostgreSQL 16 tại V16 của bản gốc. Cột hiện tại đo trên DB mới tạo từ [năm migration theo module](../../../src/main/resources/db/migration/). Hai bên có lịch sử Flyway độc lập. Bản hiện tại đếm cả `public` và `audit`, loại trừ bảng lịch sử Flyway và đối tượng phụ thuộc.
+Cột gốc ghi lại kết quả đo trên PostgreSQL 16 tại V16 của bản gốc. Cột hiện tại tương ứng với DB mới tạo từ [bảy migration V1–V7](../../../src/main/resources/db/migration/). Hai bên có lịch sử Flyway độc lập. Bản hiện tại đếm cả `public` và `audit`, loại trừ bảng lịch sử Flyway và đối tượng phụ thuộc.
 
 | Đối tượng | Bản gốc | Theo module |
 |---|---:|---:|
 | Bảng | 9 | 14 |
 | Cột | 60 | 106 |
-| Ràng buộc PK, UNIQUE, FK, CHECK và EXCLUDE | 63 | 87 |
+| Ràng buộc PK, UNIQUE, FK, CHECK và EXCLUDE | 63 | 90 |
 | Chỉ mục, kể cả chỉ mục do ràng buộc tạo | 18 | 40 |
 | Trigger do ứng dụng định nghĩa | 1 | 4 |
 

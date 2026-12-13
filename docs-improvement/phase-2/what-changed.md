@@ -38,7 +38,7 @@ V6 sửa mốc tạo tài khoản `USER`, ngày tạo chuyến và thời điể
 - **Lưu trữ.** V7 tự dọn tối đa 1.000 sự kiện quá 90 ngày mỗi lượt qua hàm riêng. Trigger vẫn bảo vệ lịch sử, tài khoản runtime không có quyền xóa trực tiếp.
 - **Email.** [`notification_jobs`](adr/ADR-005-notification-jobs.md) tiếp nhận OTP, đặt lại mật khẩu, cảnh báo đăng ký trùng và thông báo hủy chuyến. Payload được mã hóa bằng AES-256-GCM. Worker thử gửi lại nếu SMTP gián đoạn.
 - **Kiểm toán.** Hệ thống ghi thay đổi nghiệp vụ và sự kiện trong [`audit.audit_log`](adr/ADR-006-audit-schema.md) cùng giao dịch. Một số lần từ chối dùng giao dịch riêng. Tài khoản ứng dụng tách riêng chỉ có quyền thêm và đọc trên bảng này.
-- **Dữ liệu mẫu.** Danh mục chung nằm trong `db/catalogue/R__demo_catalogue.sql`. Tài khoản và vé mẫu trong `db/seed/R__dev_seed_data.sql` chỉ được nạp với profile `dev`. Chuyến mới có đủ ghế theo sức chứa. Mỗi vé mẫu được xác nhận chỉ trừ ghế một lần, kể cả khi chạy lại seed.
+- **Dữ liệu mẫu.** Danh mục chung nằm trong `db/catalogue/R__demo_catalogue.sql`. Tài khoản và vé mẫu nằm trong `db/seed/R__dev_seed_data.sql`. Cả hai chỉ được nạp với profile `dev`. Chuyến mới có đủ ghế theo sức chứa. Mỗi vé mẫu được xác nhận chỉ trừ ghế một lần, kể cả khi chạy lại seed.
 
 ## 2. Tìm chuyến và đặt vé
 
@@ -118,7 +118,7 @@ Trang quản trị từ nhánh `vyndm/dev` nằm ở `/admin.html`, có đườn
 | `POST /api/auth/2fa/disable` | Bỏ thao tác tự tắt 2FA của `ADMIN`. Dùng quy trình thay thiết bị hoặc khôi phục ở mục 3. |
 | `PUT /api/admin/users/{userId}/role` | Bỏ lời gọi này vì endpoint đã bị xóa và trả `404`. Dùng quy trình cấp quyền ở mục 3. |
 
-Tìm chuyến, lịch sử vé và danh sách booking quản trị trả các header `X-Page`, `X-Page-Size`, `X-Total-Count` và `X-Total-Pages`. Khi trang tìm kiếm đầy, hệ thống chạy thêm một truy vấn `COUNT`. [SLO đọc sau thay đổi này vẫn cần được đo lại](verification-report.md#6-việc-cần-kiểm-chứng-và-cách-chạy-lại).
+Tìm chuyến, lịch sử vé, danh sách booking quản trị và nhật ký kiểm toán trả các header `X-Page`, `X-Page-Size`, `X-Total-Count` và `X-Total-Pages`. Khi trang tìm kiếm đầy, hệ thống chạy thêm một truy vấn `COUNT`. [SLO đọc sau thay đổi này vẫn cần được đo lại](verification-report.md#6-việc-cần-kiểm-chứng-và-cách-chạy-lại).
 
 ## 6. Chuyển sang schema theo module
 

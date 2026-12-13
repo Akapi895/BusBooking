@@ -65,7 +65,7 @@ Cập nhật dataset bằng kit mới và import notebook mới trước khi ch�
 | API | Quan sát thành công toàn bộ 43 method–path của controller hiện tại; CRUD catalog/trip, profile, auth (đổi/đặt lại mật khẩu, CSRF, refresh, logout, 2FA), booking, hoàn tiền và tra cứu audit log |
 | Business | Lọc ngày/tuyến, dữ liệu rỗng/sai, giá × quantity, history, ownership, hủy booking/hủy chuyến đúng chính sách hiện tại |
 | Security | Thiếu token/sai role trên API ADMIN, USER-only booking/history, role đổi có hiệu lực với token cũ, inactive bị từ chối, profile không tự nâng role |
-| Rate limit | Giữ nguyên default: 10 login sai rồi request thứ 11 nhận 429; không tăng giới hạn để làm đẹp baseline |
+| Rate limit | Giữ nguyên default: 11 lần đăng nhập sai liên tiếp cùng tài khoản trong một cửa sổ giới hạn, 5 lần đầu nhận `401`, 6 lần sau nhận `429`; không tăng giới hạn để làm đẹp baseline |
 | Concurrency | 100 vòng với các burst 2/10/50/100 request tranh 1/2/10 ghế; hoàn ghế một lần; tạo/hủy; booking–hủy chuyến/đổi xe; assignment–vô hiệu hóa route/vehicle |
 | Unique/update | Tạo trùng location/operator/vehicle/route; đăng ký trùng email; cập nhật profile nguyên tử theo chính sách last-writer-wins hiện có |
 | OTP | Verify một lần, resend nguyên tử/cooldown, 5 lần sai khóa mã, mã hết hạn trong lúc chờ account lock |

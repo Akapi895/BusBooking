@@ -109,7 +109,7 @@ docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d --build
 
 Nginx khi đó nghe cổng 443, cổng 80 chỉ chuyển hướng sang HTTPS, và gửi HSTS. Mọi cấu hình Nginx đều gửi CSP, `X-Content-Type-Options` và `Referrer-Policy`.
 
-**Deploy lên cloud.** `render.yaml` mô tả backend (Docker, profile `prod`) và frontend (static site; bước build ghi URL backend vào `frontend/config.js`, trình duyệt gọi thẳng backend qua CORS, bớt một chặng mạng so với rewrite `/api/*` vốn chỉ còn làm dự phòng), kết nối tới PostgreSQL quản trị bên ngoài và gửi email qua SMTP.
+**Deploy lên cloud.** `render.yaml` mô tả backend (Docker, profile `prod`) và frontend (static site, không có bước build). `frontend/config.js` để trống URL API, trình duyệt gọi `/api` cùng origin và Render rewrite `/api/*` tới backend. Backend kết nối tới PostgreSQL quản trị bên ngoài và gửi email qua SMTP.
 
 1. **PostgreSQL:** tạo database và lấy chuỗi kết nối của endpoint **direct**, không phải *pooled*, vì pooler bỏ các lệnh `SET lock_timeout`/`SET TIME ZONE` mà Hikari chạy cho mỗi kết nối. Đổi sang dạng JDBC: `jdbc:postgresql://<host>/<db>?sslmode=require`.
 2. **SMTP:** chuẩn bị nhà cung cấp SMTP hỗ trợ cổng thay thế STARTTLS (`2587` trong `render.yaml`, vì nhiều nền tảng cloud miễn phí chặn cổng 25/465/587) và tạo SMTP credential / API key. Tùy cấu hình `SMTP_FROM`:
@@ -182,7 +182,7 @@ $env:SMTP_FROM = "noreply@example.com"
 $env:API_DOCS_ENABLED = "true"
 ```
 
-**Bước 3.** Build và chạy. Profile `dev` nạp sẵn tài khoản `admin@busbooking.local` (ADMIN). Với DB không có dữ liệu demo, cấp ADMIN cho một tài khoản đã đăng ký bằng câu `UPDATE` ở mục 6.4.
+**Bước 3.** Build và chạy. Profile `dev` nạp sẵn tài khoản `admin@busbooking.local` (ADMIN). Với DB không có dữ liệu demo, cấp quyền ADMIN cho một tài khoản đã đăng ký và xác minh email bằng script [`deploy/admin-account.sql`](../deploy/admin-account.sql) theo hướng dẫn tại mục 6.9.
 
 ```powershell
 .\mvnw.cmd -DskipTests clean package

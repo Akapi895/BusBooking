@@ -15,9 +15,9 @@
 
 `GUEST` là trạng thái chưa đăng nhập. API công khai dùng được cho cả `GUEST`, `USER` và `ADMIN`. Endpoint protected yêu cầu JWT hợp lệ và tài khoản đủ điều kiện. `ADMIN` phải xác nhận 2FA và đăng nhập lại trước khi gọi API quản trị hoặc dùng quyền quản trị trên API booking. Người vận hành cấp quyền bằng [script SQL](../deploy/admin-account.sql). `GET /api/auth/me` trả `twoFactorEnabled` để giao diện hiển thị trạng thái thiết lập. Thiết lập và xác nhận 2FA dùng chung giới hạn theo tài khoản, với ngưỡng `AUTH_RATE_LOGIN_ACCOUNT_LIMIT`. Quyền sở hữu Booking vẫn được kiểm tra tại tầng nghiệp vụ. Bearer token không hợp lệ nếu được gửi tới endpoint public có thể bị chặn theo cấu hình bảo mật hiện tại.
 
-Các mã HTTP thường gặp: `200` (đọc/cập nhật/xác nhận/hủy mềm thành công), `201` (tạo), `202` (tiếp nhận yêu cầu), `204` (thành công không body), `400` (đầu vào không hợp lệ), `401` (chưa xác thực), `403` (không đủ quyền), `404` (không tìm thấy), `409` (xung đột nghiệp vụ), `429` (vượt giới hạn tần suất, có `Retry-After`), `503` (tạm thời không phục vụ được: quá tải đặt vé, DB/Redis tạm lỗi — có `Retry-After`; hoặc dịch vụ email không khả dụng). Mã và body cụ thể phải theo controller/handler; OpenAPI hiện ghi sai `200` thay vì `201` cho POST Admin Location/Operator/Route/Vehicle (mục 4.5).
+Các mã HTTP thường gặp: `200` (đọc/cập nhật/xác nhận/hủy mềm thành công), `201` (tạo), `202` (tiếp nhận yêu cầu), `204` (thành công không body), `400` (đầu vào không hợp lệ), `401` (chưa xác thực), `403` (không đủ quyền), `404` (không tìm thấy), `409` (xung đột nghiệp vụ), `429` (vượt giới hạn tần suất, có `Retry-After`), `503` (tạm thời không phục vụ được: quá tải đặt vé, DB/Redis tạm lỗi — có `Retry-After`; hoặc dịch vụ email không khả dụng). Mã và body cụ thể phải theo controller/handler; OpenAPI hiện thiếu mô tả response `200` của login, refresh, csrf và 2fa/setup (mục 4.5).
 
-Header đáng chú ý: mọi response của `/api/auth/**` và `PUT /api/users/me/password` có `Cache-Control: no-store`; `POST /api/bookings` nhận header tùy chọn `Idempotency-Key` (mục 4.3.4); CORS cho phép header `Authorization`, `Content-Type`, `Idempotency-Key` và cho trình duyệt đọc `Retry-After`, `Date` (đồng bộ đếm ngược giữ ghế với thời gian server).
+Header đáng chú ý: mọi response của `/api/auth/**` và `PUT /api/users/me/password` có `Cache-Control: no-store`; `POST /api/bookings` nhận header tùy chọn `Idempotency-Key` (mục 4.3.4); CORS cho phép header `Authorization`, `Content-Type`, `Idempotency-Key` và cho trình duyệt đọc `Retry-After`, `Date` (đồng bộ đếm ngược giữ ghế với thời gian server), `X-Request-Id`, `X-Page`, `X-Page-Size`, `X-Total-Count`, `X-Total-Pages`.
 
 ## 4.2. Danh sách các API đã triển khai
 
@@ -79,7 +79,7 @@ Hệ thống có **43 endpoint** REST. Danh sách method + path được cố đ
 | `POST /api/auth/login` | JSON gồm `email`, `password` và `totpCode` 6 số nếu `ADMIN` đã bật 2FA. Thiếu kích hoạt email hoặc mã 2FA trả `403 EMAIL_NOT_VERIFIED` hoặc `403 TOTP_REQUIRED` tương ứng | `200`, JSON gồm `token`, `tokenType`, `expiresIn` (giây), `refreshExpiresIn`, `user`. Refresh token nằm trong `Set-Cookie` với `HttpOnly` và `SameSite=Strict`. Production bật `Secure` |
 | `GET /api/auth/csrf` | Gọi từ cùng origin và lưu cookie CSRF do máy chủ cấp | `200`, JSON `{ "token": "…" }` dành cho header `X-XSRF-TOKEN`. Phản hồi có `Cache-Control: no-store` |
 | `POST /api/auth/refresh` | Refresh cookie, CSRF cookie và header `X-XSRF-TOKEN`. Body rỗng | `200`, trả access JWT mới và xoay refresh cookie theo hạn phiên ban đầu. Trả `403` nếu CSRF thiếu hoặc sai, `401` nếu refresh token đã mất hiệu lực |
-| `GET /api/auth/me` | JWT trong header | `200`, `CurrentUserResponse`: `id`, `fullName`, `email`, `phone`, `role`, `emailVerified` |
+| `GET /api/auth/me` | JWT trong header | `200`, `CurrentUserResponse`: `id`, `fullName`, `email`, `phone`, `role`, `emailVerified`, `twoFactorEnabled` |
 | `POST /api/auth/logout` | Trình duyệt gửi refresh cookie, CSRF cookie và `X-XSRF-TOKEN`. API client có thể gửi Bearer JWT nếu không dùng cookie | `204`, xóa refresh cookie và thu hồi các access token lẫn refresh token của tài khoản. CSRF thiếu hoặc sai với luồng cookie trả `403` |
 | `PUT /api/users/me/password` | JWT; `currentPassword`, `newPassword` | `204`; sai mật khẩu hiện tại trả `400`; tăng `token_version`, mọi token cũ (kể cả token đang dùng) trả `401`; giới hạn theo tài khoản như login |
 | `POST /api/auth/forgot-password` | GUEST / USER / ADMIN · `email` | `202` với cùng thông điệp cho mọi email; chỉ tài khoản ACTIVE đã xác minh nhận mã 6 số (hạn 10 phút, chờ 60 giây giữa hai lần gửi) |
@@ -123,7 +123,7 @@ Content-Type: application/json
 - Mật khẩu lưu dưới dạng hash BCrypt; không trả hash trong JSON. Đăng ký, đổi và đặt lại mật khẩu yêu cầu 8–128 ký tự, ít nhất một chữ hoa A–Z và một ký tự đặc biệt, không thuộc danh sách mật khẩu phổ biến; login chỉ yêu cầu mật khẩu không rỗng, tối đa 128 ký tự. JWT chỉ được cấp khi đăng nhập thành công.
 - JWT được xác minh ở security filter; quyền, tình trạng tài khoản và `token_version` được kiểm tra theo dữ liệu hiện hành. Access token mặc định sống 15 phút (`JWT_EXPIRATION_MS`), refresh token 7 ngày (`JWT_REFRESH_EXPIRATION_MS`). Dùng lại một refresh token đã xoay vòng sẽ thu hồi mọi phiên của tài khoản.
 - Đăng nhập kiểm tra mật khẩu bên ngoài transaction, rồi khóa tài khoản để đối chiếu lại trạng thái và cấp phiên; nếu trạng thái bảo mật vừa đổi, đăng nhập bị từ chối bằng `401`.
-- Các endpoint auth áp dụng quota theo IP và endpoint, mặc định register 5, login 10, verify 20 và resend 5 yêu cầu trong 60 giây; `forgot-password` dùng quota resend, `reset-password` dùng quota verify. Login còn giới hạn 5 lần mỗi tài khoản trong cùng cửa sổ. Redis chia sẻ bộ đếm giữa các instance khi bật (`AUTH_RATE_LIMIT_BACKEND=redis`). Vượt quota trả `429 RATE_LIMITED`. Khi Redis không khả dụng, các yêu cầu được giới hạn trả `503 SERVICE_UNAVAILABLE`. Cả hai phản hồi có `Retry-After`.
+- Các endpoint auth áp dụng quota theo IP và endpoint, mặc định register 5, login 10, verify 20 và resend 5 yêu cầu trong 60 giây; `forgot-password` dùng quota resend, `reset-password` và `refresh` dùng quota verify. Login còn giới hạn 5 lần mỗi tài khoản trong cùng cửa sổ. Redis chia sẻ bộ đếm giữa các instance khi bật (`AUTH_RATE_LIMIT_BACKEND=redis`). Vượt quota trả `429 RATE_LIMITED`. Khi Redis không khả dụng, các yêu cầu được giới hạn trả `503 SERVICE_UNAVAILABLE`. Cả hai phản hồi có `Retry-After`.
 
 ### 4.3.2. User Profile, Booking History
 | API | Ý nghĩa | Quy tắc chính |
@@ -163,7 +163,7 @@ Ngày có dạng `YYYY-MM-DD` theo giờ Việt Nam. Phân trang mặc định `
 
 | API | Ý nghĩa | Quy tắc chính |
 |---|---|---|
-| `POST /api/bookings` | Giữ ghế | Chỉ USER. Trip phải là `SCHEDULED`, chưa khởi hành và còn đủ ghế. Booking lưu giá hiện hành, trạng thái `HELD`, `holdExpiresAt` = thời điểm đặt + 10 phút (`booking.hold-minutes`), và giảm ghế trong cùng transaction. |
+| `POST /api/bookings` | Giữ ghế | Chỉ USER. Trip phải là `SCHEDULED`, chưa khởi hành và còn đủ ghế. Mỗi tài khoản được giữ và đặt tối đa 10 ghế (tổng số ghế của booking `HELD` và `CONFIRMED`) trên một chuyến. Booking lưu giá hiện hành, trạng thái `HELD`, `holdExpiresAt` = thời điểm đặt + 10 phút (`booking.hold-minutes`), và giảm ghế trong cùng transaction. |
 | `GET /api/bookings/{bookingId}` | Xem chi tiết | USER chỉ xem Booking của mình; ADMIN có thể xem Booking khác |
 | `POST /api/bookings/{bookingId}/confirm` | Xác nhận | USER sở hữu vé hoặc ADMIN đã xác thực 2FA. Booking `HELD` còn hạn và chuyến vẫn `SCHEDULED`, chưa khởi hành → `200` với `CONFIRMED`, `holdExpiresAt = null`. Xác nhận lại Booking đã `CONFIRMED` trả nguyên trạng. Hết hạn giữ (kể cả khi job chưa chạy) trả `409 HOLD_EXPIRED`; trạng thái khác trả `400 BUSINESS_ERROR`. |
 | `DELETE /api/bookings/{bookingId}` | Hủy đặt vé | Hủy được Booking `HELD` hoặc `CONFIRMED`. USER sở hữu vé có thể hủy khi còn hơn 30 phút đến giờ đi. ADMIN có thể hủy sau mốc này nhưng không sau giờ đi. Mọi yêu cầu vẫn kiểm tra trạng thái booking và sức chứa trước khi hoàn ghế. |
@@ -269,7 +269,7 @@ Biển số được chuẩn hóa, là duy nhất; sức chứa phải hợp l�
 
 ### Ma trận quyền tổng quát
 
-`ADMIN` có thể thiết lập 2FA ngay sau khi đăng nhập. Quyền quản trị danh mục, chuyến và booking chỉ có hiệu lực sau khi bật 2FA và đăng nhập lại với TOTP.
+`ADMIN` có thể thiết lập 2FA ngay sau khi đăng nhập. Quyền quản trị danh mục, chuyến, booking và tra cứu nhật ký kiểm toán chỉ có hiệu lực sau khi bật 2FA và đăng nhập lại với TOTP.
 
 | Nhóm thao tác | GUEST | USER | ADMIN |
 |---|:---:|:---:|:---:|
@@ -280,7 +280,7 @@ Biển số được chuẩn hóa, là duy nhất; sức chứa phải hợp l�
 | Tạo Booking, xem lịch sử của chính mình | – | ✓ | – |
 | Xem/xác nhận/hủy Booking của chính mình | – | ✓ | ✓ |
 | Xem/xác nhận/hủy Booking của người khác | – | – | ✓ |
-| Quản trị Location, Operator, Route, Vehicle, Trip, Booking | – | – | ✓ |
+| Quản trị Location, Operator, Route, Vehicle, Trip, Booking và tra cứu nhật ký kiểm toán | – | – | ✓ |
 
 `USER` không được xem hoặc hủy Booking của người khác chỉ bằng cách đổi `bookingId`. Vai trò không đổi được qua API. Quy tắc theo method và path nằm ở `SecurityConfig`; quyền sở hữu booking được kiểm tra trong service.
 

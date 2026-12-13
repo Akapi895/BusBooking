@@ -16,7 +16,7 @@ Ngược lại, nếu chỉ đưa BCrypt ra ngoài transaction thì có khoảng
 1. **Giai đoạn 1, không transaction.** Đọc tài khoản theo email (connection được trả lại ngay sau câu đọc), rồi so mật khẩu bằng BCrypt. Khi email không tồn tại hoặc hash không hợp lệ, hệ thống vẫn so khớp với hash giả đã tạo sẵn rồi từ chối đăng nhập. Sai thông tin đăng nhập bị từ chối trước khi báo email chưa xác minh.
 2. **Giai đoạn 2, một transaction ngắn:**
    - Khóa dòng tài khoản (`SELECT … FOR NO KEY UPDATE`) rồi đọc lại bản đã commit mới nhất.
-   - Yêu cầu trạng thái bảo mật vẫn y như lúc kiểm tra mật khẩu: còn hoạt động, đã xác minh email, cùng vai trò, cùng `token_version`, cùng hash mật khẩu. Khác thì từ chối bằng cùng lỗi 401 và ghi audit lý do `security_state_changed`.
+   - Yêu cầu trạng thái bảo mật vẫn y như lúc kiểm tra mật khẩu: còn hoạt động, đã xác minh email, cùng `token_version`, cùng hash mật khẩu. Khác thì từ chối bằng cùng lỗi 401 và ghi audit lý do `security_state_changed`.`security_state_changed`.
    - Kiểm tra mã TOTP ngay dưới khóa, nên một mã chỉ thành công một lần kể cả khi có hai request đồng thời.
    - Cấp phiên (refresh token) và ghi sự kiện audit trong cùng transaction. Token chỉ trả về sau khi commit.
 
