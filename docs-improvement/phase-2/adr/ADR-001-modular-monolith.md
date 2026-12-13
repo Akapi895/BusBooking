@@ -31,7 +31,7 @@ Hệ thống cần dễ thay đổi theo từng nghiệp vụ, nhưng quy mô nh
   - Use case xuyên module chạy trong một transaction do module chủ use case hoặc `workflows` mở. Các hợp đồng ghi dùng `MANDATORY`.
   - Các bước nghiệp vụ không dùng `REQUIRES_NEW`. Ngoại lệ duy nhất là `JdbcAuditRecorder.recordOutcome` theo ADR-006, khi không có transaction hoặc trong `afterCompletion`.
 - Worker gửi SMTP sau commit. Ghi audit thành công nằm ngay trong transaction nghiệp vụ.
-- **Kiểm tra tự động trong CI** (`mvn verify`):
+- **Kiểm tra tự động trong CI** qua [ModularityTests, ArchitectureRulesTest và GateRejectsViolationsTest](../../../src/test/java/com/example/busbooking/architecture/) khi chạy `mvn verify`:
   - `ApplicationModules.verify()` của Spring Modulith;
   - luật ArchUnit bổ sung: hợp đồng không lộ kiểu persistence, controller không `@Transactional`, SQL chỉ nêu bảng của module;
   - các fixture cố tình vi phạm phải làm test đỏ.

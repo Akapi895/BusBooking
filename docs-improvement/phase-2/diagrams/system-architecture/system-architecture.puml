@@ -30,8 +30,8 @@ cloud "SMTP Server / Mailpit\n(OTP, password reset, trip notices)" as smtp
 browser --> frontend : HTTP/HTTPS JSON
 frontend --> nginx : same-origin /api (Compose)
 nginx --> security : proxy /api -> :8085
-frontend --> security : direct HTTPS + CORS (cloud)
-browser --> security : direct API (local / Postman)
+frontend --> security : same-origin /api (Render rewrite)
+browser --> security : direct API (local)
 
 security --> workflows
 security --> discovery

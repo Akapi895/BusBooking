@@ -22,9 +22,9 @@ node "Local / Self-Hosted (Docker Compose)" {
     }
 }
 
-node "Cloud Platform (render.yaml)" {
+node "Cloud Platform (render.yaml, checksPass)" {
     node "Static Site (busbooking-web)" as r_web {
-        artifact "frontend/ USER + ADMIN + config.js\n(CSP headers, /api/* fallback)" as art_rweb
+        artifact "frontend/ GUEST / USER / ADMIN + static config.js\n(CSP headers, /api/* rewrite)" as art_rweb
     }
     node "Docker Web Service (busbooking-api)" as r_api {
         artifact "Spring Boot Docker Image\n(profile prod, :8085, /api/trips health)" as art_rapi
@@ -35,7 +35,7 @@ node "Cloud Platform (render.yaml)" {
 
 user --> art_fe : HTTP :5173 / HTTPS :443
 user --> art_rweb : HTTPS static site
-user --> art_rapi : HTTPS + CORS direct API
+user --> art_rapi : HTTPS (direct API client)
 
 art_fe --> art_be : /api proxy (:8085)
 art_be --> c_db : JDBC :5432
@@ -46,7 +46,7 @@ art_be --- vol_audit : mount /var/log/busbooking
 art_obs ..> art_be : scrape :8081 /actuator/prometheus
 art_obs ..> c_db : postgres-exporter :9187 -> :5432
 
-art_rweb ..> art_rapi : /api/* rewrite fallback
+art_rweb ..> art_rapi : same-origin /api/* rewrite
 art_rapi --> r_db : Direct JDBC TLS
 art_rapi --> r_smtp : SMTP STARTTLS :2587
 @enduml

@@ -3,16 +3,14 @@
 
 ## 1.1. Mục tiêu hệ thống
 
-**BusBooking** là hệ thống backend phục vụ tra cứu chuyến xe khách và đặt vé qua REST API. Hệ thống hướng tới các mục tiêu:
+**BusBooking** cung cấp giao diện web và REST API để tra cứu chuyến xe, đặt vé và quản trị vận hành. Hệ thống hướng tới các mục tiêu:
 
 - Cho phép `GUEST` đăng ký, xác minh email bằng OTP, đăng nhập và đặt lại mật khẩu. `USER` và `ADMIN` có thể đổi mật khẩu và đăng xuất.
 - Cung cấp dữ liệu địa điểm, tìm kiếm chuyến xe theo điểm đi, điểm đến và ngày khởi hành; xem thông tin chuyến, giá vé và số ghế còn trống.
 - Cho phép `USER` giữ chỗ, xác nhận booking trước khi hết hạn giữ chỗ, xem lịch sử/chi tiết đặt vé và hủy vé theo quy tắc nghiệp vụ.
 - Cho phép `ADMIN` quản lý nhà xe, địa điểm, phương tiện, tuyến đường, chuyến xe, tra cứu booking và ghi nhận hoàn tiền cho booking của chuyến bị hủy.
 - Kiểm soát quyền truy cập theo vai trò, kiểm tra quyền sở hữu booking và duy trì tính nhất quán số ghế khi giữ chỗ/xác nhận/hủy vé.
-- Cung cấp API dạng HTTP/JSON, có đặc tả OpenAPI để phục vụ kiểm thử, tích hợp và bàn giao cho nhóm Pha 2.
-
-BusBooking Pha 1 tập trung vào **backend và nghiệp vụ cốt lõi**, chưa phải một nền tảng thương mại vận tải đầy đủ.
+- Cung cấp [hợp đồng HTTP/JSON và đặc tả OpenAPI](04-api-design.md#45-openapi-swagger) để kiểm thử và tích hợp.
 
 ## 1.2. Phạm vi hệ thống
 
@@ -24,7 +22,7 @@ BusBooking Pha 1 tập trung vào **backend và nghiệp vụ cốt lõi**, chư
 - **Quản trị danh mục:** xem danh sách, tạo và cập nhật nhà xe, địa điểm, phương tiện, tuyến đường; kiểm soát trạng thái và ràng buộc liên quan.
 - **Quản trị vận hành:** xem danh sách, tạo, cập nhật, hủy chuyến xe (đổi trạng thái, không xóa bản ghi), tra cứu booking toàn hệ thống và đánh dấu booking `REFUND_PENDING` là `REFUNDED` sau khi hoàn tiền ngoài hệ thống.
 - **Nhật ký kiểm toán:** ghi lại các thao tác nhạy cảm về tài khoản và quản trị vào [`audit.audit_log`](phase-2/adr/ADR-006-audit-schema.md). `ADMIN` đã xác thực 2FA có thể tra cứu nhật ký qua `GET /api/admin/audit-logs`. Ứng dụng chỉ được đọc và thêm sự kiện; các sự kiện quá 90 ngày được dọn theo lô.
-- **Tài liệu và kiểm thử:** Swagger/OpenAPI, kiểm thử chức năng và bộ baseline kiểm thử tải Pha 1.
+- **Tài liệu và kiểm thử:** Swagger/OpenAPI, [kiểm thử chức năng và kiến trúc](phase-2/verification-report.md) cùng [bộ công cụ kiểm tải độc lập](../load-tests/README.md).
 
 ### 1.2.2. Ngoài phạm vi
 
@@ -35,7 +33,7 @@ BusBooking Pha 1 tập trung vào **backend và nghiệp vụ cốt lõi**, chư
 - Đánh giá nhà xe, khuyến mãi, trò chuyện và thông báo thời gian thực.
 - Xóa vật lý dữ liệu nền tảng như nhà xe, phương tiện, địa điểm, tuyến đường đã có quan hệ nghiệp vụ.
 - API liệt kê toàn bộ tài khoản, đổi trạng thái `ACTIVE/INACTIVE` hoặc thay đổi vai trò tài khoản.
-- Các cơ chế vận hành quy mô lớn như phân tán tải, message queue và auto-scaling.
+- Tự động tăng giảm số instance và triển khai message broker riêng. Hệ thống hiện có thể [chạy nhiều backend sau Nginx](06-running-guide.md) và dùng [hàng đợi email trong PostgreSQL](phase-2/adr/ADR-005-notification-jobs.md).
 
 ## 1.3. Tác nhân (Actors)
 
@@ -97,9 +95,9 @@ Các mã **FR** mô tả khả năng nghiệp vụ, **không tương ứng một
 
 ### 1.4.4. Quản trị danh mục và vận hành
 
-**FR-19 - Quản lý nhà xe.** `ADMIN` xem danh sách, tạo, cập nhật nhà xe; có thể chuyển trạng thái khi đáp ứng điều kiện liên quan. Không hỗ trợ xóa vật lý trong Pha 1.
+**FR-19 - Quản lý nhà xe.** `ADMIN` xem danh sách, tạo, cập nhật nhà xe; có thể chuyển trạng thái khi đáp ứng điều kiện liên quan. Không hỗ trợ xóa vật lý.
 
-**FR-20 - Quản lý địa điểm.** `ADMIN` xem danh sách, tạo và cập nhật địa điểm. Không có API xóa vật lý hoặc chuyển trạng thái địa điểm trong Pha 1.
+**FR-20 - Quản lý địa điểm.** `ADMIN` xem danh sách, tạo và cập nhật địa điểm. Không có API xóa vật lý hoặc chuyển trạng thái địa điểm.
 
 **FR-21 - Quản lý phương tiện.** `ADMIN` xem danh sách, tạo và cập nhật phương tiện, gồm nhà xe, biển số, loại xe, sức chứa và trạng thái; các thay đổi phải tôn trọng chuyến xe đang sử dụng phương tiện.
 
@@ -126,7 +124,7 @@ Các mã **FR** mô tả khả năng nghiệp vụ, **không tương ứng một
 | **BR-11** | Booking lưu `unitPrice` và `totalAmount` tại thời điểm đặt, không tự động đổi theo giá Trip sau đó. |
 | **BR-12** | Chủ booking chỉ được hủy trước giờ đi hơn 30 phút. Quản trị được bỏ qua mốc 30 phút nhưng không hủy được sau giờ đi. Hủy lặp booking đã `CANCELLED` trả lại booking đó, không hoàn ghế lần nữa. Booking `EXPIRED`, `REFUND_PENDING`, `REFUNDED` không hủy được. |
 | **BR-13** | Hủy chuyến là chuyển trạng thái sang `CANCELLED`. Chuyến phải còn `SCHEDULED` và chưa khởi hành. Mọi booking `HELD` của chuyến chuyển sang `CANCELLED`; mọi booking `CONFIRMED` chuyển sang `REFUND_PENDING`, `USER` nhận email thông báo. `ADMIN` hoàn tiền ngoài hệ thống rồi đánh dấu `REFUNDED`. |
-| **BR-14** | Không xóa vật lý nhà xe, địa điểm, phương tiện và tuyến đường qua API quản trị Pha 1. |
+| **BR-14** | Không xóa vật lý nhà xe, địa điểm, phương tiện và tuyến đường qua API quản trị. |
 | **BR-15** | Chức năng đăng ký công khai không cho phép tự chỉ định role `ADMIN`. Các thao tác nhạy cảm (đăng nhập, đăng xuất, đổi/đặt lại mật khẩu, thay đổi 2FA, cấp hoặc thu quyền `ADMIN`, quản trị chuyến, hủy booking do `ADMIN` thực hiện, hoàn tiền, sửa tuyến, xe và nhà xe) được ghi vào nhật ký kiểm toán. |
 | **BR-16** | Trong 24 giờ, cùng tài khoản và cùng `Idempotency-Key` trả lại booking gốc nếu nội dung trùng, hoặc trả lỗi nếu nội dung thay đổi. |
 | **BR-17** | Hai chuyến chưa hủy trên cùng xe không được chồng giờ. Chuyến có booking `HELD` hoặc `CONFIRMED` giữ tuyến và giờ đã bán; chỉ được đổi xe khi sức chứa xe mới không nhỏ hơn số ghế đã bán. |
@@ -156,7 +154,7 @@ flowchart TD
     G --> H[GUEST đăng nhập bằng email và mật khẩu]
     H --> I{Tài khoản ACTIVE, email đã xác minh?}
     I -- Không --> Y[Từ chối đăng nhập]
-    I -- Có --> J[Cấp JWT cho USER]
+    I -- Có --> J[Cấp access JWT và refresh cookie cho USER]
 ```
 
 Khi SMTP tạm lỗi, worker tiếp tục thử gửi job trong hàng đợi. `GUEST` vẫn có thể yêu cầu mã khác theo quy tắc giới hạn tần suất.
@@ -249,7 +247,7 @@ flowchart TD
     L{"Được phép hủy?"}
     M["Chuyển Trip sang CANCELLED, booking HELD sang CANCELLED, booking CONFIRMED sang REFUND_PENDING"]
 
-    N["Trả TripResponse"]
+    N["Trả TripView"]
     O["Trả lỗi nghiệp vụ"]
     P([Kết thúc])
 
@@ -273,9 +271,9 @@ flowchart TD
 
 Sau khi hủy chuyến, worker gửi email thông báo cho từng booking `REFUND_PENDING`; `ADMIN` hoàn tiền ngoài hệ thống rồi đánh dấu booking `REFUNDED`.
 
-## 1.7. Yêu cầu chất lượng và giới hạn Pha 1
+## 1.7. Yêu cầu chất lượng và giới hạn
 
-- **Bảo mật:** xác thực JWT và refresh token, thu hồi token theo phiên bản token của tài khoản, phân quyền theo vai trò và kiểm tra ownership; OTP và mã đặt lại mật khẩu không được lưu/trả về dưới dạng văn bản thuần; các thao tác xác thực công khai có giới hạn tần suất theo IP, đăng nhập và đổi mật khẩu có thêm giới hạn theo tài khoản.
+- **Bảo mật:** xác thực JWT và refresh token, thu hồi token theo phiên bản token của tài khoản, phân quyền theo vai trò và kiểm tra ownership; OTP và mã đặt lại mật khẩu không được lưu/trả về dưới dạng văn bản thuần; bảy endpoint xác thực có [giới hạn riêng theo IP và endpoint](04-api-design.md#431-authentication). Đăng nhập, đổi mật khẩu và thiết lập 2FA còn có giới hạn theo tài khoản.
 - **Toàn vẹn dữ liệu:** sử dụng khóa ngoại, ràng buộc database và giao dịch nghiệp vụ để tránh booking vượt ghế, hoàn ghế sai hoặc xếp một xe vào hai chuyến chồng giờ.
 - **Dễ bảo trì:** source được tổ chức thành các module nghiệp vụ có ranh giới được kiểm tra tự động; bên trong mỗi module tách web, use case, domain và adapter, phù hợp việc sửa đổi/kiểm thử từng phần (xem [`03-system-architecture.md`](03-system-architecture.md)).
 - **Có thể triển khai:** ứng dụng Spring Boot dùng PostgreSQL, Flyway và được đóng gói để chạy trên môi trường hỗ trợ Docker; cách chạy xem [`06-running-guide.md`](06-running-guide.md).

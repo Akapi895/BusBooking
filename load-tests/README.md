@@ -13,6 +13,7 @@ Thư mục này chứa bộ khung kiểm thử hiệu năng và nghiệm thu **P
 | Mã nguồn harness & workload | [`scripts/bbtest/`](scripts/bbtest/), [`scripts/`](scripts/) | Package lõi `bbtest`, Locust workloads, `run_acceptance.py`, `run_soak.py`, `run_hotspot_scaling.py` |
 | Notebook chạy nghiệm thu | [`notebook/busbooking-architecture-acceptance.ipynb`](notebook/busbooking-architecture-acceptance.ipynb) | Chạy độc lập `MODE = 'smoke'` hoặc `'acceptance'` |
 | Kiểm thử đơn vị cho harness | [`tests/`](tests/) | 39 unit test Python (chạy tự động trên CI) |
+| Kế hoạch truy vấn PostgreSQL | [`sql/`](sql/README.md) | Hướng dẫn chạy `EXPLAIN (ANALYZE, BUFFERS)` trên DB tạm dùng Flyway V5 |
 | Baseline lịch sử Pha 1 | [`phase1-baseline/`](phase1-baseline/README.md) | Báo cáo, notebook, seed SQL, 2 script Locust và kết quả gốc Pha 1 |
 
 ## 2. Bộ nghiệm thu kiến trúc (chạy độc lập trên Kaggle)

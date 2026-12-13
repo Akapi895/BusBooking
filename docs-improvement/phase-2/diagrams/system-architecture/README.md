@@ -25,8 +25,8 @@ flowchart LR
     browser -->|"HTTP/HTTPS JSON"| frontend
     frontend -->|"same-origin /api (Compose)"| nginx
     nginx -->|"proxy /api -> :8085"| security
-    frontend -->|"direct HTTPS + CORS (cloud)"| security
-    browser -->|"direct API (local / Postman)"| security
+    frontend -->|"same-origin /api (Render rewrite)"| security
+    browser -->|"direct API (local)"| security
 
     security --> workflows & discovery & core & catalogue & identity
     security -.->|"AUTH_RATE_LIMIT_BACKEND=redis"| redis

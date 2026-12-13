@@ -21,20 +21,20 @@ flowchart TB
         local_obs -.->|"postgres-exporter :9187 -> :5432"| local_db
     end
 
-    subgraph cloud["Cloud Deployment (render.yaml)"]
-        cloud_web["busbooking-web (Static Site)<br/>frontend/ GUEST / USER / ADMIN + generated config.js<br/>CSP & security headers, /api/* fallback"]
+    subgraph cloud["Cloud Deployment (render.yaml, checksPass)"]
+        cloud_web["busbooking-web (Static Site)<br/>frontend/ GUEST / USER / ADMIN + static config.js<br/>CSP & security headers, /api/* rewrite"]
         cloud_api["busbooking-api (Docker Web Service)<br/>Dockerfile, profile prod, :8085<br/>health check /api/trips"]
         cloud_db[("External Managed PostgreSQL 16<br/>public + audit<br/>Direct JDBC sslmode=require")]
         cloud_smtp["External SMTP Service<br/>STARTTLS :2587"]
 
-        cloud_web -.->|"/api/* rewrite fallback"| cloud_api
+        cloud_web -.->|"same-origin /api/* rewrite"| cloud_api
         cloud_api -->|"Direct JDBC TLS"| cloud_db
         cloud_api -->|"SMTP STARTTLS :2587"| cloud_smtp
     end
 
     user -->|"HTTP :5173 / HTTPS :443"| local_fe
     user -->|"HTTPS static site"| cloud_web
-    user -->|"HTTPS + CORS direct API"| cloud_api
+    user -->|"HTTPS (direct API client)"| cloud_api
 
     classDef runtime fill:#e8f1ff,stroke:#2563eb,color:#111827
     classDef data fill:#fff7ed,stroke:#ea580c,color:#111827

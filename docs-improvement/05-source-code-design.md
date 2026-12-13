@@ -97,7 +97,7 @@ src/
 
 ### Discovery
 
-`TripDiscovery` hiện thực `TripViews`: ghép `TripSnapshot` của Core với `RouteSummary`/`VehicleSummary` của Catalogue theo lô. `TripController` phục vụ `GET /api/trips` và `GET /api/trips/{id}`.
+`TripDiscovery` hiện thực `TripViews`: ghép `TripSnapshot` của Core với `RouteSummary`/`VehicleSummary` của Catalogue theo lô. `TripController` phục vụ `GET /api/trips` và `GET /api/trips/{tripId}`.
 
 ### Identity
 
@@ -168,7 +168,7 @@ flowchart TD
 
    Lỗi ở bất kỳ bước nào rollback cả phần giữ ghế.
 5. Kết quả được ánh xạ thành `BookingResponse` và trả `201`.
-6. Client gọi `POST /api/bookings/{id}/confirm` trước khi hết hạn. Xác nhận, hủy, hủy chuyến và job hết hạn đều khóa dòng chuyến trước dòng booking.
+6. Client gọi `POST /api/bookings/{bookingId}/confirm` trước khi hết hạn. Xác nhận, hủy, hủy chuyến và job hết hạn đều khóa dòng chuyến trước dòng booking.
 
 ## 5.5. Ánh xạ từ cấu trúc phân lớp trước đây
 
@@ -203,4 +203,4 @@ Sơ đồ module (PlantUML và module canvas) được sinh lại vào `target/s
   - Test tích hợp cần một PostgreSQL 16 riêng cho test (xem [06](06-running-guide.md)).
   - `RedisRateLimitIntegrationTest` chỉ chạy khi có Redis loopback (`TEST_REDIS_PORT`).
   - Các `*SmokeIT` không nằm trong lần chạy mặc định.
-- **Ngoài Maven:** load test nằm riêng ở `load-tests/`.
+- Xem [đối chiếu Java với schema và các lỗi PostgreSQL](phase-2/verification-report.md#đối-chiếu-java-với-schema). Bộ công cụ [kiểm tải](../load-tests/README.md) chạy riêng ngoài Maven.

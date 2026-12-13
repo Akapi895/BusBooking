@@ -15,7 +15,7 @@
 
 `GUEST` là trạng thái chưa đăng nhập. API công khai dùng được cho cả `GUEST`, `USER` và `ADMIN`. Endpoint protected yêu cầu JWT hợp lệ và tài khoản đủ điều kiện. `ADMIN` phải xác nhận 2FA và đăng nhập lại trước khi gọi API quản trị hoặc dùng quyền quản trị trên API booking. Người vận hành cấp quyền bằng [script SQL](../deploy/admin-account.sql). `GET /api/auth/me` trả `twoFactorEnabled` để giao diện hiển thị trạng thái thiết lập. Thiết lập và xác nhận 2FA dùng chung giới hạn theo tài khoản, với ngưỡng `AUTH_RATE_LOGIN_ACCOUNT_LIMIT`. Quyền sở hữu Booking vẫn được kiểm tra tại tầng nghiệp vụ. Bearer token không hợp lệ nếu được gửi tới endpoint public có thể bị chặn theo cấu hình bảo mật hiện tại.
 
-Các mã HTTP thường gặp: `200` (đọc/cập nhật/xác nhận/hủy mềm thành công), `201` (tạo), `202` (tiếp nhận yêu cầu), `204` (thành công không body), `400` (đầu vào không hợp lệ), `401` (chưa xác thực), `403` (không đủ quyền), `404` (không tìm thấy), `409` (xung đột nghiệp vụ), `429` (vượt giới hạn tần suất, có `Retry-After`), `503` (tạm thời không phục vụ được: quá tải đặt vé, DB/Redis tạm lỗi — có `Retry-After`; hoặc dịch vụ email không khả dụng). Mã và body cụ thể phải theo controller/handler; OpenAPI hiện thiếu mô tả response `200` của login, refresh, csrf và 2fa/setup (mục 4.5).
+Các mã HTTP thường gặp: `200` (đọc/cập nhật/xác nhận/hủy mềm thành công), `201` (tạo), `202` (tiếp nhận yêu cầu), `204` (thành công không body), `400` (đầu vào không hợp lệ), `401` (chưa xác thực), `403` (không đủ quyền), `404` (không tìm thấy), `409` (xung đột nghiệp vụ), `429` (vượt giới hạn tần suất, có `Retry-After`), `503` (tạm thời không phục vụ được: quá tải đặt vé, DB/Redis tạm lỗi — có `Retry-After`; hoặc dịch vụ email không khả dụng). Mã và body cụ thể phải theo controller/handler; Xem [đặc tả OpenAPI](#45-openapi-swagger).
 
 Các phản hồi của `/api/auth/**` và `PUT /api/users/me/password` có `Cache-Control: no-store`. `POST /api/bookings` nhận header tùy chọn `Idempotency-Key` (mục 4.3.4). CORS cho phép client gửi `Authorization`, `Content-Type`, `Idempotency-Key` và `X-Request-Id`. Trình duyệt được đọc các header phản hồi `Retry-After`, `Date` (đồng bộ đếm ngược giữ chỗ), `X-Request-Id`, `X-Page`, `X-Page-Size`, `X-Total-Count` và `X-Total-Pages`.
 
@@ -120,8 +120,8 @@ Content-Type: application/json
 - Đăng ký tạo tài khoản `USER`/`ACTIVE`, `emailVerified=false`; sau xác minh mới có thể đăng nhập. Tài khoản đăng ký không được tự chọn role, trạng thái hoặc `emailVerified`. Email được trim/lowercase, tối đa 100 ký tự (phần trước `@` tối đa 64); họ tên sau trim phải có 1–100 ký tự, không chứa ký tự điều khiển; điện thoại Việt Nam được chuẩn hóa `+84` thành `0`.
 - OTP dài 6 chữ số, dùng một lần, hiệu lực 10 phút kể từ lúc tiếp nhận yêu cầu, tối đa 5 lần nhập sai mỗi mã. Hệ thống lưu HMAC digest để xác minh; email chờ gửi được mã hóa trong hàng đợi `notification_jobs`.
 - Đăng ký, gửi lại mã và quên mật khẩu ghi challenge cùng job email trong một transaction. Worker gửi sau commit và thử lại khi SMTP tạm lỗi. Mã mới có hiệu lực ngay và làm mã cũ hết hiệu lực. Gửi lại cách ít nhất 60 giây và trả phản hồi chung để hạn chế dò tìm tài khoản.
-- Mật khẩu lưu dưới dạng hash BCrypt; không trả hash trong JSON. Đăng ký, đổi và đặt lại mật khẩu yêu cầu 8–128 ký tự, ít nhất một chữ hoa A–Z và một ký tự đặc biệt, không thuộc danh sách mật khẩu phổ biến; login chỉ yêu cầu mật khẩu không rỗng, tối đa 128 ký tự. JWT chỉ được cấp khi đăng nhập thành công.
-- JWT được xác minh ở security filter; quyền, tình trạng tài khoản và `token_version` được kiểm tra theo dữ liệu hiện hành. Access token mặc định sống 15 phút (`JWT_EXPIRATION_MS`), refresh token 7 ngày (`JWT_REFRESH_EXPIRATION_MS`). Dùng lại một refresh token đã xoay vòng sẽ thu hồi mọi phiên của tài khoản.
+- `BCryptPasswordHasher` băm SHA-256 trước BCrypt (`$sha256-bcrypt$`). Phản hồi JSON không chứa hash. `AuthInputPolicy` yêu cầu mật khẩu mới dài 8–128 điểm mã Unicode, ít nhất một chữ hoa A–Z và một ký tự đặc biệt, không thuộc danh sách mật khẩu phổ biến; login chỉ yêu cầu mật khẩu không rỗng, tối đa 128 ký tự. JWT chỉ được cấp khi đăng nhập thành công.
+- JWT được xác minh ở security filter; quyền, tình trạng tài khoản và `token_version` được kiểm tra theo dữ liệu hiện hành. Access token mặc định sống 15 phút (`JWT_EXPIRATION_MS`), refresh token 7 ngày (`JWT_REFRESH_EXPIRATION_MS`). Dùng lại token đã xoay vòng, còn hạn và thuộc phiên bản hiện hành của tài khoản hợp lệ sẽ [thu hồi mọi phiên](phase-2/adr/ADR-011-browser-sessions.md#hệ-quả).
 - Đăng nhập kiểm tra mật khẩu bên ngoài transaction, rồi khóa tài khoản để đối chiếu lại trạng thái và cấp phiên; nếu trạng thái bảo mật vừa đổi, đăng nhập bị từ chối bằng `401`.
 - Mỗi cặp IP và endpoint có bộ đếm riêng. Trong 60 giây, giới hạn mặc định là 5 yêu cầu cho mỗi endpoint `register`, `resend-verification` và `forgot-password`, 10 cho `login`, 20 cho mỗi endpoint `verify-email`, `reset-password` và `refresh`. `login` còn giới hạn 5 lần mỗi tài khoản trong cùng cửa sổ. Redis chia sẻ bộ đếm giữa các instance khi bật (`AUTH_RATE_LIMIT_BACKEND=redis`). Vượt quota trả `429 RATE_LIMITED`. Khi Redis không khả dụng, các yêu cầu được giới hạn trả `503 SERVICE_UNAVAILABLE`. Cả hai phản hồi có `Retry-After`.
 
@@ -157,7 +157,7 @@ Ví dụ:
 GET /api/trips?originId=1&destinationId=2&departureDate=2026-11-10
 ```
 
-Ngày có dạng `YYYY-MM-DD` theo giờ Việt Nam. Phân trang mặc định `page=0&size=20`, với `size` từ 1 đến 100. Tên trường và cấu trúc phản hồi theo `TripResponse` trong OpenAPI.
+Ngày có dạng `YYYY-MM-DD` theo giờ Việt Nam. Phân trang mặc định `page=0&size=20`, với `size` từ 1 đến 100. Khi trang đầy hoặc trang rỗng có `page > 0`, Core chạy thêm [truy vấn đếm tổng](phase-2/adr/ADR-002-discovery-read-composition.md#quyết-định). Tên trường và cấu trúc phản hồi theo `TripView` trong [OpenAPI](openapi.json).
 
 ### 4.3.4. Booking
 
@@ -197,7 +197,7 @@ Khi tạo booking, PostgreSQL giảm ghế và trả giá bằng một `UPDATE �
 | API | Tham số / dữ liệu | Quy tắc chính |
 |---|---|---|
 | `GET /api/admin/trips` | `routeId`, `status`, `departureDate` (tùy chọn) | Xem chuyến ở các trạng thái cho quản trị |
-| `POST /api/admin/trips` | `routeId`, `vehicleId`, `departureTime`, `arrivalTime`, `price` | Tạo `SCHEDULED`; sức chứa và số ghế ban đầu chép từ xe; trả `201`, header `Location: /api/trips/{id}` |
+| `POST /api/admin/trips` | `routeId`, `vehicleId`, `departureTime`, `arrivalTime`, `price` | Tạo `SCHEDULED`; sức chứa và số ghế ban đầu chép từ xe; trả `201`, header `Location: /api/trips/{tripId}` |
 | `PUT /api/admin/trips/{tripId}` | Các trường Trip tương ứng | Chỉ cập nhật chuyến `SCHEDULED`; áp dụng kiểm tra đổi xe/sức chứa |
 | `DELETE /api/admin/trips/{tripId}` | `tripId` | Hủy mềm Trip; không xóa DB record |
 | `GET /api/admin/audit-logs` | `action`, `outcome`, `actorId`, `subjectType`, `subjectId`, `requestId`, `from`, `to`, `page`, `size` | Lọc theo `from <= occurred_at < to` với từng mốc tùy chọn (ISO 8601 có múi giờ). Các trường khác so khớp chính xác. Mới nhất trước, thứ tự `occurred_at DESC, id DESC`. [Ví dụ và trường trả về](06-running-guide.md#tra-cứu-nhật-ký-kiểm-toán) |
@@ -233,7 +233,7 @@ Ví dụ tạo/cập nhật Trip:
 | `POST /api/admin/locations` | Tạo mới với `name`, `province`, `address`; trả `201` |
 | `PUT /api/admin/locations/{locationId}` | Cập nhật đầy đủ `name`, `province`, `address` |
 
-Chuỗi được trim/gộp khoảng trắng, bộ ba `(name, province, address)` là duy nhất không phân biệt hoa/thường. Location đã có Route tham chiếu vẫn giữ nguyên ID khi sửa. Pha 1 không có DELETE Location hoặc status ACTIVE/INACTIVE cho Location.
+Chuỗi được trim/gộp khoảng trắng, bộ ba `(name, province, address)` là duy nhất không phân biệt hoa/thường. Location đã có Route tham chiếu vẫn giữ nguyên ID khi sửa. Không có DELETE Location hoặc status ACTIVE/INACTIVE cho Location.
 
 ### 4.3.7. Admin Operator
 
@@ -243,7 +243,7 @@ Chuỗi được trim/gộp khoảng trắng, bộ ba `(name, province, address)
 | `POST /api/admin/operators` | Tạo với `name`, `address`, `phone`, `email`; trạng thái mặc định `ACTIVE`; trả `201` |
 | `PUT /api/admin/operators/{operatorId}` | Cập nhật đầy đủ dữ liệu và `status` |
 
-Tên/email không được trùng theo các quy tắc chuẩn hóa; email lưu lowercase, phone được chuẩn hóa theo chính sách đầu vào. Không cho vô hiệu hóa nhà xe khi còn phương tiện/chuyến đang khai thác trái quy tắc nghiệp vụ (`409 OPERATOR_IN_USE`). Không có DELETE Operator trong Pha 1.
+Tên/email không được trùng theo các quy tắc chuẩn hóa; email lưu lowercase, phone được chuẩn hóa theo chính sách đầu vào. Không cho vô hiệu hóa nhà xe khi còn phương tiện/chuyến đang khai thác trái quy tắc nghiệp vụ (`409 OPERATOR_IN_USE`). Không có DELETE Operator.
 
 ### 4.3.8. Admin Route
 
@@ -253,7 +253,7 @@ Tên/email không được trùng theo các quy tắc chuẩn hóa; email lưu l
 | `POST /api/admin/routes` | `originId`, `destinationId`, `estimatedDurationMinutes`; khởi tạo `ACTIVE`; trả `201` |
 | `PUT /api/admin/routes/{routeId}` | Các trường tương ứng và `status` |
 
-Cặp tuyến **có hướng** `(originId, destinationId)` là duy nhất; chiều ngược lại là tuyến khác. Route đã có Trip không được đổi điểm đầu/cuối; không được vô hiệu hóa khi còn Trip đang vận hành. Không có DELETE Route trong Pha 1.
+Cặp tuyến **có hướng** `(originId, destinationId)` là duy nhất; chiều ngược lại là tuyến khác. Route đã có Trip không được đổi điểm đầu/cuối; không được vô hiệu hóa khi còn Trip đang vận hành. Không có DELETE Route.
 
 ### 4.3.9. Admin Vehicle
 
@@ -263,7 +263,7 @@ Cặp tuyến **có hướng** `(originId, destinationId)` là duy nhất; chi�
 | `POST /api/admin/vehicles` | `operatorId`, `licensePlate`, `vehicleType`, `seatCapacity`; khởi tạo `ACTIVE`; trả `201` |
 | `PUT /api/admin/vehicles/{vehicleId}` | Các trường tương ứng và `status` |
 
-Biển số được chuẩn hóa, là duy nhất; sức chứa phải hợp lệ. Khi Vehicle đã có Trip, không thể tùy ý đổi định danh (Operator/biển số/loại xe); việc thay sức chứa hoặc trạng thái phải kiểm tra Trip đang vận hành. Không có DELETE Vehicle trong Pha 1.
+Biển số được chuẩn hóa, là duy nhất; sức chứa phải hợp lệ. Khi Vehicle đã có Trip, không thể tùy ý đổi định danh (Operator/biển số/loại xe); việc thay sức chứa hoặc trạng thái phải kiểm tra Trip đang vận hành. Không có DELETE Vehicle.
 
 ## 4.4. Phân quyền, bảo mật và xử lý lỗi
 
@@ -312,10 +312,29 @@ Kết quả lỗi phải được chuẩn hóa bởi exception/security boundary
 
 ## 4.5. OpenAPI, Swagger
 
-Swagger UI và JSON OpenAPI phụ thuộc profile/cấu hình đang bật (mặc định bật ở `dev`/`test`, tắt ở profile khác trừ khi `API_DOCS_ENABLED=true`). Bản [`openapi.json`](openapi.json) có đủ 43 operation khớp controller, không còn `/error`. Bản xuất dùng đường dẫn tương đối, không gắn địa chỉ máy chạy kiểm thử.
+Swagger UI và JSON OpenAPI phụ thuộc profile/cấu hình đang bật (mặc định bật ở `dev`/`test`, tắt ở profile khác trừ khi `API_DOCS_ENABLED=true`). Bản [`openapi.json`](openapi.json) có đủ 43 operation khớp controller, không còn `/error`. Bản xuất dùng đường dẫn tương đối, không gắn địa chỉ máy chạy kiểm thử. [OpenApiConsoleContractTest](../src/test/java/com/example/busbooking/api/OpenApiConsoleContractTest.java) [đối chiếu bản trong repo với Springdoc](06-running-guide.md#đồng-bộ-openapi) và kiểm tra các trường bắt buộc của [phản hồi xác thực](#431-authentication).
+
+| API | Schema `200` và các trường bắt buộc | Lưu ý cho client |
+|---|---|---|
+| `POST /api/auth/login` và `POST /api/auth/refresh` | `LoginResponse` gồm `token`, `tokenType`, `expiresIn`, `refreshExpiresIn` và `user` | Đọc access JWT từ `token`. Refresh token chỉ nằm trong cookie `HttpOnly` do `Set-Cookie` cấp hoặc xoay. `refreshExpiresIn` là số giây còn lại của phiên. |
+| `GET /api/auth/csrf` | `CsrfResponse` gồm `token` | Gọi không cần tham số. Dùng giá trị trả về cho header `X-XSRF-TOKEN`. |
+| `POST /api/auth/2fa/setup` | `TotpSetupResponse` gồm `secret` và `otpauthUri` | Yêu cầu phải có `currentPassword`. Khi đổi thiết bị, gửi thêm `code` của thiết bị cũ. |
 
 Khi chạy local với cổng `8085`, có thể mở các địa chỉ sau.
 
 - Swagger UI: `http://localhost:8085/swagger-ui/index.html`
 - OpenAPI JSON: `http://localhost:8085/v3/api-docs`
 
+## 4.6. Cập nhật client
+
+Các thay đổi dưới đây dành cho client chuyển từ phiên bản cũ. [Danh sách API hiện hành](#42-danh-sách-các-api-đã-triển-khai) là nguồn đối chiếu method và path.
+
+| Luồng | Điều chỉnh cần thiết |
+|---|---|
+| Đăng ký | Đọc `202 Accepted` và `MessageResponse` cho cả email mới lẫn email đã tồn tại. Bỏ nhánh chờ `201 UserResponse` hoặc `409` do trùng email. |
+| Đăng nhập | Xử lý `403 EMAIL_NOT_VERIFIED` và `403 TOTP_REQUIRED`. Với `ADMIN` đã bật 2FA, gửi `totpCode`. Đọc `refreshExpiresIn` và để trình duyệt nhận cookie. |
+| Refresh và logout | Xóa refresh token cũ khỏi bộ nhớ phía client. Dùng [cookie và CSRF](phase-2/adr/ADR-011-browser-sessions.md) theo [client dùng chung](../frontend/shared/api.js). |
+| Giữ ghế | Khi `POST /api/bookings` trả `HELD`, hiển thị hạn `holdExpiresAt` dựa trên header `Date`. Gọi `POST /api/bookings/{bookingId}/confirm` trước hạn. |
+| Hoàn tiền | Sau khi xử lý hoàn tiền bên ngoài, `ADMIN` gọi `POST /api/admin/bookings/{id}/refund` cho vé `REFUND_PENDING`. |
+| Phân trang | Đọc [bốn header phân trang](#432-user-profile-booking-history) cho tìm chuyến, lịch sử vé, booking quản trị và nhật ký kiểm toán. Mặc định `page=0`, `size=20`, tối đa 100 bản ghi mỗi trang. |
+| Quyền và 2FA | Bỏ hai lời gọi đã bị gỡ là `PUT /api/admin/users/{userId}/role` và `POST /api/auth/2fa/disable`. Dùng [quy trình cấp quyền, thay hoặc khôi phục thiết bị](06-running-guide.md#69-quản-trị-tài-khoản-admin). |
