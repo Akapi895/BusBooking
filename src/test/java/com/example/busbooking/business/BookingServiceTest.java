@@ -61,6 +61,7 @@ class BookingServiceTest {
         when(booking.getStatus()).thenReturn(BookingStatus.CONFIRMED);
 
         when(tripRepository.findByIdForUpdate(TRIP_ID)).thenReturn(Optional.of(trip));
+        when(booking.getCancellationNoticeMinutes()).thenReturn(30);
         when(trip.getDepartureTime()).thenReturn(java.time.LocalDateTime.of(2026, 1, 1, 7, 30));
         assertThrows(BusinessException.class, () -> bookingService.cancel(USER_ID, false, BOOKING_ID));
         verify(tripRepository, never()).updateAvailableSeats(anyLong(), anyInt());
@@ -86,6 +87,7 @@ class BookingServiceTest {
         assertEquals(new BigDecimal("150000"), newBooking.getUnitPrice());
         assertEquals(new BigDecimal("300000"), newBooking.getTotalAmount());
         assertEquals(BookingStatus.HELD, newBooking.getStatus());
+        assertEquals(30, newBooking.getCancellationNoticeMinutes());
         assertEquals(newBooking.getBookedAt().plusMinutes(10), newBooking.getHoldExpiresAt());
         assertNotNull(newBooking.getBookingCode());
         assertTrue(newBooking.getBookingCode().startsWith("BK-"));
@@ -419,7 +421,7 @@ class BookingServiceTest {
     private Booking held(java.time.LocalDateTime holdExpiresAt) {
         return new Booking(BOOKING_ID, "BK-1", USER_ID, TRIP_ID, "Nguyen Van A", "0901234567", 1,
                 new BigDecimal("150000"), new BigDecimal("150000"), BookingStatus.HELD,
-                java.time.LocalDateTime.of(2026, 1, 1, 6, 55), holdExpiresAt);
+                java.time.LocalDateTime.of(2026, 1, 1, 6, 55), holdExpiresAt, 30);
     }
 
     @Test

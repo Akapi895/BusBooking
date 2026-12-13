@@ -16,11 +16,13 @@ public class Booking {
     private final BookingStatus status;
     private final LocalDateTime bookedAt;
     private final LocalDateTime holdExpiresAt;
+    private final int cancellationNoticeMinutes;
 
     public Booking(Long id, String bookingCode, Long userId, Long tripId,
                    String passengerName, String passengerPhone, int quantity,
                    BigDecimal unitPrice, BigDecimal totalAmount,
-                   BookingStatus status, LocalDateTime bookedAt, LocalDateTime holdExpiresAt) {
+                   BookingStatus status, LocalDateTime bookedAt, LocalDateTime holdExpiresAt,
+                   int cancellationNoticeMinutes) {
         this.id = id;
         this.bookingCode = bookingCode;
         this.userId = userId;
@@ -33,11 +35,12 @@ public class Booking {
         this.status = status;
         this.bookedAt = bookedAt;
         this.holdExpiresAt = holdExpiresAt;
+        this.cancellationNoticeMinutes = cancellationNoticeMinutes;
     }
 
     public Booking withId(long generatedId) {
         return new Booking(generatedId, bookingCode, userId, tripId, passengerName, passengerPhone, quantity,
-                unitPrice, totalAmount, status, bookedAt, holdExpiresAt);
+                unitPrice, totalAmount, status, bookedAt, holdExpiresAt, cancellationNoticeMinutes);
     }
 
     public Long getId() { return id; }
@@ -51,6 +54,7 @@ public class Booking {
     public BigDecimal getTotalAmount() { return totalAmount; }
     public BookingStatus getStatus() { return status; }
     public LocalDateTime getBookedAt() { return bookedAt; }
+    public int getCancellationNoticeMinutes() { return cancellationNoticeMinutes; }
     /** When an unconfirmed hold lapses; null once the booking leaves HELD. */
     public LocalDateTime getHoldExpiresAt() { return holdExpiresAt; }
 }

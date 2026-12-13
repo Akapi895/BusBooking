@@ -9,6 +9,7 @@ public class BookingPersistenceMapper {
         return entity == null ? null : new Booking(entity.getId(), entity.getBookingCode(),
                 entity.getUserId(), entity.getTripId(), entity.getPassengerName(),
                 entity.getPassengerPhone(), entity.getQuantity(), entity.getUnitPrice(),
-                entity.getTotalAmount(), entity.getStatus(), entity.getBookedAt(), entity.getHoldExpiresAt());
+                entity.getTotalAmount(), entity.getStatus(), entity.getBookedAt(), entity.getHoldExpiresAt(),
+                entity.getCancellationNoticeMinutes());
     }
 }

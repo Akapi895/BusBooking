@@ -41,7 +41,7 @@ import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "booking.cancellation-notice-minutes=60")
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -91,6 +91,24 @@ class TripBookingIntegrationTest {
                 VALUES (?, ?, 'SLEEPER', 10, 'ACTIVE') RETURNING id
                 """, Long.class, operatorId, ("T-" + suffix.substring(0, Math.min(17, suffix.length()))).toUpperCase());
         tripId = insertTrip(day.atTime(8, 0), 4, "SCHEDULED");
+    }
+
+    @Test
+    void cancellationUsesThePolicyAtHoldTimeEvenAfterConfirmation() {
+        var now = java.time.LocalDateTime.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        long trip = insertTrip(now.plusMinutes(45), 4, "SCHEDULED");
+        // Simulate a hold made by the previous release, which omitted the new column.
+        var first = bookingService.create(userId, trip, "First", "0901234567", 1);
+        jdbc.update("UPDATE bookings SET cancellation_notice_minutes = DEFAULT WHERE id = ?", first.getId());
+        var newer = bookingService.create(userId, trip, "Second", "0901234567", 1);
+        assertThat(newer.getCancellationNoticeMinutes()).isEqualTo(60);
+        bookingService.confirm(userId, false, first.getId());
+        bookingService.confirm(userId, false, newer.getId());
+        assertThat(bookingService.cancel(userId, false, first.getId()).getCancellationNoticeMinutes()).isEqualTo(30);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> bookingService.cancel(userId, false, newer.getId()))
+                .hasMessageContaining("cancellation window");
+        bookingService.cancel(adminId, true, newer.getId());
+        assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, trip)).isEqualTo(4);
     }
 
     @AfterEach
