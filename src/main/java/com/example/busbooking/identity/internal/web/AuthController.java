@@ -16,6 +16,8 @@ import com.example.busbooking.platform.api.MessageResponse;
 import com.example.busbooking.identity.internal.application.PasswordResetService;
 import com.example.busbooking.identity.internal.application.TotpService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.responses.*;
 import io.swagger.v3.oas.annotations.media.*;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -27,7 +29,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.Map;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -74,6 +75,10 @@ public class AuthController {
     }
 
     @PostMapping(value = "/login", consumes = MediaType.APPLICATION_JSON_VALUE)
+    @ApiResponse(responseCode = "200", description = "Access JWT and account details",
+            headers = @Header(name = HttpHeaders.SET_COOKIE, description = "HttpOnly refresh cookie",
+                    schema = @Schema(type = "string")),
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = LoginResponse.class)))
     @ApiResponse(responseCode = "403", description = "Email verification or 2FA code required", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @Operation(summary = "Login and receive an access JWT and an HttpOnly refresh cookie")
     public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
@@ -83,11 +88,17 @@ public class AuthController {
 
     @GetMapping("/csrf")
     @Operation(summary = "Get a CSRF token for refresh and logout using the session cookie")
-    public ResponseEntity<Map<String, String>> csrf(CsrfToken csrf) {
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(Map.of("token", csrf.getToken()));
+    @ApiResponse(responseCode = "200", description = "Send the token in X-XSRF-TOKEN together with the CSRF cookie",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = CsrfResponse.class)))
+    public ResponseEntity<CsrfResponse> csrf(@Parameter(hidden = true) CsrfToken csrf) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new CsrfResponse(csrf.getToken()));
     }
 
     @PostMapping("/refresh")
+    @ApiResponse(responseCode = "200", description = "New access JWT and account details",
+            headers = @Header(name = HttpHeaders.SET_COOKIE, description = "Rotated HttpOnly refresh cookie",
+                    schema = @Schema(type = "string")),
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = LoginResponse.class)))
     @ApiResponse(responseCode = "403", description = "Missing or invalid CSRF token", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @Operation(summary = "Refresh the access JWT and rotate the HttpOnly session cookie",
             description = "Send the session cookie and the X-XSRF-TOKEN header from GET /api/auth/csrf. "
@@ -180,6 +191,8 @@ public class AuthController {
 
     @PostMapping("/2fa/setup")
     @SecurityRequirement(name = "bearerAuth")
+    @ApiResponse(responseCode = "200", description = "Pending TOTP secret and authenticator enrollment URI",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = TotpSetupResponse.class)))
     @Operation(summary = "Start TOTP enrollment for an administrator",
             description = "Requires the current password. Replacing an active factor also requires its TOTP code. "
                     + "Confirm the new code within 10 minutes.")
