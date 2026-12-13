@@ -34,20 +34,21 @@ WITH accounts AS (
 ), sample AS (
     SELECT g, t.id, t.price, a.ids[1 + floor(random() * cardinality(a.ids))::int] AS user_id,
            t.status = 'CANCELLED' AS cancelled, random() AS s,
-           now() AT TIME ZONE 'Asia/Ho_Chi_Minh' - random() * interval '90 days' AS booked
+           now() AT TIME ZONE 'Asia/Ho_Chi_Minh' - interval '1 minute' - random() * interval '90 days' AS booked
       FROM generate_series(1, 200000) g
       JOIN scale_trips t ON t.n = 1 + (g - 1) % (SELECT count(*) FROM scale_trips)
      CROSS JOIN accounts a
 ), inserted AS (
     INSERT INTO bookings (booking_code, user_id, trip_id, passenger_name, passenger_phone, quantity,
-                          unit_price, total_amount, status, booked_at, hold_expires_at)
+                          unit_price, total_amount, status, booked_at, hold_expires_at, refunded_at)
     SELECT 'BK-SCALE-' || g, user_id, id, 'Passenger ' || g, '0912345678', 1, price, price,
            CASE WHEN cancelled THEN CASE WHEN s < 0.5 THEN 'REFUNDED' ELSE 'REFUND_PENDING' END
                 WHEN s < 0.73 THEN 'CONFIRMED' WHEN s < 0.89 THEN 'CANCELLED'
                 WHEN s < 0.98 THEN 'EXPIRED' ELSE 'HELD' END,
            booked,
            CASE WHEN NOT cancelled AND s >= 0.98
-                THEN now() AT TIME ZONE 'Asia/Ho_Chi_Minh' + (random() * 20 - 10) * interval '1 minute' END
+                THEN now() AT TIME ZONE 'Asia/Ho_Chi_Minh' + (random() * 20 - 10) * interval '1 minute' END,
+           CASE WHEN cancelled AND s < 0.5 THEN now() END
       FROM sample
     RETURNING trip_id, quantity, status
 ), reserved AS (
