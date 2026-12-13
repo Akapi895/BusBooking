@@ -174,4 +174,4 @@ Notebook tạo venv riêng không dùng ensurepip, chạy unit checks trước k
 
 ## Hợp đồng hiện tại
 
-Bộ kiểm tải dùng DB trống với Flyway V1–V5. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/04-api-design.md) có 44 thao tác. Bộ kiểm thử đo độ bao phủ của cả 44 thao tác, bao gồm `GET /api/auth/csrf`, `GET /api/admin/dashboard/summary` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.
+Bộ kiểm tải dùng DB trống với Flyway V1–V5. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/05-api-design.md) có 44 thao tác. Bộ kiểm thử đo độ bao phủ của cả 44 thao tác, bao gồm `GET /api/auth/csrf`, `GET /api/admin/dashboard/summary` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.

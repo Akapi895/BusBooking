@@ -24,6 +24,9 @@ public class AuthSessionCookies {
         this.csrfName = prefix + "busbooking-csrf";
     }
 
+    public String refreshName() { return refreshName; }
+    public String csrfName() { return csrfName; }
+
     public CookieCsrfTokenRepository csrfRepository() {
         var repository = new CookieCsrfTokenRepository();
         repository.setCookieName(csrfName);

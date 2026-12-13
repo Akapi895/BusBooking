@@ -181,7 +181,35 @@
             }
           },
           "429": {
-            "description": "Too many attempts",
+            "description": "RATE_LIMITED: quota exceeded or code resend cooldown",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
@@ -478,7 +506,7 @@
           "booking-controller"
         ],
         "summary": "Hold seats on an upcoming trip",
-        "description": "The booking starts HELD; confirm it before holdExpiresAt or its seats go back to the trip.",
+        "description": "Creating a HELD booking reserves seats. Confirm before holdExpiresAt. The expiry job releases seats for expired holds.",
         "operationId": "create",
         "parameters": [
           {
@@ -516,11 +544,14 @@
             }
           },
           "503": {
-            "description": "Temporarily unavailable; retry using the same key",
+            "description": "Admission limit or temporary database failure. Retry with the same key and payload.",
             "headers": {
               "Retry-After": {
                 "description": "Retry delay in seconds",
-                "style": "simple"
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
               }
             },
             "content": {
@@ -555,7 +586,7 @@
           "booking-controller"
         ],
         "summary": "Confirm a held booking before its hold expires",
-        "description": "Confirming an already confirmed booking returns it unchanged.",
+        "description": "Confirmation leaves available seats unchanged. Repeating it returns the confirmed booking.",
         "operationId": "confirm",
         "parameters": [
           {
@@ -635,8 +666,8 @@
               }
             }
           },
-          "429": {
-            "description": "Request limit or resend cooldown",
+          "500": {
+            "description": "Internal error",
             "content": {
               "*/*": {
                 "schema": {
@@ -645,8 +676,36 @@
               }
             }
           },
-          "500": {
-            "description": "Internal error",
+          "429": {
+            "description": "RATE_LIMITED: quota exceeded or code resend cooldown",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
@@ -699,8 +758,8 @@
               }
             }
           },
-          "429": {
-            "description": "Request limit or resend cooldown",
+          "500": {
+            "description": "Internal error",
             "content": {
               "*/*": {
                 "schema": {
@@ -709,8 +768,36 @@
               }
             }
           },
-          "500": {
-            "description": "Internal error",
+          "429": {
+            "description": "RATE_LIMITED: quota exceeded or code resend cooldown",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
@@ -731,6 +818,7 @@
           "Authentication"
         ],
         "summary": "Request another code if the account is eligible",
+        "description": "With synchronous mail delivery, SMTP failure can also return 503 EMAIL_DELIVERY_UNAVAILABLE.",
         "operationId": "resend",
         "requestBody": {
           "content": {
@@ -763,16 +851,6 @@
               }
             }
           },
-          "429": {
-            "description": "Request limit or resend cooldown",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Internal error",
             "content": {
@@ -783,8 +861,36 @@
               }
             }
           },
+          "429": {
+            "description": "RATE_LIMITED: quota exceeded or code resend cooldown",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "Verification request temporarily unavailable",
+            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
@@ -812,6 +918,7 @@
           "Authentication"
         ],
         "summary": "Register a USER and request an email verification code",
+        "description": "With synchronous mail delivery, SMTP failure can also return 503 EMAIL_DELIVERY_UNAVAILABLE.",
         "operationId": "register",
         "requestBody": {
           "content": {
@@ -844,16 +951,6 @@
               }
             }
           },
-          "429": {
-            "description": "Request limit or resend cooldown",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Internal error",
             "content": {
@@ -864,8 +961,36 @@
               }
             }
           },
+          "429": {
+            "description": "RATE_LIMITED: quota exceeded or code resend cooldown",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "Verification request temporarily unavailable",
+            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
@@ -893,7 +1018,7 @@
           "Authentication"
         ],
         "summary": "Refresh the access JWT and rotate the HttpOnly session cookie",
-        "description": "Send the session cookie and the X-XSRF-TOKEN header from GET /api/auth/csrf. Rotation preserves the existing session deadline. refreshExpiresIn is the remaining time in seconds.",
+        "description": "Send the refresh cookie, the CSRF cookie and the X-XSRF-TOKEN header from GET /api/auth/csrf. Rotation preserves the existing session deadline. refreshExpiresIn is the remaining time in seconds.",
         "operationId": "refresh",
         "responses": {
           "200": {
@@ -945,16 +1070,6 @@
               }
             }
           },
-          "429": {
-            "description": "Request limit or resend cooldown",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Internal error",
             "content": {
@@ -964,8 +1079,53 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "RATE_LIMITED: quota exceeded or code resend cooldown",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
-        }
+        },
+        "security": [
+          {
+            "refreshCookie": [],
+            "csrfCookie": [],
+            "csrfHeader": []
+          }
+        ]
       }
     },
     "/api/auth/logout": {
@@ -974,7 +1134,7 @@
           "Authentication"
         ],
         "summary": "Revoke the current account's sessions and clear its refresh cookie",
-        "description": "Send the cookie and X-XSRF-TOKEN, or use a Bearer token without a cookie.",
+        "description": "Use a Bearer JWT without a refresh cookie. When a refresh cookie is present, send the CSRF cookie and X-XSRF-TOKEN from GET /api/auth/csrf, even with a Bearer JWT.",
         "operationId": "logout",
         "responses": {
           "400": {
@@ -989,16 +1149,6 @@
           },
           "401": {
             "description": "Authentication failed",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Request limit or resend cooldown",
             "content": {
               "*/*": {
                 "schema": {
@@ -1034,6 +1184,11 @@
         "security": [
           {
             "bearerAuth": []
+          },
+          {
+            "refreshCookie": [],
+            "csrfCookie": [],
+            "csrfHeader": []
           }
         ]
       }
@@ -1105,8 +1260,8 @@
               }
             }
           },
-          "429": {
-            "description": "Request limit or resend cooldown",
+          "500": {
+            "description": "Internal error",
             "content": {
               "*/*": {
                 "schema": {
@@ -1115,8 +1270,36 @@
               }
             }
           },
-          "500": {
-            "description": "Internal error",
+          "429": {
+            "description": "RATE_LIMITED: quota exceeded or code resend cooldown",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
@@ -1134,6 +1317,7 @@
           "Authentication"
         ],
         "summary": "Email a password-reset code if the account is eligible",
+        "description": "With synchronous mail delivery, SMTP failure can also return 503 EMAIL_DELIVERY_UNAVAILABLE.",
         "operationId": "forgotPassword",
         "requestBody": {
           "content": {
@@ -1166,16 +1350,6 @@
               }
             }
           },
-          "429": {
-            "description": "Request limit or resend cooldown",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Internal error",
             "content": {
@@ -1186,8 +1360,36 @@
               }
             }
           },
+          "429": {
+            "description": "RATE_LIMITED: quota exceeded or code resend cooldown",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "503": {
-            "description": "SMTP unavailable",
+            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
@@ -1248,16 +1450,6 @@
               }
             }
           },
-          "429": {
-            "description": "Request limit or resend cooldown",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Internal error",
             "content": {
@@ -1274,6 +1466,44 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TotpSetupResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED: quota exceeded or code resend cooldown",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1324,8 +1554,8 @@
               }
             }
           },
-          "429": {
-            "description": "Request limit or resend cooldown",
+          "500": {
+            "description": "Internal error",
             "content": {
               "*/*": {
                 "schema": {
@@ -1334,8 +1564,36 @@
               }
             }
           },
-          "500": {
-            "description": "Internal error",
+          "429": {
+            "description": "RATE_LIMITED: quota exceeded or code resend cooldown",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
@@ -2199,7 +2457,7 @@
           "booking-controller"
         ],
         "summary": "Cancel a booking",
-        "description": "Repeated cancellation returns the cancelled booking without restoring seats again.",
+        "description": "Cancellation restores seats once. Repeating it returns the cancelled booking.",
         "operationId": "cancel_1",
         "parameters": [
           {
@@ -2251,16 +2509,6 @@
           },
           "401": {
             "description": "Authentication failed",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Request limit or resend cooldown",
             "content": {
               "*/*": {
                 "schema": {
@@ -2325,16 +2573,6 @@
               }
             }
           },
-          "429": {
-            "description": "Request limit or resend cooldown",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Internal error",
             "content": {
@@ -2378,16 +2616,6 @@
           },
           "401": {
             "description": "Authentication failed",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "Request limit or resend cooldown",
             "content": {
               "*/*": {
                 "schema": {
@@ -3763,6 +3991,22 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT"
+      },
+      "refreshCookie": {
+        "type": "apiKey",
+        "name": "busbooking-refresh",
+        "in": "cookie"
+      },
+      "csrfCookie": {
+        "type": "apiKey",
+        "name": "busbooking-csrf",
+        "in": "cookie"
+      },
+      "csrfHeader": {
+        "type": "apiKey",
+        "description": "Use the token from GET /api/auth/csrf with the accompanying CSRF cookie.",
+        "name": "X-XSRF-TOKEN",
+        "in": "header"
       }
     }
   }

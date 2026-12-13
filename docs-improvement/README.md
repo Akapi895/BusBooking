@@ -1,0 +1,46 @@
+# Tài liệu BusBooking
+
+Để chạy hệ thống, xem [chương 07](07-deployment-and-operations.md). Để đánh giá kiến trúc, bắt đầu từ nghiệp vụ và đối chiếu kết quả trong [ma trận kiểm chứng ASR](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr).
+
+## Từ bài toán đến quyết định kiến trúc
+
+| Chương | Câu hỏi cần trả lời |
+|---|---|
+| [01 · Tổng quan và yêu cầu](01-overview-and-requirements.md) | Ai sử dụng hệ thống và những quy tắc nào phải được bảo đảm? |
+| [02 · Các yếu tố chi phối kiến trúc](02-architecture-drivers.md) | Yêu cầu nào chi phối kiến trúc và đo bằng tiêu chí nào? |
+| [03 · Kiến trúc hệ thống](03-system-architecture.md) | Tám module phối hợp và sở hữu dữ liệu như thế nào? |
+| [04 · Thiết kế cơ sở dữ liệu](04-database-design.md) | Bảng, ràng buộc, chỉ mục và migration nằm ở đâu? |
+| [05 · Thiết kế API](05-api-design.md) | Client gọi API nào và cần quyền gì? |
+| [06 · Tổ chức mã nguồn](06-code-organization.md) | Từ một yêu cầu HTTP, cần tìm đến lớp và kiểm thử nào? |
+| [07 · Triển khai và vận hành](07-deployment-and-operations.md) | Cấu hình, khởi chạy, triển khai và xử lý lỗi như thế nào? |
+| [08 · Kiểm chứng và đánh giá](08-verification-and-validation.md) | Bằng chứng nào hỗ trợ từng yêu cầu và còn thiếu phép đo nào? |
+
+## Quyết định kiến trúc
+
+[ADR-001](adr/ADR-001-adopt-modular-monolith.md) giải thích vì sao nhóm chọn Modular Monolith cho Phase 2. Xem [danh mục 12 ADR](adr/README.md) để tra cứu quyết định theo yêu cầu.
+
+## Tài liệu kỹ thuật
+
+- [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture) và [sơ đồ hệ thống](diagrams/README.md)
+- [Đặc tả OpenAPI](openapi.json) và [hướng dẫn đồng bộ](07-deployment-and-operations.md#đồng-bộ-openapi)
+- [Đối chiếu tiêu chuẩn](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn) và [việc còn mở](08-verification-and-validation.md#87-giới-hạn-và-việc-còn-mở)
+
+## So sánh với bản gốc
+
+Bảng dưới so sánh [mã nguồn gốc](https://github.com/BuiHuy16/Bus-booking-system/tree/fd6b5f3026412d2359d70bfad681fc0773c8bcae) và [tài liệu gốc](../docs-upstream/) với nhánh `dev`. [Baseline API](08-verification-and-validation.md#baseline-hiệu-năng-api) được đo riêng tại `919bcef`.
+
+| Hạng mục | Bản gốc `fd6b5f3` | Hiện tại |
+|---|---|---|
+| Backend | Phân lớp theo kỹ thuật | [Modular Monolith](adr/ADR-001-adopt-modular-monolith.md#quyết-định-decision) với Spring Modulith và ArchUnit kiểm tra ranh giới |
+| PostgreSQL | 9 bảng, Flyway V1–V16 | [14 bảng, Flyway V1–V5](adr/ADR-010-use-module-owned-migrations.md) trong cùng DB, gồm 13 bảng `public` và `audit.audit_log` |
+| Đặt vé | Xác nhận hoặc hủy | [Giữ ghế, xác nhận, hết hạn và hoàn tiền](adr/ADR-012-implement-booking-lifecycle.md) |
+| Tài khoản | JWT mặc định 24 giờ | [JWT 15 phút và refresh cookie](adr/ADR-011-secure-browser-sessions.md), [2FA cho ADMIN](adr/ADR-007-manage-admin-privileges-externally.md) |
+| Kiểm thử | 37 lớp `*Test` | [Kiểm thử tích hợp, trình duyệt, kiến trúc và kiểm tải](08-verification-and-validation.md) |
+| Vận hành | Docker Compose cơ bản | [Compose với Nginx, Redis và giám sát tùy chọn](07-deployment-and-operations.md), CI và Render |
+
+## Tham khảo
+
+- [`load-tests/ACCEPTANCE.md`](../load-tests/ACCEPTANCE.md): profile tải và ngưỡng SLO
+- [Kịch bản kiểm tra chỉ mục trên schema V5](../load-tests/sql/README.md)
+- [Baseline `919bcef`](../load-tests/results/phase2-before-after.json)
+- [`docs-improvement/openapi.json`](openapi.json): đặc tả OpenAPI 3 (`/v3/api-docs`)

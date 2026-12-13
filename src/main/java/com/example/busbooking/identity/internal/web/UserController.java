@@ -51,7 +51,7 @@ public class UserController {
 
     @PutMapping("/password")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @ApiResponse(responseCode = "429", description = "Too many attempts", content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
+    @RateLimitedResponses
     @Operation(summary = "Change your password; every existing access token, including this one, is revoked")
     public ResponseEntity<Void> changePassword(@AuthenticationPrincipal AuthenticatedPrincipal principal,
                                                @Valid @RequestBody ChangePasswordRequest request) {
