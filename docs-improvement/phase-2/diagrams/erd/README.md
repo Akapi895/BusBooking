@@ -1,12 +1,11 @@
 # Entity Relationship Diagram (ERD)
 
-ERD cho 15 bảng của DB chính theo Flyway `V1`–`V35`. `verification_outbox` và hai cột `bookings.notice_*` còn trong schema nhưng không còn được dùng. Bảng `audit_log` nằm ở DB audit riêng nên không có trong sơ đồ này. Chi tiết ràng buộc và index xem [Database Design](../../../02-database-design.md).
+ERD gồm 13 bảng nghiệp vụ trong `public` và `audit_log` trong schema `audit`. Xem [thiết kế database](../../../02-database-design.md).
 
 ```mermaid
 erDiagram
     roles ||--o{ users : "grants"
     users ||--o| email_verifications : "verifies"
-    users ||--o{ verification_outbox : "legacy, unused"
     users ||--o| password_resets : "resets"
     users ||--o{ refresh_tokens : "issues"
     users ||--o{ bookings : "makes"
@@ -50,19 +49,6 @@ erDiagram
         timestamptz expires_at
         timestamptz sent_at
         int failed_attempts
-    }
-
-    verification_outbox {
-        bigint id PK "legacy table, no longer read or written"
-        bigint user_id FK
-        varchar code_hash
-        timestamptz expires_at
-        bytea ciphertext
-        int attempts
-        timestamptz created_at
-        timestamptz next_attempt_at
-        timestamptz lease_until
-        timestamptz finished_at
     }
 
     password_resets {
@@ -144,8 +130,6 @@ erDiagram
         timestamp booked_at
         timestamp hold_expires_at
         timestamptz refunded_at
-        timestamptz notice_due_at "legacy, unused"
-        int notice_attempts "legacy, unused"
     }
 
     booking_idempotency {
@@ -169,20 +153,18 @@ erDiagram
         timestamptz finished_at
     }
 
-    audit_events {
+    audit_log {
         bigint id PK
         uuid event_id UK
         timestamptz occurred_at
+        timestamptz recorded_at
         varchar action
         varchar outcome
         bigint actor_id
         varchar subject_type
         varchar subject_id
         varchar request_id
-        text metadata
-        int attempts
-        timestamptz next_attempt_at
-        timestamptz lease_until
+        jsonb metadata
     }
 ```
 

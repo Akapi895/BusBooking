@@ -490,6 +490,13 @@ test('clears credentials stored by the old browser implementation', async () => 
   assert.equal(p.requests.some(({ url }) => url.endsWith('/auth/refresh')), false);
 });
 
+test('only the access token is written to session storage', async () => {
+  const p = await page();
+  p.run(`window.BusBooking.setSession({ token: 'access', refreshToken: 'unused' })`);
+  assert.equal(p.storage.get('token'), 'access');
+  assert.equal(p.storage.has('refreshToken'), false);
+});
+
 test('concurrent 401s share one cookie and CSRF refresh before retrying', async () => {
   const expired = accessFixture('42', 'expired');
   const next = accessFixture('42', 'new');

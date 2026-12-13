@@ -41,7 +41,6 @@ public class AuthService {
     private final TotpService totp;
     private final Clock clock;
     private final long refreshTtlSeconds;
-    private final String dummyHash;
     private final AuditRecorder audit;
     private final TransactionOperations transactions;
 
@@ -60,7 +59,6 @@ public class AuthService {
         this.totp = totp;
         this.clock = clock;
         this.refreshTtlSeconds = refreshTtlSeconds;
-        this.dummyHash = passwords.hash("dummy-password-comparison-only");
     }
 
     public Optional<AuthenticatedUser> register(RegisterCommand command) {
@@ -102,7 +100,7 @@ public class AuthService {
      *   <li>No transaction: read the account (the read returns its connection at once) and check the password.</li>
      *   <li>One short transaction: lock the account row, make sure its security state is still the one the password
      *       was checked against, verify the TOTP code under that lock (a code succeeds once even under concurrent
-     *       requests), then issue the session and stage its audit event. The tokens are returned only after commit.</li>
+     *       requests), then issue the session and write its audit event. The tokens are returned only after commit.</li>
      * </ol>
      * Every outcome is audited: a success in the transaction that issues the session (no session without its
      * event), a refusal after the rollback.
@@ -140,7 +138,7 @@ public class AuthService {
         try { email = AuthInputPolicy.email(command.email()); }
         catch (InvalidAuthInputException invalid) { throw new InvalidCredentialsException(); }
         var user = users.findByEmail(email);
-        boolean matches = passwords.matches(command.password(), user.map(User::getPasswordHash).orElse(dummyHash));
+        boolean matches = passwords.matches(command.password(), user.map(User::getPasswordHash).orElse(null));
         if (!matches || user.isEmpty() || user.get().getStatus() != UserStatus.ACTIVE) {
             throw new InvalidCredentialsException();
         }

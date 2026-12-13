@@ -205,7 +205,7 @@ class AuthServiceIntegrationTest {
     }
 
     @Test
-    void legacyUnverifiedUserCanRequestFirstChallengeAfterMigration() {
+    void unverifiedUserWithoutChallengeCanRequestOne() {
         users.save(new User(null, "Hoang", EMAIL, passwords.hash("BusTrip2026!"), "0901234567",
                 roles.findByName(RoleName.USER).orElseThrow(), UserStatus.ACTIVE, null, null));
         assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, "012345")))

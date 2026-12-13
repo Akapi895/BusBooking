@@ -1,4 +1,4 @@
--- Compare selected indexes on the same V35 schema, inside one transaction.
+-- Compare selected indexes on the same V5 schema, inside one transaction.
 -- Use only on a disposable database: DROP INDEX locks tables until ROLLBACK.
 --
 --   psql -X -v ON_ERROR_STOP=1 -d <scratch-db> -f load-tests/sql/explain-phase2-indexes.sql
@@ -29,19 +29,19 @@ BEGIN;
 \ir explain-phase2-queries.sql
 \o
 \echo
-\echo '=================== WITH selected indexes (V35) ==================='
+\echo '=================== WITH selected indexes (V5) ==================='
 \ir explain-phase2-queries.sql
 
 DROP INDEX idx_trips_bookable_departure, idx_trips_bookable_route_departure,
            idx_trips_scheduled_departure, idx_trips_in_progress_arrival,
            idx_bookings_user_booked_at, idx_bookings_trip_status, idx_bookings_hold_expiry,
-           idx_notification_jobs_due, idx_audit_events_due;
+           idx_notification_jobs_due, audit.idx_audit_log_subject;
 
 \o /dev/null
 \ir explain-phase2-queries.sql
 \o
 \echo
-\echo '=================== WITHOUT selected indexes (V35) ==================='
+\echo '=================== WITHOUT selected indexes (V5) ==================='
 \ir explain-phase2-queries.sql
 
 ROLLBACK;

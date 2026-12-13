@@ -3,6 +3,9 @@ package com.example.busbooking.audit.internal;
 import org.flywaydb.core.Flyway;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.flyway.autoconfigure.FlywayMigrationStrategy;
+import org.springframework.core.env.Environment;
+import org.springframework.stereotype.Component;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -10,28 +13,40 @@ import javax.sql.DataSource;
 import java.sql.SQLException;
 import java.util.Arrays;
 
-final class MigrationPreflight {
+@Component
+final class MigrationPreflight implements FlywayMigrationStrategy {
     private static final Logger LOG = LoggerFactory.getLogger(MigrationPreflight.class);
-    private static final String WRITER_PRIVILEGES = """
-            SELECT has_table_privilege('public.audit_log', 'SELECT')
-               AND has_table_privilege('public.audit_log', 'INSERT')
-            """;
+    private final DataSource runtime;
+    private final boolean requireSeparateRole;
 
-    private MigrationPreflight() { }
+    MigrationPreflight(DataSource runtime, Environment environment) {
+        this.runtime = runtime;
+        this.requireSeparateRole = !environment.matchesProfiles("dev", "test");
+    }
 
-    static void migrate(Flyway application, DataSource applicationRuntime, Flyway audit, DataSource writer) {
-        var primary = new Database("Application DB migration", application.getConfiguration().getDataSource());
-        var auditOwner = new Database("Audit DB migration", audit.getConfiguration().getDataSource());
-        var auditWriter = new Database("Audit DB writer", writer);
-
+    @Override
+    public void migrate(Flyway application) {
+        var primary = new Database("Migration role", application.getConfiguration().getDataSource());
+        var writer = new Database("Application role", runtime);
         checkMigrator(primary, application);
-        checkMigrator(auditOwner, audit);
-        new Database("Application DB runtime", applicationRuntime).checkConnection();
-        auditWriter.checkConnection();
-
-        primary.require("CREATE on the database or the installed btree_gist extension", """
+        writer.checkConnection();
+        String role = writer.read("SELECT current_user", String.class);
+        if (!role.matches("[a-zA-Z_][a-zA-Z0-9_]*")
+                || !role.equals(application.getConfiguration().getPlaceholders().get("app_role"))) {
+            throw new IllegalStateException("Flyway app_role must match the application database username");
+        }
+        boolean separate = !role.equals(primary.read("SELECT current_user", String.class));
+        if (!separate && requireSeparateRole) {
+            throw new IllegalStateException("Configure a separate DB_MIGRATION_USERNAME outside dev and test");
+        }
+        if (separate) {
+            primary.require("an independent application role without owner privileges",
+                    "SELECT NOT pg_has_role(CAST(? AS name), current_user, 'MEMBER')", role);
+        }
+        primary.require("CREATE on the database to initialize the audit schema and btree_gist", """
                 SELECT has_database_privilege(current_database(), 'CREATE')
-                    OR EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'btree_gist')
+                    OR (to_regclass('audit.audit_log') IS NOT NULL AND
+                        EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'btree_gist'))
                 """);
         if (Arrays.stream(application.getConfiguration().getLocations())
                 .map(location -> location.getDescriptor())
@@ -40,41 +55,19 @@ final class MigrationPreflight {
                     "SELECT has_database_privilege(current_database(), 'TEMPORARY')");
         }
 
-        if (auditWriter.read("SELECT to_regclass('public.audit_log') IS NOT NULL", Boolean.class)) {
-            auditWriter.require("SELECT and INSERT on public.audit_log", WRITER_PRIVILEGES);
-        } else {
-            // Fresh databases grant the writer permissions through the migration owner's default ACL.
-            String writerRole = auditWriter.read("SELECT current_user", String.class);
-            auditOwner.require("default SELECT and INSERT for the audit writer on new public tables", """
-                    WITH participants AS (
-                        SELECT owner.oid AS owner_id, writer.oid AS writer_id
-                        FROM pg_roles owner CROSS JOIN pg_roles writer
-                        WHERE owner.rolname = current_user AND writer.rolname = ?
-                    ), grants AS (
-                        SELECT DISTINCT privilege_type
-                        FROM participants
-                        LEFT JOIN pg_default_acl global_acl
-                            ON global_acl.defaclrole = owner_id AND global_acl.defaclnamespace = 0
-                           AND global_acl.defaclobjtype = 'r'
-                        LEFT JOIN pg_default_acl schema_acl
-                            ON schema_acl.defaclrole = owner_id AND schema_acl.defaclnamespace = 'public'::regnamespace
-                           AND schema_acl.defaclobjtype = 'r'
-                        CROSS JOIN LATERAL aclexplode(
-                            coalesce(global_acl.defaclacl, acldefault('r', owner_id))
-                            || coalesce(schema_acl.defaclacl, '{}'::aclitem[])
-                        ) AS acl
-                        WHERE CASE WHEN acl.grantee = 0 THEN true ELSE pg_has_role(writer_id, acl.grantee, 'USAGE') END
-                          AND privilege_type IN ('SELECT', 'INSERT')
-                    )
-                    SELECT count(*) = 2 FROM grants
-                    """, writerRole);
-        }
-
-        LOG.info("Database migration preflight passed for application and audit databases");
-        // In dev/test the audit tables may live in the primary schema. Create its Flyway history first.
+        LOG.info("Database migration preflight passed");
         application.migrate();
-        audit.migrate();
-        auditWriter.require("SELECT and INSERT on public.audit_log", WRITER_PRIVILEGES);
+        writer.require("read and append access to audit.audit_log", """
+                SELECT has_schema_privilege('audit', 'USAGE')
+                   AND has_table_privilege('audit.audit_log', 'SELECT')
+                   AND has_table_privilege('audit.audit_log', 'INSERT')
+                """);
+        if (separate) {
+            writer.require("an append-only application role", """
+                    SELECT NOT has_table_privilege('audit.audit_log', 'UPDATE, DELETE, TRUNCATE, TRIGGER')
+                       AND NOT has_schema_privilege('audit', 'CREATE')
+                    """);
+        }
     }
 
     private static void checkMigrator(Database database, Flyway flyway) {

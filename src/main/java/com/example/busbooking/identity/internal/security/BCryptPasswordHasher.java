@@ -17,9 +17,11 @@ public class BCryptPasswordHasher implements PasswordHasher {
     private static final String PREHASH_PREFIX = "$sha256-bcrypt$";
     private static final Pattern BCRYPT_HASH = Pattern.compile("\\A\\$2[aby]\\$(0[4-9]|[12][0-9]|3[01])\\$[./A-Za-z0-9]{53}\\z");
     private final PasswordEncoder encoder;
+    private final String dummyHash;
 
     public BCryptPasswordHasher(PasswordEncoder encoder) {
         this.encoder = encoder;
+        this.dummyHash = encoder.encode(prehash("dummy-password-comparison-only"));
     }
 
     @Override
@@ -32,18 +34,15 @@ public class BCryptPasswordHasher implements PasswordHasher {
 
     @Override
     public boolean matches(String rawPassword, String passwordHash) {
-        if (!validLength(rawPassword) || passwordHash == null) {
+        if (!validLength(rawPassword)) {
             return false;
         }
-        if (passwordHash.startsWith(PREHASH_PREFIX)) {
-            String bcrypt = passwordHash.substring(PREHASH_PREFIX.length());
-            return BCRYPT_HASH.matcher(bcrypt).matches() && encoder.matches(prehash(rawPassword), bcrypt);
-        }
-        if (!BCRYPT_HASH.matcher(passwordHash).matches()
-                || rawPassword.getBytes(StandardCharsets.UTF_8).length > 72) {
-            return false;
-        }
-        return encoder.matches(rawPassword, passwordHash);
+        String bcrypt = passwordHash != null && passwordHash.startsWith(PREHASH_PREFIX)
+                ? passwordHash.substring(PREHASH_PREFIX.length()) : "";
+        // Missing accounts and unsupported hashes must do the same work as a normal login.
+        boolean supported = BCRYPT_HASH.matcher(bcrypt).matches();
+        boolean matched = encoder.matches(prehash(rawPassword), supported ? bcrypt : dummyHash);
+        return supported && matched;
     }
 
     private static String prehash(String rawPassword) {

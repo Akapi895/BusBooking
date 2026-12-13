@@ -13,5 +13,5 @@ public final class TableOwnership {
             Map.entry("users", "identity"), Map.entry("roles", "identity"), Map.entry("email_verifications", "identity"),
             Map.entry("password_resets", "identity"), Map.entry("refresh_tokens", "identity"),
             Map.entry("notification_jobs", "notification"),
-            Map.entry("verification_outbox", "retired"), Map.entry("audit_events", "audit"), Map.entry("audit_log", "audit"));
+            Map.entry("audit_log", "audit"));
 }

@@ -20,10 +20,9 @@ services:
         value: 8085
       - key: SPRING_PROFILES_ACTIVE
         value: prod
-      # Demo catalogue (locations, operators, routes, vehicles, trips; no accounts) from
-      # db/catalogue, the same file the dev profile loads. Leave it out on a new database to start empty.
+      # Production installs the schema without demo data.
       - key: SPRING_FLYWAY_LOCATIONS
-        value: classpath:db/migration,classpath:db/catalogue
+        value: classpath:db/migration
       # Free = 0.1 CPU: SerialGC and C1-only JIT cut startup (440 s -> 385 s measured locally at --cpus 0.1).
       - key: JAVA_TOOL_OPTIONS
         value: -Duser.timezone=Asia/Ho_Chi_Minh -XX:+UseSerialGC -XX:TieredStopAtLevel=1
@@ -43,17 +42,10 @@ services:
       - key: DB_PASSWORD
         sync: false
 
-      # Audit trail: a second PostgreSQL database (e.g. another Neon database). AUDIT_DB_USERNAME should be an
-      # INSERT/SELECT-only role; AUDIT_DB_MIGRATION_* is the owner used for the audit schema migrations.
-      - key: AUDIT_DB_URL
+      # Owner of the same database. The runtime DB_USERNAME is a separate LOGIN role.
+      - key: DB_MIGRATION_USERNAME
         sync: false
-      - key: AUDIT_DB_USERNAME
-        sync: false
-      - key: AUDIT_DB_PASSWORD
-        sync: false
-      - key: AUDIT_DB_MIGRATION_USERNAME
-        sync: false
-      - key: AUDIT_DB_MIGRATION_PASSWORD
+      - key: DB_MIGRATION_PASSWORD
         sync: false
 
       # Each is a fresh base64 256-bit value (OTP_OUTBOX_SECRET needs exactly 32 bytes).

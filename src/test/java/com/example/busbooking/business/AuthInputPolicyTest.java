@@ -22,7 +22,7 @@ class AuthInputPolicyTest {
     }
 
     @Test
-    void boundsAndLegacyLoginRemainSupported() {
+    void registrationAndLoginEnforceTheirOwnPasswordBounds() {
         assertThatCode(() -> AuthInputPolicy.registrationPassword("A!" + "x".repeat(126))).doesNotThrowAnyException();
         assertThatThrownBy(() -> AuthInputPolicy.registrationPassword("A!" + "x".repeat(127)))
                 .isInstanceOf(InvalidAuthInputException.class);

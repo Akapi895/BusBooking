@@ -1,11 +1,11 @@
 Project busbooking {
   database_type: 'PostgreSQL'
-  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V35 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
+  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V5 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
 }
 
 Table roles {
   id bigint [pk, increment]
-  name varchar(30) [not null, unique, check: `name IN ('USER', 'ADMIN')`, note: 'ck_roles_name (V31)']
+  name varchar(30) [not null, unique, check: `name IN ('USER', 'ADMIN')`, note: 'ck_roles_name (V1)']
 }
 
 Table users {
@@ -18,10 +18,10 @@ Table users {
   status varchar(20) [not null, default: 'ACTIVE', check: `status IN ('ACTIVE', 'INACTIVE')`]
   email_verified boolean [not null, default: false]
   token_version integer [not null, default: 0, check: `token_version >= 0`, note: 'Tăng khi đăng xuất, đổi hoặc đặt lại mật khẩu để thu hồi JWT cũ']
-  totp_secret_encrypted bytea [note: 'Khóa bí mật TOTP mã hóa AES-256-GCM cho ADMIN (V29)']
+  totp_secret_encrypted bytea [note: 'Khóa bí mật TOTP mã hóa AES-256-GCM cho ADMIN (V1)']
   totp_enabled boolean [not null, default: false]
-  totp_last_step bigint [note: 'Time-step TOTP gần nhất đã dùng để chống replay (V29)']
-  totp_pending_secret_encrypted bytea [note: 'Secret mới chờ xác nhận (V30)']
+  totp_last_step bigint [note: 'Time-step TOTP gần nhất đã dùng để chống replay (V1)']
+  totp_pending_secret_encrypted bytea [note: 'Secret mới chờ xác nhận (V1)']
   totp_pending_expires_at timestamptz [note: 'Cùng NULL hoặc cùng có với secret chờ (ck_users_totp_pending_pair)']
   created_at timestamptz [not null, default: `CURRENT_TIMESTAMP`]
   updated_at timestamptz [not null, default: `CURRENT_TIMESTAMP`, note: 'Trigger trg_users_updated_at tự cập nhật mỗi lần UPDATE']
@@ -39,25 +39,6 @@ Table email_verifications {
   }
 }
 
-Table verification_outbox {
-  Note: 'Hàng đợi OTP cũ (V19); không còn được đọc hay ghi từ V33, chờ migration xóa'
-  id bigint [pk, increment]
-  user_id bigint [not null]
-  code_hash varchar(64) [not null]
-  expires_at timestamptz [not null]
-  ciphertext bytea [not null, note: 'OTP mã hóa AES-GCM; xóa rỗng khi gửi xong hoặc hết hạn']
-  attempts integer [not null, default: 0]
-  created_at timestamptz [not null]
-  next_attempt_at timestamptz [not null]
-  lease_until timestamptz
-  finished_at timestamptz
-
-  indexes {
-    (next_attempt_at, id) [name: 'idx_verification_outbox_due', note: 'Partial index WHERE finished_at IS NULL']
-    (user_id, created_at) [name: 'idx_verification_outbox_user_created']
-  }
-}
-
 Table password_resets {
   user_id bigint [pk]
   code_hash varchar(64) [not null, check: `btrim(code_hash) <> ''`, note: 'HMAC-SHA256 digest của mã đặt lại mật khẩu']
@@ -71,7 +52,7 @@ Table password_resets {
 }
 
 Table refresh_tokens {
-  token_hash varchar(64) [pk, check: `btrim(token_hash) <> ''`, note: 'SHA-256 của refresh token opaque (V28)']
+  token_hash varchar(64) [pk, check: `btrim(token_hash) <> ''`, note: 'SHA-256 của refresh token opaque (V1)']
   user_id bigint [not null]
   token_version integer [not null, check: `token_version >= 0`]
   created_at timestamptz [not null]
@@ -147,7 +128,7 @@ Table trips {
   departure_time timestamp [not null, note: 'Giờ Việt Nam; GiST exclusion constraint trips_vehicle_schedule_no_overlap chặn trùng lịch xe khi status <> CANCELLED']
   arrival_time timestamp [not null, note: 'Giờ Việt Nam']
   price numeric(12,2) [not null, check: `price >= 0`]
-  seat_capacity integer [not null, note: 'Sức chứa của chuyến, chốt khi gán xe (V32); CHECK seat_capacity > 0 AND available_seats <= seat_capacity']
+  seat_capacity integer [not null, note: 'Sức chứa của chuyến, chốt khi gán xe (V3); CHECK seat_capacity > 0 AND available_seats <= seat_capacity']
   available_seats integer [not null, check: `available_seats >= 0`]
   status varchar(30) [not null, check: `status IN ('SCHEDULED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED')`]
   created_at timestamp [not null, default: `CURRENT_TIMESTAMP`, note: 'Giờ Việt Nam']
@@ -178,13 +159,10 @@ Table bookings {
   booked_at timestamp [not null, note: 'Giờ Việt Nam']
   hold_expires_at timestamp [note: 'Giờ Việt Nam; bắt buộc khi status = HELD']
   refunded_at timestamptz
-  notice_due_at timestamptz [note: 'Không còn dùng từ V33 (email hủy chuyến qua notification_jobs)']
-  notice_attempts integer [not null, default: 0, note: 'Không còn dùng từ V33']
 
   indexes {
     (user_id, booked_at, id) [name: 'idx_bookings_user_booked_at']
     (trip_id, status) [name: 'idx_bookings_trip_status']
-    notice_due_at [name: 'idx_bookings_notice_due', note: 'Partial index WHERE notice_due_at IS NOT NULL']
     hold_expires_at [name: 'idx_bookings_hold_expiry', note: 'Partial index WHERE status = HELD']
   }
 
@@ -207,7 +185,7 @@ Table booking_idempotency {
 }
 
 Table notification_jobs {
-  Note: 'Hàng đợi email bền vững (V33); không có khóa ngoại'
+  Note: 'Hàng đợi email bền vững (V4); không có khóa ngoại'
   id bigint [pk, increment]
   kind varchar(40) [not null, check: `kind IN ('VERIFY_EMAIL', 'PASSWORD_RESET', 'REGISTRATION_NOTICE', 'TRIP_CANCELLED')`]
   supersede_key varchar(100) [note: 'Job mới cùng key kết thúc job cũ còn chờ']
@@ -226,30 +204,29 @@ Table notification_jobs {
   }
 }
 
-Table audit_events {
-  Note: 'Staging sự kiện kiểm toán (V34) chờ chuyển sang audit_log ở DB audit riêng (append-only)'
+Table audit.audit_log {
+  Note: 'V5, runtime chỉ được đọc và thêm sự kiện'
   id bigint [pk, increment]
   event_id uuid [not null, unique]
   occurred_at timestamptz [not null]
+  recorded_at timestamptz [not null, default: `now()`]
   action varchar(60) [not null]
   outcome varchar(20) [not null, check: `outcome IN ('SUCCEEDED', 'DENIED', 'FAILED')`]
   actor_id bigint
   subject_type varchar(40)
   subject_id varchar(64)
   request_id varchar(64)
-  metadata text [not null, default: '{}']
-  attempts integer [not null, default: 0]
-  next_attempt_at timestamptz [not null]
-  lease_until timestamptz
+  metadata jsonb [not null, default: '{}']
 
   indexes {
-    (next_attempt_at, id) [name: 'idx_audit_events_due']
+    occurred_at [name: 'idx_audit_log_occurred']
+    (actor_id, occurred_at) [name: 'idx_audit_log_actor', note: 'WHERE actor_id IS NOT NULL']
+    (subject_type, subject_id, occurred_at) [name: 'idx_audit_log_subject']
   }
 }
 
 Ref: users.role_id > roles.id
 Ref: email_verifications.user_id - users.id [delete: cascade]
-Ref: verification_outbox.user_id > users.id [delete: cascade]
 Ref: password_resets.user_id - users.id [delete: cascade]
 Ref: refresh_tokens.user_id > users.id [delete: cascade]
 

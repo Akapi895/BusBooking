@@ -5,7 +5,7 @@
 BusBooking là backend đặt vé xe khách viết bằng **Java 21, Spring Boot 4**, cung cấp **REST/JSON** và lưu dữ liệu trên **PostgreSQL** với schema quản lý bằng **Flyway**. Hệ thống gồm:
 
 - **Một ứng dụng backend duy nhất**, tổ chức theo kiến trúc **modular monolith**: tám module do Spring Modulith kiểm tra ranh giới ([ADR-001](phase-2/adr/ADR-001-modular-monolith.md)). Có thể chạy nhiều instance giống nhau sau Nginx.
-- **PostgreSQL chính** cho dữ liệu nghiệp vụ, và **PostgreSQL audit riêng**, chỉ ghi thêm, cho nhật ký kiểm toán.
+- **PostgreSQL** lưu nghiệp vụ trong `public` và nhật ký chỉ ghi thêm trong `audit`.
 - **Redis tùy chọn**, chỉ dùng cho giới hạn tần suất xác thực khi chạy nhiều instance.
 - **Giao diện web tĩnh** (`frontend/`: HTML/JS/CSS, không có bước build) do Nginx phục vụ. UI gọi API theo `window.BUSBOOKING_API` trong `frontend/config.js`: rỗng nghĩa là cùng origin qua `/api` của Nginx; khi deploy cloud là URL backend, gọi thẳng qua CORS. Postman hoặc client khác vẫn gọi API trực tiếp được.
 
@@ -24,8 +24,7 @@ flowchart LR
         CA --> AU
         PL["platform (mọi module dùng)"]
     end
-    APP -->|JDBC| PG[("PostgreSQL chính")]
-    APP -->|"JDBC, pool riêng"| ADB[("PostgreSQL audit")]
+    APP -->|JDBC| PG[("PostgreSQL · public + audit")]
     APP -->|SMTP| MAIL["SMTP / Mailpit"]
     APP -.->|"rate limit khi chạy nhiều instance"| R[("Redis")]
 ```
@@ -43,7 +42,7 @@ Mỗi package con trực tiếp của `com.example.busbooking` là một module.
 | `discovery` | Tìm chuyến công khai và xem chi tiết chuyến, ghép dữ liệu Core và Catalogue | `discovery::api` (`TripViews`, `TripView`) |
 | `identity` | Tài khoản, đăng nhập, JWT và refresh token, TOTP cho ADMIN, OTP xác minh email và đặt lại mật khẩu, giới hạn tần suất, cấu hình Spring Security | `identity::api` (`IdentityQueries`) |
 | `notification` | Hàng đợi email bền vững `notification_jobs`, worker gửi, mẫu email SMTP | `notification::api` (`NotificationCommands`, `NotificationRequest`, `NotificationKind`) |
-| `audit` | Nhật ký kiểm toán: staging `audit_events` trong DB chính, chuyển sang DB audit riêng | `audit::api` (`AuditRecorder`, `AuditEvent`, `AuditOutcome`) |
+| `audit` | Ghi trực tiếp sự kiện cùng giao dịch nghiệp vụ hoặc ghi riêng qua `recordOutcome` |
 | `workflows` | Use case cần nhiều module: tạo, sửa, hủy, liệt kê chuyến cho quản trị; cung cấp dữ kiện sử dụng cho Catalogue | không công bố gì; không module nào được phụ thuộc vào nó |
 | `platform` | Kernel kỹ thuật trung lập: `ApiException`/`ApiError` và xử lý lỗi HTTP, `Actor`, `PageQuery`, `TravelTime`, `PayloadCipher`, filter request ID, OpenAPI, `Clock`, bật scheduling | `platform::api` |
 
@@ -72,8 +71,7 @@ Mỗi `package-info.java` khai báo `@ApplicationModule(allowedDependencies = �
 | `locations`, `routes`, `vehicles`, `bus_operators` | catalogue | Khóa ngoại từ `trips` vẫn giữ trong DB |
 | `users`, `roles`, `email_verifications`, `password_resets`, `refresh_tokens` | identity | |
 | `notification_jobs` | notification | Người nhận và dữ liệu được mã hóa AES-GCM |
-| `audit_events` (DB chính), `audit_log` (DB audit) | audit | `audit_log` chỉ ghi thêm |
-| `verification_outbox`, cột `bookings.notice_*` | không ai | Không còn được đọc hay ghi; chờ migration dọn ([ADR-005](phase-2/adr/ADR-005-notification-jobs.md)) |
+| `audit.audit_log` | `audit` | Ghi sự kiện, tra cứu qua SQL |
 
 SQL của một module chỉ được nêu tên bảng của chính module đó. Dữ liệu của module khác được lấy qua hợp đồng và tham chiếu bằng ID. Luồng tìm chuyến ghép dữ liệu theo lô, không JOIN chéo module ([ADR-002](phase-2/adr/ADR-002-discovery-read-composition.md)).
 
@@ -224,9 +222,9 @@ stateDiagram-v2
 Quy tắc chung:
 
 - **Thứ tự khóa:** chuyến luôn được khóa trước booking. Job bỏ qua chuyến đang bị khóa để xử lý ở lượt sau. Kết nối DB đặt `lock_timeout` (mặc định 3 s), nên chờ khóa quá lâu trả `503`.
-- **Không gọi ra ngoài trong transaction:** không có SMTP hay ghi DB audit bên trong transaction nghiệp vụ. Cả hai do worker làm sau commit, claim bằng `SKIP LOCKED` + lease.
-- Chỉ `StagingAuditRecorder.recordOutcome` được dùng `REQUIRES_NEW` khi không có transaction hoặc trong `afterCompletion` theo ADR-006.
-- Worker email và audit dùng hai luồng của `deliveryScheduler`. Job giải phóng ghế, vòng đời chuyến và dọn dữ liệu phiên dùng `taskScheduler` riêng. Hai nhóm vẫn dùng chung pool kết nối DB ứng dụng khi thao tác trên DB này.
+- Worker gửi email sau commit, dùng `SKIP LOCKED` và lease. Thay đổi nghiệp vụ và nhật ký tương ứng cùng commit hoặc cùng rollback.
+- Chỉ `JdbcAuditRecorder.recordOutcome` được dùng `REQUIRES_NEW` khi không có transaction hoặc trong `afterCompletion` theo ADR-006.
+- Worker email dùng hai luồng của `deliveryScheduler`. Job giải phóng ghế, vòng đời chuyến và dọn dữ liệu phiên dùng `taskScheduler` riêng. Hai nhóm vẫn dùng chung pool kết nối DB ứng dụng khi thao tác trên DB này.
 
 ## 3.7. Bảo mật và xử lý lỗi
 
@@ -243,7 +241,7 @@ Quy tắc chung:
   - `AuthController` và `UserController` giới hạn thêm theo tài khoản cho đăng nhập và đổi mật khẩu.
   - Bộ đếm nằm trong bộ nhớ (`local`, mặc định) hoặc Redis (`AUTH_RATE_LIMIT_BACKEND=redis`, dùng chung giữa các instance). Redis lỗi thì trả `503`.
   - Compose chỉ tin `X-Forwarded-For` từ IP của Nginx.
-- **Nhật ký kiểm toán:** module `audit` ghi đăng nhập, đăng xuất, làm mới phiên, đổi và đặt lại mật khẩu, thay đổi 2FA, thao tác quản trị chuyến, hủy booking của ADMIN, hoàn tiền và sửa danh mục ([ADR-006](phase-2/adr/ADR-006-audit-separate-database.md)). Logger `security.audit` chỉ còn là log vận hành phụ.
+- **Nhật ký kiểm toán:** module `audit` ghi đăng nhập, đăng xuất, làm mới phiên, đổi và đặt lại mật khẩu, thay đổi 2FA, thao tác quản trị chuyến, hủy booking của ADMIN, hoàn tiền và sửa danh mục ([ADR-006](phase-2/adr/ADR-006-audit-schema.md)). Logger `security.audit` chỉ còn là log vận hành phụ.
 
 ### Xử lý lỗi
 
@@ -267,8 +265,7 @@ flowchart TD
 
 - **Truy cập:** PostgreSQL qua Spring Data JPA và `JdbcTemplate`.
 - **Migration:**
-  - Flyway quản lý schema chính qua `db/migration` V1–V35.
-  - DB audit có migration riêng `db/audit`, với bảng lịch sử `flyway_audit_history`.
+  - Flyway quản lý cả hai schema qua `db/migration` V1–V5.
   - `db/catalogue/R__demo_catalogue.sql` nạp dữ liệu danh mục và chuyến demo.
   - `db/seed/R__dev_seed_data.sql` nạp tài khoản demo, chỉ ở profile `dev`.
 - **Giờ Việt Nam:**
@@ -285,7 +282,6 @@ flowchart LR
     U["Trình duyệt / Postman"] -->|":5173"| NG["frontend: Nginx<br/>UI tĩnh + proxy /api"]
     NG -->|"/api → backend:8085"| APP["backend: Spring Boot"]
     APP -->|JDBC| PG[("postgres:16")]
-    APP -->|JDBC| ADB[("audit-db: postgres:16")]
     APP -->|SMTP| MP["Mailpit"]
     APP -.->|"Quota xác thực khi dùng deploy/compose.scale.yaml"| CACHE[("Redis")]
     PROM["Prometheus<br/>(--profile metrics)"] -.->|"/actuator/prometheus :8081"| APP
@@ -295,7 +291,7 @@ flowchart LR
 
 - **`compose.yaml`:**
   - `postgres` (chỉ mở `127.0.0.1:5435`);
-  - `audit-db`: script `deploy/audit-db/01-audit-writer.sh` tạo tài khoản ghi chỉ có INSERT/SELECT khi khởi tạo volume lần đầu;
+  - `deploy/postgres/01-runtime.sh` tạo tài khoản `busbooking_app` khi khởi tạo volume lần đầu.
   - `backend` (API `127.0.0.1:8086`, Actuator `127.0.0.1:8087`);
   - `frontend` Nginx trên cổng `5173`;
   - `mailpit` (hộp thư `127.0.0.1:8026`).
@@ -307,7 +303,7 @@ flowchart LR
 - **Actuator:** cổng quản trị riêng `8081`, mặc định chỉ nghe loopback. Mở `health`, `metrics`, `prometheus`.
 - **Dockerfile:** build Maven nhiều stage, chạy bằng user không phải root, `TZ=Asia/Ho_Chi_Minh`, heap bằng 75% giới hạn bộ nhớ container.
 - **Triển khai cloud (`render.yaml`):** backend Docker và frontend tĩnh. Bước build ghi URL backend vào `frontend/config.js`. PostgreSQL chạy ở dịch vụ bên ngoài.
-- **Job nền** (hết hạn giữ chỗ, vòng đời chuyến, dọn key, gửi email, chuyển audit) chạy trên mọi instance, không bầu leader. Tính an toàn dựa vào khóa dòng, `SKIP LOCKED` và lease.
+- **Job nền** (hết hạn giữ chỗ, vòng đời chuyến, dọn key, gửi email) chạy trên mọi instance, không bầu leader. Tính an toàn dựa vào khóa dòng, `SKIP LOCKED` và lease.
 
 ## 3.9. Kiểm tra kiến trúc tự động
 
@@ -317,7 +313,7 @@ Các test sau chạy trong `mvn verify` của CI:
 |---|---|
 | `ModularityTests` | Có đúng 8 module; `ApplicationModules.verify()`: không vòng, không truy cập `internal` của module khác, đúng danh sách phụ thuộc |
 | `ArchitectureRulesTest` | Kiểm tra hợp đồng API, package gốc, phụ thuộc của Platform, ranh giới transaction và phân tách scheduler. Đối chiếu `@Table` và tham chiếu SQL tĩnh với module sở hữu bảng. |
-| `FlywayUpgradeIntegrationTest` | Đối chiếu danh sách bảng với schema thật sau khi chạy cả hai nhóm migration. |
+| `FlywaySchemaIntegrationTest` | Đối chiếu danh sách bảng với schema thật sau khi chạy cả hai nhóm migration. |
 | `GateRejectsViolationsTest` | Fixture cố tình vi phạm phải bị bắt: import `internal` chéo module, dùng hợp đồng ghi khi chỉ được đọc, vòng phụ thuộc, code ở package gốc, `REQUIRES_NEW`, SQL đọc bảng module khác |
 | `@ApplicationModuleTest` | Khởi động độc lập từng module trong cả 8 module và giả lập các hợp đồng bên ngoài khi cần. |
 | `ApiSurfaceTest` | Danh sách method + path của API khớp `src/test/resources/api-surface.txt` |

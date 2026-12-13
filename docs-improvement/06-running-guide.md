@@ -4,8 +4,7 @@
 ## 6.1. Các thành phần cần chạy
 
 - **Spring Boot backend:** REST API, mặc định ở `http://localhost:8085` khi chạy local với cấu hình hiện dùng.
-- **PostgreSQL chính:** lưu tài khoản, danh mục, chuyến xe, booking, hàng đợi email; **Flyway** thực thi/kiểm tra migration khi ứng dụng khởi động.
-- **PostgreSQL audit:** database riêng, chỉ ghi thêm, cho nhật ký kiểm toán. Profile `dev`/`test` có thể dùng luôn DB chính (bảng và lịch sử Flyway riêng); profile khác bắt buộc cấu hình riêng.
+- **PostgreSQL 16** lưu nghiệp vụ trong schema `public` và nhật ký kiểm toán trong `audit`. Flyway quản lý cả hai.
 - **SMTP:** dùng để gửi mã xác thực email (OTP). Có thể dùng **Mailpit** để kiểm tra email trong môi trường phát triển.
 - **Frontend Nginx:** phục vụ giao diện tĩnh trong `frontend/` và chuyển `/api/` sang backend; Compose publish ở `http://localhost:5173`.
 - **Swagger/OpenAPI:** thử các endpoint; hệ thống hiện có **42 endpoint REST** (xem [Thiết kế API](04-api-design.md)).
@@ -33,7 +32,7 @@ docker compose version
 
 1. Clone repository, mở PowerShell ở thư mục gốc repository (nơi có `compose.yaml`, `pom.xml`).
 2. Kiểm tra `compose.yaml`, `.env.docker.example` (cho Compose), `.env.example` (danh sách biến khi chạy Maven trực tiếp) và `src/main/resources/application*.properties` trước khi chạy.
-3. Compose tự đọc `.env` ở thư mục gốc. Sao chép mẫu dành cho Compose và **tự điền các giá trị còn thiếu** (`DB_PASSWORD`, `AUDIT_DB_PASSWORD`, `AUDIT_DB_MIGRATION_PASSWORD`, `JWT_SECRET`, `EMAIL_OTP_SECRET`, `OTP_OUTBOX_SECRET`), không đưa mật khẩu/secret thật lên GitHub:
+3. Compose tự đọc `.env` ở thư mục gốc. Sao chép mẫu dành cho Compose và **tự điền các giá trị còn thiếu** (`DB_PASSWORD`, `DB_MIGRATION_PASSWORD`, `JWT_SECRET`, `EMAIL_OTP_SECRET`, `OTP_OUTBOX_SECRET`), không đưa mật khẩu/secret thật lên GitHub:
 
    ```powershell
    if (-not (Test-Path .env)) { Copy-Item .env.docker.example .env }
@@ -45,18 +44,18 @@ docker compose version
    | Nhóm | Biến tiêu biểu |
    |---|---|
    | Database | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_LOCK_TIMEOUT` |
-   | Audit DB | `AUDIT_DB_URL`, `AUDIT_DB_USERNAME`, `AUDIT_DB_PASSWORD` (tài khoản chỉ có INSERT/SELECT); `AUDIT_DB_MIGRATION_USERNAME`, `AUDIT_DB_MIGRATION_PASSWORD` (chủ schema, chạy Flyway `db/audit`) |
+   | Flyway | `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` cho tài khoản sở hữu schema |
    | JWT | `JWT_SECRET`, `JWT_EXPIRATION_MS` (mặc định 15 phút), `JWT_REFRESH_EXPIRATION_MS` (mặc định 7 ngày), `JWT_ISSUER` |
    | OTP | `EMAIL_OTP_SECRET`, `OTP_OUTBOX_SECRET` |
    | SMTP | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_AUTH`, `SMTP_STARTTLS` |
    | Docs / môi trường | `SPRING_PROFILES_ACTIVE`, `API_DOCS_ENABLED` |
    | Hiệu năng | `CATALOGUE_SNAPSHOT_TTL` (thời gian sống của bản sao danh mục trong bộ nhớ, mặc định `30s`, `0s` là tắt), `BOOKING_MAX_IN_FLIGHT_PER_TRIP`, `BOOKING_MAX_IN_FLIGHT_TOTAL` |
 
-   **Chú ý:** `.env.example` hiện ghi DB ở `5433/busbooking`, khác Compose (`5435/busbooking_dev_fresh`); dùng đúng URL của môi trường thực tế. Spring Boot chạy **trực tiếp bằng Maven không tự đọc `.env`**; Compose chỉ chuyển các biến đã khai báo trong `environment` vào backend, không tự chuyển mọi biến trong `.env`.
+   `.env.example` mặc định dùng `localhost:5435/busbooking_dev_fresh`. Docker Compose đọc `.env`. Khi chạy Maven hoặc IDE, đặt biến môi trường trực tiếp cho tiến trình Java.
 
 ## 6.4. Cách 1: Chạy bằng Docker Compose (khuyến nghị)
 
-**Bước 1.** Kiểm tra Compose hợp lệ và xem tên service thực tế: `compose.yaml` (tên project cố định `busbooking`, nên volume/network luôn là `busbooking_*`) có `postgres`, `audit-db`, `backend`, `frontend`, `mailpit`; PostgreSQL publish `127.0.0.1:5435:5432` (`audit-db` không publish cổng ra host), backend `127.0.0.1:8086:8085` và Actuator `127.0.0.1:8087:8081`, Mailpit UI `127.0.0.1:8026:8025` (chỉ máy host truy cập được); riêng frontend Nginx publish `5173:80` trên mọi interface, máy khác vào qua cổng này. SMTP 1025 chỉ dùng trong Docker network. `--profile metrics` bật `prometheus` và `postgres-exporter` khi kiểm tải; `--profile dashboard` bật thêm `grafana` (mục 6.6). Mặc định chạy profile `dev` (dữ liệu demo, Swagger); trên máy người khác truy cập được, đặt `SPRING_PROFILES_ACTIVE=prod` trong `.env`.
+**Bước 1.** Kiểm tra Compose hợp lệ và xem tên service thực tế: `compose.yaml` (tên project cố định `busbooking`, nên volume/network luôn là `busbooking_*`) có `postgres`, `backend`, `frontend`, `mailpit`; PostgreSQL publish `127.0.0.1:5435:5432`, backend `127.0.0.1:8086:8085` và Actuator `127.0.0.1:8087:8081`, Mailpit UI `127.0.0.1:8026:8025` (chỉ máy host truy cập được); riêng frontend Nginx publish `5173:80` trên mọi interface, máy khác vào qua cổng này. SMTP 1025 chỉ dùng trong Docker network. `--profile metrics` bật `prometheus` và `postgres-exporter` khi kiểm tải; `--profile dashboard` bật thêm `grafana` (mục 6.6). Mặc định chạy profile `dev` (dữ liệu demo, Swagger); trên máy người khác truy cập được, đặt `SPRING_PROFILES_ACTIVE=prod` trong `.env`.
 
 ```powershell
 docker compose config --quiet
@@ -65,7 +64,7 @@ docker compose config --services
 
 Nếu repository chưa có `compose.yaml` hoặc lệnh kiểm tra báo lỗi, **không tiếp tục với lệnh khởi chạy**; kiểm tra lại bản bàn giao và cấu hình cần thiết.
 
-**Bước 2.** Build và khởi động các service. Compose cấu hình Mailpit làm SMTP cho backend. Lần đầu khởi tạo volume, `deploy/audit-db/01-audit-writer.sh` tạo tài khoản ghi `audit_writer` cho DB audit. Khi nâng cấp DB cũ: chạy truy vấn kiểm tra lịch xe trùng trước khi Flyway áp dụng V18, và xả hết hàng đợi email cũ trước khi lên V33. Xem [Thiết kế database](02-database-design.md#26-migration-phase-2-v17v35).
+**Bước 2.** Khởi động Compose với PostgreSQL trống. [Script khởi tạo](../deploy/postgres/01-runtime.sh) tạo `busbooking_app` riêng với `busbooking_user` chạy Flyway. Xem [cách khởi tạo DB](phase-2/db/02-migration-map.md) nếu volume đã có lịch sử khác.
 
 ```powershell
 docker compose up -d --build
@@ -74,7 +73,7 @@ docker compose ps
 
 **Bước 3.** Xem log khởi động để kiểm tra kết nối database và Flyway:
 
-Ứng dụng kiểm tra kết nối và quyền của cả hai PostgreSQL trước khi chạy migration. Tài khoản migration cần `USAGE` và `CREATE` trên schema `public`, đồng thời phải có quyền sở hữu bảng lịch sử Flyway nếu bảng đã tồn tại. Tài khoản ghi audit cần `SELECT` và `INSERT` trên `audit_log`. Với DB audit mới, cấp quyền đó bằng `ALTER DEFAULT PRIVILEGES FOR ROLE audit_owner IN SCHEMA public GRANT SELECT, INSERT ON TABLES TO audit_writer` trước lần deploy đầu. Khi kiểm tra thành công, log có dòng `Database migration preflight passed for application and audit databases`. Nếu cấu hình hoặc quyền không đạt, kiểm tra thông báo `preflight failed` để biết kết nối nào cần sửa.
+Log `Database migration preflight passed` xác nhận các kiểm tra trước migration đã đạt. Khi khởi tạo DB mới, Flyway cần quyền tạo schema và extension `btree_gist`. Sau V5, backend kiểm tra riêng [quyền của tài khoản ứng dụng](phase-2/adr/ADR-006-audit-schema.md#quyền-và-thời-hạn-lưu) trên schema `audit` và bảng `audit.audit_log` trước khi phục vụ API.
 
 ```powershell
 docker compose logs --tail=100
@@ -85,7 +84,7 @@ Thoát chế độ xem log bằng `Ctrl+C` (không dừng container).
 
 **Bước 4.** Mở giao diện tại `http://localhost:5173`, Swagger tại `http://localhost:8086/swagger-ui/index.html` và Mailpit UI tại `http://localhost:8026`. Gửi yêu cầu đăng ký, đợi email xuất hiện trong Mailpit rồi dùng OTP để xác minh.
 
-Profile `dev` nạp dữ liệu demo: danh mục và chuyến từ `src/main/resources/db/catalogue/R__demo_catalogue.sql` (cùng file cấu hình deploy cloud dùng), tài khoản và vé từ `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản `demo@busbooking.local` (USER, có sẵn booking) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`, đã xác minh email; kèm danh mục, chuyến xe và các tài khoản `khach001`…`khach150@busbooking.local`.
+Profile `dev` nạp dữ liệu demo: danh mục và chuyến từ `src/main/resources/db/catalogue/R__demo_catalogue.sql`, tài khoản và vé từ `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản `demo@busbooking.local` (USER, có sẵn booking) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`, đã xác minh email; kèm danh mục, chuyến xe và các tài khoản `khach001`…`khach150@busbooking.local`.
 
 **Dừng hệ thống** (không xóa database volume):
 
@@ -99,7 +98,7 @@ Nginx ghi `X-Forwarded-For` từ kết nối trực tiếp. Cấu hình Compose 
 
 **Triển khai trên máy người khác truy cập được.** Trong `.env` đặt thêm:
 
-- `SPRING_PROFILES_ACTIVE=prod`: không nạp tài khoản demo (`admin@busbooking.local` có mật khẩu công khai), tắt Swagger. Muốn có danh mục và chuyến mẫu thì đặt thêm `SPRING_FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/catalogue`.
+- `SPRING_PROFILES_ACTIVE=prod` tắt Swagger theo mặc định. Giữ `SPRING_FLYWAY_LOCATIONS=classpath:db/migration` để chỉ nạp schema và hai vai trò.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_AUTH=true`, `SMTP_STARTTLS=true`, `SMTP_FROM`: nhà cung cấp email thật; mặc định gửi vào Mailpit.
 
 Bật HTTPS bằng cách đặt chứng chỉ của tên miền vào `deploy/certs/fullchain.pem` và `deploy/certs/privkey.pem` (ví dụ từ Let's Encrypt; thư mục `deploy/certs/` không được commit), rồi chạy:
@@ -118,16 +117,16 @@ Nginx khi đó nghe cổng 443, cổng 80 chỉ chuyển hướng sang HTTPS, v�
    - **Không có domain (chế độ thử):** dùng địa chỉ sandbox của nhà cung cấp SMTP (thường chỉ giao thư tới email chủ tài khoản để tự xác minh tài khoản quản trị).
 3. **Triển khai từ Blueprint (`render.yaml`):** trỏ vào repo và nhánh, rồi nhập các biến môi trường `sync: false` (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SMTP_PASSWORD`, `SMTP_FROM` và các biến SMTP tương ứng). Ba secret JWT/OTP được tự sinh.
 4. Frontend gọi `/api` trên cùng origin để trình duyệt giữ refresh cookie `Secure`. Trong `render.yaml`, đặt `CORS_ALLOWED_ORIGINS` của backend thành origin của frontend và trỏ rule rewrite `/api/*` về đúng URL backend. Triển khai frontend và backend từ cùng bản phát hành. Tài khoản có phiên cũ trong `sessionStorage` cần đăng nhập lại một lần.
-5. **Dữ liệu:** `render.yaml` đặt `SPRING_FLYWAY_LOCATIONS` để Flyway nạp danh mục và chuyến mẫu (`src/main/resources/db/catalogue/R__demo_catalogue.sql`, từ 14 ngày trước tới 60 ngày sau ngày chạy), không có tài khoản hay vé. Flyway chỉ chạy lại file khi nội dung file đổi.
-6. **Audit DB:** tạo một database PostgreSQL thứ hai, một tài khoản chủ (cho `AUDIT_DB_MIGRATION_*`) và một tài khoản chỉ có `INSERT`/`SELECT` trên bảng (cho `AUDIT_DB_USERNAME`/`AUDIT_DB_PASSWORD`), rồi nhập các biến này trong `render.yaml`.
-7. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Dùng quy trình [cấp quyền và khôi phục 2FA](#69-quản-trị-tài-khoản-admin) sau khi backend đã áp dụng migration V35.
+5. **Dữ liệu.** `render.yaml` chỉ dùng `classpath:db/migration`. Dùng một DB trống cho lần triển khai đầu tiên với lịch sử mới. Không cho phép chạy tự động trên DB mang lịch sử cũ.
+6. **Quyền.** Chuẩn bị hai tài khoản trên cùng DB theo [hướng dẫn Flyway](phase-2/db/02-migration-map.md). `DB_USERNAME` là LOGIN thông thường. `DB_MIGRATION_USERNAME` là chủ DB. Đặt mật khẩu tương ứng vào `DB_PASSWORD` và `DB_MIGRATION_PASSWORD`.
+7. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Dùng quy trình [cấp quyền và khôi phục 2FA](#69-quản-trị-tài-khoản-admin) sau khi backend đã áp dụng migration V1–V5.
 
 Giới hạn trên gói tài nguyên miễn phí:
 
 - Backend có thể ngủ sau khoảng 15 phút không có request. Đo local với `--cpus 0.1 --memory 512m`: khởi động mất khoảng 6–7 phút (lần đầu kèm migration khoảng 7 phút), RAM khoảng 375 MB. Nên mở trang trước buổi demo vài phút; email trong hàng đợi chỉ được gửi khi backend đang thức.
 - Rate limit theo IP đọc `X-Forwarded-For` (`SERVER_FORWARD_HEADERS_STRATEGY=native`) và chỉ tin proxy trong dải địa chỉ nội bộ. Sau khi deploy, thử đăng nhập sai từ hai mạng khác nhau: nếu mạng thứ hai cũng bị `429` ngay thì proxy của nền tảng nằm ngoài dải đó.
 
-> **Không dùng `docker compose down -v`** khi muốn giữ dữ liệu. Compose hiện có backend service; khi dùng cách 2 để chạy Java local, dừng backend Compose nếu đang chạy (`docker compose stop backend`), chỉ khởi động `postgres` và dùng SMTP truy cập được từ host theo mục 6.5. Profile `dev` không cần `audit-db`: thiếu `AUDIT_DB_URL` thì nhật ký kiểm toán dùng chính DB phát triển.
+> **Không dùng `docker compose down -v`** khi muốn giữ dữ liệu. Compose hiện có backend service; khi dùng cách 2 để chạy Java local, dừng backend Compose nếu đang chạy (`docker compose stop backend`), chỉ khởi động `postgres` và dùng SMTP truy cập được từ host theo mục 6.5.
 
 ## 6.5. Cách 2: Chạy Spring Boot trực tiếp trên Windows
 
@@ -155,8 +154,10 @@ Mailpit UI: `http://localhost:8025`. Nếu container đã tồn tại, dùng `do
 ```powershell
 $env:SPRING_PROFILES_ACTIVE = "dev"
 $env:DB_URL = "jdbc:postgresql://localhost:5435/busbooking_dev_fresh"
-$env:DB_USERNAME = "busbooking_user"
-$env:DB_PASSWORD = Read-Host "Mật khẩu PostgreSQL dev"
+$env:DB_USERNAME = "busbooking_app"
+$env:DB_PASSWORD = Read-Host "Mật khẩu ứng dụng"
+$env:DB_MIGRATION_USERNAME = "busbooking_user"
+$env:DB_MIGRATION_PASSWORD = Read-Host "Mật khẩu Flyway"
 
 # Tạo ba secret độc lập dùng trong phiên demo.
 # Giữ giá trị ổn định qua các lần khởi động.
@@ -206,7 +207,7 @@ Với backend local cổng 8085 hoặc Compose publish 8086, khi tài liệu API
 
 Actuator chạy trên cổng quản trị riêng (`MANAGEMENT_PORT`, mặc định 8081) và chỉ nghe `127.0.0.1` (`MANAGEMENT_ADDRESS`); cổng API 8085/8086 không phục vụ `/actuator`. Chỉ mở `health`, `metrics` và `prometheus` (bản scrape cho Prometheus); health không hiện chi tiết và không tính SMTP. Khi dùng Redis cho rate limit, đặt `MANAGEMENT_HEALTH_REDIS=true` để health phản ánh Redis.
 
-**Monitoring tùy chọn cho kiểm tải.** Chạy mặc định giữ Actuator health/metrics, console log và audit log xoay vòng; không khởi động collector hay dashboard. Bật profile `metrics` khi cần thu metric của mọi backend (tìm theo DNS tên dịch vụ `backend`) và PostgreSQL qua `postgres_exporter` (gồm số lock đang chờ). PostgreSQL luôn bật `log_lock_waits`:
+**Monitoring tùy chọn cho kiểm tải.** Mặc định có Actuator health/metrics, console log và file `security-audit.log` xoay vòng hằng ngày. Collector và dashboard chỉ chạy khi bật profile tương ứng. Bật profile `metrics` khi cần thu metric của mọi backend (tìm theo DNS tên dịch vụ `backend`) và PostgreSQL qua `postgres_exporter` (gồm số lock đang chờ). PostgreSQL luôn bật `log_lock_waits`:
 
 ```powershell
 docker compose --profile metrics up -d
@@ -218,7 +219,7 @@ Prometheus ở http://127.0.0.1:9090, thu mỗi 5 giây. `run_soak.py` chỉ c�
 docker compose --profile dashboard up -d
 ```
 
-Grafana ở http://127.0.0.1:3000 (dashboard `BusBooking`, xem không cần đăng nhập, chỉ nghe loopback): request/s và mã phản hồi, p95/p99 theo endpoint, request/s theo instance, kết nối Hikari đang chờ/đang dùng, lock PostgreSQL đang chờ, heap JVM. Loki/Promtail không còn thuộc stack local; audit log vẫn lưu trong volume `audit_logs`.
+Grafana ở http://127.0.0.1:3000 (dashboard `BusBooking`, xem không cần đăng nhập, chỉ nghe loopback): request/s và mã phản hồi, p95/p99 theo endpoint, request/s theo instance, kết nối Hikari đang chờ/đang dùng, lock PostgreSQL đang chờ, heap JVM. Volume `audit_logs` chứa file log vận hành. PostgreSQL lưu [nhật ký kiểm toán](#tra-cứu-nhật-ký-kiểm-toán) độc lập với các profile monitoring.
 
 Sau khi đo, dừng riêng monitoring; lệnh `up` mặc định không tự tắt các dịch vụ tùy chọn đã chạy:
 
@@ -291,8 +292,8 @@ Baseline hiệu năng GET Trip / POST Booking Pha 1 trên Kaggle CPU, script Loc
 | Hiện tượng | Kiểm tra / xử lý |
 |---|---|
 | `Connection refused` PostgreSQL | `docker compose ps` hoặc `docker ps`; kiểm tra đúng **cổng host**, database, user, password và network |
-| Flyway checksum mismatch / missing table | Đối chiếu migration V1–V35 (và `R__demo_catalogue.sql`, `R__dev_seed_data.sql` khi bật dữ liệu demo) với lịch sử DB; DB audit đối chiếu `db/audit` với bảng `flyway_audit_history`. |
-| Backend không lên vì thiếu audit DB | Ngoài profile `dev`/`test` phải đặt `AUDIT_DB_URL`, `AUDIT_DB_USERNAME`, `AUDIT_DB_PASSWORD`. Với Compose, kiểm tra `audit-db` đã healthy. |
+| Flyway checksum mismatch | Đối chiếu `public.flyway_schema_history` với `db/migration`. Chỉ khởi tạo mới trên DB trống. |
+| Lỗi quyền audit | Kiểm tra `USAGE` trên `audit` cùng `INSERT` và `SELECT` trên `audit.audit_log`. Tài khoản ứng dụng phải khác tài khoản Flyway ở production. |
 | PostgreSQL từ chối múi giờ `Asia/Saigon` | Đặt JVM option `-Duser.timezone=Asia/Ho_Chi_Minh` khi chạy từ IDE hoặc JAR trực tiếp. |
 | Backend không lên vì JWT/OTP secret | Kiểm tra ba secret Base64 độc lập. JWT và HMAC OTP cần ít nhất 32 byte, còn khóa mã hóa hàng đợi email (`OTP_OUTBOX_SECRET`) cần đúng 32 byte sau giải mã. |
 | Không nhận OTP | Kiểm tra SMTP, Mailpit và log worker. Khi chạy backend trên host, dùng cổng SMTP publish ra host. Worker thử lại với giãn cách tăng dần (5 giây đến 2 phút), tối đa 8 lần trong thời hạn OTP. |
@@ -304,16 +305,16 @@ Baseline hiệu năng GET Trip / POST Booking Pha 1 trên Kaggle CPU, script Loc
 | Chạy Java trong container không kết nối được DB | JDBC URL không được dùng `localhost` để chỉ container PostgreSQL khác; dùng tên service/network thực tế |
 
 
-### Kiểm tra Flyway từ V16
+### Kiểm tra Flyway theo module
 
 Chạy riêng bằng lệnh dưới đây, hoặc chạy `.\mvnw.cmd -B verify` như CI:
 
 ```powershell
-.\mvnw.cmd -B "-Dtest=FlywayUpgradeIntegrationTest" test
+.\mvnw.cmd -B "-Dtest=FlywaySchemaIntegrationTest" test
 ```
 
 Dùng PostgreSQL 16 dành riêng cho kiểm thử (container `busbooking-test-db` ở mục 6.7 là đủ). Tài khoản `TEST_DB_USERNAME` cần quyền CREATEDB để suite tạo và dọn các DB kiểm thử riêng trong cùng cụm.
-Suite kiểm tra cài schema trên DB trống, nâng cấp dữ liệu V16 lên bản mới nhất, điền `trips.seat_capacity` đúng khi xe đã bị giảm sức chứa (V32), và xác nhận chạy lại migration không làm mất dữ liệu.
+Suite kiểm tra các bảng theo module, khả năng chạy lại, trigger thu hồi phiên khi thay đổi TOTP và việc từ chối lịch sử có checksum khác.
 
 ## 6.9. Quản trị tài khoản ADMIN
 
@@ -338,4 +339,21 @@ psql -X "service=busbooking-prod" --set=action=grant --set=account_email=operato
 psql -X "service=busbooking-prod" --set=action=recover --set=account_email=operator@example.com --set=change_ref=OPS-124 --file=deploy/admin-account.sql
 ```
 
-Mỗi thao tác cập nhật tài khoản và ghi audit trong cùng transaction. Audit có ID tài khoản, role PostgreSQL của người vận hành và mã yêu cầu. Migration V35 thu hồi phiên quản trị cũ một lần khi nâng cấp.
+Mỗi thao tác cập nhật tài khoản và ghi sự kiện trong cùng giao dịch. Script chạy trực tiếp trên PostgreSQL nên `actor_id` và `request_id` là `NULL`. Trường `subject_id` chứa ID tài khoản được thay đổi.
+
+### Tra cứu nhật ký kiểm toán
+
+Hệ thống chưa có API tra cứu audit. Dùng kết nối tới DB ứng dụng có `USAGE` trên schema `audit` và `SELECT` trên bảng `audit.audit_log`. Ví dụ sau đối chiếu hai mã yêu cầu ở trên. Thay chúng bằng mã thực tế khi kiểm tra.
+
+```sql
+SELECT occurred_at, event_id, action, outcome, subject_id,
+       metadata->>'change_ref' AS change_ref,
+       metadata->>'db_role' AS db_role
+FROM audit.audit_log
+WHERE action IN ('admin.role_granted', 'admin.role_revoked', 'admin.totp_recovered')
+  AND metadata->>'change_ref' IN ('OPS-123', 'OPS-124')
+ORDER BY occurred_at DESC, id DESC
+LIMIT 20;
+```
+
+Với thao tác qua HTTP, dùng `request_id` để đối chiếu với header `X-Request-Id`. Một request có thể tạo nhiều sự kiện. [ADR-006](phase-2/adr/ADR-006-audit-schema.md) liệt kê các thao tác được ghi. File `security-audit.log` có thể chứa giao dịch đã rollback và không chứa các thao tác chạy trực tiếp qua SQL.

@@ -14,6 +14,16 @@
 | `919bcef` | [Dữ liệu baseline](../../load-tests/results/phase2-before-after.json) | Độ trễ và thông lượng API trong môi trường đo cũ |
 | Chỉ mục `V22` | [Phép đo SQL độc lập](#5-kế-hoạch-truy-vấn-sql) | Thời gian thực thi hai truy vấn trên bộ dữ liệu riêng |
 
+### Kiểm tra local ngày 13/12/2026
+
+Bản Flyway theo module chạy trên PostgreSQL 16 và Redis 7. Đã đạt 447 test Maven, 2 smoke test HTTP và SMTP, 77 test frontend, 39 test bộ công cụ kiểm tải và một luồng E2E trên Chrome. JAR chứa đủ 8 module. Kiểm tra này dùng DB tạm, chưa đo lại sức chịu tải hay xác nhận triển khai trên Render.
+
+Trên DB tạm, profile `prod` chạy 5 migration và chỉ tạo 2 vai trò. Không có tài khoản, chuyến hay vé mẫu. Test `dev` chạy lại seed cùng ngày và sau 1, 7, 30 ngày. Lịch đã có không bị nhân đôi. Chuyến mới theo đúng sức chứa xe. Tổng ghế và số tiền vé khớp.
+
+Kiểm tra sau khi khởi tạo lại Compose ngày 13/12/2026 ghi nhận 152 tài khoản, 13.539 chuyến và 2.277 vé. Không có cặp chuyến trùng tuyến và giờ, không có sai lệch tồn ghế, sức chứa hoặc tổng tiền. Khởi động lại giữ nguyên số dòng. Dữ liệu mẫu phụ thuộc ngày chạy.
+
+Trên DB tạm, các lệnh `grant`, `recover` và `revoke` trong `deploy/admin-account.sql` đều tạo sự kiện tương ứng. Các script `scale-explain-data.sql`, `explain-phase2-indexes.sql` và `explain-admin-and-fk-queries.sql` chạy thành công trên bản sao kiểm thử. Đây là xác nhận script hoạt động, chưa phải phép đo khả năng chịu tải.
+
 ### CI trên nhánh dev
 
 Theo [cấu hình CI](../../.github/workflows/ci.yml), ba nhóm kiểm tra có phạm vi khác nhau.
@@ -30,8 +40,8 @@ Job `load-harness` kiểm tra chính bộ công cụ. Để xác nhận SLO củ
 
 | Bài kiểm thử | Điều kiện được kiểm tra |
 |---|---|
-| [`MigrationPreflightIntegrationTest`](../../src/test/java/com/example/busbooking/audit/internal/MigrationPreflightIntegrationTest.java) | Sai thông tin đăng nhập DB audit, thiếu quyền ghi hoặc thiếu quyền chạy migration trên DB chính đều phải dừng trước khi tạo lịch sử Flyway của hai DB. |
-| [`FlywayUpgradeIntegrationTest`](../../src/test/java/com/example/busbooking/integration/FlywayUpgradeIntegrationTest.java) | Cài trên DB trống, nâng cấp từ `V16`, bảo toàn quan hệ và số tiền của vé. `V35` thu hồi phiên `ADMIN` cũ và giữ yếu tố TOTP đã kích hoạt. |
+| [`MigrationPreflightIntegrationTest`](../../src/test/java/com/example/busbooking/audit/internal/MigrationPreflightIntegrationTest.java) | Sai mật khẩu runtime, thiếu quyền migration, dùng chung tài khoản ở production và cấp thừa quyền sửa audit đều bị từ chối. |
+| [`FlywaySchemaIntegrationTest`](../../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java) | Cài DB trống, chạy lại, từ chối checksum sai và thu hồi phiên khi đổi yếu tố TOTP. |
 | [`AdminEnrollmentIntegrationTest`](../../src/test/java/com/example/busbooking/integration/AdminEnrollmentIntegrationTest.java) | Cấp quyền, thiết lập lại 2FA, khôi phục và thu hồi quyền phải vô hiệu hóa phiên cũ. Số lần thử thiết lập được giới hạn theo tài khoản. |
 
 ## 2. Nghiệp vụ và tính nhất quán
@@ -44,11 +54,11 @@ Các kết quả dưới đây tổng hợp đợt kiểm chứng ngày 24–25/
 |---|---|
 | Client hết thời gian chờ khi dòng chuyến bị khóa | Khi nhả khóa, yêu cầu đầu tiên hoàn tất. Gửi lại cùng `Idempotency-Key` nhận đúng mã booking và chỉ trừ ghế một lần. Đổi nội dung nhưng giữ khóa trả `409`. |
 | Tranh ghế cuối, hủy lặp hoặc đặt vé đồng thời với đổi xe và hủy chuyến | Đối soát không phát hiện chênh lệch ghế hoặc doanh thu. Nếu ghi booking lỗi sau khi trừ ghế, giao dịch hoàn lại ghế. |
-| Hai chuyến dùng cùng xe | GiST ở `V18` chặn lịch chồng lấn và cho phép hai chuyến nối tiếp. Tuyến và giờ bị khóa khi đã có vé. |
+| Hai chuyến dùng cùng xe | GiST ở `V3` chặn lịch chồng lấn và cho phép hai chuyến nối tiếp. Tuyến và giờ bị khóa khi đã có vé. |
 | Chuyến khởi hành | Chuyến đi qua `SCHEDULED → IN_PROGRESS → COMPLETED`. Hệ thống chặn đặt vé khi chuyến đã khởi hành. |
-| Giữ chỗ rồi xác nhận hoặc hết hạn | `HELD` chuyển sang `CONFIRMED` khi xác nhận. Quá hạn, vé sang `EXPIRED` và ghế được trả lại (`V26`). |
+| Giữ chỗ rồi xác nhận hoặc hết hạn | `HELD` chuyển sang `CONFIRMED` khi xác nhận. Quá hạn, vé sang `EXPIRED` và ghế được trả lại (`V3`). |
 | Job hết hạn chạy trên nhiều instance trong lúc `USER` xác nhận | Mỗi booking kết thúc ở đúng một trạng thái. Vé hết hạn chỉ hoàn ghế một lần. |
-| Hủy chuyến đã có vé xác nhận | Vé sang `REFUND_PENDING`, `USER` nhận email và `ADMIN` đánh dấu `REFUNDED` sau khi hoàn tiền (`V25`). |
+| Hủy chuyến đã có vé xác nhận | Vé sang `REFUND_PENDING`, `USER` nhận email và `ADMIN` đánh dấu `REFUNDED` sau khi hoàn tiền (`V3`). |
 | Giữ khóa một chuyến và gửi 20 yêu cầu đồng thời | `BookingAdmission` trả `503` kèm `Retry-After` cho 12 yêu cầu. Khi nhả khóa, 8 yêu cầu thành công và DB ghi đúng 8 booking. |
 
 ### Email, xác thực và giới hạn tần suất
@@ -58,7 +68,7 @@ Các kết quả dưới đây tổng hợp đợt kiểm chứng ngày 24–25/
 - **Redis gián đoạn.** API xác thực trả `503` kèm `Retry-After`. API công khai vẫn trả `200`.
 - **Luồng đầu cuối.** Đợt này đã kiểm tra thành công luồng xác thực, các thao tác với danh mục và quy trình đặt vé.
 
-> Đợt kiểm tra SMTP dùng `verification_outbox` và API đăng ký trả `201`. Từ `V33`, hệ thống dùng `notification_jobs`. API đăng ký hiện trả `202 Accepted` và OTP mới có hiệu lực ngay khi phát hành.
+> Lần đo SMTP trước đây dùng API đăng ký trả `201`. API hiện tại trả `202 Accepted` và ghi `notification_jobs`. OTP mới có hiệu lực ngay khi phát hành.
 
 ## 3. Kiến trúc và kiểm toán
 
@@ -81,7 +91,7 @@ Phép so sánh 120 bước bao gồm xác thực, danh mục, đặt vé, xác n
 
 ### Luồng đầu cuối trên JAR
 
-Chạy JAR với profile `dev`, Mailpit và DB audit riêng. Tài khoản ghi audit chỉ có quyền `INSERT` và `SELECT`. Cả ba chặng đều đạt.
+Kiểm tra Docker với PostgreSQL 16, Mailpit, Nginx và Chrome. Backend dùng tài khoản riêng với Flyway, ghi trực tiếp vào `audit.audit_log`.
 
 1. **Tài khoản.** Đăng ký, nhận OTP qua email, xác minh và đăng nhập.
 2. **Đặt vé.** Giữ 2 ghế, gửi lại cùng `Idempotency-Key` và nhận booking cũ. Sau khi xác nhận, số ghế trống giảm từ 4 xuống 2.
@@ -91,10 +101,10 @@ Chạy JAR với profile `dev`, Mailpit và DB audit riêng. Tài khoản ghi au
 
 | Tình huống | Kết quả |
 |---|---|
-| Ghi sự kiện bình thường | `audit_log` có `auth.login` thành công và bị từ chối, `auth.logout`, `trip.cancelled` và `booking.refunded`. Không có email thô trong bản ghi. Hàng đợi trung gian về 0. |
-| Thử sửa hoặc xóa bản ghi | DB từ chối `UPDATE` và `DELETE` từ tài khoản ghi. Trigger chặn cả lệnh `DELETE` của chủ DB. |
-| Thu hồi quyền `INSERT` | Sự kiện nằm lại trong hàng đợi trung gian. Hệ thống ghi nhận `audit.delivery_failed`. |
-| Cấp lại quyền `INSERT` | Sự kiện được chuyển trong khoảng 2 giây, không trùng `event_id`. Hệ thống ghi nhận `audit.delivery_recovered`. |
+| Ghi nhật ký | PostgreSQL nhận `auth.login`, `auth.logout`, `trip.cancelled` và `booking.refunded`. |
+| [Quyền trên bảng](../../src/test/java/com/example/busbooking/audit/internal/MigrationPreflightIntegrationTest.java) | Tài khoản runtime riêng không thể sửa, xóa, truncate hay drop bảng, kể cả với sự kiện 91 ngày tuổi. Chủ bảng xóa được sự kiện này. Backend từ chối khởi động nếu tài khoản runtime được cấp thêm `DELETE`. |
+| [Ghi audit thất bại](../../src/test/java/com/example/busbooking/audit/internal/AuditFailureRollsBackChangeIntegrationTest.java) | Lỗi khi gọi `record` khiến thao tác vô hiệu hóa nhà xe rollback hoặc đăng nhập không tạo được phiên. |
+| [Rollback và dữ liệu nhạy cảm](../../src/test/java/com/example/busbooking/audit/internal/AuditTrailIntegrationTest.java) | Khi giao dịch rollback, PostgreSQL không lưu sự kiện từ `record`. `recordOutcome` ghi được kết quả trong giao dịch riêng. Test đăng nhập thất bại xác nhận nhật ký không chứa email thô. |
 
 ## 4. Baseline hiệu năng API
 
@@ -153,7 +163,7 @@ Phép đo `EXPLAIN (ANALYZE, BUFFERS)` dùng bộ dữ liệu riêng gồm 50.00
 | Hiệu năng bản module | Chạy bộ nghiệm thu đầy đủ và kiểm tra SLO đọc sau khi bổ sung truy vấn `COUNT` cho trang tìm kiếm đầy. |
 | Tải kéo dài | Chạy soak 30 phút trên bản module theo [kịch bản kiểm tải](../../load-tests/README.md). |
 | Tranh chấp ghế | So sánh một và nhiều backend khi nhiều `USER` đặt cùng chuyến trên bản module. |
-| Khởi động toàn bộ bằng Compose | Đợt kiểm chứng đã kiểm tra cấu hình Compose và chạy JAR với DB audit riêng. Chưa chạy đầy đủ `docker compose up` cùng service `audit-db` trong đợt này. |
+| Triển khai cloud | Đã chạy profile `prod` trên Docker local. Chưa xác nhận trên Render hay Neon. |
 
 ### Chạy lại các kiểm tra tự động
 

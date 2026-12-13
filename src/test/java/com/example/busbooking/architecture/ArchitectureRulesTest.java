@@ -97,7 +97,7 @@ class ArchitectureRulesTest {
                     for (var call : type.getMethodCallsFromSelf()) {
                         if (!call.getTargetOwner().getPackageName().startsWith("org.springframework.transaction.")) continue;
                         String name = call.getName();
-                        if (type.getName().equals(ROOT + ".audit.internal.StagingAuditRecorder")
+                        if (type.getName().equals(ROOT + ".audit.internal.JdbcAuditRecorder")
                                 && call.getOrigin().getName().equals("<init>") && name.equals("setPropagationBehavior")) {
                             continue; // ADR-006: only recordOutcome after completion.
                         }
@@ -122,8 +122,7 @@ class ArchitectureRulesTest {
     @Test
     void deliveryJobsRunSeparatelyFromMaintenance() {
         for (JavaClass type : MAIN) {
-            boolean delivery = type.getPackageName().startsWith(ROOT + ".audit.")
-                    || type.getPackageName().startsWith(ROOT + ".notification.");
+            boolean delivery = type.getPackageName().startsWith(ROOT + ".notification.");
             for (var method : type.getMethods()) {
                 method.tryGetAnnotationOfType(Scheduled.class).ifPresent(timer ->
                         assertThat(timer.scheduler()).as(method.getFullName())

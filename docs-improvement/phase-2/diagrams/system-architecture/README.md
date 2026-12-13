@@ -1,6 +1,6 @@
 # System Architecture Diagram
 
-Kiến trúc tổng thể: static frontend, Nginx reverse proxy, backend Java 21 / Spring Boot 4.0.8 tổ chức thành modular monolith 8 module (mũi tên giữa các module là phụ thuộc được phép), PostgreSQL 16, PostgreSQL audit riêng, Redis 7 (optional shared rate limit) và SMTP / Mailpit. Chi tiết xem [System Architecture](../../../03-system-architecture.md).
+Kiến trúc tổng thể: static frontend, Nginx reverse proxy, backend Java 21 / Spring Boot 4.0.8 tổ chức thành modular monolith 8 module (mũi tên giữa các module là phụ thuộc được phép), PostgreSQL 16 (public và audit), Redis 7 (optional shared rate limit) và SMTP / Mailpit. Chi tiết xem [System Architecture](../../../03-system-architecture.md).
 
 ```mermaid
 flowchart LR
@@ -14,12 +14,11 @@ flowchart LR
     catalogue["catalogue<br/>Locations, routes, operators, vehicles,<br/>in-memory catalogue snapshot"]
     identity["identity<br/>Accounts, sessions, OTP, TOTP"]
     notification["notification<br/>notification_jobs queue + SMTP worker"]
-    audit["audit<br/>audit_events staging + delivery worker"]
+    audit["audit<br/>audit.audit_log"]
     platform["platform<br/>Errors, time, paging, cipher, request id"]
     swagger["OpenAPI / Swagger<br/>:8085 /v3/api-docs (dev)"]
     actuator["Spring Boot Actuator<br/>:8081 loopback /actuator"]
-    postgres[("PostgreSQL 16<br/>Flyway V1-V35")]
-    auditdb[("Audit PostgreSQL 16<br/>audit_log, append-only")]
+    postgres[("PostgreSQL 16<br/>public + audit, Flyway V1-V5")]
     redis[("Redis 7<br/>Optional shared auth rate limit")]
     smtp["SMTP Server / Mailpit<br/>OTP, password reset, trip notices"]
 
@@ -41,8 +40,7 @@ flowchart LR
 
     core & catalogue & identity --> postgres
     notification -->|"SKIP LOCKED + lease"| postgres
-    audit -->|"staging, SKIP LOCKED + lease"| postgres
-    audit -->|"separate pool, after commit"| auditdb
+    audit -->|"transaction"| postgres
     notification --> smtp
 
     classDef client fill:#e8f1ff,stroke:#2563eb,color:#111827
@@ -51,7 +49,7 @@ flowchart LR
     classDef external fill:#f3e8ff,stroke:#7c3aed,color:#111827
     class browser,frontend,nginx client
     class security,workflows,discovery,core,catalogue,identity,notification,audit,platform,swagger,actuator backend
-    class postgres,auditdb,redis data
+    class postgres,redis data
     class smtp external
 ```
 

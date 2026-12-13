@@ -43,7 +43,7 @@ class AuditFailureRollsBackChangeIntegrationTest {
                 INSERT INTO bus_operators (name, address, phone, email, status) VALUES (?, 'Address', '0901234567',
                        ?, 'ACTIVE') RETURNING id
                 """, Long.class, name, UUID.randomUUID() + "@operator.example");
-        doThrow(new IllegalStateException("audit staging unavailable")).when(audit).record(any());
+        doThrow(new IllegalStateException("audit log unavailable")).when(audit).record(any());
         String email = jdbc.queryForObject("SELECT email FROM bus_operators WHERE id = ?", String.class, id);
 
         assertThatThrownBy(() -> operators.update(id, new SaveOperatorCommand(name, "Address", "0901234567", email,
@@ -61,7 +61,7 @@ class AuditFailureRollsBackChangeIntegrationTest {
                 VALUES ('Audit Rollback', ?, ?, '0901234567', (SELECT id FROM roles WHERE name = 'USER'), 'ACTIVE', TRUE)
                 RETURNING id
                 """, Long.class, email, KNOWN_HASH);
-        doThrow(new IllegalStateException("audit staging unavailable")).when(audit).record(any());
+        doThrow(new IllegalStateException("audit log unavailable")).when(audit).record(any());
 
         assertThatThrownBy(() -> auth.login(new LoginCommand(email, KNOWN_PASSWORD, null)))
                 .isInstanceOf(IllegalStateException.class);
@@ -70,7 +70,7 @@ class AuditFailureRollsBackChangeIntegrationTest {
                 .isZero();
     }
 
-    // BCrypt hash of "matkhau123", the password of the development seed accounts.
+    // SHA-256 + BCrypt hash of "matkhau123", the password of the development seed accounts.
     static final String KNOWN_PASSWORD = "matkhau123";
-    static final String KNOWN_HASH = "$2b$10$O5k6uCPCvyzwWnY3VJS0f.bdg8EQvTx4XkuA/ohLTN1WgLw3bulOG";
+    static final String KNOWN_HASH = "$sha256-bcrypt$$2a$10$f6wGWGvkyd4J4VyepINhMuQ3LwUHv9GDDIYAWq6Z2WgDDDZ15f7ke";
 }
