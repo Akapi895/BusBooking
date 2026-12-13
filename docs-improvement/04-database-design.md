@@ -6,7 +6,7 @@
 
 BusBooking sử dụng **PostgreSQL** để quản lý tài khoản, phân quyền, xác thực email, đặt lại mật khẩu, phiên đăng nhập, nhà xe, địa điểm, phương tiện, tuyến đường, chuyến xe, đặt vé, hàng đợi email và nhật ký kiểm toán. **Flyway** quản lý thay đổi schema thông qua các migration SQL trong source code.
 
-Một PostgreSQL có hai schema dùng chung lịch sử Flyway.
+Một PostgreSQL có hai schema dùng chung lịch sử Flyway. [Quyền sở hữu bảng](03-system-architecture.md#33-sở-hữu-dữ-liệu) được xác định theo module. Ví dụ, LC-15 cập nhật tồn ghế và LC-16 ghi vé trong cùng giao dịch của `core`. LC-22a và LC-22b cùng dùng `notification_jobs` do `notification` quản lý. Xem [sơ đồ phân công](03-system-architecture.md#321-thành-phần-logic-logical-components).
 
 - `public` có 13 bảng nghiệp vụ.
 - `audit` chứa `audit_log` để truy vết các thao tác nhạy cảm.
@@ -38,7 +38,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 
 > **Nguồn chính xác của schema:**
 >
-> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V5) và `public.flyway_schema_history`.
+> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V7) và `public.flyway_schema_history`.
 > - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
 >   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; chỉ bật ở profile `dev`;
 >   - `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục.
@@ -162,6 +162,7 @@ erDiagram
         decimal total_amount
         varchar status
         timestamp booked_at
+        int cancellation_notice_minutes
         timestamp hold_expires_at
         timestamptz refunded_at
     }
@@ -182,6 +183,7 @@ erDiagram
         timestamptz next_attempt_at
         timestamptz lease_until
         timestamptz expires_at
+        timestamptz failed_at
         timestamptz finished_at
     }
     AUDIT_LOG {
@@ -352,6 +354,7 @@ Khi đặt lại mật khẩu thành công, mật khẩu mới được lưu, `u
 | `total_amount` | DECIMAL(22,2) | Tổng tiền tại thời điểm đặt |
 | `status` | VARCHAR(30) | Trạng thái đặt vé: `HELD`, `CONFIRMED`, `EXPIRED`, `CANCELLED`, `REFUND_PENDING`, `REFUNDED` |
 | `booked_at` | TIMESTAMP | Thời điểm đặt (giờ Việt Nam) |
+| `cancellation_notice_minutes` | INT | Số phút phải báo trước khi USER hủy, chốt khi giữ vé. V6 đặt 30 cho vé cũ. |
 | `hold_expires_at` | TIMESTAMP | Hạn giữ chỗ (giờ Việt Nam); bắt buộc khi `HELD`, đặt về `NULL` khi xác nhận, hết hạn hoặc hủy (V3) |
 | `refunded_at` | TIMESTAMPTZ | Thời điểm `ADMIN` đánh dấu `REFUNDED` (V3) |
 
@@ -379,10 +382,11 @@ Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ kh�
 | `kind` | VARCHAR(40) | `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED`; là dữ liệu liên kết khi mã hóa payload |
 | `supersede_key` | VARCHAR(100) | Ví dụ `verify-email:<userId>`; job mới cùng key kết thúc job cũ còn chờ |
 | `payload` | BYTEA | Người nhận và nội dung email, mã hóa AES-GCM bằng `OTP_OUTBOX_SECRET`; đặt rỗng khi job kết thúc |
-| `attempts` | INT | Số lần đã claim, tối đa 8 |
-| `created_at`, `next_attempt_at` | TIMESTAMPTZ | Thời điểm tạo và lần thử gửi sớm nhất tiếp theo (backoff 5 s → 120 s) |
+| `attempts` | INT | Số lần worker đã nhận việc. Giới hạn 8 lần cho các thư ngoài `TRIP_CANCELLED` |
+| `created_at`, `next_attempt_at` | TIMESTAMPTZ | Thời điểm tạo và lần thử gửi sớm nhất tiếp theo (tối đa 15 phút giữa hai lần thử thư hủy chuyến, 2 phút với thư khác) |
 | `lease_until` | TIMESTAMPTZ | Hạn giữ job của worker đang gửi (60 giây) |
 | `expires_at` | TIMESTAMPTZ | Quá hạn thì không gửi nữa (ví dụ OTP đã hết hiệu lực) |
+| `failed_at` | TIMESTAMPTZ | Thư hủy chuyến chờ xử lý thủ công sau khi gửi lỗi từ ngày thứ 7. Payload còn mã hóa. |
 | `finished_at` | TIMESTAMPTZ | Thời điểm kết thúc (gửi xong, bị thay thế, hết hạn hoặc hết lượt thử); job kết thúc được xóa sau một ngày |
 
 **`audit.audit_log`** (V5) lưu sự kiện theo [ADR-006](adr/ADR-006-isolate-audit-schema.md). Thay đổi nghiệp vụ và sự kiện tương ứng cùng commit. Một số lần từ chối được ghi bằng giao dịch riêng.
@@ -430,7 +434,7 @@ Các quy tắc vượt phạm vi CHECK/FK do **tầng nghiệp vụ và transact
 
 ## 4.5. Index và tra cứu
 
-[Hướng dẫn EXPLAIN](../load-tests/sql/README.md) mô tả cách kiểm tra chỉ mục trên DB tạm dùng schema V5.
+[Hướng dẫn EXPLAIN](../load-tests/sql/README.md) mô tả cách kiểm tra chỉ mục trên DB tạm dùng schema V7.
 
 Các khóa `PRIMARY KEY`/`UNIQUE` tạo hoặc dựa trên index tương ứng trong PostgreSQL. Nhóm truy vấn đáng quan tâm khi đánh giá hiệu năng gồm:
 
@@ -468,6 +472,8 @@ Các index phục vụ job nền:
 | [V3 · Core](../src/main/resources/db/migration/V3__core.sql) | `trips`, `bookings`, `booking_idempotency` |
 | [V4 · Notification](../src/main/resources/db/migration/V4__notification.sql) | `notification_jobs` |
 | [V5 · Audit](../src/main/resources/db/migration/V5__audit.sql) | `audit.audit_log` |
+| [V6 · Core](../src/main/resources/db/migration/V6__booking_cancellation_policy.sql) | Chính sách hủy của từng vé |
+| [V7 · Notification](../src/main/resources/db/migration/V7__trip_notice_recovery.sql) | `failed_at` đánh dấu thư hủy chuyến chờ xử lý thủ công. Hàm `public.retry_trip_notice(bigint)` xếp lại [một thư đã đối soát](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). |
 
 ## 4.7. Migration và vận hành schema
 

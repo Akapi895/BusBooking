@@ -8,9 +8,9 @@
 
 Phase 1 chia mã theo lớp kỹ thuật. Ranh giới nghiệp vụ chủ yếu dựa vào quy ước. Chẳng hạn, truy vấn tìm chuyến nối trực tiếp với bảng danh mục, tác vụ gửi email đọc bảng của ba miền khác và bộ xử lý lỗi chung phải biết các ngoại lệ của từng miền. Nhóm cần giới hạn phạm vi ảnh hưởng khi thay đổi một nghiệp vụ.
 
-Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.md#17-luồng-nghiệp-vụ-business-flows), việc ghi vé và cập nhật số ghế phải cùng thành công hoặc cùng hoàn tác. Khi nhiều người tranh những ghế cuối, tăng số tiến trình xử lý vẫn đòi hỏi một nguồn duy nhất quyết định ai được cấp ghế. Khi dịch vụ email gián đoạn, hệ thống phải lưu được cả quyết định hủy chuyến lẫn yêu cầu thông báo.
+Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.md#135-luồng-nghiệp-vụ-business-workflows), việc ghi vé và cập nhật số ghế phải cùng thành công hoặc cùng hoàn tác. Khi nhiều người tranh những ghế cuối, tăng số tiến trình xử lý vẫn đòi hỏi một nguồn duy nhất quyết định ai được cấp ghế. Khi dịch vụ email gián đoạn, hệ thống phải lưu được cả quyết định hủy chuyến lẫn yêu cầu thông báo.
 
-[Bảy đặc tính ưu tiên](../02-architecture-drivers.md#23-ưu-tiên-và-đánh-giá-phase-1) gồm hai điều kiện bắt buộc **Data integrity** và **Security**, cùng năm tiêu chí so sánh **Responsiveness**, **Scalability**, **Modularity**, **Fault tolerance** và **Simplicity**. [AC-01 đến AC-05](../02-architecture-drivers.md#24-ràng-buộc-kiến-trúc) quy định PostgreSQL là nguồn dữ liệu chuẩn, bản demo chạy trên một máy nhỏ và chưa yêu cầu phát hành độc lập từng miền.
+[Bảy đặc tính ưu tiên](../02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) gồm hai điều kiện bắt buộc **Data integrity** và **Security**, cùng năm tiêu chí so sánh **Responsiveness**, **Scalability**, **Modularity**, **Fault tolerance** và **Simplicity**. [AC-01 đến AC-05](../02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints) quy định PostgreSQL là nguồn dữ liệu chuẩn, bản demo chạy trên một máy nhỏ và chưa yêu cầu phát hành độc lập từng miền.
 
 ### Tiêu chí so sánh của FoSA
 
@@ -26,6 +26,8 @@ Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.m
 
 ### Các phương án
 
+[Phân tích khoảng cách với Phase 1](../02-architecture-drivers.md#232-phân-tích-khoảng-cách-gap-analysis) xác định những điểm cần cải thiện. [Các đánh đổi kiến trúc](../02-architecture-drivers.md#26-đánh-đổi-kiến-trúc-architecture-trade-offs) giải thích thứ tự ưu tiên khi hai mục tiêu xung đột.
+
 | Phương án | Lợi thế cho BusBooking | Chi phí và rủi ro |
 |---|---|---|
 | **Modular Monolith** | Giao dịch cục bộ cho ghế và vé. Hợp đồng giữa các module giới hạn phụ thuộc. Một đơn vị phát hành phù hợp với quy mô nhóm. | Mọi bản sao đều chạy cả backend. Các module dùng chung tài nguyên và cùng chịu ảnh hưởng nếu tiến trình dừng. |
@@ -38,11 +40,11 @@ Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.m
 
 **Dùng Modular Monolith cho Phase 2.** Giữ lịch chuyến, tồn ghế và vé trong `core` để thực thi các quy tắc giao dịch tại một nơi. Tách trách nhiệm tra cứu, danh mục và thông báo qua hợp đồng nội bộ. Với ngân sách và quy mô nhóm hiện tại, lợi ích của việc phát hành độc lập chưa đủ bù chi phí vận hành phân tán.
 
-Hai điều kiện bắt buộc chi phối cách phân công trách nhiệm. Khi [giữ chỗ](ADR-012-implement-booking-lifecycle.md), `core` ghi vé, trừ ghế và liên kết khóa chống trùng nếu có trong cùng giao dịch. Khi truy cập vé, `identity` kiểm tra phiên và quyền quản trị, còn `core` kiểm tra quyền trên từng vé theo [BR-05](../01-overview-and-requirements.md#16-quy-tắc-nghiệp-vụ-business-rules). Quyền quản trị yêu cầu [xác thực hai lớp](ADR-007-manage-admin-privileges-externally.md).
+Hai điều kiện bắt buộc chi phối cách phân công trách nhiệm. Khi [giữ chỗ](ADR-012-implement-booking-lifecycle.md), `core` ghi vé, trừ ghế và liên kết khóa chống trùng nếu có trong cùng giao dịch. Khi truy cập vé, `identity` kiểm tra phiên và quyền quản trị, còn `core` kiểm tra quyền trên từng vé theo [BR-05](../01-overview-and-requirements.md#134-quy-tắc-nghiệp-vụ-business-rules). Quyền quản trị yêu cầu [xác thực hai lớp](ADR-007-manage-admin-privileges-externally.md).
 
 | Khía cạnh | Cách áp dụng |
 |---|---|
-| Component topology | Tám [module theo trách nhiệm](../03-system-architecture.md#322-trách-nhiệm-và-hợp-đồng-của-module-responsibilities), mỗi module là một package con của `com.example.busbooking`. Sáu module nghiệp vụ gồm `core`, `catalogue`, `discovery`, `identity`, `notification` và `audit`. Hai module hỗ trợ là `workflows` và `platform`. |
+| Component topology | [27 Logical Components](../03-system-architecture.md#321-thành-phần-logic-logical-components) được hiện thực trong tám [module theo trách nhiệm](../03-system-architecture.md#322-trách-nhiệm-và-hợp-đồng-của-module-responsibilities), mỗi module là một package con của `com.example.busbooking`. Sáu module nghiệp vụ gồm `core`, `catalogue`, `discovery`, `identity`, `notification` và `audit`. Hai module hỗ trợ là `workflows` và `platform`. |
 | Physical architecture | Backend nguyên khối. Mỗi tiến trình chứa đủ tám module và dùng chung PostgreSQL. |
 | Deployment | Một ứng dụng Spring Boot trong một dự án Maven. Có thể chạy nhiều bản sao giống nhau sau bộ cân bằng tải. |
 | Communication style | Gọi đồng bộ qua hợp đồng `api/`. Ghi công việc gửi email trong giao dịch và [gửi qua SMTP sau commit](ADR-005-use-transactional-email-outbox.md). |

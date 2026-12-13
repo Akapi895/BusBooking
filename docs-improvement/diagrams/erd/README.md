@@ -128,6 +128,7 @@ erDiagram
         decimal total_amount
         varchar status
         timestamp booked_at
+        int cancellation_notice_minutes
         timestamp hold_expires_at
         timestamptz refunded_at
     }
@@ -150,6 +151,7 @@ erDiagram
         timestamptz next_attempt_at
         timestamptz lease_until
         timestamptz expires_at
+        timestamptz failed_at
         timestamptz finished_at
     }
 

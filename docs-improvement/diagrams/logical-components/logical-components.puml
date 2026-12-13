@@ -1,0 +1,29 @@
+@startuml
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam rectangleRoundCorner 12
+skinparam defaultTextAlignment center
+skinparam nodesep 24
+skinparam ranksep 24
+rectangle "**identity**\nLC-01 · Account Registration\nLC-02 · Account Verification\nLC-03 · Account Profile\nLC-04a · Authentication\nLC-04b · Authenticator Enrollment\nLC-05 · Authorization\nLC-06 · Session Management\nLC-07 · Password Recovery" as id #EAF2FF
+rectangle "**core**\nLC-26 · Booking Admission Control\nLC-15 · Seat Inventory\nLC-16 · Booking Hold Lifecycle\nLC-18a · Personal Booking Inquiry\nLC-18b · Administrative Booking Inquiry\nLC-19 · Booking Cancellation\nLC-21 · Refund Tracking\nLC-14 · Trip Lifecycle" as co #EAF2FF
+rectangle "**catalogue**\nLC-08 · Location Lookup\nLC-11a · Fleet Administration\nLC-11b · Route Network Administration" as ca #EAF2FF
+rectangle "**notification**\nLC-22a · OTP Email Delivery\nLC-22b · Event Email Delivery" as nt #E6F6F1
+rectangle "**core + workflows**\nLC-12 · Trip Scheduling\nLC-13 · Trip Cancellation" as cw #FFF3D9
+rectangle "**discovery**\nLC-09 · Trip Discovery" as di #E6F6F1
+rectangle "**audit**\nLC-23 · Audit Logging\nLC-24 · Audit Inquiry" as au #E6F6F1
+rectangle "**workflows**\nLC-25 · Dashboard Reporting" as wf #E6F6F1
+rectangle "**platform**\nThời gian · Mã hóa\nPhân trang · Xử lý lỗi" as pl #F2F4F7
+id -[hidden]right-> co
+co -[hidden]right-> ca
+nt -[hidden]right-> cw
+cw -[hidden]right-> di
+au -[hidden]right-> wf
+wf -[hidden]right-> pl
+id -[hidden]down-> nt
+nt -[hidden]down-> au
+co -[hidden]down-> cw
+cw -[hidden]down-> wf
+ca -[hidden]down-> di
+di -[hidden]down-> pl
+@enduml

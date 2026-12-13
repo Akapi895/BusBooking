@@ -3,7 +3,7 @@ sequenceDiagram
     actor USER
     actor ADMIN
     participant UI as Shared login and account UI
-    participant Auth as AuthController + AuthService
+    participant Auth as LC-04a, LC-06 / AuthService
     participant DB as PostgreSQL roles / users / refresh_tokens
     GUEST->>UI: Email / password, TOTP if enabled
     UI->>Auth: POST /api/auth/login
@@ -18,14 +18,14 @@ sequenceDiagram
         Auth->>DB: Current role / status / verified / token_version
         Auth-->>UI: Current principal
         alt ADMIN without 2FA
-            UI-->>ADMIN: Set up TOTP, confirm and sign in again
+            UI-->>ADMIN: LC-04b Set up TOTP, confirm and sign in again
         else ADMIN with 2FA
             UI-->>ADMIN: Open dashboard
         else USER
             UI-->>USER: Search and booking
         end
     end
-    Note over UI,DB: Backend checks ADMIN privileges and 2FA on every administrative request
+    Note over UI,DB: LC-05 checks ADMIN privileges and 2FA on every administrative request
     Note over UI,Auth: The following session operations apply to USER and ADMIN
     UI->>Auth: GET /api/auth/csrf, then POST /api/auth/refresh (refresh cookie + CSRF cookie + X-XSRF-TOKEN)
     Auth->>DB: Consume hashed token, check version and save rotated successor

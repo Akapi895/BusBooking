@@ -17,7 +17,7 @@ Booking của bản gốc chỉ có `CONFIRMED` và `CANCELLED`. Khi nhiều `US
 | Tạo vé | `UPDATE … RETURNING` trừ ghế khi chuyến còn đủ điều kiện. Vé vào `HELD`, mặc định giữ 10 phút (`booking.hold-minutes`). Tổng số ghế `HELD` và `CONFIRMED` của một tài khoản trên một chuyến mặc định tối đa 10 (`booking.max-seats-per-user-per-trip`). |
 | Gửi lại yêu cầu | Nếu có `Idempotency-Key`, lưu khóa theo tài khoản trong 24 giờ. Cùng nội dung trả về trạng thái hiện tại của vé cũ. Khác nội dung trả `409`. |
 | Xác nhận | Chủ vé hoặc `ADMIN` đã xác thực 2FA xác nhận trước hạn và trước giờ khởi hành. Vé thành `CONFIRMED`, không trừ ghế lần nữa. |
-| Hết hạn hoặc hủy vé | `expireHolds` chuyển vé quá hạn sang `EXPIRED`. Hủy vé hợp lệ chuyển sang `CANCELLED`. `USER` chỉ được hủy khi còn hơn 30 phút trước giờ đi. `ADMIN` có thể hủy đến trước khi chuyến khởi hành. Mỗi vé chỉ trả ghế một lần. Khi rời `HELD`, hệ thống xóa `hold_expires_at`. |
+| Hết hạn hoặc hủy vé | `expireHolds` chuyển vé quá hạn sang `EXPIRED`. Hủy vé hợp lệ chuyển sang `CANCELLED`. `USER` chỉ được hủy khi thời gian còn lại lớn hơn `cancellation_notice_minutes` của vé. Giá trị được chốt khi giữ theo `booking.cancellation-notice-minutes`, mặc định 30 phút. `ADMIN` có thể hủy đến trước khi chuyến khởi hành. Mỗi vé chỉ trả ghế một lần. Khi rời `HELD`, hệ thống xóa `hold_expires_at`. |
 | Hủy chuyến (FR-23) | Vé `HELD` chuyển sang `CANCELLED`, vé `CONFIRMED` sang `REFUND_PENDING`. Workflows xếp [email hủy chuyến](ADR-005-use-transactional-email-outbox.md) vào hàng đợi. |
 | Ghi nhận hoàn tiền (FR-24) | Sau khi hoàn tiền bên ngoài, `ADMIN` chuyển vé sang `REFUNDED`. Thời điểm hoàn tiền phải sau thời điểm đặt. |
 

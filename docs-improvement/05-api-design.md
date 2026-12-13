@@ -24,52 +24,54 @@ Các phản hồi của `/api/auth/**` và `PUT /api/users/me/password` có `Cac
 
 Hệ thống có **44 endpoint** REST. Danh sách method + path được cố định trong `src/test/resources/api-surface.txt` và kiểm tra bằng `ApiSurfaceTest`.
 
-| # | Method | Endpoint | Nhóm | Quyền truy cập | Mô tả |
-|---:|---|---|---|---|---|
-| 1 | POST | `/api/auth/register` | Authentication | GUEST / USER / ADMIN | Đăng ký USER, gửi OTP xác minh email |
-| 2 | POST | `/api/auth/login` | Authentication | GUEST / USER / ADMIN | Đăng nhập, nhận JWT và refresh cookie |
-| 3 | GET | `/api/auth/csrf` | Authentication | GUEST / USER / ADMIN | Lấy CSRF token cho refresh và logout bằng cookie |
-| 4 | POST | `/api/auth/refresh` | Authentication | USER / ADMIN (refresh cookie + CSRF) | Cấp access JWT mới, xoay vòng refresh token |
-| 5 | POST | `/api/auth/verify-email` | Authentication | GUEST / USER / ADMIN | Xác minh email bằng OTP 6 số |
-| 6 | POST | `/api/auth/resend-verification` | Authentication | GUEST / USER / ADMIN | Gửi lại OTP xác minh |
-| 7 | POST | `/api/auth/forgot-password` | Authentication | GUEST / USER / ADMIN | Gửi mã đặt lại mật khẩu |
-| 8 | POST | `/api/auth/reset-password` | Authentication | GUEST / USER / ADMIN | Đặt lại mật khẩu bằng mã |
-| 9 | POST | `/api/auth/logout` | Authentication | USER / ADMIN (refresh cookie kèm CSRF hoặc Bearer khi không có refresh cookie) | Thu hồi mọi phiên của tài khoản |
-| 10 | GET | `/api/auth/me` | Authentication | USER / ADMIN | Thông tin tài khoản hiện tại |
-| 11 | POST | `/api/auth/2fa/setup` | Two-factor | ADMIN | Bắt đầu thiết lập hoặc thay TOTP |
-| 12 | POST | `/api/auth/2fa/enable` | Two-factor | ADMIN | Xác nhận mã và bật TOTP |
-| 13 | GET | `/api/auth/2fa` | Two-factor | ADMIN | Trạng thái TOTP (đang bật, đang chờ xác nhận) |
-| 14 | GET | `/api/users/me` | User Profile | USER / ADMIN | Xem profile |
-| 15 | PUT | `/api/users/me` | User Profile | USER / ADMIN | Sửa họ tên, điện thoại |
-| 16 | PUT | `/api/users/me/password` | User Profile | USER / ADMIN | Đổi mật khẩu |
-| 17 | GET | `/api/users/me/bookings` | Booking History | USER (lịch sử của mình); ADMIN không được truy cập | Lịch sử Booking có phân trang |
-| 18 | GET | `/api/locations` | Public Location | GUEST / USER / ADMIN | Danh sách Location |
-| 19 | GET | `/api/trips` | Public Trip | GUEST / USER / ADMIN | Tìm chuyến còn ghế |
-| 20 | GET | `/api/trips/{tripId}` | Public Trip | GUEST / USER / ADMIN | Chi tiết chuyến |
-| 21 | POST | `/api/bookings` | Booking | USER | Giữ ghế (Booking `HELD`) |
-| 22 | GET | `/api/bookings/{bookingId}` | Booking | USER sở hữu vé / ADMIN | Xem Booking |
-| 23 | POST | `/api/bookings/{bookingId}/confirm` | Booking | USER sở hữu vé / ADMIN | Xác nhận Booking `HELD` trước hạn giữ |
-| 24 | DELETE | `/api/bookings/{bookingId}` | Booking | USER sở hữu vé / ADMIN | Hủy Booking, hoàn ghế |
-| 25 | GET | `/api/admin/trips` | Admin Trip | ADMIN | Danh sách chuyến mọi trạng thái có phân trang |
-| 26 | POST | `/api/admin/trips` | Admin Trip | ADMIN | Tạo chuyến |
-| 27 | PUT | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Sửa chuyến |
-| 28 | DELETE | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Hủy mềm chuyến |
-| 29 | GET | `/api/admin/bookings` | Admin Booking | ADMIN | Danh sách Booking toàn hệ thống |
-| 30 | POST | `/api/admin/bookings/{id}/refund` | Admin Booking | ADMIN | Đánh dấu đã hoàn tiền |
-| 31 | GET | `/api/admin/locations` | Admin Location | ADMIN | Danh sách Location |
-| 32 | POST | `/api/admin/locations` | Admin Location | ADMIN | Tạo Location |
-| 33 | PUT | `/api/admin/locations/{locationId}` | Admin Location | ADMIN | Sửa Location |
-| 34 | GET | `/api/admin/operators` | Admin Operator | ADMIN | Danh sách nhà xe |
-| 35 | POST | `/api/admin/operators` | Admin Operator | ADMIN | Tạo nhà xe |
-| 36 | PUT | `/api/admin/operators/{operatorId}` | Admin Operator | ADMIN | Sửa nhà xe |
-| 37 | GET | `/api/admin/routes` | Admin Route | ADMIN | Danh sách tuyến |
-| 38 | POST | `/api/admin/routes` | Admin Route | ADMIN | Tạo tuyến |
-| 39 | PUT | `/api/admin/routes/{routeId}` | Admin Route | ADMIN | Sửa tuyến |
-| 40 | GET | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Danh sách phương tiện |
-| 41 | POST | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Tạo phương tiện |
-| 42 | PUT | `/api/admin/vehicles/{vehicleId}` | Admin Vehicle | ADMIN | Sửa phương tiện |
-| 43 | GET | `/api/admin/audit-logs` | Audit | ADMIN | Tra cứu sự kiện kiểm toán sau khi xác thực 2FA |
-| 44 | GET | `/api/admin/dashboard/summary` | Admin Dashboard | ADMIN | Tổng số bản ghi danh mục và số chuyến, booking theo trạng thái |
+Cột LC chỉ ra trách nhiệm chính trên đường xử lý HTTP. Các API quản trị chuyến dùng chung `TripViews` của `discovery` để trình bày kết quả. Xem [bảng phân công](03-system-architecture.md#323-ánh-xạ-yêu-cầu-requirements-mapping) để tra các thành phần phối hợp, kể cả gửi thư, ghi nhật ký và tác vụ nền.
+
+| # | Method | Endpoint | Nhóm | Quyền truy cập | Mô tả | LC liên quan |
+|---:|---|---|---|---|---|---|
+| 1 | POST | `/api/auth/register` | Authentication | GUEST / USER / ADMIN | Đăng ký USER, gửi OTP xác minh email | LC-01 |
+| 2 | POST | `/api/auth/login` | Authentication | GUEST / USER / ADMIN | Đăng nhập, nhận JWT và refresh cookie | LC-04a, LC-06 |
+| 3 | GET | `/api/auth/csrf` | Authentication | GUEST / USER / ADMIN | Lấy CSRF token cho refresh và logout bằng cookie | LC-06 |
+| 4 | POST | `/api/auth/refresh` | Authentication | USER / ADMIN (refresh cookie + CSRF) | Cấp access JWT mới, xoay vòng refresh token | LC-06 |
+| 5 | POST | `/api/auth/verify-email` | Authentication | GUEST / USER / ADMIN | Xác minh email bằng OTP 6 số | LC-02 |
+| 6 | POST | `/api/auth/resend-verification` | Authentication | GUEST / USER / ADMIN | Gửi lại OTP xác minh | LC-02 |
+| 7 | POST | `/api/auth/forgot-password` | Authentication | GUEST / USER / ADMIN | Gửi mã đặt lại mật khẩu | LC-07 |
+| 8 | POST | `/api/auth/reset-password` | Authentication | GUEST / USER / ADMIN | Đặt lại mật khẩu bằng mã | LC-07 |
+| 9 | POST | `/api/auth/logout` | Authentication | USER / ADMIN (refresh cookie kèm CSRF hoặc Bearer khi không có refresh cookie) | Thu hồi mọi phiên của tài khoản | LC-06 |
+| 10 | GET | `/api/auth/me` | Authentication | USER / ADMIN | Thông tin tài khoản hiện tại | LC-05, LC-06 |
+| 11 | POST | `/api/auth/2fa/setup` | Two-factor | ADMIN | Bắt đầu thiết lập hoặc thay TOTP | LC-04b |
+| 12 | POST | `/api/auth/2fa/enable` | Two-factor | ADMIN | Xác nhận mã và bật TOTP | LC-04b |
+| 13 | GET | `/api/auth/2fa` | Two-factor | ADMIN | Trạng thái TOTP (đang bật, đang chờ xác nhận) | LC-04b |
+| 14 | GET | `/api/users/me` | User Profile | USER / ADMIN | Xem profile | LC-03 |
+| 15 | PUT | `/api/users/me` | User Profile | USER / ADMIN | Sửa họ tên, điện thoại | LC-03 |
+| 16 | PUT | `/api/users/me/password` | User Profile | USER / ADMIN | Đổi mật khẩu | LC-04a |
+| 17 | GET | `/api/users/me/bookings` | Booking History | USER (lịch sử của mình); ADMIN không được truy cập | Lịch sử Booking có phân trang | LC-18a |
+| 18 | GET | `/api/locations` | Public Location | GUEST / USER / ADMIN | Danh sách Location | LC-08 |
+| 19 | GET | `/api/trips` | Public Trip | GUEST / USER / ADMIN | Tìm chuyến còn ghế | LC-09 |
+| 20 | GET | `/api/trips/{tripId}` | Public Trip | GUEST / USER / ADMIN | Chi tiết chuyến | LC-09 |
+| 21 | POST | `/api/bookings` | Booking | USER | Giữ ghế (Booking `HELD`) | LC-26, LC-15, LC-16 |
+| 22 | GET | `/api/bookings/{bookingId}` | Booking | USER sở hữu vé / ADMIN | Xem Booking | LC-18a, LC-18b |
+| 23 | POST | `/api/bookings/{bookingId}/confirm` | Booking | USER sở hữu vé / ADMIN | Xác nhận Booking `HELD` trước hạn giữ | LC-16 |
+| 24 | DELETE | `/api/bookings/{bookingId}` | Booking | USER sở hữu vé / ADMIN | Hủy Booking, hoàn ghế | LC-19 |
+| 25 | GET | `/api/admin/trips` | Admin Trip | ADMIN | Danh sách chuyến mọi trạng thái có phân trang | LC-12 |
+| 26 | POST | `/api/admin/trips` | Admin Trip | ADMIN | Tạo chuyến | LC-12 |
+| 27 | PUT | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Sửa chuyến | LC-12 |
+| 28 | DELETE | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Hủy mềm chuyến | LC-13 |
+| 29 | GET | `/api/admin/bookings` | Admin Booking | ADMIN | Danh sách Booking toàn hệ thống | LC-18b |
+| 30 | POST | `/api/admin/bookings/{id}/refund` | Admin Booking | ADMIN | Đánh dấu đã hoàn tiền | LC-21 |
+| 31 | GET | `/api/admin/locations` | Admin Location | ADMIN | Danh sách Location | LC-11b |
+| 32 | POST | `/api/admin/locations` | Admin Location | ADMIN | Tạo Location | LC-11b |
+| 33 | PUT | `/api/admin/locations/{locationId}` | Admin Location | ADMIN | Sửa Location | LC-11b |
+| 34 | GET | `/api/admin/operators` | Admin Operator | ADMIN | Danh sách nhà xe | LC-11a |
+| 35 | POST | `/api/admin/operators` | Admin Operator | ADMIN | Tạo nhà xe | LC-11a |
+| 36 | PUT | `/api/admin/operators/{operatorId}` | Admin Operator | ADMIN | Sửa nhà xe | LC-11a |
+| 37 | GET | `/api/admin/routes` | Admin Route | ADMIN | Danh sách tuyến | LC-11b |
+| 38 | POST | `/api/admin/routes` | Admin Route | ADMIN | Tạo tuyến | LC-11b |
+| 39 | PUT | `/api/admin/routes/{routeId}` | Admin Route | ADMIN | Sửa tuyến | LC-11b |
+| 40 | GET | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Danh sách phương tiện | LC-11a |
+| 41 | POST | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Tạo phương tiện | LC-11a |
+| 42 | PUT | `/api/admin/vehicles/{vehicleId}` | Admin Vehicle | ADMIN | Sửa phương tiện | LC-11a |
+| 43 | GET | `/api/admin/audit-logs` | Audit | ADMIN | Tra cứu sự kiện kiểm toán sau khi xác thực 2FA | LC-24 |
+| 44 | GET | `/api/admin/dashboard/summary` | Admin Dashboard | ADMIN | Tổng số bản ghi danh mục và số chuyến, booking theo trạng thái | LC-25 |
 
 ## 5.3. Hợp đồng và quy tắc nghiệp vụ chính
 
@@ -84,7 +86,7 @@ Hệ thống có **44 endpoint** REST. Danh sách method + path được cố đ
 | `GET /api/auth/me` | JWT trong header | `200`, `CurrentUserResponse`: `id`, `fullName`, `email`, `phone`, `role`, `emailVerified`, `twoFactorEnabled` |
 | `POST /api/auth/logout` | Nếu có refresh cookie, phải gửi cả CSRF cookie và `X-XSRF-TOKEN`, kể cả khi có Bearer JWT. Khi không có refresh cookie, có thể dùng Bearer JWT riêng. | `204`, xóa refresh cookie và thu hồi mọi phiên của tài khoản. Thiếu hoặc sai CSRF ở luồng cookie trả `403`. |
 | `PUT /api/users/me/password` | JWT; `currentPassword`, `newPassword` | `204`; sai mật khẩu hiện tại trả `400`; tăng `token_version`, mọi token cũ (kể cả token đang dùng) trả `401`; giới hạn theo tài khoản như login |
-| `POST /api/auth/forgot-password` | GUEST / USER / ADMIN · `email` | `202` với cùng thông điệp cho mọi email; chỉ tài khoản ACTIVE đã xác minh nhận mã 6 số (hạn 10 phút, chờ 60 giây giữa hai lần gửi) |
+| `POST /api/auth/forgot-password` | GUEST / USER / ADMIN · `email` | `202` với cùng thông điệp cho mọi email; chỉ tài khoản ACTIVE đã xác minh nhận mã 6 số (hạn 10 phút, chờ 60 giây giữa hai lần gửi). Trong thời gian chờ vẫn trả `202` và giữ mã cũ. Giới hạn theo IP vẫn có thể trả `429` |
 | `POST /api/auth/reset-password` | GUEST / USER / ADMIN · `email`, `code`, `newPassword` | `204`; mã sai/hết hạn/quá 5 lần trả `400 INVALID_VERIFICATION_CODE`; mã dùng một lần, tăng `token_version` |
 | `POST /api/auth/verify-email` | Bắt buộc `email`, `code` (chuỗi 6 chữ số, có thể bắt đầu bằng `0`) | `204`, không có body |
 | `POST /api/auth/resend-verification` | Bắt buộc `email` hợp lệ | `202`, thông báo chung |
@@ -170,7 +172,7 @@ Ngày có dạng `YYYY-MM-DD` theo giờ Việt Nam. Phân trang mặc định `
 | `POST /api/bookings` | Giữ ghế | Chỉ USER. Trip phải là `SCHEDULED`, chưa khởi hành và còn đủ ghế. Mỗi tài khoản được giữ và đặt tối đa 10 ghế (tổng số ghế của booking `HELD` và `CONFIRMED`) trên một chuyến. Booking lưu giá hiện hành, trạng thái `HELD`, `holdExpiresAt` = thời điểm đặt + 10 phút (`booking.hold-minutes`), và giảm ghế trong cùng transaction. |
 | `GET /api/bookings/{bookingId}` | Xem chi tiết | USER chỉ xem Booking của mình; ADMIN có thể xem Booking khác |
 | `POST /api/bookings/{bookingId}/confirm` | Xác nhận | USER sở hữu vé hoặc ADMIN đã xác thực 2FA. Booking `HELD` còn hạn và chuyến vẫn `SCHEDULED`, chưa khởi hành → `200` với `CONFIRMED`, `holdExpiresAt = null`. Xác nhận lại Booking đã `CONFIRMED` trả nguyên trạng. Hết hạn giữ (kể cả khi job chưa chạy) trả `409 HOLD_EXPIRED`; trạng thái khác trả `400 BUSINESS_ERROR`. |
-| `DELETE /api/bookings/{bookingId}` | Hủy đặt vé | Chỉ hủy vé `HELD` hoặc `CONFIRMED` trên chuyến `SCHEDULED` chưa khởi hành. Chủ vé phải hủy khi còn hơn 30 phút trước giờ đi. ADMIN có thể hủy đến trước giờ đi. |
+| `DELETE /api/bookings/{bookingId}` | Hủy đặt vé | Chỉ hủy vé `HELD` hoặc `CONFIRMED` trên chuyến `SCHEDULED` chưa khởi hành. Chủ vé phải hủy trước hạn đã chốt khi giữ chỗ, mặc định còn hơn 30 phút trước giờ đi. ADMIN có thể hủy đến trước giờ đi. |
 
 Ví dụ tạo Booking:
 
@@ -194,7 +196,7 @@ Tạo thành công trả `201 Created` với booking `HELD` (các trường `id`
 
 `Idempotency-Key` là header tùy chọn, dài 1–128 ký tự ASCII hiển thị và có hiệu lực 24 giờ theo từng tài khoản. Khi thử lại cùng nội dung đã chuẩn hóa, API trả `201` với vé đã tạo ban đầu, kèm trạng thái hiện tại của vé (ví dụ `CANCELLED` nếu vé đã bị hủy sau đó). Dùng lại cùng key với nội dung khác trả `409 IDEMPOTENCY_CONFLICT`.
 
-**Giới hạn giữ ghế.** Mỗi instance mặc định xử lý tối đa 8 yêu cầu cùng lúc, trong đó tối đa 4 yêu cầu cho cùng một chuyến. Toàn instance có tối đa 128 yêu cầu chờ. Hai bước chờ theo chuyến và chờ suất chung chia sẻ hạn 500 ms trước khi mở giao dịch. Khi hết chỗ chờ, quá hạn chờ hoặc DB tạm thời không sẵn sàng, API trả `503 SERVICE_UNAVAILABLE`. Đợi theo `Retry-After` (1 giây) rồi thử lại với cùng khóa và nội dung.
+**Giới hạn giữ ghế.** Mỗi instance mặc định xử lý tối đa 8 yêu cầu cùng lúc, trong đó tối đa 2 yêu cầu cho cùng một chuyến. Toàn instance có tối đa 160 yêu cầu chờ. Hai bước chờ theo chuyến và chờ suất chung chia sẻ hạn 500 ms trước khi mở giao dịch. Khi hết chỗ chờ, quá hạn chờ hoặc DB tạm thời không sẵn sàng, API trả `503 SERVICE_UNAVAILABLE`. Đợi theo `Retry-After` (1 giây) rồi thử lại với cùng khóa và nội dung.
 
 **Tác động đến số ghế.** Khi giữ chỗ, PostgreSQL trừ ghế và trả giá bằng `UPDATE … RETURNING` trong cùng giao dịch tạo vé. Không đủ ghế trả `409 INSUFFICIENT_SEATS`. Chuyến không nhận đặt trả `400 BUSINESS_ERROR`.
 

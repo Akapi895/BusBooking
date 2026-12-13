@@ -11,19 +11,19 @@ package "Client / Presentation Layer" {
 
 package "Backend: modular monolith (Java 21 + Spring Boot 4)" {
     component "Spring Security & HTTP Filters\n(identity: CORS, Rate Limit, JWT, CSRF)" as security
-    component "workflows\n(ADMIN trip management and dashboard summary)" as workflows
-    component "discovery\n(public trip search & detail)" as discovery
-    component "core\n(trips, seat counter, bookings,\nidempotency, scheduled jobs)" as core
-    component "catalogue\n(locations, routes, operators, vehicles,\nin-memory snapshot)" as catalogue
-    component "identity\n(accounts, sessions, OTP, TOTP)" as identity
-    component "notification\n(notification_jobs + SMTP worker)" as notification
-    component "audit\n(audit.audit_log)" as audit
+    component "workflows\nLC-12, LC-13, LC-25\n(ADMIN trip management and dashboard summary)" as workflows
+    component "discovery\nLC-09\n(public trip search & detail)" as discovery
+    component "core\nLC-12, LC-13, LC-14, LC-15, LC-16, LC-26\nLC-18a, LC-18b, LC-19, LC-21\n(trips, seat counter, bookings,\nidempotency, scheduled jobs)" as core
+    component "catalogue\nLC-08, LC-11a, LC-11b\n(locations, routes, operators, vehicles,\nin-memory snapshot)" as catalogue
+    component "identity\nLC-01, LC-02, LC-03, LC-04a, LC-04b\nLC-05, LC-06, LC-07\n(accounts, sessions, OTP, TOTP)" as identity
+    component "notification\nLC-22a, LC-22b\n(notification_jobs + SMTP worker)" as notification
+    component "audit\nLC-23, LC-24\n(audit.audit_log)" as audit
     component "platform\n(errors, time, paging, cipher)" as platform
     component "OpenAPI / Swagger\n(:8085 /v3/api-docs, dev)" as swagger
     component "Spring Boot Actuator\n(:8081 loopback /actuator)" as actuator
 }
 
-database "PostgreSQL 16\n(public + audit, Flyway V1-V5)" as postgres
+database "PostgreSQL 16\n(public + audit, Flyway V1-V7)" as postgres
 database "Redis 7\n(Optional shared auth rate limit)" as redis
 cloud "SMTP Server / Mailpit\n(OTP, password reset, trip notices)" as smtp
 
