@@ -8,12 +8,12 @@ public interface BookingRepository {
 
     /** Seats a trip has given out: confirmed bookings plus holds the expiry job has not released yet. */
     long countTakenSeats(Long tripId);
-    long countUserTakenSeats(Long userId, Long tripId);
     List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status);
     List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status,
                                int page, int size);
     long countForAdmin(Long userId, Long tripId, BookingStatus status);
-    Booking save(Booking booking);
+    /** Called after reserving seats on the trip. Empty when the account quota would be exceeded. */
+    Optional<Booking> insertHold(Booking hold, int seatLimit, String reservedKey);
     Optional<Booking> findById(Long bookingId);
     Optional<Ownership> findOwnership(Long bookingId);
     Optional<Booking> findByIdForUpdate(Long bookingId);

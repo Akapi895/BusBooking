@@ -1,6 +1,6 @@
 # Phase 2 · Báo cáo kiểm chứng
 
-[CI trên `dev` tại `48477a5`](https://github.com/Akapi895/BusBooking/actions/runs/49057546197) đã đạt cả ba nhóm kiểm tra. **Khả năng chịu tải của bản modular monolith vẫn cần được đo lại.** Các số liệu hiệu năng API dưới đây thuộc bản `919bcef` ngày 24/11/2026.
+[CI trên `dev` tại `48477a5`](https://github.com/Akapi895/BusBooking/actions/runs/49057546197) đã đạt cả ba nhóm kiểm tra. **Khả năng chịu tải của bản modular monolith vẫn cần được đo lại.** Số liệu baseline ở mục 4 thuộc bản `919bcef` ngày 24/11/2026.
 
 [Phạm vi](#1-phạm-vi-kiểm-chứng) · [Nghiệp vụ](#2-nghiệp-vụ-và-tính-nhất-quán) · [Kiến trúc](#3-kiến-trúc-và-kiểm-toán) · [Java và schema](#đối-chiếu-java-với-schema) · [Truy vết FR/BR](#truy-vết-yêu-cầu-đến-dữ-liệu) · [Baseline](#4-baseline-hiệu-năng-api) · [Truy vấn SQL](#5-kế-hoạch-truy-vấn-sql) · [Kiểm tra tiếp](#6-việc-cần-kiểm-chứng-và-cách-chạy-lại)
 
@@ -37,9 +37,60 @@ Trên DB tạm, các lệnh `grant`, `recover` và `revoke` trong `deploy/admin-
 
 Sau khi bổ sung kiểm tra đồng bộ OpenAPI và [các trường bắt buộc của phản hồi xác thực](../04-api-design.md#45-openapi-swagger), `mvn -B verify` đạt 453 bài, không bỏ qua bài nào. Hai smoke test HTTP và SMTP đạt khi chạy riêng. Kiểm tra 313 lớp trong JAR không phát hiện vi phạm ranh giới module.
 
-Trên PostgreSQL 16 tạm với dữ liệu demo, cả `POST /api/auth/login`, `GET /api/auth/csrf`, `POST /api/auth/refresh` và `POST /api/auth/2fa/setup` trả `200` với JSON khớp schema từ `/v3/api-docs`. Login và refresh đặt cookie `HttpOnly`. Cả 43 operation trong [bản xuất](../openapi.json) đều có phản hồi thành công.
+Trên PostgreSQL 16 tạm với dữ liệu demo, cả `POST /api/auth/login`, `GET /api/auth/csrf`, `POST /api/auth/refresh` và `POST /api/auth/2fa/setup` trả `200` với JSON khớp schema từ `/v3/api-docs`. Login và refresh đặt cookie `HttpOnly`.
 
 [Kiểm thử đồng bộ](../06-running-guide.md#đồng-bộ-openapi) báo `OpenAPI drift` khi bản trong repo thiếu danh sách `required` của ba schema và đạt sau khi xuất lại từ Springdoc. Kiểm tra bằng JSON Schema Draft 2020-12 xác nhận `LoginResponse`, `CsrfResponse` và `TotpSetupResponse` đều từ chối `{}`. Cả tám trường hợp bỏ lần lượt một trường bắt buộc đều bị từ chối.
+
+### Dashboard, kiểm tra sẵn sàng và giới hạn giữ ghế
+
+- [Bản OpenAPI](../openapi.json) có 44 thao tác. Chromium kiểm tra màn hình tổng quan chỉ gọi một API quản trị, hiển thị đúng cả trạng thái có 0 bản ghi và giữ bộ lọc khi chuyển trang danh sách chuyến. Kiểm thử tích hợp đối chiếu các số đếm với PostgreSQL và kiểm tra quyền ADMIN có 2FA.
+- [Kiểm thử đặt vé](../../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java) chiếm 4 suất xử lý của một chuyến. Yêu cầu tiếp theo trên chuyến đó nhận `503` kèm `Retry-After: 1`, trong khi một chuyến khác vẫn nhận `201`.
+- [Kiểm thử Actuator](../../src/test/java/com/example/busbooking/api/ActuatorIntegrationTest.java) xác nhận `GET /readyz` trả trạng thái trên cổng API và các đường dẫn `/actuator/*` vẫn tách riêng.
+
+Kiểm tra local ngày 13/12/2026 trên JAR sau thay đổi với PostgreSQL 16 tạm và 13.539 chuyến giả lập. Phản hồi tổng quan có 239 byte JSON. Với `size=20`, các trang 0, 676 và 677 lần lượt trả 20, 19 và 0 chuyến, cùng tổng số 13.539. Khi ngắt rồi khôi phục kết nối DB, `/readyz` chuyển từ `200 UP` sang `503 DOWN` và trở lại `200 UP`.
+
+Trước khi tối ưu, thử 4 đợt, mỗi đợt 160 client cùng giữ ghế trên một chuyến mới có 40 ghế, một JVM, giới hạn 4 yêu cầu mỗi chuyến và chờ 200 ms. Đợt đầu có 4 lượt giữ ghế thành công. Ba đợt tiếp theo có 21, 17 và 24 lượt thành công, các yêu cầu còn lại nhận `503`. Cả 4 đợt đều đối soát đúng số ghế. Kịch bản gửi một lần, không thử lại. Kết quả cho thấy tỷ lệ từ chối vẫn cao và chưa đủ để kết luận hệ thống đạt SLO.
+
+### Đo tranh ghế trên local ngày 13/12/2026
+
+Dùng [kịch bản hotspot](../../load-tests/README.md#3-so-một-và-hai-backend-khi-tranh-ghế) trên Windows, Java 21, heap tối đa 512 MiB mỗi JVM, PostgreSQL 16 trong Docker. Mỗi cấu hình chạy 5 đợt trên cùng máy với bộ tạo tải. Tách đợt đầu để tránh gộp chi phí khởi động. Bốn đợt sau có tổng cộng 640 yêu cầu ban đầu, mỗi đợt 160 người giữ một ghế trên cùng một chuyến mới có 40 ghế. Độ trễ trong bảng là trung vị của p95 từng đợt. Mỗi JVM cho tối đa 4 giao dịch cho một chuyến và 8 giao dịch trên tất cả các chuyến.
+
+**Chọn hàng đợi.** Một JVM, chưa thử lại, chưa gộp SQL. Đếm số phản hồi theo mã HTTP trên 4 đợt sau khởi động.
+
+| Chỗ chờ | Hạn chờ | 201 giữ ghế | 409 hết ghế | 503 bận | p95 (ms) |
+|---:|---:|---:|---:|---:|---:|
+| 32 | 200 ms | 95 | 0 | 545 | 321 |
+| 64 | 300 ms | 160 | 63 | 417 | 435 |
+| 64 | 500 ms | 160 | 115 | 365 | 573 |
+| 128 | 500 ms | 160 | 397 | 83 | 502 |
+| 128 | 1.000 ms | 160 | 393 | 87 | 585 |
+
+Với hàng đợi 32, trong 545 lần từ chối có 469 lần hết chỗ và 76 lần hết thời gian chờ. Không ghi nhận lỗi DB trong số này. Chọn 128 chỗ và 500 ms vì đã giữ đủ 40 ghế mỗi đợt, tăng lên 1.000 ms không giảm thêm số lần bị từ chối trong phép đo này.
+
+**Sau khi gộp SQL.** Giữ nguyên 128 chỗ, 500 ms và một JVM. Trong 640 yêu cầu gửi một lần có 160 phản hồi `201`, 404 phản hồi `409` và 76 phản hồi `503`, tất cả do hàng đợi đầy. Trung vị p95 là 497 ms. Với cấu hình 32 chỗ và 200 ms, tổng lượt giữ ghế tăng từ 95 lên 160 sau thay đổi SQL. Thời gian đo ngắn và môi trường dùng chung nên chưa đủ để kết luận mức tăng ổn định.
+
+**Đo với một lần thử lại như giao diện.** Chạy riêng chuyến nóng trên một JVM. Client giữ nguyên nội dung và khóa idempotency, chờ theo `Retry-After` cộng độ trễ ngẫu nhiên dưới 500 ms. Thời gian tính đến khi giữ đủ ghế là trung vị thời gian nhận phản hồi `201` thứ 40 mỗi đợt. Các booking đang ở trạng thái `HELD`, chưa thanh toán.
+
+| Phiên bản | 201 lần đầu | 503 lần đầu | 201 / 409 / 503 cuối | Đủ 40 ghế | p95 giữ thành công | p95 mọi kết quả |
+|---|---:|---:|---:|---:|---:|---:|
+| Trước tối ưu, 32 chỗ / 200 ms | 78 | 562 | 160 / 454 / 26 | 1.439 ms | 1.384 ms | 1.792 ms |
+| Bản cuối, 128 chỗ / 500 ms | 160 | 73 | 160 / 480 / 0 | 329 ms | 295 ms | 1.424 ms |
+
+Cả 73 lần bận ở bản cuối đều do đầy hàng đợi. Tất cả trả về `409 INSUFFICIENT_SEATS` khi thử lại. Riêng đợt khởi động của bản cuối, 116/160 yêu cầu bị từ chối lần đầu, trong đó 28 lần hàng đợi đầy và 88 lần chờ quá hạn. Giữ đủ 40 ghế sau 1.559 ms và hết `503` sau thử lại. Hạn chờ 500 ms chỉ áp dụng trước khi mở giao dịch. Thời gian người dùng chờ kết quả còn bao gồm xử lý HTTP, giao dịch và thử lại.
+
+**Ảnh hưởng tới các chuyến khác.** Mỗi đợt đo riêng 20 lượt trên 20 chuyến mới trong một giây, rồi lặp lại trên 20 chuyến mới khác cùng lúc với đợt tranh ghế. Hai JVM dùng chung PostgreSQL và nhận yêu cầu luân phiên.
+
+| Phiên bản | 503 lần đầu trên chuyến nóng | p95 cuối chuyến nóng | 201 lần đầu trên chuyến thường khi có tải nóng | p95 chuyến thường khi đo riêng | p95 chuyến thường khi có tải nóng |
+|---|---:|---:|---:|---:|---:|
+| Trước tối ưu, 1 JVM | 533 / 640 | 1.750 ms | 76 / 80 | 41 ms | 399 ms |
+| Bản cuối, 1 JVM | 74 / 640 | 1.382 ms | 80 / 80 | 37 ms | 102 ms |
+| Bản cuối, 2 JVM | 0 / 640 | 530 ms | 80 / 80 | 37 ms | 154 ms |
+
+Sau một lần thử lại, cả hai cấu hình bản cuối đều có 160 lượt giữ ghế và 480 phản hồi hết ghế trên chuyến nóng. Hai JVM giảm số lần phải thử lại, nhưng thời gian giữ đủ 40 ghế tăng từ 299 lên 359 ms và p95 chuyến thường tăng. Riêng đợt đầu trên hai JVM có 58 lần hết thời gian chờ chuyến. Giới hạn theo JVM và tài nguyên dùng chung trên một máy khiến kết quả này chưa đủ để quyết định cấu hình production.
+
+**Kiểm tra tính đúng đắn.** Cả 15 đợt trên bản cuối, gồm cả các đợt khởi động, đều đối soát đúng số ghế, ID booking và liên kết idempotency. Không có `503` nào thiếu nguyên nhân trong bộ đếm. Một lượt hỗn hợp trên bản trung gian gặp một lỗi kết nối ở đợt đầu trên một JVM. Lỗi không lặp lại khi chạy lại hoặc trên bản cuối.
+
+Thử riêng với PostgreSQL giữ khóa dòng chuyến quá hạn. Mã SQLSTATE `55P03` được ghi nhận đúng một lần là `db_lock`, API trả `503` kèm `Retry-After: 1`. Sau khi nhả khóa, gửi lại cùng khóa idempotency trả `201`, tạo đúng một booking và còn 39 ghế. Các phép thử ngắn này chưa kiểm chứng tải kéo dài hoặc SLO production.
 
 ### CI trên nhánh dev
 
@@ -76,7 +127,7 @@ Các kết quả dưới đây tổng hợp đợt kiểm chứng ngày 24–25/
 | Giữ chỗ rồi xác nhận hoặc hết hạn | `HELD` chuyển sang `CONFIRMED` khi xác nhận. Quá hạn, vé sang `EXPIRED` và ghế được trả lại (`V3`). |
 | Job hết hạn chạy trên nhiều instance trong lúc `USER` xác nhận | Mỗi booking kết thúc ở đúng một trạng thái. Vé hết hạn chỉ hoàn ghế một lần. |
 | Hủy chuyến đã có vé xác nhận | Vé sang `REFUND_PENDING`, `USER` nhận email và `ADMIN` đánh dấu `REFUNDED` sau khi hoàn tiền (`V3`). |
-| Giữ khóa một chuyến và gửi 20 yêu cầu đồng thời | `BookingAdmission` trả `503` kèm `Retry-After` cho 12 yêu cầu. Khi nhả khóa, 8 yêu cầu thành công và DB ghi đúng 8 booking. |
+| Phép đo trước đây với giới hạn 8 yêu cầu mỗi chuyến, không chờ. Giữ khóa một chuyến và gửi 20 yêu cầu đồng thời | `BookingAdmission` trả `503` kèm `Retry-After` cho 12 yêu cầu. Khi nhả khóa, 8 yêu cầu thành công và DB ghi đúng 8 booking. |
 
 ### Email, xác thực và giới hạn tần suất
 

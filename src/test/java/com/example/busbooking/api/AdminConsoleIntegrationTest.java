@@ -65,7 +65,7 @@ class AdminConsoleIntegrationTest {
         mvc.perform(get(statusPath).header("Authorization", bearer(adminToken)))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
         String[] paths = {"/api/admin/locations", "/api/admin/operators", "/api/admin/routes",
-                "/api/admin/vehicles", "/api/admin/trips", "/api/admin/bookings"};
+                "/api/admin/vehicles", "/api/admin/trips", "/api/admin/bookings", "/api/admin/dashboard/summary"};
         for (String path : paths) {
             mvc.perform(get(path)).andExpect(status().isUnauthorized());
             mvc.perform(get(path).header("Authorization", bearer(userToken))).andExpect(status().isForbidden());
@@ -81,6 +81,61 @@ class AdminConsoleIntegrationTest {
         mvc.perform(put("/api/admin/users/"+user+"/role").header("Authorization",bearer(userToken))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"role\":\"ADMIN\"}")).andExpect(status().isForbidden());
     }
+    @Test
+    void dashboardMatchesPersistedCountsAndContainsNoIndividualRecords() throws Exception {
+        markFixtureEnrolled();
+        bookings.create(user, trip, "Console Passenger", "0901234567", 1);
+        var result = mvc.perform(get("/api/admin/dashboard/summary").header("Authorization", bearer(adminToken)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.catalogue.locations").value(sql.queryForObject("SELECT count(*) FROM locations", Integer.class)))
+                .andExpect(jsonPath("$.catalogue.operators").value(sql.queryForObject("SELECT count(*) FROM bus_operators", Integer.class)))
+                .andExpect(jsonPath("$.catalogue.vehicles").value(sql.queryForObject("SELECT count(*) FROM vehicles", Integer.class)))
+                .andExpect(jsonPath("$.catalogue.routes").value(sql.queryForObject("SELECT count(*) FROM routes", Integer.class)))
+                .andReturn().getResponse();
+        var dashboard = json.readTree(result.getContentAsByteArray());
+        assertThat(dashboard.propertyNames()).containsExactlyInAnyOrder("catalogue", "trips", "bookings");
+        for (var status : com.example.busbooking.core.api.read.TripStatus.values()) {
+            assertThat(dashboard.get("trips").get(status.name()).asLong())
+                    .isEqualTo(sql.queryForObject("SELECT count(*) FROM trips WHERE status=?", Long.class, status.name()));
+        }
+        for (var status : com.example.busbooking.core.internal.booking.BookingStatus.values()) {
+            assertThat(dashboard.get("bookings").get(status.name()).asLong())
+                    .isEqualTo(sql.queryForObject("SELECT count(*) FROM bookings WHERE status=?", Long.class, status.name()));
+        }
+    }
+
+    @Test
+    void adminTripsPageAndCountApplySameFilters() throws Exception {
+        markFixtureEnrolled();
+        long second = sql.queryForObject("""
+                INSERT INTO trips(route_id, vehicle_id, departure_time, arrival_time, price, available_seats, seat_capacity, status)
+                SELECT route_id, vehicle_id, departure_time + interval '1 day', arrival_time + interval '1 day',
+                       price, available_seats, seat_capacity, status FROM trips WHERE id = ? RETURNING id
+                """, Long.class, trip);
+        try {
+            mvc.perform(get("/api/admin/trips").header("Authorization", bearer(adminToken))
+                            .param("routeId", Long.toString(route)).param("status", "SCHEDULED")
+                            .param("page", "1").param("size", "1"))
+                    .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "2"))
+                    .andExpect(header().string("X-Total-Pages", "2")).andExpect(header().string("X-Page", "1"))
+                    .andExpect(header().string("X-Page-Size", "1")).andExpect(jsonPath("$.length()").value(1))
+                    .andExpect(jsonPath("$[0].id").value(second));
+            var date = sql.queryForObject("SELECT departure_time::date FROM trips WHERE id=?", String.class, trip);
+            mvc.perform(get("/api/admin/trips").header("Authorization", bearer(adminToken))
+                            .param("routeId", Long.toString(route)).param("departureDate", date).param("size", "1"))
+                    .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "1"))
+                    .andExpect(jsonPath("$[0].id").value(trip));
+            mvc.perform(get("/api/admin/trips").header("Authorization", bearer(adminToken))
+                            .param("routeId", Long.toString(route)).param("status", "CANCELLED"))
+                    .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "0"))
+                    .andExpect(jsonPath("$.length()").value(0));
+            mvc.perform(get("/api/admin/trips").header("Authorization", bearer(adminToken)).param("size", "101"))
+                    .andExpect(status().isBadRequest());
+        } finally {
+            sql.update("DELETE FROM trips WHERE id=?", second);
+        }
+    }
+
     @Test
     void adminPaginationHeadersMatchFilteredDataAndValidateBounds() throws Exception {
         markFixtureEnrolled();

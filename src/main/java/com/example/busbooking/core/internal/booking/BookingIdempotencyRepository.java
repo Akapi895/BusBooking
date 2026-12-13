@@ -7,6 +7,5 @@ public interface BookingIdempotencyRepository {
 
     // Returns null when the current transaction owns the key.
     Replay reserve(long userId, String key, String hash, Instant now);
-    void complete(long userId, String key, long bookingId);
     void deleteExpired(Instant now);
 }

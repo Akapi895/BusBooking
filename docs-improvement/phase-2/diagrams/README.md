@@ -9,7 +9,7 @@ BusBooking có năm nhóm sơ đồ. Mỗi nhóm có các tệp sau.
 
 | # | Biểu đồ | Thư mục | Định dạng | Phạm vi |
 |---:|---|---|---|---|
-| 1 | Use Case | [use-case/](use-case/) | `.mmd`, `.puml`, `README.md` | Tác nhân `GUEST`, `USER`, `ADMIN` và 43 REST endpoint |
+| 1 | Use Case | [use-case/](use-case/) | `.mmd`, `.puml`, `README.md` | Tác nhân `GUEST`, `USER`, `ADMIN` và 44 REST endpoint |
 | 2 | System Architecture | [system-architecture/](system-architecture/) | `.mmd`, `.puml`, `README.md` | Static frontend, Nginx, backend modular monolith 8 module, PostgreSQL (public và audit), Redis, SMTP |
 | 3 | Entity Relationship (ERD) | [erd/](erd/) | `.mmd`, `.puml`, `.dbml`, `README.md` | 14 bảng PostgreSQL (Flyway `V1`–`V5`), khóa ngoại và ràng buộc |
 | 4 | API Sequence | [sequence/](sequence/) | `.mmd`, `.puml`, `README.md` | Giữ ghế và xác nhận vé, đăng nhập, 2FA, refresh và logout |

@@ -75,6 +75,13 @@ async function setup(t, role = 'ADMIN', initial = 'admin.html', enrolled = true)
     else if(/^\/api\/trips\/\d+$/.test(path)) body=state.trips.find(x=>x.id===Number(path.split('/').at(-1)));
     else if(/^\/api\/bookings\/\d+$/.test(path)) { body=state.bookings.find(x=>x.id===Number(path.split('/').at(-1)));if(method==='DELETE')body.status='CANCELLED'; }
     else if(/^\/api\/admin\/bookings\/\d+\/refund$/.test(path)) { body=state.bookings.find(x=>x.id===Number(path.split('/').at(-2)));body.status='REFUNDED'; }
+    else if(path==='/api/admin/dashboard/summary') {
+      body = {
+        catalogue: { locations: 2, operators: 1, routes: 1, vehicles: 1 },
+        trips: { SCHEDULED: 21, IN_PROGRESS: 2, COMPLETED: 3, CANCELLED: 4 },
+        bookings: { HELD: 0, CONFIRMED: 26, CANCELLED: 0, EXPIRED: 0, REFUND_PENDING: 1, REFUNDED: 0 }
+      };
+    }
     else if(path==='/api/admin/audit-logs') {
       const params=url.searchParams;
       const events=Array.from({length:22},(_,i)=>({
@@ -92,7 +99,7 @@ async function setup(t, role = 'ADMIN', initial = 'admin.html', enrolled = true)
       if(!items)throw new Error('Unhandled fixture '+path);
       if(method==='GET') {
         body=items.filter(x=>(!url.searchParams.get('status')||x.status===url.searchParams.get('status'))&&(!url.searchParams.get('tripId')||x.tripId===Number(url.searchParams.get('tripId')))&&(!url.searchParams.get('q')||JSON.stringify(x).includes(url.searchParams.get('q'))));
-        if(resource==='bookings')body=paged(body);
+        if(resource==='bookings'||resource==='trips')body=paged(body);
       } else if(method==='DELETE'){body=items.find(x=>x.id===Number(id));body.status='CANCELLED';}
       else {
         body={...request.postDataJSON(),id:id?Number(id):Math.max(...items.map(x=>x.id),0)+1};
@@ -262,11 +269,31 @@ test('admin browser: refresh after reload and session expiration share the user 
   state.expired=true;state.refreshFails=true;await page.reload();await page.waitForURL('**/?login=1');assert.equal(await page.evaluate(()=>sessionStorage.getItem('token')),null);
 });
 test('admin browser: dashboard failure displays an error without invented totals',options,async t=>{
-  const {page,state}=await setup(t);await page.locator('#overview-cards .admin-card').first().waitFor();state.fail={path:'/api/admin/trips',status:503,message:'Database unavailable',code:'SERVICE_UNAVAILABLE'};await page.locator('#overview-refresh').click();await page.locator('#admin-status[role="alert"]').waitFor();assert.equal(await page.locator('#overview-cards .admin-card').count(),0);
+  const {page,state}=await setup(t);await page.locator('#overview-cards .admin-card').first().waitFor();state.fail={path:'/api/admin/dashboard/summary',status:503,message:'Database unavailable',code:'SERVICE_UNAVAILABLE'};await page.locator('#overview-refresh').click();await page.locator('#admin-status[role="alert"]').waitFor();assert.equal(await page.locator('#overview-cards .admin-card').count(),0);
 });
 
 test('admin browser: rewritten trailing-slash Admin URL loads root assets',options,async t=>{
   const {page}=await setup(t,'ADMIN','admin/');
   await page.locator('#overview-cards .admin-card').first().waitFor();
   assert.ok(page.url().endsWith('/admin/'));
+});
+
+test('Dashboard reads one aggregate and trip pagination retains the active filter', options, async (t) => {
+  const {page, state} = await setup(t);
+  await page.locator('#overview-cards .admin-card').first().waitFor();
+  assert.deepEqual(state.requests.filter(r => r.path.startsWith('/api/admin/')).map(r => r.path),
+    ['/api/admin/dashboard/summary']);
+  assert.deepEqual(await page.locator('#overview-cards strong').allTextContents(), ['2','1','1','1','30','1']);
+  assert.equal(await page.locator('#overview-bookings strong').first().textContent(), '0');
+  for (let id = 2; id <= 22; id++) state.trips.push({...state.trips[0], id, status: id === 22 ? 'CANCELLED' : 'SCHEDULED'});
+  await navigate(page, 'trips');
+  await page.locator('#admin-filters [name="status"]').selectOption('SCHEDULED');
+  await page.locator('#admin-filters button.primary').click();
+  await page.getByText('21 chuyến xe · Trang 1/2').waitFor();
+  assert.equal(await page.locator('#admin-table tbody tr').count(), 20);
+  await page.locator('#admin-pager [data-page="1"]').last().click();
+  await page.getByText('21 chuyến xe · Trang 2/2').waitFor();
+  assert.equal(await page.locator('#admin-table tbody tr').count(), 1);
+  const query = new URLSearchParams(state.requests.filter(r => r.path === '/api/admin/trips').at(-1).query);
+  assert.deepEqual([query.get('status'), query.get('page'), query.get('size')], ['SCHEDULED','1','20']);
 });

@@ -24,7 +24,7 @@ sequenceDiagram
     API->>API: BookingHolds: BookingAdmission check outside any transaction (per-trip & total in-flight)
     alt Overloaded
         API-->>FE: 503 Service Unavailable + Retry-After
-        FE-->>USER: Ask to retry with same Idempotency-Key
+        FE->>FE: Retry once if still active, reusing Idempotency-Key
     else Admitted
         API->>Service: create(userId, tripId, passenger, qty, key)
         Service->>DB: BEGIN transaction
@@ -54,8 +54,8 @@ sequenceDiagram
             alt Seats reserved
                 DB-->>Repo: price, departure_time
                 Repo-->>Service: SeatReservation
-                Service->>Repo: save(HELD booking, hold_expires_at = now + 10m) & complete(key) if present
-                Repo->>DB: INSERT bookings, UPDATE booking_idempotency, COMMIT
+                Service->>Repo: insertHold(HELD booking, seatLimit, reservedKey)
+                Repo->>DB: Check quota, insert hold and link key in one statement, then commit on success
                 DB-->>Repo: Committed HELD booking
                 Repo-->>Service: Saved Booking
                 Service-->>API: BookingResponse (HELD + holdExpiresAt)

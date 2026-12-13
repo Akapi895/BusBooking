@@ -1489,11 +1489,64 @@
               "type": "string",
               "format": "date"
             }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1
+            }
           }
         ],
         "responses": {
           "200": {
             "description": "OK",
+            "headers": {
+              "X-Page": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Page-Size": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Total-Count": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              },
+              "X-Total-Pages": {
+                "description": "Pagination metadata; page index is zero-based",
+                "schema": {
+                  "type": "integer",
+                  "format": "int64"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
@@ -2359,6 +2412,32 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/admin/dashboard/summary": {
+      "get": {
+        "tags": [
+          "admin-dashboard-controller"
+        ],
+        "summary": "Count catalogue entries, trips and bookings by status for the admin dashboard",
+        "operationId": "summary",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummary"
                 }
               }
             }
@@ -3589,6 +3668,49 @@
           },
           "setupPending": {
             "type": "boolean"
+          }
+        }
+      },
+      "Counts": {
+        "type": "object",
+        "properties": {
+          "locations": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "operators": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "routes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "vehicles": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "DashboardSummary": {
+        "type": "object",
+        "properties": {
+          "catalogue": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "trips": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          "bookings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         }
       },

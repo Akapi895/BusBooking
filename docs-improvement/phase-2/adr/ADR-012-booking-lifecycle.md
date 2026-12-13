@@ -17,9 +17,11 @@ Booking của bản gốc chỉ có `CONFIRMED` và `CANCELLED`. Khi nhiều `US
 | Hủy chuyến (FR-23) | Vé `HELD` chuyển sang `CANCELLED`, vé `CONFIRMED` sang `REFUND_PENDING`. Workflows xếp [email hủy chuyến](ADR-005-notification-jobs.md) vào hàng đợi. |
 | Ghi nhận hoàn tiền (FR-24) | Sau khi hoàn tiền bên ngoài, `ADMIN` chuyển vé sang `REFUNDED`. Thời điểm hoàn tiền phải sau thời điểm đặt. |
 
+Sau khi giữ được khóa dòng chuyến bằng `UPDATE … RETURNING`, Core dùng một câu SQL để kiểm tra hạn mức tài khoản, tạo vé `HELD` và gắn mã vé vào khóa idempotency nếu có. Bước này tách khỏi lệnh trừ ghế để PostgreSQL ở mức `READ COMMITTED` thấy vé mà giao dịch giữ khóa trước đó vừa commit. Quá hạn mức hoặc không gắn được khóa thì giao dịch rollback cả vé, ghế và khóa mới.
+
 ## Hệ quả
 
-Khi xác nhận hoặc hủy, hệ thống khóa chuyến trước khi khóa vé. [Sức chứa của chuyến](ADR-004-trip-seat-capacity.md) là giới hạn khi hoàn ghế. Các giao dịch tranh cùng một chuyến có thể phải chờ nhau. `BookingAdmission` giới hạn yêu cầu đồng thời theo chuyến và tổng trên từng instance. API trả `503` kèm `Retry-After` khi đạt ngưỡng.
+Khi xác nhận hoặc hủy, hệ thống khóa chuyến trước khi khóa vé. [Sức chứa của chuyến](ADR-004-trip-seat-capacity.md) là giới hạn khi hoàn ghế. Các giao dịch tranh cùng một chuyến có thể phải chờ nhau. `BookingAdmission` giới hạn yêu cầu đồng thời theo chuyến và tổng trên từng instance. Khi hết chỗ chờ hoặc hết thời gian chờ, API trả `503` kèm `Retry-After`. Giao diện thử lại tối đa một lần với cùng khóa nếu yêu cầu vẫn còn hiệu lực.
 
 ## Kiểm chứng
 

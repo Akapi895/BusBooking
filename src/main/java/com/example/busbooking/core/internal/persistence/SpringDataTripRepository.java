@@ -2,6 +2,7 @@
 package com.example.busbooking.core.internal.persistence;
 
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -24,9 +25,9 @@ public interface SpringDataTripRepository
           AND (:skipDate = true OR (t.departureTime >= :start AND t.departureTime < :end))
         ORDER BY t.departureTime ASC, t.id ASC
         """)
-    List<TripEntity> findForAdmin(Long routeId, com.example.busbooking.core.api.read.TripStatus status,
+    Page<TripEntity> findForAdmin(Long routeId, com.example.busbooking.core.api.read.TripStatus status,
                                   LocalDateTime start, LocalDateTime end,
-                                  boolean skipRoute, boolean skipStatus, boolean skipDate);
+                                  boolean skipRoute, boolean skipStatus, boolean skipDate, Pageable pageable);
 
     @Query("""
         SELECT t

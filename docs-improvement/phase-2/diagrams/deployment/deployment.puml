@@ -27,7 +27,7 @@ node "Cloud Platform (render.yaml, checksPass)" {
         artifact "frontend/ GUEST / USER / ADMIN + static config.js\n(CSP headers, /api/* rewrite)" as art_rweb
     }
     node "Docker Web Service (busbooking-api)" as r_api {
-        artifact "Spring Boot Docker Image\n(profile prod, :8085, /api/trips health)" as art_rapi
+        artifact "Spring Boot Docker Image\n(profile prod, :8085, /readyz health)" as art_rapi
     }
     database "External Managed PostgreSQL 16\npublic + audit\n(Direct JDBC, sslmode=require)" as r_db
     cloud "External SMTP Service\n(STARTTLS :2587)" as r_smtp

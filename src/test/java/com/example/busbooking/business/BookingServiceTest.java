@@ -72,13 +72,13 @@ class BookingServiceTest {
                 Optional.of(new TripRepository.SeatReservation(new BigDecimal("150000"), future)));
 
         Booking savedBooking = mock(Booking.class);
-        when(bookingRepository.save(any(Booking.class))).thenReturn(savedBooking);
+        when(bookingRepository.insertHold(any(), eq(10), isNull())).thenReturn(Optional.of(savedBooking));
 
         Booking result = bookingService.create(USER_ID, TRIP_ID, "Nguyen Van A", "0901234567", 2);
 
         assertSame(savedBooking, result);
         ArgumentCaptor<Booking> captor = ArgumentCaptor.forClass(Booking.class);
-        verify(bookingRepository).save(captor.capture());
+        verify(bookingRepository).insertHold(captor.capture(), eq(10), isNull());
         Booking newBooking = captor.getValue();
         assertEquals(USER_ID, newBooking.getUserId());
         assertEquals(TRIP_ID, newBooking.getTripId());
@@ -146,7 +146,7 @@ class BookingServiceTest {
         when(tripRepository.reserveSeats(eq(TRIP_ID), eq(2), any())).thenReturn(
                 Optional.empty(), Optional.of(new TripRepository.SeatReservation(new BigDecimal("150000"), future)));
         Booking saved = mock(Booking.class);
-        when(bookingRepository.save(any())).thenReturn(saved);
+        when(bookingRepository.insertHold(any(), eq(10), isNull())).thenReturn(Optional.of(saved));
 
         assertSame(saved, bookingService.create(USER_ID, TRIP_ID, "A", "0901234567", 2));
         verify(tripRepository, times(2)).reserveSeats(eq(TRIP_ID), eq(2), any());
@@ -408,11 +408,11 @@ class BookingServiceTest {
         when(tripRepository.reserveSeats(eq(TRIP_ID), eq(3), any()))
                 .thenReturn(Optional.of(new com.example.busbooking.core.internal.trip.TripRepository.SeatReservation(
                         new BigDecimal("150000"), future)));
-        when(bookingRepository.countUserTakenSeats(USER_ID, TRIP_ID)).thenReturn(8L);
+        when(bookingRepository.insertHold(any(), eq(10), isNull())).thenReturn(Optional.empty());
 
         assertThrows(BusinessException.class,
                 () -> bookingService.create(USER_ID, TRIP_ID, "Nguyen Van A", "0901234567", 3));
-        verify(bookingRepository, never()).save(any());
+        verify(bookingRepository).insertHold(any(), eq(10), isNull());
     }
 
     // Clock is 2026-01-01T00:00Z, i.e. 07:00 in Vietnam.

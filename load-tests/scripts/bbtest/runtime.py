@@ -180,7 +180,7 @@ class Runtime:
             self.app = subprocess.Popen([str(self.jdk / "bin/java"), *self.config["runtime"]["jvm_args"],
                                          "-jar", str(self.jar)], env=self.app_env(), stdout=log, stderr=log,
                                          **self.server_side())
-        self.wait_http(self.url + "/api/trips", self.app)
+        self.wait_http(self.url + "/readyz", self.app)
 
     def wait_http(self, url, proc):
         end = time.monotonic() + self.config["runtime"]["startup_timeout"]

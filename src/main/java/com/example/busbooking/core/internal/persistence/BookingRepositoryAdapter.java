@@ -4,6 +4,8 @@ import com.example.busbooking.core.api.commands.TripCancellation;
 import com.example.busbooking.core.internal.booking.Booking;
 import com.example.busbooking.core.internal.booking.BookingRepository;
 import com.example.busbooking.core.internal.booking.BookingStatus;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.PageRequest;
@@ -14,20 +16,52 @@ import java.util.Optional;
 public class BookingRepositoryAdapter implements BookingRepository {
     private final SpringDataBookingRepository repository;
     private final BookingPersistenceMapper mapper;
+    private final NamedParameterJdbcTemplate jdbc;
 
-    public BookingRepositoryAdapter(SpringDataBookingRepository repository, BookingPersistenceMapper mapper) {
+    public BookingRepositoryAdapter(SpringDataBookingRepository repository, BookingPersistenceMapper mapper,
+                                    NamedParameterJdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.repository = repository;
         this.mapper = mapper;
     }
 
-    public Booking save(Booking booking) {
-        return mapper.toDomain(repository.save(mapper.toEntity(booking)));
+    @Override
+    public Optional<Booking> insertHold(Booking hold, int seatLimit, String reservedKey) {
+        // Keep this statement AFTER the trip UPDATE: READ COMMITTED must see the previous
+        // lock holder's committed bookings when checking the per-account limit.
+        var params = new MapSqlParameterSource()
+                .addValue("code", hold.getBookingCode()).addValue("userId", hold.getUserId())
+                .addValue("tripId", hold.getTripId()).addValue("name", hold.getPassengerName())
+                .addValue("phone", hold.getPassengerPhone()).addValue("quantity", hold.getQuantity())
+                .addValue("price", hold.getUnitPrice()).addValue("total", hold.getTotalAmount())
+                .addValue("booked", hold.getBookedAt()).addValue("expires", hold.getHoldExpiresAt())
+                .addValue("seatLimit", seatLimit).addValue("key", reservedKey);
+        return jdbc.query("""
+                WITH held AS (
+                    INSERT INTO bookings (booking_code, user_id, trip_id, passenger_name, passenger_phone,
+                                          quantity, unit_price, total_amount, status, booked_at, hold_expires_at)
+                    SELECT :code, :userId, :tripId, :name, :phone, :quantity, :price, :total, 'HELD', :booked, :expires
+                    WHERE :seatLimit <= 0 OR :quantity + (
+                        SELECT COALESCE(sum(quantity), 0) FROM bookings
+                        WHERE user_id = :userId AND trip_id = :tripId AND status IN ('HELD', 'CONFIRMED')
+                    ) <= :seatLimit
+                    RETURNING id
+                ), linked AS (
+                    UPDATE booking_idempotency SET booking_id = held.id FROM held
+                    WHERE user_id = :userId AND request_key = :key AND booking_id IS NULL
+                    RETURNING booking_id
+                )
+                SELECT id, EXISTS (SELECT 1 FROM linked) AS linked FROM held
+                """, params, (row, index) -> {
+            if (reservedKey != null && !row.getBoolean("linked")) {
+                throw new IllegalStateException("Missing reserved booking key");
+            }
+            return hold.withId(row.getLong("id"));
+        }).stream().findFirst();
     }
+
     public long countTakenSeats(Long tripId) {
         return repository.countSeats(tripId, List.of(BookingStatus.CONFIRMED, BookingStatus.HELD));
-    }
-    public long countUserTakenSeats(Long userId, Long tripId) {
-        return repository.countUserSeats(userId, tripId, List.of(BookingStatus.CONFIRMED, BookingStatus.HELD));
     }
     public Booking confirm(Long id) {
         repository.confirm(id);

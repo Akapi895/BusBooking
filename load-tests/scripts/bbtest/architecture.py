@@ -42,7 +42,7 @@ ALLOWED_PACKAGES = {
     "identity": {"platform/api", "audit/api", "notification/api"},
     "discovery": {"platform/api", "core/api/read", "catalogue/api/read"},
     "workflows": {"platform/api", "audit/api", "notification/api", "identity/api", "discovery/api",
-                  "core/api/commands", "core/api/read", "core/api/coordination",
+                  "core/api/commands", "core/api/read", "core/api/reporting", "core/api/coordination",
                   "catalogue/api/read", "catalogue/api/coordination"},
 }
 APP_REFERENCE = re.compile(r"com/example/busbooking/([\w$/]+)")

@@ -7,6 +7,8 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 import os
 from pathlib import Path
+import random
+import re
 import secrets
 import socket
 import subprocess
@@ -50,11 +52,17 @@ def scratch_database(admin):
             connection.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(database))
 
 
-@contextmanager
-def backend(jar, dsn, key, log_path, admission):
+def free_port():
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
-        port = reservation.getsockname()[1]
+        return reservation.getsockname()[1]
+
+
+@contextmanager
+def backend(jar, dsn, key, log_path, admission, management_port=0):
+    port = free_port()
+    while port == management_port:
+        port = free_port()
     url = f"http://127.0.0.1:{port}"
     inherited_prefixes = (
         "SPRING_", "SERVER_", "DB_", "JWT_", "EMAIL_", "OTP_", "SMTP_", "AUTH_",
@@ -64,7 +72,8 @@ def backend(jar, dsn, key, log_path, admission):
     env.update(
         SPRING_PROFILES_ACTIVE="dev",
         SERVER_PORT=str(port),
-        MANAGEMENT_SERVER_PORT="0",
+        MANAGEMENT_SERVER_PORT=str(management_port),
+        MANAGEMENT_SERVER_ADDRESS="127.0.0.1",
         SPRING_FLYWAY_LOCATIONS="classpath:db/migration",
         SERVER_ADDRESS="127.0.0.1",
         DB_URL=f"jdbc:postgresql://127.0.0.1:{dsn['port']}/{dsn['dbname']}",
@@ -88,7 +97,7 @@ def backend(jar, dsn, key, log_path, admission):
                 if process.poll() is not None:
                     raise RuntimeError(f"Backend exited during startup. See {log_path}.")
                 try:
-                    if probe.get(url + "/api/trips?size=1", timeout=1).status_code == 200:
+                    if probe.get(url + "/readyz", timeout=1).status_code == 200:
                         break
                 except requests.RequestException:
                     pass
@@ -106,54 +115,88 @@ def backend(jar, dsn, key, log_path, admission):
                 process.wait(timeout=10)
 
 
-def send_burst(urls, users, trip_id, key):
+def attempt(client, address, payload, headers):
+    try:
+        response = client.post(address + "/api/bookings", json=payload, headers=headers, timeout=25)
+    except requests.RequestException as error:
+        # Report the type, never the request, payload, or Authorization header.
+        return 0, "TRANSPORT_" + type(error).__name__, None, 0
+    try:
+        body = response.json()
+    except requests.exceptions.JSONDecodeError:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    delay = 0
+    error = body.get("error")
+    if response.status_code == 503 and error == "SERVICE_UNAVAILABLE":
+        value = response.headers.get("Retry-After")
+        if value in ("1", "2", "3"):
+            delay = int(value)
+        else:
+            error = "INVALID_RETRY_AFTER"
+    return response.status_code, error, body.get("id"), delay
+
+
+def hold(client, address, payload, headers, retry, jitter):
+    start = time.perf_counter()
+    first = attempt(client, address, payload, headers)
+    initial_ms = (time.perf_counter() - start) * 1000
+    retried = retry and first[3] > 0
+    if retried:
+        time.sleep(first[3] + jitter)
+        final = attempt(client, address, payload, headers)
+    else:
+        final = first
+    end = time.perf_counter()
+    return {
+        "first": first[0], "first_ms": initial_ms, "retried": retried,
+        "row": (*final[:3], (end - start) * 1000), "finished": end,
+    }
+
+
+def send_burst(urls, users, trips, key, hot_count, retry):
+    """The first hot_count clients target one trip. Regular requests arrive over one second."""
     started = []
     gate = Barrier(len(users), action=lambda: started.append(time.perf_counter()), timeout=20)
+    rng = random.Random(42)
+    jitters = [rng.random() / 2 for _ in users]
 
     def submit(index, user_id):
         address = urls[index % len(urls)]
+        trip_id = trips[index]
         payload = {
-            "tripId": trip_id,
-            "passengerName": f"Hotspot Rider {index + 1}",
-            "passengerPhone": "0901234567",
-            "quantity": 1,
+            "tripId": trip_id, "passengerName": f"Hotspot Rider {index + 1}",
+            "passengerPhone": "0901234567", "quantity": 1,
         }
         headers = {"Authorization": "Bearer " + jwt(user_id, key), "Idempotency-Key": f"burst-{trip_id}-{index}"}
         with requests.Session() as client:
             client.trust_env = False
             gate.wait()
-            before = time.perf_counter()
-            try:
-                response = client.post(address + "/api/bookings", json=payload, headers=headers, timeout=25)
-            except requests.RequestException:
-                return 0, "TRANSPORT_ERROR", None, (time.perf_counter() - before) * 1000
-            elapsed = (time.perf_counter() - before) * 1000
-            try:
-                body = response.json()
-            except requests.exceptions.JSONDecodeError:
-                body = {}
-            if not isinstance(body, dict):
-                body = {}
-            return response.status_code, body.get("error"), body.get("id"), elapsed
+            if index >= hot_count:
+                due = started[0] + (index - hot_count) / (len(users) - hot_count)
+                time.sleep(max(0, due - time.perf_counter()))
+            result = hold(client, address, payload, headers, retry, jitters[index])
+            result["finished"] -= started[0]
+            result["trip_id"] = trip_id
+            return result
 
     with ThreadPoolExecutor(max_workers=len(users)) as pool:
         futures = [pool.submit(submit, index, user_id) for index, user_id in enumerate(users)]
-        rows = [future.result() for future in futures]
-        duration = time.perf_counter() - started[0]
-    return rows, duration
+        return [future.result() for future in futures]
 
 
-def summarize(rows, elapsed, available, persisted_ids):
+def summarize(rows, elapsed, available, persisted_ids, capacity=CAPACITY):
     acknowledged = [booking_id for status, _, booking_id, _ in rows if status == 201]
     unexpected = Counter((status, error) for status, error, _, _ in rows
                          if status != 201 and (status, error) not in EXPECTED_REJECTIONS)
     latencies = [ms for _, _, _, ms in rows]
     consistent = (
         bool(persisted_ids)
-        and 0 <= available <= CAPACITY
+        and 0 <= available <= capacity
         and len(acknowledged) == len(set(acknowledged))
         and set(acknowledged) == set(persisted_ids)
-        and len(persisted_ids) + available == CAPACITY
+        and len(persisted_ids) + available == capacity
     )
     return {
         "status_counts": dict(Counter(str(status) for status, _, _, _ in rows)),
@@ -161,32 +204,97 @@ def summarize(rows, elapsed, available, persisted_ids):
         "p99_ms": round(percentile(latencies, 0.99), 2),
         "bookings_per_second": round(len(acknowledged) / elapsed, 2),
         "elapsed_seconds": round(elapsed, 3),
-        "confirmed_bookings": len(persisted_ids),
+        "held_bookings": len(persisted_ids),
         "available_seats": available,
         "unexpected_responses": {f"{code} {error}": count for (code, error), count in unexpected.items()},
         "pass": consistent and not unexpected,
     }
 
 
-def scenario(jar, root, admin, clients, backend_count, bursts, admission):
+def group_report(connection, results):
+    trips = sorted({item["trip_id"] for item in results})
+    inventory = dict(connection.execute(
+        "SELECT id, available_seats FROM trips WHERE id = ANY(%s)", (trips,)))
+    bookings = connection.execute("""
+        SELECT b.id, b.trip_id, b.quantity, i.booking_id FROM bookings b
+        LEFT JOIN booking_idempotency i ON i.booking_id = b.id AND i.user_id = b.user_id
+        WHERE b.trip_id = ANY(%s) AND b.status IN ('HELD', 'CONFIRMED')
+        """, (trips,)).fetchall()
+    by_trip = Counter(row[1] for row in bookings)
+    pairs = {(bid, trip) for bid, trip, _, _ in bookings}
+    rows = [item["row"] for item in results]
+    report = summarize(rows, max(item["finished"] for item in results),
+                       sum(inventory.values()), [b[0] for b in bookings], CAPACITY * len(trips))
+    report["pass"] &= (
+        len(inventory) == len(trips)
+        and all(by_trip[trip] + seats == CAPACITY and seats >= 0 for trip, seats in inventory.items())
+        and all(qty == 1 and linked == bid for bid, _, qty, linked in bookings)
+        and all((item["row"][2], item["trip_id"]) in pairs for item in results if item["row"][0] == 201)
+    )
+    if len(trips) > 1 and any(item["row"][0] == 409 for item in results):
+        # Regular requests each have their own fresh trip.
+        report["pass"] = False
+    report["first_status_counts"] = dict(Counter(str(item["first"]) for item in results))
+    report["first_p95_ms"] = round(percentile([item["first_ms"] for item in results], 0.95), 2)
+    report["retries"] = sum(item["retried"] for item in results)
+    success = [item for item in results if item["row"][0] == 201]
+    report["success_p95_ms"] = round(percentile([item["row"][3] for item in success], 0.95), 2) if success else None
+    # Last successful acknowledgement, not the final rejection or a payment confirmation.
+    report["all_seats_held_ms"] = (round(max(item["finished"] for item in success) * 1000, 2)
+                                   if len(trips) == 1 and len(success) == CAPACITY else None)
+    return report
+
+
+def rejection_counts(ports):
+    """Read cumulative counters outside the timed interval, across all local JVMs."""
+    counts = Counter()
+    with requests.Session() as session:
+        session.trust_env = False
+        for port in ports:
+            response = session.get(f"http://127.0.0.1:{port}/actuator/prometheus", timeout=10)
+            response.raise_for_status()
+            for line in response.text.splitlines():
+                if line.startswith("booking_hold_rejections_total{"):
+                    reason = re.search(r'reason="([^"]+)"', line).group(1)
+                    counts[reason] += int(float(line.split()[1]))
+    return counts
+
+
+def scenario(jar, root, admin, clients, backend_count, bursts, admission, *, retry=False, regular=0):
     root.mkdir()
     key = base64.b64encode(secrets.token_bytes(32)).decode()
     with scratch_database(admin) as dsn, ExitStack() as processes:
-        urls = [processes.enter_context(backend(jar, dsn, key, root / "backend-1.log", admission))]
-        runtime = FixtureRuntime(root, dsn, clients)
+        ports = [free_port()]
+        urls = [processes.enter_context(backend(jar, dsn, key, root / "backend-1.log", admission, ports[0]))]
+        runtime = FixtureRuntime(root, dsn, clients + regular)
+        runtime.config["fixture"]["trips"] = max(100, bursts * (1 + 2 * regular))
         fixture = Fixtures(runtime).prepare(snapshot=False)
         if backend_count == 2:
-            urls.append(processes.enter_context(backend(jar, dsn, key, root / "backend-2.log", admission)))
+            ports.append(free_port())
+            urls.append(processes.enter_context(backend(jar, dsn, key, root / "backend-2.log", admission, ports[1])))
         results = []
-        for trip in fixture["trips"][:bursts]:
-            trip_id = trip["id"]
-            rows, elapsed = send_burst(urls, fixture["users"], trip_id, key)
+        trips = iter(trip["id"] for trip in fixture["trips"])
+        users = fixture["users"]
+        for _ in range(bursts):
+            hot_id = next(trips)
+            if regular:
+                control = send_burst(urls, users[clients:], [next(trips) for _ in range(regular)], key, 0, retry)
+                with runtime.connect() as connection:
+                    isolated = group_report(connection, control)
+            before = rejection_counts(ports)
+            targets = [hot_id] * clients + [next(trips) for _ in range(regular)]
+            outcomes = send_burst(urls, users, targets, key, clients, retry)
             with runtime.connect() as connection:
-                available = connection.execute("SELECT available_seats FROM trips WHERE id = %s", (trip_id,)).fetchone()[0]
-                ids = [row[0] for row in connection.execute(
-                    "SELECT id FROM bookings WHERE trip_id = %s AND status IN ('HELD', 'CONFIRMED')", (trip_id,)
-                ).fetchall()]
-            results.append(summarize(rows, elapsed, available, ids))
+                report = group_report(connection, outcomes[:clients])
+                if regular:
+                    report["regular_alone"] = isolated
+                    report["regular_mixed"] = group_report(connection, outcomes[clients:])
+                    report["pass"] &= isolated["pass"] and report["regular_mixed"]["pass"]
+            report["rejections"] = dict(rejection_counts(ports) - before)
+            busy = sum((item["first"] == 503) + (item["retried"] and item["row"][0] == 503)
+                       for item in outcomes)
+            report["unattributed_503"] = busy - sum(report["rejections"].values())
+            results.append(report)
         if bursts == 1:
             return results[0]
         return {"pass": all(run["pass"] for run in results), "bursts": results}
@@ -201,6 +309,11 @@ def main():
                         help="Reuse each JVM for successive bursts, each on a fresh trip.")
     parser.add_argument("--per-trip", type=int, help="Override the number of active holds per trip per JVM.")
     parser.add_argument("--wait-ms", type=int, help="Override admission wait before opening a transaction.")
+    parser.add_argument("--retry", action="store_true", help="Retry a valid busy response once like the UI.")
+    parser.add_argument("--regular-clients", type=int, default=0,
+                        help="Requests to distinct trips over one second, alone then alongside the burst.")
+    parser.add_argument("--max-waiting", type=int, help="Global cap on queued requests per JVM.")
+    parser.add_argument("--backends", type=int, choices=(1, 2), nargs="+", default=[1, 2])
     parser.add_argument("--pg-port", type=int, default=55433)
     parser.add_argument("--pg-user", default="busbooking_test")
     args = parser.parse_args()
@@ -213,6 +326,12 @@ def main():
         if args.wait_ms < 0:
             parser.error("--wait-ms cannot be negative.")
         admission["admission-wait-ms"] = args.wait_ms
+    if args.max_waiting is not None:
+        if args.max_waiting < 0:
+            parser.error("--max-waiting cannot be negative.")
+        admission["max-waiting"] = args.max_waiting
+    if args.regular_clients < 0 or args.regular_clients + args.clients > 256:
+        parser.error("Combined client count must not exceed 256; regular clients must be non-negative.")
     if not args.jar.is_file():
         parser.error("Build or provide an executable BusBooking JAR.")
     if not 1 <= args.clients <= 256 or not 1 <= args.pg_port <= 65535:
@@ -225,14 +344,17 @@ def main():
     summary = {
         "jar_sha256": digest(args.jar),
         "clients": args.clients,
+        "regular_clients": args.regular_clients,
+        "retry": args.retry,
         "admission_overrides": admission,
         "capacity": CAPACITY,
         "dispatch": "round robin to loopback HTTP ports",
         "runs": {},
     }
-    for count in (1, 2):
+    for count in dict.fromkeys(args.backends):
         summary["runs"][str(count)] = scenario(
             args.jar.resolve(), args.output / f"{count}-backend", admin, args.clients, count, args.bursts, admission,
+            retry=args.retry, regular=args.regular_clients,
         )
         save(args.output / "summary.json", summary)
     return 0 if all(run["pass"] for run in summary["runs"].values()) else 1

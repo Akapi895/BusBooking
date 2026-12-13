@@ -1,6 +1,8 @@
 package com.example.busbooking.core.internal.trip;
 
 import com.example.busbooking.core.api.read.TripStatus;
+import com.example.busbooking.platform.api.PageQuery;
+import com.example.busbooking.platform.api.PageResult;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -10,7 +12,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface TripRepository {
-    List<Trip> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate);
+    PageResult<Trip> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery page);
 
     Trip save(Trip trip);
 

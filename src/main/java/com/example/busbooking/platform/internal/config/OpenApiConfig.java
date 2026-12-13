@@ -13,7 +13,7 @@ public class OpenApiConfig {
     @Bean
     public org.springdoc.core.customizers.OpenApiCustomizer paginationContracts() {
         return api -> {
-            for (String path : java.util.List.of("/api/trips", "/api/users/me/bookings", "/api/admin/bookings", "/api/admin/audit-logs")) {
+            for (String path : java.util.List.of("/api/trips", "/api/users/me/bookings", "/api/admin/bookings", "/api/admin/audit-logs", "/api/admin/trips")) {
                 var item = api.getPaths().get(path);
                 if (item == null || item.getGet() == null) continue;
                 var operation = item.getGet();

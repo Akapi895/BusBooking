@@ -62,7 +62,7 @@ Cập nhật dataset bằng kit mới và import notebook mới trước khi ch�
 |---|---|
 | Architecture | Quét constant pool trong JAR của 8 module để phát hiện tham chiếu ngoài package API được phép. CI chạy cùng bộ quét sau `mvn verify`. Thiếu module thì kết quả là `UNKNOWN` |
 | Schema | Flyway migrate DB rỗng, checksum/version migration trong manifest, Hibernate validate khi app khởi động |
-| API | Quan sát thành công toàn bộ 43 method–path của controller hiện tại; CRUD catalog/trip, profile, auth (đổi/đặt lại mật khẩu, CSRF, refresh, logout, 2FA), booking, hoàn tiền và tra cứu audit log |
+| API | Quan sát thành công toàn bộ 44 method–path của controller hiện tại; CRUD catalog/trip, profile, auth (đổi/đặt lại mật khẩu, CSRF, refresh, logout, 2FA), booking, hoàn tiền và tra cứu audit log |
 | Business | Lọc ngày/tuyến, dữ liệu rỗng/sai, giá × quantity, history, ownership, hủy booking/hủy chuyến đúng chính sách hiện tại |
 | Security | Thiếu token/sai role trên API ADMIN, USER-only booking/history, role đổi có hiệu lực với token cũ, inactive bị từ chối, profile không tự nâng role |
 | Rate limit | Giữ nguyên default: 11 lần đăng nhập sai liên tiếp cùng tài khoản trong một cửa sổ giới hạn, 5 lần đầu nhận `401`, 6 lần sau nhận `429`; không tăng giới hạn để làm đẹp baseline |
@@ -98,7 +98,7 @@ Chỉnh các tham số của **harness** trong `config/acceptance.yaml`, hoặc 
 - `read`: 55% list có lọc origin/destination/date; 35% detail nhiều ID; 5% list không lọc; 5% location. Ghi riêng endpoint/filtered và kích thước response. List phân trang mặc định 20 chuyến; harness kiểm tra mỗi trang không vượt 20.
 - `write`: tạo booking quantity=1 trên các trip/slot phân vùng riêng giữa worker. Mọi 409 là ngoài dự kiến khi còn slot.
 - `mixed`: 65% nhánh đọc ở trên, 20% đặt, 10% history, 5% hủy booking của chính VU; nếu VU chưa có booking để hủy thì đọc. Báo cáo số request thực tế, không coi trọng số là tỷ lệ thực đo chính xác.
-- `hotspot`: worker cố ý dùng chung các trip; mỗi nhóm khoảng 100 lượt chuyển sang trip tiếp theo. Chỉ 409 `INSUFFICIENT_SEATS` là từ chối dự kiến. Báo cáo riêng throughput thành công và throughput từ chối, không gọi mọi request là vé bán được.
+- `hotspot`: worker cố ý dùng chung các trip; mỗi nhóm khoảng 100 lượt chuyển sang trip tiếp theo. Các phản hồi `409 INSUFFICIENT_SEATS` và `503 SERVICE_UNAVAILABLE` có `Retry-After: 1` cho trường hợp bận được tính là từ chối dự kiến. Báo cáo riêng throughput thành công và throughput từ chối, không gọi mọi request là vé bán được.
 
 **Mô hình tải:** việc tìm ngưỡng dùng mô hình đóng (closed-loop): mỗi VU chờ phản hồi rồi mới gửi tiếp, nên khi hệ thống chậm thì tải gửi vào cũng giảm. Hiện tượng này gọi là *coordinated omission*: độ trễ đo được trông tốt hơn thực tế. Không thể suy ra số người dùng toàn hệ thống chỉ từ VU.
 
@@ -141,7 +141,7 @@ Artifact chính:
 
 Latency dùng cohort request **bắt đầu** trong measure, gồm cả completion trong drain và timeout. RPS completed tính completion trong cửa sổ; pending/cross-boundary không bị lẳng lặng xóa. Trial bị abort/incomplete không có RPS so sánh trong biểu đồ. Không lấy trung bình các p95 worker.
 
-Exit code **0** chỉ khi đủ inventory chức năng, architecture/43 endpoint, các workload được xác nhận, recovery và spike/soak đạt, profile acceptance đầy đủ. Exit **2** là FAIL/UNKNOWN/incomplete; artifact vẫn được xuất. Bất kỳ kết quả giảm scope, hết budget, thiếu case, skipped fault, thiếu confirmation đều không được báo full PASS.
+Exit code **0** chỉ khi đủ inventory chức năng, architecture/44 endpoint, các workload được xác nhận, recovery và spike/soak đạt, profile acceptance đầy đủ. Exit **2** là FAIL/UNKNOWN/incomplete; artifact vẫn được xuất. Bất kỳ kết quả giảm scope, hết budget, thiếu case, skipped fault, thiếu confirmation đều không được báo full PASS.
 
 Suite tạo ZIP checkpoint sau nhóm chức năng và sau mỗi workload. Nếu bị ngắt, có thể xuất lại mọi artifact đã có mà không khởi động dịch vụ:
 
@@ -174,4 +174,4 @@ Notebook tạo venv riêng không dùng ensurepip, chạy unit checks trước k
 
 ## Hợp đồng hiện tại
 
-Bộ kiểm tải dùng DB trống với Flyway V1–V5. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/04-api-design.md) có 43 thao tác. Bộ kiểm thử đo độ bao phủ của cả 43 thao tác, bao gồm `GET /api/auth/csrf` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.
+Bộ kiểm tải dùng DB trống với Flyway V1–V5. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/04-api-design.md) có 44 thao tác. Bộ kiểm thử đo độ bao phủ của cả 44 thao tác, bao gồm `GET /api/auth/csrf`, `GET /api/admin/dashboard/summary` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.

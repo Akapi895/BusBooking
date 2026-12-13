@@ -4,6 +4,7 @@ import com.example.busbooking.core.api.coordination.TripUsageQueries;
 import com.example.busbooking.core.api.read.TripReadQueries;
 import com.example.busbooking.core.api.read.TripSnapshot;
 import com.example.busbooking.core.api.read.TripStatus;
+import com.example.busbooking.platform.api.PageQuery;
 import com.example.busbooking.platform.api.PageResult;
 import com.example.busbooking.platform.api.TravelTime;
 import org.springframework.stereotype.Service;
@@ -13,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Collection;
-import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -47,9 +47,11 @@ public class TripQueryService implements TripReadQueries, TripUsageQueries {
     }
 
     @Override
-    @Transactional(readOnly = true)
-    public List<TripSnapshot> listForAdmin(Long routeId, TripStatus status, LocalDate departureDate) {
-        return trips.findForAdmin(routeId, status, departureDate).stream().map(Trip::snapshot).toList();
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public PageResult<TripSnapshot> listForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery page) {
+        var result = trips.findForAdmin(routeId, status, departureDate, page);
+        return new PageResult<>(result.items().stream().map(Trip::snapshot).toList(),
+                result.page(), result.size(), result.totalElements());
     }
 
     @Override

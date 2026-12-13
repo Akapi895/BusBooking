@@ -2,6 +2,7 @@ package com.example.busbooking.integration;
 
 import com.example.busbooking.workflows.internal.trip.TripScheduling;
 import com.example.busbooking.core.internal.web.BookingResponse;
+import com.example.busbooking.core.internal.booking.BookingAdmission;
 import com.example.busbooking.core.internal.booking.BookingService;
 import com.example.busbooking.identity.internal.security.JwtService;
 import com.example.busbooking.discovery.api.TripView;
@@ -50,6 +51,8 @@ class TripBookingIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwt;
     @Autowired BookingService bookingService;
+    @Autowired BookingAdmission admission;
+    @Autowired io.micrometer.core.instrument.MeterRegistry metrics;
     @Autowired TripScheduling scheduling;
     @Autowired PlatformTransactionManager transactions;
     @Autowired ObjectMapper json;
@@ -359,6 +362,76 @@ class TripBookingIntegrationTest {
     }
 
     @Test
+    void postgresLockTimeoutIsRetryableWithTheSameKeyAndCountedOnce() throws Exception {
+        String token = "Bearer " + jwt.issue(userId).value();
+        String body = """
+                {"tripId":%d,"passengerName":"Locked trip","passengerPhone":"0901234567","quantity":1}
+                """.formatted(tripId);
+        var counter = metrics.counter("booking.hold.rejections", "reason", "db_lock");
+        double before = counter.count();
+        try (var lock = jdbc.getDataSource().getConnection()) {
+            lock.setAutoCommit(false);
+            try (var statement = lock.prepareStatement("SELECT id FROM trips WHERE id = ? FOR UPDATE")) {
+                statement.setLong(1, tripId);
+                try (var row = statement.executeQuery()) {
+                    assertThat(row.next()).isTrue();
+                }
+                mvc.perform(post("/api/bookings").header("Authorization", token)
+                                .header("Idempotency-Key", "locked").contentType(APPLICATION_JSON).content(body))
+                        .andExpect(status().isServiceUnavailable()).andExpect(header().string("Retry-After", "1"))
+                        .andExpect(jsonPath("$.error").value("SERVICE_UNAVAILABLE"));
+            } finally {
+                lock.rollback();
+            }
+        }
+        assertThat(counter.count()).isEqualTo(before + 1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM booking_idempotency WHERE user_id=?", Long.class, userId)).isZero();
+        mvc.perform(post("/api/bookings").header("Authorization", token)
+                        .header("Idempotency-Key", "locked").contentType(APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id=?", Integer.class, tripId)).isEqualTo(3);
+    }
+
+    @Test
+    void saturatedTripRejectsWithRetryAfterWhileAnotherTripCanStillBook() throws Exception {
+        long another = insertTrip(day.plusDays(1).atTime(8, 0), 4, "SCHEDULED");
+        String auth = "Bearer " + jwt.issue(userId).value();
+        String body = """
+                {"tripId":%d,"passengerName":"Concurrent","passengerPhone":"0901234567","quantity":1}
+                """;
+        var occupied = new CountDownLatch(4);
+        var release = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(4)) {
+            var holders = new ArrayList<Future<Boolean>>();
+            try {
+                for (int i = 0; i < 4; i++) {
+                    holders.add(pool.submit(() -> admission.run(tripId, () -> {
+                        occupied.countDown();
+                        try {
+                            return release.await(15, TimeUnit.SECONDS);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            return false;
+                        }
+                    })));
+                }
+                assertThat(occupied.await(5, TimeUnit.SECONDS)).isTrue();
+                mvc.perform(post("/api/bookings").header("Authorization", auth)
+                                .contentType(APPLICATION_JSON).content(body.formatted(tripId)))
+                        .andExpect(status().isServiceUnavailable()).andExpect(header().string("Retry-After", "1"))
+                        .andExpect(jsonPath("$.error").value("SERVICE_UNAVAILABLE"));
+                mvc.perform(post("/api/bookings").header("Authorization", auth)
+                                .contentType(APPLICATION_JSON).content(body.formatted(another)))
+                        .andExpect(status().isCreated());
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM bookings WHERE trip_id = ?", Long.class, tripId)).isZero();
+            } finally {
+                release.countDown();
+            }
+            for (var holder : holders) assertThat(holder.get()).isTrue();
+        }
+    }
+
+    @Test
     @Order(5)
     void concurrentRequestsCannotOversellSeats() throws Exception {
         jdbc.update("UPDATE trips SET available_seats = 1 WHERE id = ?", tripId);
@@ -424,6 +497,35 @@ class TripBookingIntegrationTest {
 
     private Long roleId(String name) {
         return jdbc.queryForObject("SELECT id FROM roles WHERE name = ?", Long.class, name);
+    }
+
+    @Test
+    void concurrentHoldsRespectAccountLimitAndRollBackTheLosingKeyAndSeat() throws Exception {
+        jdbc.update("UPDATE trips SET seat_capacity=20, available_seats=20 WHERE id=?", tripId);
+        var previous = bookingService.create(userId, tripId, "Rider", "0901234567", 9);
+        bookingService.confirm(userId, false, previous.getId());
+        var start = new CyclicBarrier(2);
+        String token = "Bearer " + jwt.issue(userId).value();
+        String body = """
+                {"tripId":%d,"passengerName":"Rider","passengerPhone":"0901234567","quantity":1}
+                """.formatted(tripId);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var requests = new ArrayList<Future<Integer>>();
+            for (String key : List.of("quota-a", "quota-b")) {
+                requests.add(pool.submit(() -> {
+                    start.await(5, TimeUnit.SECONDS);
+                    return mvc.perform(post("/api/bookings").header("Authorization", token)
+                                    .header("Idempotency-Key", key).contentType(APPLICATION_JSON).content(body))
+                            .andReturn().getResponse().getStatus();
+                }));
+            }
+            assertThat(List.of(requests.get(0).get(10, TimeUnit.SECONDS), requests.get(1).get(10, TimeUnit.SECONDS)))
+                    .containsExactlyInAnyOrder(201, 400);
+        }
+        assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id=?", Integer.class, tripId)).isEqualTo(10);
+        assertThat(jdbc.queryForObject("SELECT sum(quantity) FROM bookings WHERE trip_id=?", Long.class, tripId)).isEqualTo(10);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM booking_idempotency WHERE user_id=?", Long.class, userId)).isOne();
+        assertThat(jdbc.queryForObject("SELECT count(booking_id) FROM booking_idempotency WHERE user_id=?", Long.class, userId)).isOne();
     }
 
     @Test

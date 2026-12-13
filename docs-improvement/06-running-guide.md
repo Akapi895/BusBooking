@@ -7,7 +7,7 @@
 - **PostgreSQL 16** lưu nghiệp vụ trong schema `public` và nhật ký kiểm toán trong `audit`. Flyway quản lý cả hai.
 - **SMTP:** dùng để gửi mã xác thực email (OTP). Có thể dùng **Mailpit** để kiểm tra email trong môi trường phát triển.
 - **Frontend Nginx:** phục vụ giao diện tĩnh trong `frontend/` và chuyển `/api/` sang backend; Compose publish ở `http://localhost:5173`.
-- **Swagger/OpenAPI:** thử các endpoint; hệ thống hiện có **43 endpoint REST** (xem [Thiết kế API](04-api-design.md)).
+- **Swagger/OpenAPI:** thử các endpoint; hệ thống hiện có **44 endpoint REST** (xem [Thiết kế API](04-api-design.md)).
 
 ## 6.2. Yêu cầu môi trường
 
@@ -49,7 +49,7 @@ docker compose version
    | OTP | `EMAIL_OTP_SECRET`, `OTP_OUTBOX_SECRET` |
    | SMTP | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_AUTH`, `SMTP_STARTTLS` |
    | Docs / môi trường | `SPRING_PROFILES_ACTIVE`, `API_DOCS_ENABLED` |
-   | Hiệu năng | `CATALOGUE_SNAPSHOT_TTL` (thời gian sống của bản sao danh mục trong bộ nhớ, mặc định `30s`, `0s` là tắt), `BOOKING_MAX_IN_FLIGHT_PER_TRIP`, `BOOKING_MAX_IN_FLIGHT_TOTAL` |
+   | Hiệu năng | `CATALOGUE_SNAPSHOT_TTL` (thời gian sống của bản sao danh mục trong bộ nhớ, mặc định `30s`, `0s` là tắt), `BOOKING_MAX_IN_FLIGHT_PER_TRIP` (4), `BOOKING_MAX_IN_FLIGHT_TOTAL` (8), `BOOKING_MAX_WAITING` (128), `BOOKING_ADMISSION_WAIT_MS` (500) |
 
    `.env.example` mặc định dùng `localhost:5435/busbooking_dev_fresh`. Docker Compose đọc `.env`. Khi chạy Maven hoặc IDE, đặt biến môi trường trực tiếp cho tiến trình Java.
 
@@ -125,6 +125,8 @@ docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d --build
 ```
 
 [Nginx TLS](../deploy/nginx/nginx-tls.conf) phục vụ HTTPS trên cổng 443 với TLS 1.2/1.3 và HSTS `includeSubDomains`. Cổng 80 chuyển hướng sang HTTPS trừ đường dẫn xác minh ACME. [Overlay TLS](../deploy/compose.tls.yaml) có profile `acme` để gia hạn qua Certbot. [Cấu hình chung](../deploy/nginx/nginx-app.conf) giới hạn body ở `1m` và gửi CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` và `Permissions-Policy`.
+
+Render kiểm tra `GET /readyz` trên cổng ứng dụng. Endpoint chỉ công bố trạng thái tổng hợp của Spring Boot và kết nối DB. Khi sẵn sàng, ứng dụng trả HTTP 200 với `{"status":"UP"}`. Khi chưa sẵn sàng hoặc DB lỗi, ứng dụng trả HTTP 503. Các đường dẫn `/actuator/*` vẫn thuộc cổng quản trị.
 
 **Deploy lên cloud.** [Blueprint Render](../render.yaml) đặt `autoDeployTrigger: checksPass` cho API và web. Khi dùng nhánh `dev`, cả hai dịch vụ chờ [CI](../.github/workflows/ci.yml) thành công trước khi tự triển khai. Blueprint mô tả backend (Docker, profile `prod`) và frontend (static site, không có bước build). `frontend/config.js` để trống URL API, trình duyệt gọi `/api` cùng origin và Render rewrite `/api/*` tới backend. Backend kết nối tới PostgreSQL quản trị bên ngoài và gửi email qua SMTP.
 
@@ -289,7 +291,7 @@ Swagger có thể bị tắt ngoài profile `dev`/`test` nếu chưa bật `API_
 5. `POST /api/bookings` — giữ ghế cho chuyến còn chỗ (vé `HELD`, giữ 10 phút theo `BOOKING_HOLD_MINUTES`); `POST /api/bookings/{bookingId}/confirm` để xác nhận trước hạn, quá hạn thì vé thành `EXPIRED` và ghế được trả lại; kiểm tra xem/hủy booking theo quyền.
 6. Dùng tài khoản có quyền phù hợp để thử API quản trị; `USER` không được truy cập endpoint chỉ dành cho `ADMIN`.
 
-Xem [hợp đồng 43 endpoint](04-api-design.md#42-danh-sách-các-api-đã-triển-khai), [đặc tả OpenAPI và phản hồi xác thực](04-api-design.md#45-openapi-swagger) và [cách cập nhật client](04-api-design.md#46-cập-nhật-client).
+Xem [hợp đồng 44 endpoint](04-api-design.md#42-danh-sách-các-api-đã-triển-khai), [đặc tả OpenAPI và phản hồi xác thực](04-api-design.md#45-openapi-swagger) và [cách cập nhật client](04-api-design.md#46-cập-nhật-client).
 
 ## 6.7. Kiểm thử và benchmark
 

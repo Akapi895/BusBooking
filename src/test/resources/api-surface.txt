@@ -4,6 +4,7 @@ DELETE /api/admin/trips/{tripId}
 DELETE /api/bookings/{bookingId}
 GET /api/admin/audit-logs
 GET /api/admin/bookings
+GET /api/admin/dashboard/summary
 GET /api/admin/locations
 GET /api/admin/operators
 GET /api/admin/routes

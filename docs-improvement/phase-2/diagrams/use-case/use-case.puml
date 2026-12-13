@@ -27,6 +27,7 @@ rectangle "BusBooking System" {
     usecase "Manage locations & routes" as UC_manage_routes
     usecase "Manage & cancel trips" as UC_manage_trips
     usecase "Inspect bookings & refund" as UC_admin_bookings
+    usecase "View dashboard summary" as UC_dashboard
     usecase "Read audit events" as UC_audit_logs
 }
 
@@ -62,6 +63,7 @@ admin --> UC_manage_operators
 admin --> UC_manage_routes
 admin --> UC_manage_trips
 admin --> UC_admin_bookings
+admin --> UC_dashboard
 admin --> UC_audit_logs
 
 UC_hold ..> UC_login : <<include>>
@@ -70,5 +72,6 @@ UC_cancel_booking ..> UC_login : <<include>>
 UC_manage_trips ..> UC_login : <<include>>
 UC_totp ..> UC_login : <<include>>
 UC_admin_bookings ..> UC_login : <<include>>
+UC_dashboard ..> UC_login : <<include>>
 UC_audit_logs ..> UC_login : <<include>>
 @enduml

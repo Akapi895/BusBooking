@@ -21,7 +21,7 @@ Các phản hồi của `/api/auth/**` và `PUT /api/users/me/password` có `Cac
 
 ## 4.2. Danh sách các API đã triển khai
 
-Hệ thống có **43 endpoint** REST. Danh sách method + path được cố định trong `src/test/resources/api-surface.txt` và kiểm tra bằng `ApiSurfaceTest`.
+Hệ thống có **44 endpoint** REST. Danh sách method + path được cố định trong `src/test/resources/api-surface.txt` và kiểm tra bằng `ApiSurfaceTest`.
 
 | # | Method | Endpoint | Nhóm | Quyền truy cập | Mô tả |
 |---:|---|---|---|---|---|
@@ -49,7 +49,7 @@ Hệ thống có **43 endpoint** REST. Danh sách method + path được cố đ
 | 22 | GET | `/api/bookings/{bookingId}` | Booking | USER sở hữu vé / ADMIN | Xem Booking |
 | 23 | POST | `/api/bookings/{bookingId}/confirm` | Booking | USER sở hữu vé / ADMIN | Xác nhận Booking `HELD` trước hạn giữ |
 | 24 | DELETE | `/api/bookings/{bookingId}` | Booking | USER sở hữu vé / ADMIN | Hủy Booking, hoàn ghế |
-| 25 | GET | `/api/admin/trips` | Admin Trip | ADMIN | Danh sách chuyến mọi trạng thái |
+| 25 | GET | `/api/admin/trips` | Admin Trip | ADMIN | Danh sách chuyến mọi trạng thái có phân trang |
 | 26 | POST | `/api/admin/trips` | Admin Trip | ADMIN | Tạo chuyến |
 | 27 | PUT | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Sửa chuyến |
 | 28 | DELETE | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Hủy mềm chuyến |
@@ -68,6 +68,7 @@ Hệ thống có **43 endpoint** REST. Danh sách method + path được cố đ
 | 41 | POST | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Tạo phương tiện |
 | 42 | PUT | `/api/admin/vehicles/{vehicleId}` | Admin Vehicle | ADMIN | Sửa phương tiện |
 | 43 | GET | `/api/admin/audit-logs` | Audit | ADMIN | Tra cứu sự kiện kiểm toán sau khi xác thực 2FA |
+| 44 | GET | `/api/admin/dashboard/summary` | Admin Dashboard | ADMIN | Tổng số bản ghi danh mục và số chuyến, booking theo trạng thái |
 
 ## 4.3. Hợp đồng và quy tắc nghiệp vụ chính
 
@@ -134,7 +135,7 @@ Content-Type: application/json
 
 Lịch sử cá nhân và danh sách booking quản trị nhận `page` (mặc định 0), `size` (mặc định 20, tối đa 100) và trả mảng JSON, sắp xếp theo thời điểm đặt mới nhất rồi theo ID giảm dần. Lịch sử cá nhân nhận thêm bộ lọc `status` (tùy chọn).
 
-Bốn danh sách phân trang (`GET /api/trips`, `GET /api/users/me/bookings`, `GET /api/admin/bookings`, `GET /api/admin/audit-logs`) trả kèm header `X-Page`, `X-Page-Size`, `X-Total-Count`, `X-Total-Pages`; CORS expose các header này.
+Năm danh sách phân trang (`GET /api/trips`, `GET /api/admin/trips`, `GET /api/users/me/bookings`, `GET /api/admin/bookings`, `GET /api/admin/audit-logs`) trả kèm header `X-Page`, `X-Page-Size`, `X-Total-Count`, `X-Total-Pages`; CORS expose các header này.
 
 ```json
 {
@@ -196,7 +197,8 @@ Khi tạo booking, PostgreSQL giảm ghế và trả giá bằng một `UPDATE �
 
 | API | Tham số / dữ liệu | Quy tắc chính |
 |---|---|---|
-| `GET /api/admin/trips` | `routeId`, `status`, `departureDate` (tùy chọn) | Xem chuyến ở các trạng thái cho quản trị |
+| `GET /api/admin/dashboard/summary` | Không có | `catalogue` gồm số địa điểm, nhà xe, tuyến, phương tiện. `trips` và `bookings` chứa số lượng theo từng trạng thái, kể cả trạng thái có 0 bản ghi. |
+| `GET /api/admin/trips` | `routeId`, `status`, `departureDate`, `page`, `size` (tùy chọn) | Mặc định trang 0, 20 chuyến, tối đa 100. Sắp xếp tăng theo giờ khởi hành rồi ID. Các header phân trang phản ánh bộ lọc hiện tại. |
 | `POST /api/admin/trips` | `routeId`, `vehicleId`, `departureTime`, `arrivalTime`, `price` | Tạo `SCHEDULED`; sức chứa và số ghế ban đầu chép từ xe; trả `201`, header `Location: /api/trips/{tripId}` |
 | `PUT /api/admin/trips/{tripId}` | Các trường Trip tương ứng | Chỉ cập nhật chuyến `SCHEDULED`; áp dụng kiểm tra đổi xe/sức chứa |
 | `DELETE /api/admin/trips/{tripId}` | `tripId` | Hủy mềm Trip; không xóa DB record |
@@ -312,7 +314,7 @@ Kết quả lỗi phải được chuẩn hóa bởi exception/security boundary
 
 ## 4.5. OpenAPI, Swagger
 
-Swagger UI và JSON OpenAPI phụ thuộc profile/cấu hình đang bật (mặc định bật ở `dev`/`test`, tắt ở profile khác trừ khi `API_DOCS_ENABLED=true`). Bản [`openapi.json`](openapi.json) có đủ 43 operation khớp controller, không còn `/error`. Bản xuất dùng đường dẫn tương đối, không gắn địa chỉ máy chạy kiểm thử. [OpenApiConsoleContractTest](../src/test/java/com/example/busbooking/api/OpenApiConsoleContractTest.java) [đối chiếu bản trong repo với Springdoc](06-running-guide.md#đồng-bộ-openapi) và kiểm tra các trường bắt buộc của [phản hồi xác thực](#431-authentication).
+Swagger UI và JSON OpenAPI phụ thuộc profile/cấu hình đang bật (mặc định bật ở `dev`/`test`, tắt ở profile khác trừ khi `API_DOCS_ENABLED=true`). Bản [`openapi.json`](openapi.json) có đủ 44 operation khớp controller, không còn `/error`. Bản xuất dùng đường dẫn tương đối, không gắn địa chỉ máy chạy kiểm thử. [OpenApiConsoleContractTest](../src/test/java/com/example/busbooking/api/OpenApiConsoleContractTest.java) [đối chiếu bản trong repo với Springdoc](06-running-guide.md#đồng-bộ-openapi) và kiểm tra các trường bắt buộc của [phản hồi xác thực](#431-authentication).
 
 | API | Schema `200` và các trường bắt buộc | Lưu ý cho client |
 |---|---|---|

@@ -41,9 +41,21 @@ python load-tests/scripts/run_hotspot_scaling.py --jar target/busbooking-0.0.1-S
 
 Mỗi cấu hình khởi động từ một DB riêng với cùng cách sinh dữ liệu và một chuyến có 40 ghế. Client gửi yêu cầu qua các cổng loopback luân phiên khi chạy hai JVM. File `summary.json` ghi SHA của JAR, p95/p99, số booking mỗi giây, mã phản hồi và kết quả đối soát booking với số ghế. Một lượt chạy chỉ mô tả kịch bản burst trên máy đang đo. Để so sánh ổn định, lặp lại với các thư mục kết quả mới và cùng cấu hình máy.
 
-Thêm `--bursts 5` để mỗi cấu hình chạy 5 đợt liên tiếp trên cùng JVM, mỗi đợt dùng một chuyến mới và khóa idempotency mới. Đọc riêng đợt đầu vì JVM vừa khởi động. Script gửi một request cho mỗi người mỗi đợt và không tự thử lại.
+Mặc định mỗi client gửi một lần. Dùng `--bursts 5` để đo riêng đợt khởi động và bốn đợt tiếp theo, mỗi đợt trên chuyến mới. `--backends 1` chỉ chạy một JVM. Bỏ cờ này để so sánh một và hai JVM. Giữ nguyên JAR, số client, số đợt và môi trường khi đổi tham số.
 
-Mặc định mỗi JVM xử lý tối đa 8 yêu cầu giữ ghế đồng thời, tối đa 8 cho một chuyến, không chờ khi đầy. Để thử giới hạn 4 yêu cầu trên từng chuyến và chờ tối đa 200 ms trước transaction, chạy lại với `--per-trip 4 --wait-ms 200` và thư mục kết quả khác. Giới hạn chung vẫn là 8. Tối đa 32 request được phép chờ trên mỗi JVM. Có thể điều chỉnh bằng `booking.max-in-flight-total`, `booking.max-in-flight-per-trip`, `booking.admission-wait-ms` và `booking.max-waiting`. Nếu hết chỗ chờ hoặc quá hạn, API trả 503. Biểu mẫu đặt vé thử lại một lần theo `Retry-After` cộng thêm độ trễ ngẫu nhiên dưới 500 ms và giữ nguyên khóa idempotency.
+```powershell
+$jar = "target/busbooking-0.0.1-SNAPSHOT.jar"
+$bench = "load-tests/scripts/run_hotspot_scaling.py"
+python $bench --jar $jar --clients 160 --bursts 5 --backends 1 --max-waiting 32 --wait-ms 200 --output target/queue-32-200
+python $bench --jar $jar --clients 160 --bursts 5 --backends 1 --max-waiting 128 --wait-ms 500 --output target/queue-128-500
+python $bench --jar $jar --clients 160 --bursts 5 --retry --output target/with-retry
+python $bench --jar $jar --clients 160 --bursts 5 --retry --regular-clients 20 --output target/mixed-trips
+```
+
+- `--retry` mô phỏng giao diện khi yêu cầu vẫn còn hiệu lực. Sau `503 SERVICE_UNAVAILABLE` có `Retry-After` hợp lệ, client chờ theo header cộng độ trễ giả ngẫu nhiên dưới 500 ms rồi thử lại một lần với cùng nội dung và khóa. Mã `409 INSUFFICIENT_SEATS` kết thúc yêu cầu. `first_status_counts` và `status_counts` lần lượt ghi kết quả lần đầu và lần cuối. `p95_ms` tính cả thời gian chờ thử lại. `success_p95_ms` chỉ tính lượt giữ ghế thành công. `all_seats_held_ms` là thời gian từ lúc phát tải tới phản hồi thành công cuối cùng khi giữ đủ 40 ghế. Vé ở trạng thái `HELD`, chưa thanh toán.
+- `--regular-clients 20` thêm 20 yêu cầu trên 20 chuyến khác nhau, rải đều trong một giây. Mỗi đợt đo các chuyến thường riêng (`regular_alone`), sau đó cùng lúc với chuyến nóng (`regular_mixed`). Mỗi lần dùng chuyến mới. Đối soát ID booking, liên kết idempotency và tồn ghế từng chuyến. `pass` xác nhận tính nhất quán và không gặp phản hồi ngoài dự kiến. Cần đọc riêng tỷ lệ từ chối và độ trễ để đánh giá SLO.
+- Mỗi JVM có 8 suất xử lý, tối đa 4 cho mỗi chuyến và 128 chỗ chờ, với tổng thời gian chờ tối đa 500 ms trước transaction. Điều chỉnh bằng `booking.max-in-flight-total`, `booking.max-in-flight-per-trip`, `booking.max-waiting` và `booking.admission-wait-ms`. Mỗi yêu cầu chờ vẫn chiếm một luồng HTTP.
+- Script đọc Prometheus trên loopback trước và sau mỗi đợt nóng, cộng chênh lệch giữa các JVM. `rejections` tính theo lần gọi, gồm cả chuyến thường khi đo hỗn hợp. `unattributed_503` ghi chênh lệch giữa số lần nhận 503 và bộ đếm. Xem `booking_hold_rejections_total` theo nhãn `reason` gồm `queue_full`, `queue_timeout` (chờ chuyến), `global_timeout` (chờ suất chung), `trip_full` và `global_full` (khi tắt chờ), `interrupted`, `db_lock`, `db_timeout`, `db_connection`. Hai timer Micrometer `booking.admission.wait` và `booking.hold.transaction` đo từng lần chờ và thời gian gọi nghiệp vụ có transaction. Không gắn nhãn theo tài khoản hoặc chuyến.
 
 Khi chạy acceptance, `architecture.json` thống kê lớp của 8 module và kiểm tra tham chiếu giữa các package trong JAR. Thiếu module cho kết quả `UNKNOWN`, tham chiếu cấm cho kết quả `FAIL`. Chạy `mvn verify` để kiểm tra đầy đủ các quy tắc Spring Modulith, ArchUnit và đối chiếu quyền sở hữu bảng với schema sau migration.
 
@@ -71,4 +83,4 @@ Mỗi cấu hình chạy trên DB seed mới. Script lưu `summary.json`, `locus
 
 ## Hợp đồng hiện tại
 
-Bộ kiểm tải dùng DB trống với Flyway V1–V5. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/04-api-design.md) có 43 thao tác. Bộ kiểm thử đo độ bao phủ của cả 43 thao tác, bao gồm `GET /api/auth/csrf` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.
+Bộ kiểm tải dùng DB trống với Flyway V1–V5. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/04-api-design.md) có 44 thao tác. Bộ kiểm thử đo độ bao phủ của cả 44 thao tác, bao gồm `GET /api/auth/csrf`, `GET /api/admin/dashboard/summary` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.

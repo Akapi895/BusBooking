@@ -1,6 +1,8 @@
 package com.example.busbooking.core.internal.persistence;
 
 import com.example.busbooking.core.api.read.TripStatus;
+import com.example.busbooking.platform.api.PageQuery;
+import com.example.busbooking.platform.api.PageResult;
 import com.example.busbooking.core.internal.trip.Trip;
 import com.example.busbooking.core.internal.trip.TripConflictException;
 import com.example.busbooking.core.internal.trip.TripRepository;
@@ -36,13 +38,13 @@ public class TripRepositoryAdapter implements TripRepository {
     }
 
     @Override
-    public List<Trip> findForAdmin(Long routeId, TripStatus status,
-                                   LocalDate departureDate) {
-        return springDataTripRepository.findForAdmin(routeId, status,
+    public PageResult<Trip> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery page) {
+        var result = springDataTripRepository.findForAdmin(routeId, status,
                 departureDate == null ? null : departureDate.atStartOfDay(),
                 departureDate == null ? null : departureDate.plusDays(1).atStartOfDay(),
-                routeId == null, status == null, departureDate == null).stream()
-                .map(tripPersistenceMapper::toDomain).toList();
+                routeId == null, status == null, departureDate == null, PageRequest.of(page.page(), page.size()));
+        return new PageResult<>(result.map(tripPersistenceMapper::toDomain).getContent(),
+                page.page(), page.size(), result.getTotalElements());
     }
 
     @Override

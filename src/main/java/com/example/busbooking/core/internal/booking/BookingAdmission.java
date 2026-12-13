@@ -1,7 +1,15 @@
 package com.example.busbooking.core.internal.booking;
 
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.CannotAcquireLockException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
+import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.CannotCreateTransactionException;
 
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
@@ -25,18 +33,26 @@ public class BookingAdmission {
     private final Semaphore total;
     private final Semaphore waiting;
     private final long waitMs;
+    private final MeterRegistry metrics;
+    private final Timer queueTime;
+    private final Timer transactionTime;
 
-    public BookingAdmission(@Value("${booking.max-in-flight-per-trip:8}") int limit,
+    // Leave at least half the default capacity available to other trips during a single-trip burst.
+    public BookingAdmission(@Value("${booking.max-in-flight-per-trip:4}") int limit,
                             @Value("${booking.max-in-flight-total:8}") int totalLimit,
-                            @Value("${booking.max-waiting:32}") int maxWaiting,
-                            @Value("${booking.admission-wait-ms:0}") long waitMs) {
+                            @Value("${booking.max-waiting:128}") int maxWaiting,
+                            @Value("${booking.admission-wait-ms:500}") long waitMs,
+                            MeterRegistry metrics) {
         if (limit < 1) throw new IllegalArgumentException("booking.max-in-flight-per-trip must be positive");
         if (totalLimit < 1) throw new IllegalArgumentException("booking.max-in-flight-total must be positive");
         if (maxWaiting < 0 || waitMs < 0) throw new IllegalArgumentException("Negative booking queue limit");
         this.limit = limit;
-        this.total = new Semaphore(totalLimit);
+        this.total = new Semaphore(totalLimit, true);
         this.waiting = new Semaphore(maxWaiting);
         this.waitMs = waitMs;
+        this.metrics = metrics;
+        this.queueTime = metrics.timer("booking.admission.wait");
+        this.transactionTime = metrics.timer("booking.hold.transaction");
     }
 
     public <T> T run(long tripId, Supplier<T> booking) {
@@ -47,30 +63,61 @@ public class BookingAdmission {
         });
         boolean admitted = false;
         try {
-            admitted = acquire(gate.permits);
-            if (!admitted || !total.tryAcquire()) throw new BookingBusyException();
+            long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs);
+            acquire(gate.permits, deadline, "trip_full", "queue_timeout");
+            admitted = true;
+            // Short spikes on unrelated trips share the remaining wait budget, never a second timeout.
+            acquire(total, deadline, "global_full", "global_timeout");
             try {
-                return booking.get();
+                return transactionTime.record(booking);
+            } catch (UncategorizedSQLException failure) {
+                // The default JDBC translator leaves PostgreSQL lock_timeout uncategorized.
+                if (!"55P03".equals(failure.getSQLException().getSQLState())) throw failure;
+                reject("db_lock");
+                throw new CannotAcquireLockException("Booking lock unavailable", failure);
+            } catch (PessimisticLockingFailureException failure) {
+                reject("db_lock");
+                throw failure;
+            } catch (QueryTimeoutException failure) {
+                reject("db_timeout");
+                throw failure;
+            } catch (CannotGetJdbcConnectionException | CannotCreateTransactionException failure) {
+                reject("db_connection");
+                throw failure;
             } finally {
                 total.release();
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw new BookingBusyException();
+            throw busy("interrupted");
         } finally {
             if (admitted) gate.permits.release();
             gates.compute(tripId, (id, current) -> --current.users == 0 ? null : current);
         }
     }
 
-    private boolean acquire(Semaphore trip) throws InterruptedException {
-        // Timed tryAcquire honors FIFO even at zero. Waiters never consume the global DB budget.
-        if (trip.tryAcquire(0, TimeUnit.MILLISECONDS)) return true;
-        if (waitMs == 0 || !waiting.tryAcquire()) return false;
+    private void acquire(Semaphore permits, long deadline, String full, String timeout) throws InterruptedException {
+        // Timed tryAcquire honors FIFO even at zero. Wait for the trip before taking any global permit.
+        if (permits.tryAcquire(0, TimeUnit.MILLISECONDS)) return;
+        if (waitMs == 0) throw busy(full);
+        if (!waiting.tryAcquire()) throw busy("queue_full");
+        long start = System.nanoTime();
         try {
-            return trip.tryAcquire(waitMs, TimeUnit.MILLISECONDS);
+            long remaining = deadline - start;
+            if (remaining <= 0 || !permits.tryAcquire(remaining, TimeUnit.NANOSECONDS)) throw busy(timeout);
         } finally {
             waiting.release();
+            queueTime.record(System.nanoTime() - start, TimeUnit.NANOSECONDS);
         }
+    }
+
+    private BookingBusyException busy(String reason) {
+        reject(reason);
+        return new BookingBusyException();
+    }
+
+    private void reject(String reason) {
+        // Bounded labels only. Never tag a time series with a trip, user or idempotency key.
+        metrics.counter("booking.hold.rejections", "reason", reason).increment();
     }
 }
