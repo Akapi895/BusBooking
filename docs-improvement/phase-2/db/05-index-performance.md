@@ -4,7 +4,7 @@ Chỉ chạy trên DB tạm có thể bỏ sau kiểm thử. Script tạo dữ l
 
 ## Chuẩn bị
 
-Dùng PostgreSQL 16 với DB riêng đã áp dụng V1–V5, [danh mục mẫu](../../../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [dữ liệu dev](../../../src/main/resources/db/seed/R__dev_seed_data.sql). Dừng ứng dụng trước khi đo để các job nền không thay đổi dữ liệu.
+Dùng PostgreSQL 16 với DB riêng đã áp dụng V1–V7, [danh mục mẫu](../../../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [dữ liệu dev](../../../src/main/resources/db/seed/R__dev_seed_data.sql). Dừng ứng dụng trước khi đo để các job nền không thay đổi dữ liệu.
 
 Từ thư mục gốc repo, chạy bằng `psql` trong Linux hoặc container PostgreSQL. Thay `busbooking_explain` bằng tên DB tạm đã chuẩn bị. Giữ năm file SQL trong cùng thư mục để `\ir` tìm được hai file truy vấn con.
 
@@ -18,7 +18,7 @@ Chạy [script tạo dữ liệu](../../../load-tests/sql/scale-explain-data.sql
 
 ## Đọc kết quả
 
-[So sánh chỉ mục](../../../load-tests/sql/explain-phase2-indexes.sql) chạy [Q1–Q8](../../../load-tests/sql/explain-phase2-queries.sql) hai lần có ghi kết quả sau các lượt làm nóng bộ nhớ đệm. Hai lượt dùng cùng schema V5. Lượt sau tạm bỏ chín chỉ mục trong giao dịch. Các lệnh cập nhật ở Q5–Q6 dùng savepoint để trả lại dữ liệu.
+[So sánh chỉ mục](../../../load-tests/sql/explain-phase2-indexes.sql) chạy [Q1–Q8](../../../load-tests/sql/explain-phase2-queries.sql) hai lần có ghi kết quả sau các lượt làm nóng bộ nhớ đệm. Hai lượt dùng cùng schema V7. Lượt sau tạm bỏ chín chỉ mục trong giao dịch. Các lệnh cập nhật ở Q5–Q6 dùng savepoint để trả lại dữ liệu.
 
 | Nhóm | Nội dung | Chỉ mục liên quan |
 |---|---|---|

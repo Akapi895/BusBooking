@@ -14,7 +14,13 @@
 | `919bcef` | [Dữ liệu baseline](../../load-tests/results/phase2-before-after.json) | Độ trễ và thông lượng API trong môi trường đo cũ |
 | Chỉ mục `V22` | [Phép đo SQL độc lập](#5-kế-hoạch-truy-vấn-sql) | Thời gian thực thi hai truy vấn trên bộ dữ liệu riêng |
 
-### Kiểm tra local ngày 13/12/2026
+### Kiểm tra V6–V7 ngày 13/12/2026
+
+Trên PostgreSQL 16 tạm, chạy lại seed của `e197688` cho 2.277 vé. Trước V6 có 33 lần hoàn tiền trước khi đặt, 2.277 vé đặt trước ngày tạo tài khoản và chuyến, 2.646 chuyến khởi hành trước khi được tạo. Sau nâng cấp, cả bốn số đếm đều bằng 0. Giữ nguyên 152 tài khoản và 2.277 vé.
+
+450 test Maven, 2 smoke test HTTP/SMTP và 39 test bộ công cụ kiểm tải đã đạt. Kiểm tra JAR bao phủ 312 lớp trong 8 module. `FlywaySchemaIntegrationTest` đối chiếu tài khoản và phiên ADMIN trước và sau nâng cấp. `AdminEnrollmentIntegrationTest` kiểm tra quyền tra cứu audit và phân trang. `MigrationPreflightIntegrationTest` kiểm tra giới hạn 1.000 sự kiện mỗi lượt, giữ lại bản ghi mới và chặn xóa trực tiếp.
+
+### Kiểm tra local V1–V5 ngày 13/12/2026
 
 Bản Flyway theo module chạy trên PostgreSQL 16 và Redis 7. Đã đạt 447 test Maven, 2 smoke test HTTP và SMTP, 77 test frontend, 39 test bộ công cụ kiểm tải và một luồng E2E trên Chrome. JAR chứa đủ 8 module. Kiểm tra này dùng DB tạm, chưa đo lại sức chịu tải hay xác nhận triển khai trên Render.
 

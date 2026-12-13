@@ -1,6 +1,6 @@
 # Standards Compliance Matrix
 
-Scope: BusBooking Backend, Frontend, Deployment & Load-Test Suite · Branch: `dev` · Schema: Flyway `V1`–`V5` (schemas `public` and `audit`)
+Scope: BusBooking Backend, Frontend, Deployment & Load-Test Suite · Branch: `dev` · Schema: Flyway `V1`–`V7` (schemas `public` and `audit`)
 
 Status: `✅ Compliant` · `🟡 Partial` · `➖ N/A`
 
@@ -95,4 +95,4 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 | # | Action | Standard | Priority |
 |---:|---|---|---|
 | 1 | Verify the complete `ADMIN` enrollment and recovery process against the applicable assurance requirements. | NIST SP 800-63B (AAL2), ASVS V2 | High |
-| 2 | Run the load-test acceptance and soak suites on the modular-monolith build (`V1`–`V5`) to confirm the SLOs end to end. | ISO/IEC 25010 (Performance Efficiency) | Medium |
+| 2 | Run the load-test acceptance and soak suites on the modular-monolith build (`V1`–`V7`) to confirm the SLOs end to end. | ISO/IEC 25010 (Performance Efficiency) | Medium |

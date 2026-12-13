@@ -71,7 +71,7 @@ Mỗi `package-info.java` khai báo `@ApplicationModule(allowedDependencies = �
 | `locations`, `routes`, `vehicles`, `bus_operators` | catalogue | Khóa ngoại từ `trips` vẫn giữ trong DB |
 | `users`, `roles`, `email_verifications`, `password_resets`, `refresh_tokens` | identity | |
 | `notification_jobs` | notification | Người nhận và dữ liệu được mã hóa AES-GCM |
-| `audit.audit_log` | `audit` | Ghi sự kiện, tra cứu qua SQL |
+| `audit.audit_log` | `audit` | Ghi sự kiện, tra cứu qua API quản trị và dọn lịch sử quá 90 ngày |
 
 SQL của một module chỉ được nêu tên bảng của chính module đó. Dữ liệu của module khác được lấy qua hợp đồng và tham chiếu bằng ID. Luồng tìm chuyến ghép dữ liệu theo lô, không JOIN chéo module ([ADR-002](phase-2/adr/ADR-002-discovery-read-composition.md)).
 
@@ -265,7 +265,7 @@ flowchart TD
 
 - **Truy cập:** PostgreSQL qua Spring Data JPA và `JdbcTemplate`.
 - **Migration:**
-  - Flyway quản lý cả hai schema qua `db/migration` V1–V5.
+  - Flyway quản lý cả hai schema qua `db/migration` V1–V7.
   - `db/catalogue/R__demo_catalogue.sql` nạp dữ liệu danh mục và chuyến demo.
   - `db/seed/R__dev_seed_data.sql` nạp tài khoản demo, chỉ ở profile `dev`.
 - **Giờ Việt Nam:**
