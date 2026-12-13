@@ -8,8 +8,8 @@ Thư mục này chứa bộ khung kiểm thử hiệu năng và nghiệm thu **P
 |---|---|---|
 | Performance Test Plan & hướng dẫn nghiệm thu | [`ACCEPTANCE.md`](ACCEPTANCE.md) | Quy trình `smoke` → `acceptance`, tìm ngưỡng động, concurrency, fault injection |
 | Cấu hình SLO & tham số tải | [`config/acceptance.yaml`](config/acceptance.yaml), [`config/smoke.yaml`](config/smoke.yaml) | Ngưỡng p95 đọc ≤ 300 ms, ghi ≤ 500 ms, lỗi ≤ 0,1%, 50.000 chuyến |
-| Performance Test Report | [`../docs-improvement/phase-2/verification-report.md`](../docs-improvement/phase-2/verification-report.md) | Báo cáo trước/sau Phase 2 và tóm tắt soak 1 vs 3 backend |
-| Dữ liệu đo gốc Pha 2 | [`results/phase2-before-after.json`](results/phase2-before-after.json), [`results/soak/`](results/soak/) | Số liệu từng lượt, CSV Locust, Prometheus JSON và Oracle đối soát |
+| Performance Test Report | [`../docs-improvement/phase-2/verification-report.md`](../docs-improvement/phase-2/verification-report.md) | Kiểm chứng chức năng và baseline hiệu năng của `919bcef` |
+| Baseline trước Pha 2 | [`results/phase2-before-after.json`](results/phase2-before-after.json) | Môi trường và kết quả từng lượt của `919bcef` |
 | Mã nguồn harness & workload | [`scripts/bbtest/`](scripts/bbtest/), [`scripts/`](scripts/) | Package lõi `bbtest`, Locust workloads, `run_acceptance.py`, `run_soak.py`, `run_hotspot_scaling.py` |
 | Notebook chạy nghiệm thu | [`notebook/busbooking-architecture-acceptance.ipynb`](notebook/busbooking-architecture-acceptance.ipynb) | Chạy độc lập `MODE = 'smoke'` hoặc `'acceptance'` |
 | Kiểm thử đơn vị cho harness | [`tests/`](tests/) | 35 unit test Python (chạy tự động trên CI) |
@@ -66,41 +66,7 @@ Kịch bản: 300 khách ảo, nghỉ 0,2–0,6 s giữa các thao tác, 4 tiế
 - xem vé của mình (trọng số 1);
 - giữ ghế (trọng số 2). Sau khi giữ, 15% bỏ không xác nhận để ghế tự hết hạn; số còn lại xác nhận, và 10% trong số đó huỷ.
 
-Mỗi cấu hình chạy trên DB seed mới. Số liệu gốc nằm trong [`results/soak/`](results/soak/): `summary.json`, `locust_stats*.csv` và `prometheus.json`.
-
-| Chỉ số | 3 backend | 1 backend |
-|---|---|---|
-| Request (req/s trung bình) | 1.076.843 (598) | 1.069.775 (594) |
-| Request lỗi theo Locust / 5xx ngoài 503 | 0 / 0 | 0 / 0 |
-| Giữ ghế: 201 / 409 hết ghế / 503 bận | 25.477 / 26.099 / 154 | 25.340 / 26.002 / 1.016 |
-| Đối soát ghế, tiền, hold quá hạn | PASS (0 lệch) | PASS (0 lệch) |
-| Vé cuối lượt: CONFIRMED / EXPIRED / CANCELLED / HELD | 19.426 / 3.749 / 2.184 / 119 | 19.349 / 3.694 / 2.194 / 103 |
-| p95 / p99 toàn lượt (Locust) | 32 / 260 ms | 69 / 240 ms |
-| Hikari pending tối đa | 16 | 52 |
-| Lock PostgreSQL đang chờ (lấy mẫu 5 s) | 0 | 0 |
-| req/s mỗi instance | 194 / 194 / 194 | 589 |
-
-p95 (ms) theo từng giai đoạn, lấy trung vị các mẫu trong cửa sổ trượt của Locust:
-
-| Giai đoạn | Giữ ghế: 3 backend | Giữ ghế: 1 backend | Tìm chuyến: 3 backend | Tìm chuyến: 1 backend |
-|---|---|---|---|---|
-| 0–3 phút: JVM khởi động, khoảng 100 lượt giữ ghế/s | 210 | 150 | 140 | 130 |
-| 3–15 phút: 12–47 lượt giữ ghế/s | 10–18 | 25–95 | 9–15 | 22–75 |
-| 15–30 phút: hầu hết chuyến đã hết ghế | 9–10 | 10–12 | 8–9 | 10 |
-
-Nhận xét:
-
-- Khi tải ghi còn nhiều (phút 3–15), 3 backend giữ p95 dưới 20 ms. 1 backend lên tới 95 ms, hàng chờ Hikari tối đa 52 và trả 503 nhiều gấp 6,6 lần.
-- Khi chủ yếu là đọc, hai cấu hình như nhau.
-- Ba phút đầu, 3 backend chậm hơn một chút vì cả ba JVM đều đang khởi động. Vì phần lớn lượt giữ ghế dồn vào giai đoạn này, p95 giữ ghế tính cả lượt của 3 backend (270 ms) cao hơn của 1 backend (180 ms).
-- Hold hết hạn trả ghế đúng như thiết kế. Khoảng 3.700 vé bị bỏ đã chuyển sang EXPIRED, và số ghế được trả lại khớp với DB. Lượng giữ ghế tăng lại ở phút 9–15 vì chỗ của các vé bị bỏ ở phút 0–3 đã được trả. Không có hold nào quá hạn mà vẫn ở trạng thái HELD.
-- Nginx chia đều tải cho 3 instance. Heap không tăng dần trong 30 phút; chừng đó chưa đủ để kết luận về rò rỉ bộ nhớ.
-
-Giới hạn của lượt đo:
-
-- Tải ghi chỉ kéo dài khoảng 15 phút. Dữ liệu seed hết ghế: khi lượt 1 backend kết thúc, 2.295 trên 2.459 chuyến trong 14 ngày đã bán hết. Nửa sau là tải đọc cộng với các lượt 409 nên không phải soak ghi 30 phút.
-- Máy phát tải, PostgreSQL và các backend chạy chung một máy, nên 1 và 3 backend được so trên cùng một CPU.
-- Mỗi cấu hình chỉ chạy một lần.
+Mỗi cấu hình chạy trên DB seed mới. Script lưu `summary.json`, `locust_stats*.csv` và `prometheus.json` trong thư mục chỉ định bằng `--out`.
 
 ## Current V30 contract note (11/12/2026)
 

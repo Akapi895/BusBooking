@@ -28,16 +28,7 @@ Ngược lại, nếu chỉ đưa BCrypt ra ngoài transaction thì có khoảng
 
 - Không connection nào bị giữ trong lúc BCrypt chạy.
 - Không có khoảng hở nào cho phép cấp phiên dựa trên trạng thái cũ. Trong hai lần đổi mật khẩu song song, đúng một lần thành công.
-- Đo trong container 2 CPU, 40 người đăng nhập liên tục cùng 20 người đọc:
-
-  | Phiên bản | p95 đọc | Lỗi | Request chờ connection (trung bình) |
-  |---|---|---|---|
-  | Bản phân lớp trước tái cấu trúc | khoảng 1 s | 0 | 10 |
-  | Một transaction cho cả đăng nhập | 7,5 s | có | 47 |
-  | Hai giai đoạn | 2,5 s | 0 | 22 |
-  | Hai giai đoạn + bản sao danh mục (ADR-008) | 1,3 s | 0 | 17 |
-
-- Phần trễ còn lại đến từ việc BCrypt chiếm hết CPU của backend. Đọc trong lúc bão đăng nhập vẫn chậm hơn bản trước tái cấu trúc. Giới hạn số phép BCrypt chạy đồng thời là hướng tối ưu tiếp theo, không làm giảm độ an toàn.
+- Có thể giới hạn số phép BCrypt chạy đồng thời để dành CPU cho các yêu cầu khác.
 - Unit test giả lập trạng thái thay đổi giữa hai giai đoạn. Test tích hợp làm ba việc:
   - xen thay đổi thật giữa hai giai đoạn;
   - chạy song song hai lần đăng nhập cùng một mã TOTP;

@@ -11,7 +11,7 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 | Characteristic | Status | Evidence |
 |---|---|---|
 | Functional Suitability | ✅ Compliant | 393 default JUnit tests (`src/test/java/com/example/busbooking/`), 2 `*SmokeIT` live smoke tests, 33 frontend tests (`frontend/app.test.cjs`). |
-| Performance Efficiency | 🟡 Partial | SLOs in [`acceptance.yaml`](../../load-tests/config/acceptance.yaml) & [`ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md); benchmarks in [`phase2-before-after.json`](../../load-tests/results/phase2-before-after.json) and [`soak/`](../../load-tests/results/soak/); post-refactor measurements under fixed CPU limits in [`verification-report.md`](verification-report.md) §6. The full acceptance and soak suites have not been re-run since the module refactor. |
+| Performance Efficiency | 🟡 Partial | SLOs in [`acceptance.yaml`](../../load-tests/config/acceptance.yaml) and [`ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md). The [historical baseline](../../load-tests/results/phase2-before-after.json) covers `919bcef`. The modular build still needs full acceptance and soak runs. |
 | Compatibility | ✅ Compliant | REST/JSON API with synced OpenAPI 3 spec ([`openapi.json`](../openapi.json)); containerized stacks in `compose.yaml` & `deploy/`. |
 | Interaction Capability | ✅ Compliant | Static UI (`frontend/`) covering search, seat holds (HTTP `Date` countdown sync), booking history/cancel, auth + TOTP 2FA, profile update, password change; WCAG 2.1 AA semantics (skip-link, landmarks, `aria-current`, modal ARIA + `role="alert"`, `aria-busy`, `aria-pressed`, `prefers-reduced-motion`, AA contrast); 29 tests in `frontend/app.test.cjs`. |
 | Reliability | ✅ Compliant | `Idempotency-Key` (`V17`), PostgreSQL GiST schedule exclusion (`V18`), durable email queue `notification_jobs` written in the business transaction and claimed with `FOR UPDATE SKIP LOCKED` + lease (`V33`), cancellation refund workflow (`V25`), seat holds `HELD -> CONFIRMED/EXPIRED` (`V26`); zero seat/revenue drift in oracle check. |
@@ -87,7 +87,7 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 |---|---|---|
 | Workload taxonomy (ISTQB CT-PT) | ✅ Compliant | Smoke, load (`read`/`write`/`mixed`), spike, recovery, and soak profiles in [`load-tests/ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md) & `load-tests/scripts/`. |
 | Latency & error-rate SLOs (ISO/IEC 25023) | ✅ Compliant | `acceptance.yaml` gates: read p95 ≤ 300 ms, write p95 ≤ 500 ms, unexpected error rate ≤ 0.1%. |
-| Resource & scaling metrics (ISO/IEC 25023) | ✅ Compliant | Prometheus + Grafana + `postgres-exporter` track Hikari pending threads, endpoint p95/p99, `log_lock_waits`; 1-vs-3 soak & 1-vs-2 hotspot scaling in [`verification-report.md`](verification-report.md). |
+| Resource & scaling metrics (ISO/IEC 25023) | ✅ Compliant | Prometheus + Grafana + `postgres-exporter` track Hikari pending threads, endpoint p95/p99, `log_lock_waits`; see [test procedures](../../load-tests/README.md) for 1-vs-3 soak and 1-vs-2 hotspot scaling. |
 | CI automation | ✅ Compliant | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) runs Maven verify (PostgreSQL/Redis), `frontend/app.test.cjs`, `load-tests/tests/`, Docker build, and Compose check. |
 
 ## 7. Remaining Verification
