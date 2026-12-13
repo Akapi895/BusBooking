@@ -56,7 +56,10 @@ CREATE TABLE bookings (
     CONSTRAINT ck_bookings_status CHECK (
         status IN ('HELD', 'CONFIRMED', 'EXPIRED', 'CANCELLED', 'REFUND_PENDING', 'REFUNDED')
     ),
-    CONSTRAINT ck_bookings_hold_expiry CHECK (status <> 'HELD' OR hold_expires_at IS NOT NULL)
+    CONSTRAINT ck_bookings_hold_expiry CHECK ((status = 'HELD') = (hold_expires_at IS NOT NULL)),
+    CONSTRAINT ck_bookings_amount CHECK (total_amount = unit_price * quantity),
+    CONSTRAINT ck_bookings_refund_state CHECK ((status = 'REFUNDED') = (refunded_at IS NOT NULL)),
+    CONSTRAINT ck_bookings_refund_time CHECK (refunded_at > (booked_at AT TIME ZONE 'Asia/Ho_Chi_Minh'))
 );
 
 CREATE INDEX idx_bookings_hold_expiry ON bookings (hold_expires_at) WHERE status = 'HELD';

@@ -1,6 +1,6 @@
 Project busbooking {
   database_type: 'PostgreSQL'
-  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V7 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
+  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V5 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
 }
 
 Table roles {

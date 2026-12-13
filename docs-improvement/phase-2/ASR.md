@@ -112,7 +112,7 @@ Khi một thành phần hỏng hoặc quá tải, phần còn đủ dữ liệu 
 
 - Benchmark với 5 triệu booking. Thiết kế hướng tới 15 triệu booking trong 3 năm mà vẫn giữ SLO cho dữ liệu đang hoạt động.
 - Lịch sử cá nhân truy cập trực tuyến ít nhất 12 tháng. Thời hạn lưu booking (đề xuất 5 năm) chưa xác nhận.
-- Bảo vệ sự kiện trong [`audit.audit_log`](adr/ADR-006-audit-schema.md) tối thiểu 90 ngày tính theo `occurred_at`. V7 tự dọn theo lô khi backend đang chạy. Ứng dụng không có quyền xóa trực tiếp trên bảng khi tách role.
+- Bảo vệ sự kiện trong [`audit.audit_log`](adr/ADR-006-audit-schema.md) tối thiểu 90 ngày tính theo `occurred_at`. Tác vụ tự dọn theo lô khi backend đang chạy. Ứng dụng không có quyền xóa trực tiếp trên bảng khi tách role.
 - Thu thập dữ liệu cá nhân tối thiểu; không ghi dữ liệu cá nhân thô vào log hay công cụ giám sát. Bản sao lưu được mã hóa và giới hạn quyền truy cập.
 - Yêu cầu xóa tài khoản được xử lý theo chính sách lưu trữ, khiếu nại và đối soát.
 

@@ -36,7 +36,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 
 > **Nguồn chính xác của schema:**
 >
-> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V7) và `public.flyway_schema_history`.
+> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V5) và `public.flyway_schema_history`.
 > - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
 >   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; bật ở profile `dev` và cấu hình deploy cloud qua `spring.flyway.locations`;
 >   - `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục.
@@ -398,7 +398,7 @@ Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ kh�
 | `request_id` | VARCHAR(64) | Mã liên kết request HTTP, có thể `NULL` |
 | `metadata` | JSONB | Thông tin bổ sung, mặc định `{}`. Không ghi email thô hoặc thông tin xác thực |
 
-- Hai trigger `audit_log_no_change` và `audit_log_no_truncate` gọi hàm `audit.audit_log_append_only()`. Hàm chặn `UPDATE`, `TRUNCATE` và chỉ cho phép `DELETE` khi `occurred_at` đã quá 90 ngày. V7 dọn theo lô bằng hàm `audit.prune_expired()`, giới hạn 1.000 dòng mỗi lượt.
+- Hai trigger `audit_log_no_change` và `audit_log_no_truncate` gọi hàm `audit.audit_log_append_only()`. Hàm chặn `UPDATE`, `TRUNCATE` và chỉ cho phép `DELETE` khi `occurred_at` đã quá 90 ngày. V5 dọn theo lô bằng hàm `audit.prune_expired()`, giới hạn 1.000 dòng mỗi lượt.
 - Tài khoản ứng dụng tách riêng chỉ được `INSERT` và `SELECT` trên bảng này, kể cả với dữ liệu quá 90 ngày.
 - Ba chỉ mục tra cứu theo `occurred_at`, theo `actor_id` khác `NULL` cùng thời điểm và theo cặp `subject_type`, `subject_id` cùng thời điểm.
 
@@ -414,7 +414,7 @@ Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ kh�
 | Tuyến (V2) | Cặp có hướng `(origin_id, destination_id)` không được trùng; tuyến ngược chiều là bản ghi khác |
 | Phương tiện (V2) | Biển số chuẩn hóa thành uppercase, bỏ khoảng trắng và phải duy nhất; loại xe được chuẩn hóa khoảng trắng |
 | Lịch xe (V3) | Exclusion constraint `trips_vehicle_schedule_no_overlap`: hai chuyến không `CANCELLED` trên cùng xe không được có khoảng `[departure_time, arrival_time)` chồng nhau |
-| Giữ chỗ (V3) | V6 yêu cầu `hold_expires_at` có giá trị đúng khi vé là `HELD`. `refunded_at` chỉ có và bắt buộc khi `REFUNDED`, sau lúc đặt theo giờ Việt Nam. Tổng tiền phải bằng đơn giá nhân số lượng. |
+| Giữ chỗ (V3) | V3 yêu cầu `hold_expires_at` có giá trị đúng khi vé là `HELD`. `refunded_at` chỉ có và bắt buộc khi `REFUNDED`, sau lúc đặt theo giờ Việt Nam. Tổng tiền phải bằng đơn giá nhân số lượng. |
 | Sức chứa chuyến (V3) | `ck_trips_seat_capacity`: `seat_capacity > 0 AND available_seats <= seat_capacity` |
 | TOTP chờ xác nhận (V1) | `ck_users_totp_pending_pair`: secret chờ và hạn của nó cùng có hoặc cùng `NULL` |
 | Refresh token (V1) | `token_hash` không rỗng, `token_version >= 0`, `expires_at > created_at` |
@@ -464,8 +464,6 @@ Flyway dựng trực tiếp 14 bảng trên hai schema. `core` chạy sau `ident
 | [V3 · Core](../src/main/resources/db/migration/V3__core.sql) | `trips`, `bookings`, `booking_idempotency` |
 | [V4 · Notification](../src/main/resources/db/migration/V4__notification.sql) | `notification_jobs` |
 | [V5 · Audit](../src/main/resources/db/migration/V5__audit.sql) | `audit.audit_log` |
-| [V6 · Booking](../src/main/resources/db/migration/V6__booking_integrity.sql) | Chỉnh thời gian mẫu và ràng buộc số tiền, giữ ghế, hoàn tiền |
-| [V7 · Audit](../src/main/resources/db/migration/V7__audit_retention.sql) | Hàm dọn sự kiện quá hạn và quyền thực thi |
 
 ## 2.7. Migration và vận hành schema
 
