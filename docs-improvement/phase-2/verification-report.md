@@ -4,7 +4,7 @@ Baseline: `dev` (`919bcef`) → Phase 2 (`e43c7c5`, hiện tại `V1`–`V20`) �
 
 Tóm tắt thay đổi xem tại [what-changed.md](what-changed.md); ma trận đối chiếu tiêu chuẩn xem tại [standards-compliance.md](standards-compliance.md).
 
-CI ([`ci.yml`](../../.github/workflows/ci.yml)) chạy trên PostgreSQL 16 và Redis 7 gồm: 20 Flyway migration (`FlywayUpgradeIntegrationTest` kiểm tra DB trống, nâng cấp từ `V16`, schema của 4 file gom bằng schema của 13 file cũ, và script nắn lịch sử cho DB đang ở `V29` cũ), 345 JUnit test (lần chạy cục bộ 09/12/2026, cộng 3 `*IT` smoke test chạy riêng), 24 frontend test (`frontend/app.test.cjs`), 35 load-harness unit test (`load-tests/tests/`), Docker build và Compose validation.
+CI ([`ci.yml`](../../.github/workflows/ci.yml)) chạy trên PostgreSQL 16 và Redis 7 gồm: 20 Flyway migration (`FlywayUpgradeIntegrationTest` kiểm tra DB trống và nâng cấp từ `V16`), 342 JUnit test (lần chạy cục bộ 09/12/2026, cộng 3 `*IT` smoke test chạy riêng), 24 frontend test (`frontend/app.test.cjs`), 35 load-harness unit test (`load-tests/tests/`), Docker build và Compose validation.
 
 ## 1. Kiểm chứng chức năng, dữ liệu và bảo mật
 
@@ -24,7 +24,7 @@ Tổng hợp kết quả đợt kiểm chứng 24–25/11/2026 và integration t
 
 Chạy lại Java test suite cục bộ: `mvn -B verify` với PostgreSQL kiểm thử (thêm `TEST_REDIS_PORT` để chạy Redis test).
 
-**Lần chạy gần nhất (09/12/2026, nhánh gom migration):** `mvn -B verify` trên PostgreSQL 16 và Redis cục bộ: **345 test trong 48 class, 0 lỗi, 0 bỏ qua**. Số này gồm `FlywayUpgradeIntegrationTest` (4 file V17–V20 tạo schema giống 13 file cũ; script nắn lịch sử) và 6 test cho các lỗi code ↔ schema M1–M4 ([`db/03`](db/03-code-schema-sync.md#34-lỗi-tìm-thấy-và-đã-sửa)); 6 test này được xác nhận đỏ trên code cũ trước khi sửa. Smoke API trên backend dựng bằng `compose.yaml` (Flyway áp V1–V20 vào DB trống): tìm chuyến, đăng nhập, giữ ghế, gửi lại cùng `Idempotency-Key` trả lại đúng booking, xác nhận, xem vé, hủy hold (`hold_expires_at` thành `NULL`); hủy vé của chuyến còn dưới 30 phút trả `400` đúng BR-12.
+**Lần chạy gần nhất (09/12/2026, nhánh gom migration):** `mvn -B verify` trên PostgreSQL 16 và Redis cục bộ: **345 test trong 48 class, 0 lỗi, 0 bỏ qua**. Số này gồm `FlywayUpgradeIntegrationTest` (khi đó còn kiểm tra 4 file V17–V20 tạo schema giống 13 file cũ; test đó cùng script nắn lịch sử đã được bỏ sau review, nên suite hiện còn 342 test) và 6 test cho các lỗi code ↔ schema M1–M4 ([`db/03`](db/03-code-schema-sync.md#34-lỗi-tìm-thấy-và-đã-sửa)); 6 test này được xác nhận đỏ trên code cũ trước khi sửa. Smoke API trên backend dựng bằng `compose.yaml` (Flyway áp V1–V20 vào DB trống): tìm chuyến, đăng nhập, giữ ghế, gửi lại cùng `Idempotency-Key` trả lại đúng booking, xác nhận, xem vé, hủy hold (`hold_expires_at` thành `NULL`); hủy vé của chuyến còn dưới 30 phút trả `400` đúng BR-12.
 
 ## 2. Benchmark trước và sau (`919bcef` → `e43c7c5`)
 

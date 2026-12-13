@@ -385,7 +385,7 @@ Truy vấn dùng từng index, kế hoạch thực thi và thời gian đo có/k
 
 ## 2.6. Migration Phase 2
 
-Phase 2 ban đầu gồm 13 file nhỏ V17–V29, nay được gom theo chủ đề thành 4 file V17–V20. Schema tạo ra giống hệt bản cũ (`FlywayUpgradeIntegrationTest` so sánh từng cột, ràng buộc, index, trigger và hàm). DB đã chạy V17–V29 cũ cần chạy một lần `deploy/flyway/realign-phase2-history.sql` (xem [hướng dẫn chạy](06-running-guide.md#gom-migration-phase-2)).
+Phase 2 ban đầu gồm 13 file nhỏ V17–V29, nay được gom theo chủ đề thành 4 file V17–V20. Schema tạo ra giống hệt bản cũ (đã kiểm chứng bằng cách so `pg_catalog` của hai DB, xem [`phase-2/db/02-migration-map.md`](phase-2/db/02-migration-map.md)). DB đã chạy V17–V29 cũ cần dựng lại từ đầu (xem [hướng dẫn chạy](06-running-guide.md#gom-migration-phase-2)).
 
 | File mới | Gom từ (số cũ) | Thay đổi |
 |---|---|---|

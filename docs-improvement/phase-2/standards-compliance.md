@@ -10,7 +10,7 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 
 | Characteristic | Status | Evidence |
 |---|---|---|
-| Functional Suitability | ✅ Compliant | 345 JUnit tests in `mvn verify` (`src/test/java/com/example/busbooking/`, run 2026-12-09; includes migration-equivalence and code ↔ schema tests, see [`db/03`](db/03-code-schema-sync.md)), 3 `*IT` live smoke tests, 24 frontend tests (`frontend/app.test.cjs`). |
+| Functional Suitability | ✅ Compliant | 342 JUnit tests in `mvn verify` (`src/test/java/com/example/busbooking/`; includes Flyway upgrade and code ↔ schema tests, see [`db/03`](db/03-code-schema-sync.md)), 3 `*IT` live smoke tests, 24 frontend tests (`frontend/app.test.cjs`). |
 | Performance Efficiency | 🟡 Partial | SLOs in [`acceptance.yaml`](../../load-tests/config/acceptance.yaml) & [`ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md); benchmarks in [`phase2-before-after.json`](../../load-tests/results/phase2-before-after.json) and [`soak/`](../../load-tests/results/soak/). Query plans for every customer and background-job query use `V19` indexes (15–230× faster at 50k trips, [`db/05`](db/05-index-performance.md)). Post-`V18` smoke: 40 users meet all SLOs, 100 users exceed p95 on a Docker Desktop volume with ~140 ms `fsync` per commit ([`db/04`](db/04-requirements-traceability.md#43-lượt-tải-ngắn-so-với-slo)). Full acceptance run still pending. |
 | Compatibility | ✅ Compliant | REST/JSON API with synced OpenAPI 3 spec ([`openapi.json`](../openapi.json)); containerized stacks in `compose.yaml` & `deploy/`. |
 | Interaction Capability | ✅ Compliant | Static UI (`frontend/`) covering search, seat holds (HTTP `Date` countdown sync), booking history/cancel, auth + TOTP 2FA, profile update, password change; WCAG 2.1 AA semantics (skip-link, landmarks, `aria-current`, modal ARIA + `role="alert"`, `aria-busy`, `aria-pressed`, `prefers-reduced-motion`, AA contrast); 24 tests in `frontend/app.test.cjs`. |
@@ -94,5 +94,5 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 
 | # | Action | Standard | Priority |
 |---:|---|---|---|
-| 1 | Run the full load-test acceptance suite (50k trips, multiple backends) on PostgreSQL with real disk I/O (not a Docker Desktop volume) to confirm post-`V18` SLOs at 100+ users. `mvn verify` (345 tests) and a 1-backend smoke were done on 2026-12-09. | ISO/IEC 25010 (Performance Efficiency) | Medium |
+| 1 | Run the full load-test acceptance suite (50k trips, multiple backends) on PostgreSQL with real disk I/O (not a Docker Desktop volume) to confirm post-`V18` SLOs at 100+ users. `mvn verify` and a 1-backend smoke were done on 2026-12-09. | ISO/IEC 25010 (Performance Efficiency) | Medium |
 | 2 | Paginate `GET /api/admin/trips` (currently returns every trip unpaged, ~153 ms DB time at 50k trips) and add refresh/2FA endpoints to the load-test endpoint inventory (`contracts.ENDPOINTS`). | ISO/IEC 25010 (Performance Efficiency, Functional Completeness) | Low |

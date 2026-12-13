@@ -32,7 +32,7 @@ Tài liệu upstream tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../
 - Danh sách chuyến công khai và lịch sử booking phân trang mặc định 20 bản ghi, tối đa 100 (`PageQuery`).
 - Tối ưu giữ ghế bằng 1 câu `UPDATE ... RETURNING` (`TripRepositoryAdapter.reserveSeats`) và nạp principal xác thực bằng projection gọn (`findActiveVerifiedPrincipal`). Xem benchmark ở [verification-report.md](verification-report.md).
 - Chuẩn hóa toàn bộ local timestamp sang múi giờ `Asia/Ho_Chi_Minh` (`V20`, `TravelTime`).
-- Gom 13 migration Phase 2 (`V17`–`V29` cũ) thành 4 file theo chủ đề (`V17` đặt vé, `V18` bảo mật tài khoản, `V19` index, `V20` giờ Việt Nam); schema cuối giống hệt, được kiểm chứng bằng `FlywayUpgradeIntegrationTest`. Bảng ánh xạ ở [`db/02-migration-map.md`](db/02-migration-map.md).
+- Gom 13 migration Phase 2 (`V17`–`V29` cũ) thành 4 file theo chủ đề (`V17` đặt vé, `V18` bảo mật tài khoản, `V19` index, `V20` giờ Việt Nam); schema cuối giống hệt, được kiểm chứng bằng cách so `pg_catalog` của hai DB. Bảng ánh xạ ở [`db/02-migration-map.md`](db/02-migration-map.md).
 - Băm mật khẩu bằng SHA-256 pre-hash + BCrypt (`$sha256-bcrypt$`), hỗ trợ tối đa 128 Unicode code point và tương thích ngược hash BCrypt cũ.
 - Tách seed data thành catalogue dùng chung (`db/catalogue/R__demo_catalogue.sql`) và tài khoản/vé demo chỉ chạy ở profile `dev` (`db/seed/R__dev_seed_data.sql`).
 - Tách tài liệu upstream (`docs-upstream/`), tài liệu hiện hành (`docs-improvement/`) và hồ sơ Phase 2 (`docs-improvement/phase-2/`).
@@ -63,7 +63,7 @@ Chi tiết đối chiếu tiêu chuẩn xem ở [standards-compliance.md](standa
 
 ## Upgrade Notes (`V16` → `V20`)
 
-1. **Database:** trước khi chạy `V17`, kiểm tra không có chuyến chưa hủy trùng giờ trên cùng xe và cấp quyền tạo extension `btree_gist` (truy vấn kiểm tra ở [`02-database-design.md`](../02-database-design.md#26-migration-phase-2)). `V20` cộng 7 giờ vào các cột `TIMESTAMP` cũ để chuẩn hóa về `Asia/Ho_Chi_Minh`. DB **đã chạy** 13 migration `V17`–`V29` cũ (ví dụ Neon) không nâng cấp kiểu này: chạy một lần [`deploy/flyway/realign-phase2-history.sql`](../../deploy/flyway/realign-phase2-history.sql) để nắn `flyway_schema_history` trước khi khởi động bản mới (quy trình ở [`06-running-guide.md`](../06-running-guide.md#gom-migration-phase-2)).
+1. **Database:** trước khi chạy `V17`, kiểm tra không có chuyến chưa hủy trùng giờ trên cùng xe và cấp quyền tạo extension `btree_gist` (truy vấn kiểm tra ở [`02-database-design.md`](../02-database-design.md#26-migration-phase-2)). `V20` cộng 7 giờ vào các cột `TIMESTAMP` cũ để chuẩn hóa về `Asia/Ho_Chi_Minh`. DB **đã chạy** 13 migration `V17`–`V29` cũ (ví dụ Neon) không nâng cấp kiểu này: dựng lại DB từ đầu để Flyway chạy `V1`–`V20` (quy trình ở [`06-running-guide.md`](../06-running-guide.md#gom-migration-phase-2)).
 2. **Environment:** bắt buộc cấu hình `OTP_OUTBOX_SECRET` (Base64 giải mã đúng 32 byte, dùng chung giữa các instance chia sẻ DB). Khi scale nhiều backend, đặt `AUTH_RATE_LIMIT_BACKEND=redis` và cấu hình `SPRING_DATA_REDIS_*`.
 3. **Breaking API changes:**
    - `POST /api/auth/register` trả `202 Accepted` + `MessageResponse` (thay vì `201 Created` + `UserResponse`).

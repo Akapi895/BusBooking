@@ -294,27 +294,26 @@ Chạy riêng bằng lệnh dưới đây, hoặc chạy `.\mvnw.cmd -B verify` 
 ```
 
 Dùng PostgreSQL 16 dành riêng cho kiểm thử (container `busbooking-test-db` ở mục 6.7 là đủ). Tài khoản `TEST_DB_USERNAME` cần quyền CREATEDB để suite tạo và dọn các DB kiểm thử riêng trong cùng cụm.
-Suite kiểm tra cài schema trên DB trống, nâng cấp dữ liệu V16 và xác nhận chạy lại migration không làm mất dữ liệu. Suite còn dựng một DB bằng 13 file Phase 2 cũ (`src/test/resources/db/legacy-phase2/`) để kiểm tra bốn file V17–V20 tạo ra đúng cùng một schema, và kiểm tra script nắn lịch sử ở mục dưới.
+Suite kiểm tra cài schema trên DB trống, nâng cấp dữ liệu V16 và xác nhận chạy lại migration không làm mất dữ liệu.
 
 ### Gom migration Phase 2
 
 Phase 2 ban đầu gồm 13 file V17–V29; nay được gom thành 4 file V17–V20 với schema không đổi (bảng ánh xạ ở [Thiết kế database](02-database-design.md#26-migration-phase-2)). Phân biệt hai trường hợp:
 
 - **DB mới hoặc DB đang ở V16 trở xuống:** không cần làm gì, Flyway chạy V17–V20 như bình thường.
-- **DB đã chạy V17–V29 cũ** (DB dev local cũ, Neon, Render): Flyway sẽ báo lỗi validate vì lịch sử không khớp file. Nắn lại lịch sử **một lần** trước khi chạy bản mới:
+- **DB đã chạy V17–V29 cũ** (DB dev local cũ, Neon, Render): Flyway sẽ báo lỗi validate vì lịch sử không khớp file. Không nắn lịch sử bằng tay; dựng lại DB từ đầu (xóa schema `public`, hoặc với Neon tạo/reset branch về trống) để Flyway chạy V1–V20 và dữ liệu seed:
 
 1. Dừng mọi backend đang trỏ vào DB.
-2. Sao lưu DB. Với Neon, tạo một branch từ branch hiện tại để có điểm quay lại.
-3. Chạy script (cùng tài khoản đã chạy Flyway):
+2. Nếu cần giữ dữ liệu, sao lưu trước (`pg_dump --data-only`, hoặc với Neon tạo một branch từ branch hiện tại).
+3. Dọn schema bằng tài khoản sở hữu DB:
 
    ```powershell
-   psql "<connection-string>" -X -v ON_ERROR_STOP=1 -f deploy/flyway/realign-phase2-history.sql
+   psql "<connection-string>" -X -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
    ```
 
-   Script chỉ sửa bảng `flyway_schema_history`, trong một transaction: kiểm tra DB có đủ 13 migration cũ V17–V29 thành công, chép các dòng đó sang `flyway_schema_history_backup_phase2`, rồi thay bằng 4 dòng V17–V20 mới. Nếu DB không đúng trạng thái trên, script dừng và không đổi gì; chạy lại lần hai cũng bị từ chối.
-4. Khởi động backend bản mới. Log Flyway phải báo `Schema "public" is up to date` và không chạy migration nào.
+4. Khởi động backend bản mới. Log Flyway phải báo áp 20 migration versioned cộng các file `R__`, và hiện tại ở `v20`.
 
-Nếu cần quay lại bản code cũ, khôi phục lịch sử từ bảng sao lưu (xóa các dòng version 17–20 rồi chèn lại các dòng trong `flyway_schema_history_backup_phase2`).
+`flyway repair` không thay được bước này: sau `repair`, `validate` qua nhưng Flyway vẫn coi DB ở version 29, nên migration V21 thêm sau này có thể bị bỏ qua.
 
 ### Đo hiệu quả index trên DB scratch
 

@@ -5,7 +5,7 @@ Hồ sơ kiểm chứng database của Phase 2: schema đã đổi gì so với 
 | File | Nội dung |
 |---|---|
 | [01 — Upstream và hiện tại](01-upstream-vs-current.md) | Diff catalog V1–V16 ↔ V1–V20; mục đích từng thay đổi, gắn FR/BR; độ chính xác của `docs-upstream/02` |
-| [02 — Bản đồ migration](02-migration-map.md) | 13 file V17–V29 cũ → 4 file V17–V20; bằng chứng schema không đổi; cách nâng cấp DB đang ở V29 cũ |
+| [02 — Bản đồ migration](02-migration-map.md) | 13 file V17–V29 cũ → 4 file V17–V20; bằng chứng schema không đổi; DB đang ở V29 cũ cần dựng lại |
 | [03 — Đồng bộ code ↔ schema](03-code-schema-sync.md) | Bảng ↔ entity/JDBC, enum ↔ CHECK, ràng buộc ↔ code xử lý vi phạm; lỗi M1–M7 đã sửa kèm test |
 | [04 — Truy vết yêu cầu](04-requirements-traceability.md) | FR-01..24, BR-01..20 và SLO hiệu năng ↔ ràng buộc DB, index, code, test, số đo |
 | [05 — Index và hiệu năng](05-index-performance.md) | 13 index V19 và truy vấn dùng chúng; `EXPLAIN ANALYZE` có/không index; chi phí ghi; truy vấn quản trị và quyết định không thêm V21 |
@@ -13,7 +13,7 @@ Hồ sơ kiểm chứng database của Phase 2: schema đã đổi gì so với 
 ## Kết luận nhanh
 
 - **Schema:** hiện tại 13 bảng, upstream 9. Phase 2 chỉ *thêm* (4 bảng với 26 cột, 8 cột trên bảng cũ, 18 ràng buộc, 18 index, extension `btree_gist`) và nới rộng hai định nghĩa (`total_amount`, `ck_bookings_status`); không xóa gì.
-- **Migration:** 4 file V17–V20 tạo schema giống hệt 13 file cũ (test so `pg_catalog`). DB đang ở V29 cũ cần chạy script nắn lịch sử một lần.
+- **Migration:** 4 file V17–V20 tạo schema giống hệt 13 file cũ (đã so `pg_catalog`). DB đang ở V29 cũ cần dựng lại từ đầu.
 - **Code ↔ schema:** khớp ở kiểu, độ dài, `NOT NULL`, enum ↔ CHECK, giờ Việt Nam. Tìm và sửa 6 lỗi (M1–M5, M7); lỗi nặng nhất là vi phạm ràng buộc chống trùng lịch xe trả `500` thay vì `409`.
 - **Hiệu năng:** mọi truy vấn trong luồng khách và job nền dùng index V19, nhanh hơn 15–230× so với bộ index upstream ở 50.000 chuyến/200.000 vé. Truy vấn quản trị và kiểm tra khóa ngoại đều dưới 50 ms nên không thêm index.
 

@@ -27,26 +27,19 @@ Phase 2 ban đầu gồm 13 file nhỏ V17–V29; có file chỉ thêm một c�
 | `V19__query_indexes.sql` | 13 index; mỗi index có comment ghi truy vấn dùng nó |
 | `V20__store_times_in_vietnam_time.sql` | Giữ nguyên nội dung V27 cũ; phải chạy cuối vì dịch cả `hold_expires_at` của V17 |
 
-13 file cũ được giữ nguyên văn trong [`src/test/resources/db/legacy-phase2/`](../../../src/test/resources/db/legacy-phase2/) làm mốc kiểm thử.
+13 file cũ không còn trong repo; xem lại trong lịch sử git (ví dụ `git show ad97526:src/main/resources/db/migration/`).
 
 ## 2.2. Bằng chứng schema không đổi
 
-[`FlywayUpgradeIntegrationTest`](../../../src/test/java/com/example/busbooking/integration/FlywayUpgradeIntegrationTest.java):
+Trước khi bỏ 13 file cũ, schema của hai cách cài đã được so trực tiếp. DB A chạy V1–V16 rồi 13 file cũ; DB B chạy V1–V20 mới. Bản chụp `pg_catalog` (cột, ràng buộc, index, trigger, hàm, extension) của hai DB bằng nhau tuyệt đối, và `pg_dump --schema-only` chỉ khác ở token ngẫu nhiên `\restrict` mà `pg_dump` tự sinh. Test so sánh này (`consolidatedPhase2MigrationsBuildTheSameSchemaAsTheOldOnes`) chạy đạt ở commit `9d0b853`, rồi được bỏ cùng 13 file cũ vì đã hết vai trò.
 
-| Test | Kiểm tra |
-|---|---|
-| `consolidatedPhase2MigrationsBuildTheSameSchemaAsTheOldOnes` | DB A chạy V1–V16 rồi 13 file cũ; DB B chạy 4 file mới. Bản chụp `pg_catalog` (cột, ràng buộc, index, trigger, hàm, extension) của hai DB bằng nhau tuyệt đối. |
-| `realignScriptLetsADatabaseAtOldV29RunTheConsolidatedMigrations` | Trên DB đang ở V29 cũ, chạy script nắn lịch sử: Flyway `validate()` qua, `migrate()` chạy 0 migration, version hiện tại là 20, schema không đổi, bảng backup có 13 dòng; chạy script lần hai bị từ chối. |
-| `realignScriptChecksumsMatchTheConsolidatedFiles` | Checksum ghi cứng trong script bằng checksum Flyway tính cho 4 file mới. |
-
-Ngoài test, `pg_dump --schema-only` của hai DB chỉ khác ở token ngẫu nhiên `\restrict` mà `pg_dump` tự sinh.
+[`FlywayUpgradeIntegrationTest`](../../../src/test/java/com/example/busbooking/integration/FlywayUpgradeIntegrationTest.java) hiện còn kiểm tra cài V1–V20 trên DB trống và nâng cấp dữ liệu từ V16 lên V20.
 
 ## 2.3. Nâng cấp DB đang chạy
 
 | DB đang ở | Làm gì |
 |---|---|
 | V16 hoặc trống | Không cần gì: Flyway chạy V17–V20 mới như bình thường. |
-| Đã chạy **đủ** 13 file V17–V29 cũ (Neon, DB đồng đội) | Dừng backend, backup (hoặc tạo nhánh Neon), chạy **một lần** [`deploy/flyway/realign-phase2-history.sql`](../../../deploy/flyway/realign-phase2-history.sql), rồi khởi động bản mới. Flyway phải báo `0 migrations executed`. |
-| Chạy dở V17–V29 cũ | Script từ chối (kiểm tra trước, không sửa gì). Chạy tiếp bằng code cũ tới V29, rồi dùng script. |
+| Đã chạy 13 file V17–V29 cũ, đủ hoặc dở (Neon, DB đồng đội) | Flyway báo lỗi validate. Dựng lại DB từ đầu: dừng backend, sao lưu nếu cần giữ dữ liệu (với Neon tạo branch), `DROP SCHEMA public CASCADE; CREATE SCHEMA public;`, rồi khởi động bản mới để Flyway chạy V1–V20 và dữ liệu seed. |
 
-Script chạy trong một transaction: khóa `flyway_schema_history`, kiểm tra đúng 13 dòng cũ và không có dòng lỗi, sao lưu vào `flyway_schema_history_backup_phase2`, xóa các dòng version ≥ 17, chèn 4 dòng mới với checksum đúng. Script chỉ sửa bảng lịch sử, không đụng schema hay dữ liệu. Quy trình từng bước ở [`06-running-guide.md` — Gom migration Phase 2](../../06-running-guide.md#gom-migration-phase-2).
+`flyway repair` không thay được bước dựng lại: `validate` qua nhưng Flyway vẫn coi DB ở version 29, nên migration V21 thêm sau này có thể bị bỏ qua. Quy trình từng bước ở [`06-running-guide.md` — Gom migration Phase 2](../../06-running-guide.md#gom-migration-phase-2).
