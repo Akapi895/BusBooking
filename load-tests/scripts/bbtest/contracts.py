@@ -13,6 +13,7 @@ ENDPOINTS = {
       for method, suffix in (("GET", ""), ("POST", ""), ("PUT", "/{id}"))),
     *((method, "/api/admin/trips" + suffix)
       for method, suffix in (("GET", ""), ("POST", ""), ("PUT", "/{id}"), ("DELETE", "/{id}"))),
+    ("GET", "/api/auth/csrf"), ("GET", "/api/admin/audit-logs"),
     ("GET", "/api/admin/bookings"), ("POST", "/api/admin/bookings/{id}/refund"),
 }
 

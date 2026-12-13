@@ -30,11 +30,11 @@ class OpenApiConsoleContractTest {
                 .isTrue();
         int operations=0;
         for (var path:paths) for (var method:Set.of("get","post","put","delete","patch")) if(path.has(method)) operations++;
-        assertThat(operations).isEqualTo(42);
+        assertThat(operations).isEqualTo(43);
         for (String resource:Set.of("locations","operators","routes","vehicles")) {
             assertThat(paths.get("/api/admin/"+resource).get("post").get("responses").has("201")).isTrue();
         }
-        for (String path:Set.of("/api/trips","/api/users/me/bookings","/api/admin/bookings")) {
+        for (String path:Set.of("/api/trips","/api/users/me/bookings","/api/admin/bookings", "/api/admin/audit-logs")) {
             assertThat(paths.get(path).get("get").get("responses").get("200").get("headers").has("X-Total-Count")).isTrue();
         }
         assertThat(api.get("components").get("schemas").get("RegisterRequest").get("required").toString())

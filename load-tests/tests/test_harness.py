@@ -135,7 +135,9 @@ class ContractTest(unittest.TestCase):
                 slot_trip_index(trips * capacity, trips, capacity, permutation)
 
     def test_current_endpoints_and_canonical_ids(self):
-        self.assertEqual(len(ENDPOINTS), 41)
+        self.assertEqual(len(ENDPOINTS), 43)
+        self.assertIn(("GET", "/api/auth/csrf"), ENDPOINTS)
+        self.assertIn(("GET", "/api/admin/audit-logs"), ENDPOINTS)
         self.assertIn(("POST", canonical("/api/admin/bookings/7/refund")), ENDPOINTS)
         self.assertNotIn(("PUT", "/api/admin/users/{id}/role"), ENDPOINTS)
         self.assertIn(("GET", "/api/auth/2fa"), ENDPOINTS)

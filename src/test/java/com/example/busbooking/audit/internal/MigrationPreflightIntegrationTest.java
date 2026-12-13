@@ -93,6 +93,28 @@ class MigrationPreflightIntegrationTest {
         assertThatThrownBy(() -> migrate(primary, writerConnection())).hasMessageContaining("append-only");
     }
 
+    @Test
+    void retentionIsBoundedAndNeverDeletesProtectedEvents() {
+        migrate(primary, writerConnection());
+        var runtime = new JdbcTemplate(writerConnection());
+        runtime.execute("""
+                INSERT INTO audit.audit_log (event_id, occurred_at, action, outcome)
+                SELECT gen_random_uuid(), now() - interval '91 days', 'test.old', 'SUCCEEDED'
+                FROM generate_series(1, 1001);
+                INSERT INTO audit.audit_log (event_id, occurred_at, action, outcome)
+                VALUES (gen_random_uuid(), now() - interval '89 days', 'test.young', 'SUCCEEDED');
+                """);
+        var job = new AuditRetentionJob(runtime);
+        job.prune();
+        assertThat(runtime.queryForObject("SELECT count(*) FROM audit.audit_log", Integer.class)).isEqualTo(2);
+        job.prune();
+        job.prune();
+        assertThat(runtime.queryForList("SELECT action FROM audit.audit_log", String.class))
+                .containsExactly("test.young");
+        assertThatThrownBy(() -> runtime.execute("DELETE FROM audit.audit_log"))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+    }
+
     private void migrate(DataSource owner, DataSource runtime) {
         var flyway = Flyway.configure().dataSource(owner)
                 .placeholders(java.util.Map.of("app_role", runtime == primary ? TEST_USER : writer)).load();
