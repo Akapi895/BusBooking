@@ -13,7 +13,7 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     # Public endpoint: Actuator listens on loopback only.
-    healthCheckPath: /api/trips
+    healthCheckPath: /readyz
     envVars:
       # The app listens on 8085; tells Render where to route.
       - key: PORT

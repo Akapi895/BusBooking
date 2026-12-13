@@ -93,7 +93,7 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions.authenticationEntryPoint(entryPoint).accessDeniedHandler(deniedHandler))
                 .authorizeHttpRequests(access -> {
                     access.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll();
-                    // Actuator only listens on the loopback management port; the API port never serves it.
+                    // Only the status-only readiness group is mirrored on the API port.
                     access.requestMatchers(EndpointRequest.toAnyEndpoint()).permitAll();
                     access.requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login",
                             "/api/auth/refresh", "/api/auth/logout", "/api/auth/verify-email", "/api/auth/resend-verification",
@@ -103,7 +103,7 @@ public class SecurityConfig {
                     access.requestMatchers(HttpMethod.POST, "/api/auth/2fa/setup", "/api/auth/2fa/enable").hasRole("ADMIN");
                     access.requestMatchers(HttpMethod.GET, "/api/auth/2fa").hasRole("ADMIN");
                     access.requestMatchers(HttpMethod.GET, "/api/trips", "/api/trips/{id}").permitAll();
-                    access.requestMatchers(HttpMethod.GET, "/api/locations").permitAll();
+                    access.requestMatchers(HttpMethod.GET, "/readyz", "/api/locations").permitAll();
                     access.requestMatchers(HttpMethod.GET, "/api/users/me").hasAnyRole("USER", "ADMIN");
                     access.requestMatchers(HttpMethod.PUT, "/api/users/me").hasAnyRole("USER", "ADMIN");
                     access.requestMatchers(HttpMethod.PUT, "/api/users/me/password").hasAnyRole("USER", "ADMIN");

@@ -4,6 +4,7 @@ import com.example.busbooking.core.api.read.TripReadQueries;
 import com.example.busbooking.core.api.read.TripStatus;
 import com.example.busbooking.discovery.api.TripView;
 import com.example.busbooking.discovery.api.TripViews;
+import com.example.busbooking.platform.api.PageQuery;
 import com.example.busbooking.workflows.internal.trip.TripScheduling;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -33,11 +34,15 @@ public class AdminTripController {
 
     @GetMapping
     @Operation(summary = "List trips in all states with optional admin filters")
-    public List<TripView> list(@RequestParam(required = false) Long routeId,
-                               @RequestParam(required = false) TripStatus status,
-                               @RequestParam(required = false)
-                               @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate departureDate) {
-        return views.describe(trips.listForAdmin(routeId, status, departureDate));
+    public ResponseEntity<List<TripView>> list(
+            @RequestParam(required = false) Long routeId,
+            @RequestParam(required = false) TripStatus status,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate departureDate,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        var result = trips.listForAdmin(routeId, status, departureDate, new PageQuery(page, size));
+        return ResponseEntity.ok().headers(headers -> result.headers().forEach(headers::set))
+                .body(views.describe(result.items()));
     }
 
     @PostMapping

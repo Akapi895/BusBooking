@@ -1,5 +1,7 @@
 package com.example.busbooking.business;
 
+import com.example.busbooking.platform.api.PageQuery;
+import com.example.busbooking.platform.api.PageResult;
 import com.example.busbooking.core.api.read.TripStatus;
 import com.example.busbooking.core.internal.trip.Trip;
 import com.example.busbooking.core.internal.trip.TripQueryService;
@@ -73,8 +75,11 @@ class TripServiceTest {
     @Test
     void listForAdmin_delegatesFilters() {
         LocalDate date = LocalDate.of(2026, 10, 25);
-        when(tripRepository.findForAdmin(1L, TripStatus.CANCELLED, date)).thenReturn(List.of(trip(4L)));
+        var page = new PageQuery(2, 10);
+        when(tripRepository.findForAdmin(1L, TripStatus.CANCELLED, date, page))
+                .thenReturn(new PageResult<>(List.of(trip(4L)), 2, 10, 21));
 
-        assertThat(queries.listForAdmin(1L, TripStatus.CANCELLED, date)).containsExactly(trip(4L).snapshot());
+        assertThat(queries.listForAdmin(1L, TripStatus.CANCELLED, date, page))
+                .isEqualTo(new PageResult<>(List.of(trip(4L).snapshot()), 2, 10, 21));
     }
 }

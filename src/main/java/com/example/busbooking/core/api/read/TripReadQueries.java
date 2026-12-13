@@ -1,10 +1,10 @@
 package com.example.busbooking.core.api.read;
 
+import com.example.busbooking.platform.api.PageQuery;
 import com.example.busbooking.platform.api.PageResult;
 
 import java.time.LocalDate;
 import java.util.Collection;
-import java.util.List;
 import java.util.Optional;
 
 /** Read-only trip queries. Seat counts come straight from the canonical row; callers must not cache them for writes. */
@@ -19,5 +19,5 @@ public interface TripReadQueries {
     Optional<TripSnapshot> findTrip(long tripId);
 
     /** Trips in any state for the admin list, ordered by departure time then ID. */
-    List<TripSnapshot> listForAdmin(Long routeId, TripStatus status, LocalDate departureDate);
+    PageResult<TripSnapshot> listForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery page);
 }

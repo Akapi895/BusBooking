@@ -35,6 +35,11 @@ public class Booking {
         this.holdExpiresAt = holdExpiresAt;
     }
 
+    public Booking withId(long generatedId) {
+        return new Booking(generatedId, bookingCode, userId, tripId, passengerName, passengerPhone, quantity,
+                unitPrice, totalAmount, status, bookedAt, holdExpiresAt);
+    }
+
     public Long getId() { return id; }
     public String getBookingCode() { return bookingCode; }
     public Long getUserId() { return userId; }

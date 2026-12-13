@@ -22,6 +22,7 @@ flowchart LR
         manage_routes(("Manage locations & routes"))
         manage_trips(("Manage & cancel trips"))
         admin_bookings(("Inspect bookings & refund"))
+        dashboard(("View dashboard summary"))
         audit_logs(("Read audit events"))
     end
 
@@ -57,6 +58,7 @@ flowchart LR
     admin --> manage_routes
     admin --> manage_trips
     admin --> admin_bookings
+    admin --> dashboard
     admin --> audit_logs
 
     hold -.->|includes JWT & USER role| login
@@ -65,4 +67,5 @@ flowchart LR
     manage_trips -.->|ADMIN with 2FA| login
     totp -.->|includes ADMIN role| login
     admin_bookings -.->|ADMIN with 2FA| login
+    dashboard -.->|ADMIN with 2FA| login
     audit_logs -.->|ADMIN with 2FA| login

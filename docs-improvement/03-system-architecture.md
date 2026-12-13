@@ -37,13 +37,13 @@ Mỗi package con trực tiếp của `com.example.busbooking` là một module.
 
 | Module | Trách nhiệm | Hợp đồng công bố |
 |---|---|---|
-| `core` | Chuyến xe, lịch xe, tồn ghế (bộ đếm `trips.available_seats`), giữ chỗ, xác nhận, hủy, hoàn tiền, idempotency; job hết hạn giữ chỗ và vòng đời chuyến | `core::read` (`TripReadQueries`, `TripSnapshot`, `TripStatus`); `core::commands` (`TripCommands`, `SaveTripCommand`, `AssignedVehicle`, `TripCancellation`); `core::coordination` (`TripUsageQueries`) |
-| `catalogue` | Địa điểm, tuyến, nhà xe, phương tiện; luật "đang được dùng thì không được sửa"; bản sao danh mục trong bộ nhớ | `catalogue::read` (`CatalogueQueries`, `RouteSummary`, `VehicleSummary`); `catalogue::coordination` (`TripResources`, SPI `CatalogueUsageGuard`) |
+| `core` | Chuyến xe, lịch xe, tồn ghế (bộ đếm `trips.available_seats`), giữ chỗ, xác nhận, hủy, hoàn tiền, idempotency; job hết hạn giữ chỗ và vòng đời chuyến | `core::read` (`TripReadQueries`, `TripSnapshot`, `TripStatus`); `core::commands` (`TripCommands`, `SaveTripCommand`, `AssignedVehicle`, `TripCancellation`); `core::coordination` (`TripUsageQueries`), `core::reporting` (`BookingStatistics`) |
+| `catalogue` | Địa điểm, tuyến, nhà xe, phương tiện; luật "đang được dùng thì không được sửa"; bản sao danh mục trong bộ nhớ | `catalogue::read` (`CatalogueQueries`, `CatalogueStatistics`, `RouteSummary`, `VehicleSummary`); `catalogue::coordination` (`TripResources`, SPI `CatalogueUsageGuard`) |
 | `discovery` | Tìm chuyến công khai và xem chi tiết chuyến, ghép dữ liệu Core và Catalogue | `discovery::api` (`TripViews`, `TripView`) |
 | `identity` | Tài khoản, đăng nhập, JWT và refresh token, TOTP cho ADMIN, OTP xác minh email và đặt lại mật khẩu, giới hạn tần suất, cấu hình Spring Security | `identity::api` (`IdentityQueries`) |
 | `notification` | Hàng đợi email bền vững `notification_jobs`, worker gửi, mẫu email SMTP | `notification::api` (`NotificationCommands`, `NotificationRequest`, `NotificationKind`) |
 | `audit` | Ghi trực tiếp sự kiện cùng giao dịch nghiệp vụ hoặc ghi riêng qua `recordOutcome`; tra cứu nhật ký và dọn sự kiện quá 90 ngày | `audit::api` (`AuditRecorder`, `AuditEvent`, `AuditOutcome`) |
-| `workflows` | Use case cần nhiều module: tạo, sửa, hủy, liệt kê chuyến cho quản trị; cung cấp dữ kiện sử dụng cho Catalogue | không công bố gì; không module nào được phụ thuộc vào nó |
+| `workflows` | Use case cần nhiều module: tạo, sửa, hủy, liệt kê chuyến và tổng hợp số liệu Dashboard cho ADMIN; cung cấp dữ kiện sử dụng cho Catalogue | không công bố gì; không module nào được phụ thuộc vào nó |
 | `platform` | Kernel kỹ thuật trung lập: `ApiException`/`ApiError` và xử lý lỗi HTTP, `Actor`, `PageQuery`, `TravelTime`, `PayloadCipher`, filter request ID, OpenAPI, `Clock`, bật scheduling | `platform::api` |
 
 ### Phụ thuộc được phép
@@ -58,7 +58,7 @@ Mỗi `package-info.java` khai báo `@ApplicationModule(allowedDependencies = �
 | `identity` | `notification::api`, `audit::api`, `platform::api` |
 | `notification` | `platform::api` |
 | `audit` | `platform::api` |
-| `workflows` | `core::{commands, read, coordination}`, `catalogue::{read, coordination}`, `discovery::api`, `identity::api`, `notification::api`, `audit::api`, `platform::api` |
+| `workflows` | `core::{commands, read, reporting, coordination}`, `catalogue::{read, coordination}`, `discovery::api`, `identity::api`, `notification::api`, `audit::api`, `platform::api` |
 | `platform` | không gì cả |
 
 Đồ thị phụ thuộc không có vòng. Có một chỗ phụ thuộc theo chiều ngược về mặt nghiệp vụ: Catalogue cần biết xe hay tuyến còn chuyến hay không. Chiều này đi qua SPI `CatalogueUsageGuard` do Catalogue định nghĩa và Workflows hiện thực ([ADR-003](phase-2/adr/ADR-003-catalogue-usage-guard.md)).
@@ -133,7 +133,7 @@ sequenceDiagram
 - [Giữ ghế](phase-2/adr/ADR-012-booking-lifecycle.md) dùng một câu `UPDATE … RETURNING` có điều kiện, nên PostgreSQL là nơi duy nhất quyết định số ghế bán được.
   - Service kiểm tra lại giờ đi sau khi câu lệnh lấy được khóa.
   - Khi không giữ được ghế, service đọc dòng chuyến dưới khóa để phân biệt chuyến không tồn tại, không còn bán hay hết ghế.
-- `BookingAdmission` chạy trước transaction. Mỗi JVM mặc định cho phép 8 yêu cầu giữ chỗ đồng thời, tối đa 8 trên một chuyến. Khi bật `booking.admission-wait-ms`, yêu cầu có thể chờ đến lượt trên chuyến mà không chiếm kết nối DB. Mỗi JVM giới hạn tổng số người chờ bằng `booking.max-waiting`. Hết thời gian hoặc hết chỗ, API trả 503 kèm `Retry-After`.
+- `BookingAdmission` kiểm soát số yêu cầu trước transaction. Mỗi JVM mặc định cho phép 8 yêu cầu giữ ghế đang xử lý, tối đa 4 trên một chuyến. Tối đa 128 yêu cầu có thể chờ. Bước chờ theo chuyến và bước chờ suất chung cùng dùng một hạn 500 ms, chưa chiếm kết nối DB của giao dịch đặt vé. Khi hàng đợi đầy hoặc quá hạn, API trả `503` kèm `Retry-After`. Xem [cách phân loại và đo tải](../load-tests/README.md#3-so-một-và-hai-backend-khi-tranh-ghế).
 - Job `expireHolds` (mặc định 15 s, `booking.hold-expiry-interval-ms`) chuyển hold quá hạn sang `EXPIRED` và trả ghế trong một câu lệnh.
   - Job bỏ qua chuyến đang bị khóa (`SKIP LOCKED`) và an toàn khi chạy song song trên mọi instance.
   - Xác nhận một hold đã quá hạn bị từ chối (`HOLD_EXPIRED`) kể cả khi job chưa chạy.
@@ -300,7 +300,7 @@ flowchart LR
 - **Overlay:**
   - `deploy/compose.scale.yaml` chạy nhiều backend (`--scale backend=N`) và chuyển giới hạn tần suất sang Redis;
   - `deploy/compose.tls.yaml` bật HTTPS tại Nginx.
-- **Actuator:** cổng quản trị riêng `8081`, mặc định chỉ nghe loopback. Mở `health`, `metrics`, `prometheus`.
+- **Actuator:** cổng quản trị riêng `8081`, mặc định chỉ nghe loopback. Mở `health`, `metrics`, `prometheus`. Riêng `GET /readyz` trên cổng API trả trạng thái sẵn sàng của ứng dụng và DB để Render kiểm tra mà không cần truy vấn danh sách chuyến.
 - **Dockerfile:** build Maven nhiều stage, chạy bằng user không phải root, `TZ=Asia/Ho_Chi_Minh`, heap bằng 75% giới hạn bộ nhớ container.
 - **Triển khai cloud (`render.yaml`):** backend Docker và frontend tĩnh, không có bước build frontend. `frontend/config.js` để trống URL API; Render rewrite `/api/*` tới backend để trình duyệt gọi API cùng origin. PostgreSQL chạy ở dịch vụ bên ngoài.
 - **Job nền** (hết hạn giữ chỗ, vòng đời chuyến, dọn key, gửi email) chạy trên mọi instance, không bầu leader. Tính an toàn dựa vào khóa dòng, `SKIP LOCKED` và lease.

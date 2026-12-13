@@ -131,7 +131,8 @@ src/
 
 - `TripScheduling`: tạo, sửa, hủy chuyến trong một transaction, khóa tài nguyên Catalogue qua `TripResources`, enqueue email hủy chuyến.
 - `TripBackedUsageGuard`: hiện thực SPI `CatalogueUsageGuard` bằng `TripUsageQueries`.
-- `AdminTripController`: `/api/admin/trips`.
+- `AdminDashboardController` ghép số liệu từ `CatalogueStatistics` và `BookingStatistics` tại `GET /api/admin/dashboard/summary`. Mỗi module đếm trực tiếp trên các bảng mình quản lý.
+- `AdminTripController` phân trang `GET /api/admin/trips` tại DB trước khi bổ sung thông tin tuyến và phương tiện.
 
 ### Platform
 

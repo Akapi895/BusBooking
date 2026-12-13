@@ -28,7 +28,7 @@ flowchart TB
 
     subgraph cloud["Cloud Deployment (render.yaml, checksPass)"]
         cloud_web["busbooking-web (Static Site)<br/>frontend/ GUEST / USER / ADMIN + static config.js<br/>CSP & security headers, /api/* rewrite"]
-        cloud_api["busbooking-api (Docker Web Service)<br/>Dockerfile, profile prod, :8085<br/>health check /api/trips"]
+        cloud_api["busbooking-api (Docker Web Service)<br/>Dockerfile, profile prod, :8085<br/>health check /readyz"]
         cloud_db[("External Managed PostgreSQL 16<br/>public + audit<br/>Direct JDBC sslmode=require")]
         cloud_smtp["External SMTP Service<br/>STARTTLS :2587"]
 

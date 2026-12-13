@@ -38,6 +38,13 @@ class ActuatorIntegrationTest {
     }
 
     @Test
+    void readinessExposesOnlyStatusOnApiPort() throws Exception {
+        var readiness = get(apiPort, "/readyz");
+        assertThat(readiness.statusCode()).isEqualTo(200);
+        assertThat(readiness.body()).isEqualTo("{\"status\":\"UP\"}");
+    }
+
+    @Test
     void apiPortDoesNotExposeActuator() throws Exception {
         assertThat(get(apiPort, "/actuator/health").statusCode()).isNotEqualTo(200);
         assertThat(get(apiPort, "/actuator/metrics").statusCode()).isNotEqualTo(200);

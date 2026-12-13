@@ -188,7 +188,11 @@ class Acceptance:
         _, trip = self.request("POST", "/api/admin/trips", "ADMIN", body, 201)
         body["price"] = 175000
         self.request("PUT", f"/api/admin/trips/{trip['id']}", "ADMIN", body, 200)
-        self.request("GET", "/api/admin/trips?status=SCHEDULED", "ADMIN", expected=200)
+        _, scheduled = self.request("GET", "/api/admin/trips?status=SCHEDULED&page=0&size=1", "ADMIN", expected=200)
+        assert len(scheduled) == 1 and scheduled[0]["status"] == "SCHEDULED"
+        _, summary = self.request("GET", "/api/admin/dashboard/summary", "ADMIN", expected=200)
+        assert summary["trips"]["SCHEDULED"] > 0 and summary["catalogue"]["routes"] > 0
+        assert summary["bookings"]["REFUND_PENDING"] >= 0
         self.request("GET", f"/api/trips/{trip['id']}", None, expected=200)
         _, booking = self.book(trip["id"], quantity=2, expected=201)
         assert booking_valid(booking, 0, trip["id"], 2, 175000) and booking["status"] == "HELD"
@@ -596,7 +600,8 @@ class Acceptance:
             lock.close()
         codes = Counter(code for code, _ in values)
         assert set(codes) <= {201, 503} and codes[201] > 0
-        if len(users) > 8:
+        # The lock outlasts the default 500 ms queue wait for this trip.
+        if len(users) > 4:
             assert codes[503] > 0
         assert self.counts(trip)[:3] == (100 - codes[201], codes[201], codes[201])
         self.request("GET", "/api/users/me", expected=200)

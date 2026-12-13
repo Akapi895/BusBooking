@@ -72,6 +72,7 @@ public class BookingService {
                 return bookingRepository.findById(replay.bookingId()).orElseThrow();
             }
         }
+        String code = "BK-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         var reservation = tripRepository.reserveSeats(tripId, quantity, TravelTime.now(clock))
                 .orElseGet(() -> reserveAfterRechecking(tripId, quantity));
         LocalDateTime now = TravelTime.now(clock);
@@ -79,16 +80,12 @@ public class BookingService {
         if (!reservation.departureTime().isAfter(now)) {
             throw new BusinessException("Trip is not available for booking");
         }
-        if (maxSeatsPerUserPerTrip > 0
-                && bookingRepository.countUserTakenSeats(userId, tripId) + quantity > maxSeatsPerUserPerTrip) {
-            throw new BusinessException("Maximum " + maxSeatsPerUserPerTrip + " seats per account for a single trip");
-        }
         BigDecimal total = reservation.price().multiply(BigDecimal.valueOf(quantity));
-        Booking booking = new Booking(null, "BK-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20), userId, tripId,
+        Booking booking = new Booking(null, code, userId, tripId,
                 name, phone, quantity, reservation.price(), total, BookingStatus.HELD, now, now.plusMinutes(holdMinutes));
-        Booking saved = bookingRepository.save(booking);
-        if (key != null) idempotency.complete(userId, key, saved.getId());
-        return saved;
+        return bookingRepository.insertHold(booking, maxSeatsPerUserPerTrip, key)
+                .orElseThrow(() -> new BusinessException(
+                        "Maximum " + maxSeatsPerUserPerTrip + " seats per account for a single trip"));
     }
 
     private TripRepository.SeatReservation reserveAfterRechecking(Long tripId, int quantity) {

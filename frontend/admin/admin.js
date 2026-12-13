@@ -162,7 +162,7 @@
       if (paged && page > 0 && page >= result.totalPages) { page = Math.max(0, result.totalPages - 1); return loadData(); }
       renderTable(result.items);
       if (paged) renderPager(result);
-      const unit = resource === AUDIT ? 'sự kiện' : 'đặt vé';
+      const unit = resource === AUDIT ? 'sự kiện' : resource === 'trips' ? 'chuyến xe' : 'đặt vé';
       $('#data-count').textContent = paged ? `${result.total} ${unit} · Trang ${result.page + 1}/${Math.max(1, result.totalPages)}` : `${result.items.length} bản ghi phù hợp · Danh sách theo bộ lọc API`;
       status();
     } catch (error) { if (request === generation) status(message(error), true); }
@@ -172,13 +172,15 @@
     const request = ++generation; status('Đang tải tổng quan…');
     $('#overview-cards').innerHTML = ''; $('#overview-trips').innerHTML = ''; $('#overview-bookings').innerHTML = '';
     try {
-      const [trips, counts] = await Promise.all([api('/admin/trips'), Promise.all(BOOKING.map((s) => apiPage('/admin/bookings?status=' + s + '&page=0&size=1'))), loadReferences()]);
+      const { catalogue, trips, bookings } = await api('/admin/dashboard/summary');
       if (request !== generation) return;
-      const cards = [['Địa điểm', references.locations.length], ['Nhà xe', references.operators.length], ['Tuyến đường', references.routes.length], ['Phương tiện', references.vehicles.length], ['Chuyến xe', trips.length], ['Chờ hoàn tiền', counts[BOOKING.indexOf('REFUND_PENDING')].total]];
+      const tripCount = Object.values(trips).reduce((total, count) => total + count, 0);
+      const cards = [['Địa điểm', catalogue.locations], ['Nhà xe', catalogue.operators], ['Tuyến đường', catalogue.routes],
+        ['Phương tiện', catalogue.vehicles], ['Chuyến xe', tripCount], ['Chờ hoàn tiền', bookings.REFUND_PENDING]];
       $('#overview-cards').innerHTML = cards.map(([name, total]) => `<article class="admin-card"><span>${esc(name)}</span><strong>${total.toLocaleString('vi-VN')}</strong></article>`).join('');
       const metric = (state, total) => `<div class="admin-metric">${badge(state)}<strong>${total.toLocaleString('vi-VN')}</strong></div>`;
-      $('#overview-trips').innerHTML = TRIP.map((s) => metric(s, trips.filter((t) => t.status === s).length)).join('');
-      $('#overview-bookings').innerHTML = BOOKING.map((s, i) => metric(s, counts[i].total)).join('');
+      $('#overview-trips').innerHTML = TRIP.map((s) => metric(s, trips[s])).join('');
+      $('#overview-bookings').innerHTML = BOOKING.map((s) => metric(s, bookings[s])).join('');
       status('Đã cập nhật từ Backend · ' + new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) + ' (giờ Việt Nam)');
     } catch (error) { if (request === generation) status(message(error), true); }
   }

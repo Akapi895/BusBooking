@@ -2,6 +2,7 @@ package com.example.busbooking.api;
 
 import com.example.busbooking.core.internal.booking.BookingAdmission;
 import com.example.busbooking.core.internal.booking.BookingBusyException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.util.concurrent.CompletableFuture;
@@ -10,32 +11,58 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.*;
 
 class BookingAdmissionTest {
+    private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+
     @Test
     void totalCapRejectsAnotherTripOnceHotTripsHoldEveryPermit() {
-        var admission = new BookingAdmission(8, 2, 0, 0);
+        var admission = new BookingAdmission(8, 2, 0, 0, metrics);
         // Nested calls keep the outer bookings in flight, like two trips waiting on their row locks.
         String result = admission.run(1, () -> admission.run(2, () -> {
             assertThatThrownBy(() -> admission.run(3, () -> "third")).isInstanceOf(BookingBusyException.class);
             return "second";
         }));
+        assertThat(metrics.get("booking.hold.rejections").tag("reason", "global_full").counter().count()).isEqualTo(1);
         assertThat(result).isEqualTo("second");
         assertThat(admission.run(3, () -> "after")).isEqualTo("after");
     }
 
     @Test
+    void otherTripCanWaitForAShortGlobalSpikeAndTimeoutReleasesItsTripPermit() throws Exception {
+        var admission = new BookingAdmission(1, 1, 1, 5000, metrics);
+        var result = new java.util.concurrent.FutureTask<>(() -> admission.run(2, () -> "next"));
+        Thread waiter = new Thread(result);
+        admission.run(1, () -> {
+            waiter.start();
+            org.awaitility.Awaitility.await().atMost(3, TimeUnit.SECONDS)
+                    .until(() -> waiter.getState() == Thread.State.TIMED_WAITING);
+            return "first";
+        });
+        assertThat(result.get(2, TimeUnit.SECONDS)).isEqualTo("next");
+
+        var shortWait = new BookingAdmission(1, 1, 1, 10, metrics);
+        shortWait.run(1, () -> {
+            assertThatThrownBy(() -> shortWait.run(2, () -> "blocked")).isInstanceOf(BookingBusyException.class);
+            return "done";
+        });
+        assertThat(shortWait.run(2, () -> "free")).isEqualTo("free");
+        assertThat(metrics.get("booking.hold.rejections").tag("reason", "global_timeout").counter().count()).isEqualTo(1);
+    }
+
+    @Test
     void perTripRejectionReturnsItsTotalPermit() {
-        var admission = new BookingAdmission(1, 2, 0, 0);
+        var admission = new BookingAdmission(1, 2, 0, 0, metrics);
         admission.run(1, () -> {
             assertThatThrownBy(() -> admission.run(1, () -> "same trip")).isInstanceOf(BookingBusyException.class);
             // The rejected same-trip attempt must not leak the second total permit.
             return admission.run(2, () -> "other trip");
         });
+        assertThat(metrics.get("booking.hold.rejections").tag("reason", "trip_full").counter().count()).isEqualTo(1);
         assertThat(admission.run(1, () -> "free")).isEqualTo("free");
     }
 
     @Test
     void waitingForAHotTripDoesNotConsumeTheOtherTripsPermit() throws Exception {
-        var admission = new BookingAdmission(1, 2, 1, 5000);
+        var admission = new BookingAdmission(1, 2, 1, 5000, metrics);
         var result = new CompletableFuture<String>();
         Thread waiter = new Thread(() -> {
             try {
@@ -52,11 +79,13 @@ class BookingAdmissionTest {
             return admission.run(2, () -> "other");
         });
         assertThat(result.get(2, TimeUnit.SECONDS)).isEqualTo("admitted");
+        assertThat(metrics.get("booking.hold.rejections").tag("reason", "queue_full").counter().count()).isEqualTo(1);
+        assertThat(metrics.get("booking.admission.wait").timer().count()).isEqualTo(1);
     }
 
     @Test
     void queueTimeoutAndInterruptionNeverStartABookingOrLeakPermits() {
-        var admission = new BookingAdmission(1, 2, 1, 10);
+        var admission = new BookingAdmission(1, 2, 1, 10, metrics);
         admission.run(1, () -> {
             assertThatThrownBy(() -> admission.run(1, () -> "timeout")).isInstanceOf(BookingBusyException.class);
             Thread.currentThread().interrupt();
@@ -67,12 +96,37 @@ class BookingAdmissionTest {
             }
             return "first";
         });
+        assertThat(metrics.get("booking.hold.rejections").tag("reason", "queue_timeout").counter().count()).isEqualTo(1);
+        assertThat(metrics.get("booking.hold.rejections").tag("reason", "interrupted").counter().count()).isEqualTo(1);
         assertThat(admission.run(1, () -> "after")).isEqualTo("after");
     }
 
     @Test
+    void databaseFailuresAreCountedSeparatelyAndPropagated() {
+        var admission = new BookingAdmission(1, 1, 0, 0, metrics);
+        var failures = java.util.Map.of(
+                "db_lock", new org.springframework.dao.CannotAcquireLockException("lock"),
+                "db_timeout", new org.springframework.dao.QueryTimeoutException("timeout"),
+                "db_connection", new org.springframework.transaction.CannotCreateTransactionException("connection"));
+        failures.forEach((reason, error) -> {
+            assertThatThrownBy(() -> admission.run(1, () -> { throw error; })).isSameAs(error);
+            assertThat(metrics.get("booking.hold.rejections").tag("reason", reason).counter().count()).isEqualTo(1);
+        });
+        assertThat(metrics.get("booking.hold.transaction").timer().count()).isEqualTo(3);
+    }
+
+    @Test
+    void unrelatedSqlStateDoesNotBecomeARetryableRejection() {
+        var admission = new BookingAdmission(1, 1, 0, 0, metrics);
+        var failure = new org.springframework.jdbc.UncategorizedSQLException(
+                "test", null, new java.sql.SQLException("unrelated error", "XX000"));
+        assertThatThrownBy(() -> admission.run(1, () -> { throw failure; })).isSameAs(failure);
+        assertThat(metrics.find("booking.hold.rejections").counters()).isEmpty();
+    }
+
+    @Test
     void failingBookingReleasesBothLimits() {
-        var admission = new BookingAdmission(1, 1, 0, 0);
+        var admission = new BookingAdmission(1, 1, 0, 0, metrics);
         assertThatThrownBy(() -> admission.run(1, () -> { throw new IllegalStateException("db error"); }))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(admission.run(1, () -> "retry")).isEqualTo("retry");

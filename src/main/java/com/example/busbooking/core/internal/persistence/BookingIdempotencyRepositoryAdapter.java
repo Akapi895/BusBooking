@@ -32,12 +32,6 @@ public class BookingIdempotencyRepositoryAdapter implements BookingIdempotencyRe
     }
 
     @Override
-    public void complete(long userId, String key, long bookingId) {
-        jdbc.update("UPDATE booking_idempotency SET booking_id = ? WHERE user_id = ? AND request_key = ?",
-                bookingId, userId, key);
-    }
-
-    @Override
     public void deleteExpired(Instant now) {
         jdbc.update("""
                 DELETE FROM booking_idempotency WHERE (user_id, request_key) IN (
