@@ -20,7 +20,7 @@ Tài liệu gốc tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../doc
 | [`ASR.md`](ASR.md) | Ràng buộc kiến trúc và các yêu cầu có ý nghĩa kiến trúc (ASR) cùng ngưỡng mục tiêu |
 | [`adr/`](adr/) | Các quyết định kiến trúc (bối cảnh, quyết định, hệ quả) |
 | [`what-changed.md`](what-changed.md) | Thay đổi so với upstream `fd6b5f3` và ghi chú nâng cấp `V16` → `V34` |
-| [`verification-report.md`](verification-report.md) | Kiểm chứng chức năng và bảo mật, benchmark trước/sau, query plan, soak, số đo sau tái cấu trúc module |
+| [`verification-report.md`](verification-report.md) | Kiểm chứng chức năng và bảo mật, baseline hiệu năng và query plan |
 | [`standards-compliance.md`](standards-compliance.md) | Đối chiếu tiêu chuẩn (ISO/IEC 25010, OWASP API Top 10 và ASVS, NIST SP 800-63B, RFC, ISTQB) |
 | [`diagrams/`](diagrams/) | Sơ đồ use case, kiến trúc, ERD, sequence API và triển khai |
 
@@ -47,15 +47,14 @@ Tài liệu gốc tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../doc
 | Audit | API tra cứu cho người kiểm toán; job dọn bản ghi quá 90 ngày; metric độ trễ từ staging sang DB audit; audit cho thao tác tạo mới danh mục | |
 | Dữ liệu | Migration xóa `verification_outbox` và cột `bookings.notice_due_at`, `notice_attempts` | Chỉ làm khi không còn cần rollback về bản trước `V33` |
 | Dữ liệu | Backup, PITR, archive, chính sách lưu trữ booking và đối soát định kỳ | Thời hạn lưu booking chưa được chốt |
-| Hiệu năng | Giới hạn số phép BCrypt chạy đồng thời | Đọc trong lúc bão đăng nhập vẫn chậm hơn bản trước tái cấu trúc |
-| Hiệu năng | Giới hạn đặt vé toàn cụm cho chuyến nóng | `BookingAdmission` hiện tính theo từng instance; thêm instance làm p95 chuyến nóng tăng |
-| Hiệu năng | Chạy lại acceptance suite và soak trên bản module | Số đo sau tái cấu trúc mới có tìm chuyến và bão đăng nhập |
+| Hiệu năng | Giới hạn số phép BCrypt chạy đồng thời | BCrypt dùng chung CPU với các tác vụ đọc |
+| Hiệu năng | Giới hạn đặt vé toàn cụm cho chuyến nóng | `BookingAdmission` hiện tính theo từng instance |
+| Hiệu năng | Chạy lại acceptance suite và soak trên bản module | Cần đối chiếu với SLO hiện tại |
 | Vận hành | Bầu leader cho các job lặp | Hiện mọi instance đều chạy job, an toàn nhờ khóa dòng, `SKIP LOCKED` và lease |
 | Kiến trúc | Cân nhắc event publication registry của Spring Modulith so với hàng đợi hiện có | Không chạy song song hai cơ chế cho cùng một việc |
 
 ## Tham khảo
 
 - [`load-tests/ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md): profile tải và ngưỡng SLO
-- [`load-tests/results/phase2-before-after.json`](../../load-tests/results/phase2-before-after.json): dữ liệu benchmark trước/sau (`919bcef` → `e43c7c5`)
-- [`load-tests/results/soak/`](../../load-tests/results/soak/): kết quả soak 30 phút (1 và 3 backend)
+- [Baseline `919bcef`](../../load-tests/results/phase2-before-after.json)
 - [`docs-improvement/openapi.json`](../openapi.json): đặc tả OpenAPI 3 (`/v3/api-docs`)

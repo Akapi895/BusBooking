@@ -108,7 +108,7 @@ Chỉnh các tham số của **harness** trong `config/acceptance.yaml`, hoặc 
 - Các mức tải = `open_rate_fractions` (0,5; 0,8; 1,0; 1,2) × throughput đặt vé thành công đã xác nhận lặp ở mô hình đóng. Không có mức xác nhận thì ghi UNKNOWN, không tự chọn.
 - Một lượt gửi bắt đầu trễ hơn lịch quá `generator_max_lag_ms` được đếm là **late arrival**: phản hồi trước đó đã vượt quá pacing nên tốc độ mục tiêu không được phục vụ. Late arrival vượt `max_unexpected_error_ratio` là `SLO_BREACH`. Vì vậy độ trễ của một mức PASS không bị coordinated omission.
 - Kết quả: `open-model.json` và bảng "Open model" trong REPORT (mục tiêu, tốc độ gửi thực, thành công, p95/p99, late arrivals).
-- Không dùng `constant_pacing` của Locust: nó tính nhịp từ lúc tạo user, mà Locust tạo user theo lô, khiến nhiều user bắn cùng lúc. Lần chạy thử trên Windows với `constant_pacing` cho 15–36% `503` sai ở 10–40 req/s; với lịch riêng thì 0 lỗi, p95 14–16 ms ở 20/40/80 req/s.
+- Không dùng `constant_pacing` của Locust: nó tính nhịp từ lúc tạo user, mà Locust tạo user theo lô, khiến nhiều user bắn cùng lúc.
 
 **Độ ổn định giữa các lượt:** mỗi mức xác nhận ghi trung vị, min, max và độ lệch chuẩn tương đối (RSD) của throughput thành công và p95 qua các lần lặp (`searches.json` → `variability`). RSD throughput ở mức low vượt `max_rsd_pct` (10%) thì đánh dấu `stable: false` trong báo cáo: không gộp các lần lặp dao động mạnh thành một con số.
 

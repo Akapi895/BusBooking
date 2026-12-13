@@ -24,13 +24,6 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 
 ## Hệ quả
 
-- Trường hợp thường gặp, một lượt tìm chỉ còn một truy vấn `trips`. Đo trong container giới hạn 2 CPU cho backend và 2 CPU cho PostgreSQL, với 50.000 chuyến:
-
-  | Phép đo | Trước | Sau |
-  |---|---|---|
-  | Tải bão hòa | 585 rps, p95 110 ms | 1.236 rps, p95 55 ms |
-  | Cùng tải cố định khoảng 245 rps: CPU PostgreSQL | 0,42 core | 0,23 core |
-  | Cùng tải cố định khoảng 245 rps: CPU backend | 0,57 core | 0,34 core |
-
+- Trường hợp thường gặp, một lượt tìm chỉ còn một truy vấn `trips`.
 - Khi chạy nhiều instance, instance khác có thể hiển thị tên tuyến/xe cũ, hoặc chưa thấy tuyến mới khi lọc theo điểm đi/đến, trong tối đa một TTL. Mức này nằm trong giới hạn độ mới hiển thị 30 s.
 - Profile `test` đặt TTL bằng 0, để các test chèn dữ liệu bằng SQL rồi tìm ngay vẫn đúng. Hành vi của bản sao có unit test riêng.

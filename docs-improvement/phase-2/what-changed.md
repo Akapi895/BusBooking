@@ -36,7 +36,7 @@ Tài liệu upstream tại `fd6b5f3` giữ nguyên ở [`docs-upstream/`](../../
 - `POST /api/auth/register` trả `202 Accepted` với message đồng nhất thay vì `201`/`409` để chống user enumeration (gửi email cảnh báo nếu email đã đăng ký).
 - Access token TTL giảm từ 24 giờ xuống 15 phút (`900s`), đi kèm refresh token 7 ngày (`V28`).
 - Danh sách chuyến công khai và lịch sử booking phân trang mặc định 20 bản ghi, tối đa 100 (`PageQuery`).
-- Tối ưu giữ ghế bằng 1 câu `UPDATE ... RETURNING` (`TripRepositoryAdapter.reserveSeats`) và nạp principal xác thực bằng projection gọn (`findActiveVerifiedPrincipal`). Xem benchmark ở [verification-report.md](verification-report.md).
+- Tối ưu giữ ghế bằng 1 câu `UPDATE ... RETURNING` (`TripRepositoryAdapter.reserveSeats`) và nạp principal xác thực bằng projection gọn (`findActiveVerifiedPrincipal`).
 - Chuẩn hóa toàn bộ local timestamp sang múi giờ `Asia/Ho_Chi_Minh` (`V27`, `TravelTime`).
 - Băm mật khẩu bằng SHA-256 pre-hash + BCrypt (`$sha256-bcrypt$`), hỗ trợ tối đa 128 Unicode code point và tương thích ngược hash BCrypt cũ.
 - Tách seed data thành catalogue dùng chung (`db/catalogue/R__demo_catalogue.sql`) và tài khoản/vé demo chỉ chạy ở profile `dev` (`db/seed/R__dev_seed_data.sql`).
@@ -68,7 +68,7 @@ Chi tiết đối chiếu tiêu chuẩn xem ở [standards-compliance.md](standa
 - Khắc phục lệch 7 giờ giữa Hibernate UTC và SQL giờ Việt Nam làm lỗi đặt chuyến khởi hành trong 7 giờ tới (`V27`).
 - Chặn đặt/hủy vé cho chuyến đã khởi hành và đảm bảo hủy lặp lại cùng booking chỉ hoàn ghế 1 lần (`BookingService`).
 - Mở rộng `bookings.total_amount` lên `NUMERIC(22,2)` tránh overflow (`V21`).
-- Đăng nhập không còn giữ connection DB trong lúc BCrypt chạy, nên bão đăng nhập không còn làm cạn pool và gây lỗi cho request đọc ([verification-report.md §6.3](verification-report.md#63-đọc-trong-lúc-bão-đăng-nhập)).
+- Đăng nhập trả connection DB trước khi so khớp mật khẩu bằng BCrypt ([ADR-009](adr/ADR-009-two-phase-login.md)).
 - Đổi mật khẩu song song với cùng mật khẩu cũ chỉ thành công một lần; một mã TOTP chỉ dùng được cho một lần đăng nhập kể cả khi gửi đồng thời.
 
 ## Upgrade Notes (`V16` → `V34`)
