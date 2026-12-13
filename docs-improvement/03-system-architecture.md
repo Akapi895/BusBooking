@@ -7,7 +7,8 @@ BusBooking là backend đặt vé xe khách viết bằng **Java 21, Spring Boot
 - **Một ứng dụng backend duy nhất**, tổ chức theo kiến trúc **modular monolith**: tám module do Spring Modulith kiểm tra ranh giới ([ADR-001](phase-2/adr/ADR-001-modular-monolith.md)). Có thể chạy nhiều instance giống nhau sau Nginx.
 - **PostgreSQL** lưu nghiệp vụ trong `public` và nhật ký chỉ ghi thêm trong `audit`.
 - **Redis tùy chọn**, chỉ dùng cho giới hạn tần suất xác thực khi chạy nhiều instance.
-- **Giao diện web tĩnh** (`frontend/`: HTML/JS/CSS, không có bước build) do Nginx phục vụ. UI gọi API theo `window.BUSBOOKING_API` trong `frontend/config.js`: rỗng nghĩa là cùng origin qua `/api` của Nginx; khi deploy cloud là URL backend, gọi thẳng qua CORS. Postman hoặc client khác vẫn gọi API trực tiếp được.
+- **Giao diện web tĩnh** (`frontend/`: HTML/JS/CSS, không có bước build) do Nginx phục vụ khi chạy Docker Compose. UI gọi API theo `window.BUSBOOKING_API` trong `frontend/config.js`: rỗng nghĩa là cùng origin qua `/api` của Nginx; khi deploy cloud, Render cũng sử dụng cùng origin và rewrite `/api/*` tới backend. Postman hoặc client khác vẫn gọi API trực tiếp được.
+
 
 Bộ sơ đồ nguồn (Mermaid/PlantUML) nằm ở [`phase-2/diagrams/`](phase-2/diagrams/).
 
@@ -42,7 +43,7 @@ Mỗi package con trực tiếp của `com.example.busbooking` là một module.
 | `discovery` | Tìm chuyến công khai và xem chi tiết chuyến, ghép dữ liệu Core và Catalogue | `discovery::api` (`TripViews`, `TripView`) |
 | `identity` | Tài khoản, đăng nhập, JWT và refresh token, TOTP cho ADMIN, OTP xác minh email và đặt lại mật khẩu, giới hạn tần suất, cấu hình Spring Security | `identity::api` (`IdentityQueries`) |
 | `notification` | Hàng đợi email bền vững `notification_jobs`, worker gửi, mẫu email SMTP | `notification::api` (`NotificationCommands`, `NotificationRequest`, `NotificationKind`) |
-| `audit` | Ghi trực tiếp sự kiện cùng giao dịch nghiệp vụ hoặc ghi riêng qua `recordOutcome` |
+| `audit` | Ghi trực tiếp sự kiện cùng giao dịch nghiệp vụ hoặc ghi riêng qua `recordOutcome`; tra cứu nhật ký và dọn sự kiện quá 90 ngày | `audit::api` (`AuditRecorder`, `AuditEvent`, `AuditOutcome`) |
 | `workflows` | Use case cần nhiều module: tạo, sửa, hủy, liệt kê chuyến cho quản trị; cung cấp dữ kiện sử dụng cho Catalogue | không công bố gì; không module nào được phụ thuộc vào nó |
 | `platform` | Kernel kỹ thuật trung lập: `ApiException`/`ApiError` và xử lý lỗi HTTP, `Actor`, `PageQuery`, `TravelTime`, `PayloadCipher`, filter request ID, OpenAPI, `Clock`, bật scheduling | `platform::api` |
 
@@ -234,14 +235,14 @@ Quy tắc chung:
 - **Quy tắc truy cập:** `SecurityConfig` khai báo quy tắc theo method và path. Quyền sở hữu booking được kiểm tra trong `BookingService`.
 - **Access token:** JWT HS256, 15 phút, mang claim `ver`. `CurrentUserLoader` từ chối token khi `ver` khác `users.token_version`. Đăng xuất, đổi mật khẩu và đặt lại mật khẩu tăng `token_version`, nên mọi token cũ bị thu hồi ngay.
 - **Refresh token:** chuỗi ngẫu nhiên 7 ngày, lưu dạng SHA-256 trong `refresh_tokens`, gửi qua cookie HttpOnly. Mỗi lần làm mới, token được xoay vòng. Dùng lại một token đã xoay thì mọi phiên của tài khoản bị thu hồi.
-- **TOTP (RFC 6238) cho ADMIN:** API quản trị yêu cầu 2FA đã xác nhận. Thiết lập và thay thiết bị thu hồi phiên cũ. Khôi phục qua script vận hành có audit. Secret mã hóa AES-GCM, mỗi bước 30 giây chỉ dùng được một lần.
+- **TOTP (RFC 6238) cho ADMIN:** API quản trị yêu cầu 2FA đã xác nhận. Bước thiết lập (`/2fa/setup`) chỉ lưu secret chờ xác nhận; bước xác nhận (`/2fa/enable`) mới thu hồi phiên cũ khi kích hoạt hoặc thay thiết bị. Khôi phục qua script vận hành có audit. Secret mã hóa AES-GCM, mỗi bước 30 giây chỉ dùng được một lần.
 - **Mật khẩu và OTP:** `BCryptPasswordHasher` băm mật khẩu; `HmacVerificationCodeProvider` lưu OTP dưới dạng HMAC digest.
 - **Giới hạn tần suất:**
-  - `AuthRateLimitFilter` giới hạn theo IP cho register, login, verify-email, resend-verification, forgot-password và reset-password.
+  - `AuthRateLimitFilter` đếm riêng theo từng cặp IP và endpoint cho `register`, `login`, `refresh`, `verify-email`, `resend-verification`, `forgot-password` và `reset-password`. Ba endpoint `verify-email`, `reset-password` và `refresh` cùng dùng cấu hình `verifyLimit`, mặc định mỗi endpoint cho phép 20 yêu cầu trong 60 giây từ một IP.
   - `AuthController` và `UserController` giới hạn thêm theo tài khoản cho đăng nhập và đổi mật khẩu.
   - Bộ đếm nằm trong bộ nhớ (`local`, mặc định) hoặc Redis (`AUTH_RATE_LIMIT_BACKEND=redis`, dùng chung giữa các instance). Redis lỗi thì trả `503`.
   - Compose chỉ tin `X-Forwarded-For` từ IP của Nginx.
-- **Nhật ký kiểm toán:** module `audit` ghi đăng nhập, đăng xuất, làm mới phiên, đổi và đặt lại mật khẩu, thay đổi 2FA, thao tác quản trị chuyến, hủy booking của ADMIN, hoàn tiền và sửa danh mục ([ADR-006](phase-2/adr/ADR-006-audit-schema.md)). Logger `security.audit` chỉ còn là log vận hành phụ.
+- **Nhật ký kiểm toán:** module `audit` ghi đăng nhập, đăng xuất, làm mới phiên, đổi và đặt lại mật khẩu, thay đổi 2FA, thao tác quản trị chuyến, hủy booking của ADMIN, hoàn tiền và sửa tuyến, xe, nhà xe ([ADR-006](phase-2/adr/ADR-006-audit-schema.md)). Logger `security.audit` chỉ còn là log vận hành phụ.
 
 ### Xử lý lỗi
 
@@ -266,7 +267,7 @@ flowchart TD
 - **Truy cập:** PostgreSQL qua Spring Data JPA và `JdbcTemplate`.
 - **Migration:**
   - Flyway quản lý cả hai schema qua `db/migration` V1–V5.
-  - `db/catalogue/R__demo_catalogue.sql` nạp dữ liệu danh mục và chuyến demo.
+  - `db/catalogue/R__demo_catalogue.sql` nạp dữ liệu danh mục và chuyến demo, chỉ ở profile `dev`.
   - `db/seed/R__dev_seed_data.sql` nạp tài khoản demo, chỉ ở profile `dev`.
 - **Giờ Việt Nam:**
   - Các cột `TIMESTAMP` không múi giờ (giờ đi/đến, `booked_at`, `hold_expires_at`…) lưu giờ Việt Nam.
@@ -302,7 +303,7 @@ flowchart LR
   - `deploy/compose.tls.yaml` bật HTTPS tại Nginx.
 - **Actuator:** cổng quản trị riêng `8081`, mặc định chỉ nghe loopback. Mở `health`, `metrics`, `prometheus`.
 - **Dockerfile:** build Maven nhiều stage, chạy bằng user không phải root, `TZ=Asia/Ho_Chi_Minh`, heap bằng 75% giới hạn bộ nhớ container.
-- **Triển khai cloud (`render.yaml`):** backend Docker và frontend tĩnh. Bước build ghi URL backend vào `frontend/config.js`. PostgreSQL chạy ở dịch vụ bên ngoài.
+- **Triển khai cloud (`render.yaml`):** backend Docker và frontend tĩnh, không có bước build frontend. `frontend/config.js` để trống URL API; Render rewrite `/api/*` tới backend để trình duyệt gọi API cùng origin. PostgreSQL chạy ở dịch vụ bên ngoài.
 - **Job nền** (hết hạn giữ chỗ, vòng đời chuyến, dọn key, gửi email) chạy trên mọi instance, không bầu leader. Tính an toàn dựa vào khóa dòng, `SKIP LOCKED` và lease.
 
 ## 3.9. Kiểm tra kiến trúc tự động

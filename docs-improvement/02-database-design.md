@@ -38,7 +38,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 >
 > - **Flyway** dùng `src/main/resources/db/migration/` (V1–V5) và `public.flyway_schema_history`.
 > - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
->   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; bật ở profile `dev` và cấu hình deploy cloud qua `spring.flyway.locations`;
+>   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; chỉ bật ở profile `dev`;
 >   - `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục.
 
 ## 2.2. Sơ đồ quan hệ (ERD)

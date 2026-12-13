@@ -12,7 +12,7 @@ Hệ thống cần dễ thay đổi theo từng nghiệp vụ, nhưng quy mô nh
 
 ## Quyết định
 
-- **Một deployable Spring Boot**, một PostgreSQL chính, chạy được nhiều instance giống nhau. Không tách thành service, không dùng Maven nhiều module, không chia schema theo module.
+- **Một deployable Spring Boot**, một PostgreSQL chính, chạy được nhiều instance giống nhau. Không tách thành service, không dùng Maven nhiều module. Các module nghiệp vụ dùng chung schema `public`, riêng module `audit` sử dụng schema `audit`.
 - **Tám module**, mỗi module là một package con trực tiếp của `com.example.busbooking`:
 
   | Loại | Module |

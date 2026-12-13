@@ -52,14 +52,14 @@ flowchart LR
 
 ```text
 src/main/java/com/example/busbooking/
-├── api/           # Controllers, DTOs, mappers, validation
-├── business/      # Services, commands, ports, results
-├── domain/        # Models, enums, business exceptions
-├── data/          # JPA entities, repositories, adapters, mappers
-├── security/      # JWT, BCrypt, HMAC OTP, rate limiting
-├── notification/  # SMTP email adapter
-├── config/        # Cấu hình ứng dụng
-└── exception/     # Chuẩn hóa lỗi HTTP
+├── core/          # Trips, seat capacity, bookings
+├── catalogue/     # Locations, routes, operators, vehicles
+├── discovery/     # Trip search and details
+├── identity/      # Accounts, authentication, OTP, TOTP, security
+├── notification/  # Email notification jobs
+├── audit/         # Audit logging, search and retention
+├── workflows/     # Cross-module use cases
+└── platform/      # Shared technical infrastructure
 ```
 
 | Thành phần | Công nghệ và cách sử dụng |
@@ -92,7 +92,7 @@ Khi kết nối database thành công, **Flyway kiểm tra/áp dụng các migra
 docker compose up -d --build
 ```
 
-Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailpit `127.0.0.1:8026`. Profile `dev` có sẵn tài khoản demo `demo@busbooking.local` (USER) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`. Giao diện quản trị ở `http://localhost:5173/admin.html`. Xem cổng và hạn chế SMTP của profile `dev` tại [Running Guide](docs-improvement/06-running-guide.md).
+Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailpit `127.0.0.1:8026`. Profile `dev` có sẵn tài khoản demo `demo@busbooking.local` (USER) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`. Giao diện quản trị ở `http://localhost:5173/admin.html`. ADMIN phải thiết lập 2FA và đăng nhập lại với mã xác thực mới có thể sử dụng các API quản trị. Xem cổng và hạn chế SMTP của profile `dev` tại [Running Guide](docs-improvement/06-running-guide.md).
 
 ## 5. API và kiểm thử
 

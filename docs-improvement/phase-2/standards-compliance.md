@@ -10,13 +10,13 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 
 | Characteristic | Status | Evidence |
 |---|---|---|
-| Functional Suitability | ✅ Compliant | 393 default JUnit tests (`src/test/java/com/example/busbooking/`), 2 `*SmokeIT` live smoke tests, 33 frontend tests (`frontend/app.test.cjs`). |
+| Functional Suitability | ✅ Compliant | JUnit tests (`src/test/java/com/example/busbooking/`), `*SmokeIT` live smoke tests, frontend unit tests (`frontend/app.test.cjs`) and browser tests. See [`verification-report.md`](verification-report.md) for recorded verification results. |
 | Performance Efficiency | 🟡 Partial | SLOs in [`acceptance.yaml`](../../load-tests/config/acceptance.yaml) and [`ACCEPTANCE.md`](../../load-tests/ACCEPTANCE.md). The [historical baseline](../../load-tests/results/phase2-before-after.json) covers `919bcef`. The modular build still needs full acceptance and soak runs. |
 | Compatibility | ✅ Compliant | REST/JSON API with synced OpenAPI 3 spec ([`openapi.json`](../openapi.json)); containerized stacks in `compose.yaml` & `deploy/`. |
 | Interaction Capability | ✅ Compliant | Static UI (`frontend/`) covering search, seat holds (HTTP `Date` countdown sync), booking history/cancel, auth + TOTP 2FA, profile update, password change; WCAG 2.1 AA semantics (skip-link, landmarks, `aria-current`, modal ARIA + `role="alert"`, `aria-busy`, `aria-pressed`, `prefers-reduced-motion`, AA contrast); frontend tests in `frontend/app.test.cjs` and browser suites. |
 | Reliability | ✅ Compliant | `Idempotency-Key` (`V3`), PostgreSQL GiST schedule exclusion (`V3`), durable email queue `notification_jobs` written in the business transaction and claimed with `FOR UPDATE SKIP LOCKED` + lease (`V4`), cancellation refund workflow (`V3`), seat holds `HELD -> CONFIRMED/EXPIRED` (`V3`); zero seat/revenue drift in oracle check. |
 | Security | ✅ Compliant | `202` anti-enumeration registration, 15-min JWTs + 7-day refresh token rotation/reuse revocation (`V1`), per-user seat cap, 128-char Unicode password hashing, transactional audit trail in `audit.audit_log` (`V5`), mandatory TOTP for privileged `ADMIN` operations (`V1`), TLS/header hardening. |
-| Maintainability | ✅ Compliant | Modular monolith of 8 Spring Modulith modules with published `api` packages and private `internal` packages; boundaries checked in CI (`ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`); Ports & Adapters inside each module; 5 versioned Flyway migrations; decisions recorded in [`adr/`](adr/); diagrams in [`diagrams/`](diagrams/). |
+| Maintainability | ✅ Compliant | Modular monolith of 8 Spring Modulith modules with published `api` packages and private `internal` packages; boundaries checked in CI (`ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`); Ports & Adapters inside each module; 5 versioned Flyway migrations (V1–V5); decisions recorded in [`adr/`](adr/); diagrams in [`diagrams/`](diagrams/). |
 | Flexibility | ✅ Compliant | Env-driven config (`.env.example`, `.env.docker.example`), pluggable `local`/`redis` rate-limit backend, Compose overlays (`deploy/compose.scale.yaml`, `deploy/compose.tls.yaml`), `render.yaml`, loopback Actuator port. |
 | Safety | ➖ N/A | Web ticket reservation software; no physical or safety-critical actuation. |
 
@@ -31,8 +31,8 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 | API5: Broken Function Level Authorization | ✅ Compliant | Explicit method/path RBAC in `SecurityConfig` (`USER`, `ADMIN`), `/api/auth/2fa/**` for `ADMIN` enrollment and `/api/admin/**` for `ADMIN` after 2FA, fallback `anyRequest().denyAll()`; the route surface is frozen by `ApiSurfaceTest`. |
 | API6: Unrestricted Access to Sensitive Business Flows | ✅ Compliant | Throttling on register, login, OTP verify/resend, password reset, refresh; `BookingService` caps active (`HELD` + `CONFIRMED`) seats per user per trip (`booking.max-seats-per-user-per-trip=10`) inside the locked trip transaction. |
 | API7: Server Side Request Forgery (SSRF) | ➖ N/A | No endpoint accepts URLs or initiates outbound HTTP requests from user input. |
-| API8: Security Misconfiguration | ✅ Compliant | Explicit origin-only CORS (wildcards rejected at startup); Swagger disabled by default; loopback Actuator (`show-details=never`); `CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` in `SecurityConfig`, `nginx-app.conf`, `render.yaml`; TLS 1.2/1.3 AEAD, `ssl_session_tickets off`, HSTS `includeSubDomains`, ACME (`deploy/compose.tls.yaml`); loopback bind for DB, backend, Mailpit, and optional monitoring ports. |
-| API9: Improper Inventory Management | ✅ Compliant | Synced OpenAPI 3 spec in [`openapi.json`](../openapi.json) covering public endpoints accessible to `GUEST`, `USER` and `ADMIN`, plus authenticated operations, refresh and 2FA; `/error` excluded. |
+| API8: Security Misconfiguration | ✅ Compliant | Explicit origin-only CORS (wildcards rejected at startup); Swagger disabled by default; loopback Actuator (`show-details=never`); `CSP` in `nginx-app.conf` and `render.yaml`; other security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) configured across `SecurityConfig`, `nginx-app.conf` and `render.yaml`; TLS 1.2/1.3 AEAD, `ssl_session_tickets off`, HSTS `includeSubDomains`, ACME (`deploy/compose.tls.yaml`); loopback bind for DB, backend, Mailpit, and optional monitoring ports. |
+| API9: Improper Inventory Management | ✅ Compliant | The [OpenAPI inventory](../openapi.json) covers all 43 operations checked by `ApiSurfaceTest`. See the [running guide](../06-running-guide.md) for response and validation gaps. |
 | API10: Unsafe Consumption of APIs | ➖ N/A | Communicates only with configured PostgreSQL, Redis, and SMTP services; no third-party REST APIs consumed. |
 
 ## 3. OWASP ASVS v4.0.3 (Levels 1–2) (14/14)
@@ -54,15 +54,15 @@ References: [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-sta
 | V13: API & Web Service | ✅ Compliant | `415 Unsupported Media Type` on non-JSON bodies, explicit CORS, `client_max_body_size 1m`, `AuthRateLimitFilter`, synced [`openapi.json`](../openapi.json). |
 | V14: Configuration | ✅ Compliant | Swagger off by default, Actuator on `127.0.0.1:8081`, startup fail-fast validation on missing/weak `JWT_SECRET`, `EMAIL_OTP_SECRET`, `OTP_OUTBOX_SECRET`, missing separate migration credentials outside `dev`/`test`, or wildcard CORS. |
 
-## 4. NIST SP 800-63B (8/9)
+## 4. NIST SP 800-63B (7/9)
 
 | Requirement | Status | Evidence |
 |---|---|---|
-| Minimum length (≥ 8 chars, no composition rules) | ✅ Compliant | `AuthInputPolicy.registrationPassword` enforces ≥ 8 Unicode code points with no forced character classes. |
+| Minimum length (≥ 8 chars, no composition rules) | 🟡 Partial | `AuthInputPolicy.registrationPassword` enforces 8–128 Unicode code points, including at least one uppercase A–Z letter and one special character. The mandatory character composition rules differ from the referenced NIST recommendation. |
 | Long password support (≥ 64 chars, no truncation) | ✅ Compliant | Up to 128 Unicode code points (`AuthInputPolicy.MAX_PASSWORD_CODE_POINTS`) via `$sha256-bcrypt$` pre-hash (`BCryptPasswordHasher`, `BCryptPasswordHasherTest`). |
 | Common password blocklist | ✅ Compliant | Case-insensitive blocklist (`AuthInputPolicy.COMMON_PASSWORDS`) enforced on register, change, and reset (`AuthInputPolicyTest`). |
 | Salted slow KDF | ✅ Compliant | Salted BCrypt (cost 10) with SHA-256 pre-hash (`BCryptPasswordHasher`). |
-| Authentication throttling | ✅ Compliant | Per-IP and per-account limits (`AUTH_RATE_LOGIN_ACCOUNT_LIMIT`) across login, password change, OTP verify, and refresh (`AuthRateLimitFilter`, `AuthController`). |
+| Authentication throttling | ✅ Compliant | Separate counters per IP and endpoint for login, OTP verification, refresh and other authentication requests (`AuthRateLimitFilter`). Login and password changes also have per-account limits (`AuthController`, `UserController`). |
 | No arbitrary password expiration | ✅ Compliant | No forced periodic password rotation. |
 | Out-of-band OTP controls | ✅ Compliant | 6-digit `SecureRandom` codes, 10-min TTL, max 5 attempts, HMAC-SHA256 digests with constant-time compare (`EmailVerificationRepositoryAdapter`, `PasswordResetRepositoryAdapter`). |
 | MFA (AAL2) for privileged accounts | 🟡 Partial | `ADMIN` must enroll in TOTP and sign in again to access privileged APIs. `GUEST` and `USER` cannot use these privileges. TOTP uses six digits, 30-second steps, a ±1 step window, AES-256-GCM storage and a `totp_last_step` replay guard. [Recovery requires an operator](../06-running-guide.md#69-quản-trị-tài-khoản-admin). |

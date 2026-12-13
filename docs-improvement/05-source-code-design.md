@@ -41,7 +41,7 @@ src/
 │   │   │   └── internal/                   # hàng đợi, worker, sender SMTP
 │   │   ├── audit/
 │   │   │   ├── api/                        # AuditRecorder, AuditEvent, AuditOutcome
-│   │   │   └── internal/                   # JdbcAuditRecorder, MigrationPreflight
+│   │   │   └── internal/                   # JdbcAuditRecorder, MigrationPreflight, AdminAuditController, AuditLogQuery, AuditRetentionJob
 │   │   ├── workflows/
 │   │   │   └── internal/{trip, catalogue, web} # TripScheduling, TripBackedUsageGuard, AdminTripController
 │   │   └── platform/
@@ -51,7 +51,7 @@ src/
 │       ├── application.properties, application-dev.properties, application-test.properties
 │       └── db/
 │           ├── migration/                  # Flyway V1–V5 (public + audit)
-│           ├── catalogue/                  # R__demo_catalogue.sql (danh mục và chuyến demo)
+│           ├── catalogue/                  # R__demo_catalogue.sql (danh mục và chuyến demo, chỉ profile dev)
 │           └── seed/                       # R__dev_seed_data.sql (tài khoản demo, chỉ profile dev)
 └── test/java/com/example/busbooking/
     ├── api/            # HTTP, bề mặt API, hợp đồng lỗi
