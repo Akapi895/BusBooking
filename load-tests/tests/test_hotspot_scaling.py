@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from run_hotspot_scaling import group_report, hold, main, rejection_counts, summarize
+from run_hotspot_scaling import backend_counters, group_report, hold, main, report_diagnostics, summarize
 
 
 class HotspotSummaryTest(unittest.TestCase):
@@ -88,4 +88,14 @@ class HotspotSummaryTest(unittest.TestCase):
             client = session.return_value.__enter__.return_value
             client.get.return_value.text = ('booking_hold_rejections_total{reason="queue_full"} 2.0\n'
                                             'booking_hold_rejections_total{reason="db_lock"} 1.0\n')
-            self.assertEqual(rejection_counts([1, 2]), {"queue_full": 4, "db_lock": 2})
+            client.get.return_value.text += ('booking_admission_wait_seconds_count 5\n'
+                                             'booking_admission_wait_seconds_sum 0.15\n'
+                                             'hikaricp_connections_acquire_seconds_count{pool="primary"} 10\n'
+                                             'hikaricp_connections_acquire_seconds_sum{pool="primary"} 0.02\n')
+            report = {"pass": True, "regular_alone": {"p95_ms": 100}, "regular_mixed": {"p95_ms": 121}}
+            report_diagnostics(report, backend_counters([1, 2]))
+            self.assertEqual(report["rejections"], {"queue_full": 4, "db_lock": 2})
+            self.assertEqual(report["timers"]["booking_admission_wait"], {"samples": 10, "mean_ms": 30})
+            self.assertEqual(report["timers"]["hikaricp_connections_acquire"]["mean_ms"], 2)
+            self.assertFalse(report["regular_p95_within_budget"])
+            self.assertTrue(report["pass"])

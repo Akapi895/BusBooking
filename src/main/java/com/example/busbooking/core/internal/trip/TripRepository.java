@@ -27,8 +27,6 @@ public interface TripRepository {
 
     Optional<SeatReservation> reserveSeats(Long tripId, int quantity, LocalDateTime now);
 
-    Optional<Trip> findReservationForUpdate(Long tripId);
-
     boolean hasOverlappingTrip(Long excludedId, Long vehicleId, LocalDateTime departure, LocalDateTime arrival);
 
     void advanceLifecycle(LocalDateTime now);

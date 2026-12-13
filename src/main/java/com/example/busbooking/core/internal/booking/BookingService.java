@@ -98,8 +98,9 @@ public class BookingService {
     }
 
     private TripRepository.SeatReservation reserveAfterRechecking(Long tripId, int quantity) {
-        // Diagnose the miss against the locked row. A cancellation or admin change may already have made it bookable.
-        Trip trip = tripRepository.findReservationForUpdate(tripId)
+        // A sold-out burst must not lock the trip just to report a miss. If seats reappear,
+        // only the conditional UPDATE below can reserve them, including a fresh departure check.
+        Trip trip = tripRepository.findById(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip not found with id: " + tripId));
         LocalDateTime now = TravelTime.now(clock);
         if (trip.getStatus() != TripStatus.SCHEDULED || !trip.getDepartureTime().isAfter(now)) {

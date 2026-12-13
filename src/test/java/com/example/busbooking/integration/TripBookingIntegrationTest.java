@@ -52,6 +52,7 @@ class TripBookingIntegrationTest {
     @Autowired JwtService jwt;
     @Autowired BookingService bookingService;
     @Autowired BookingAdmission admission;
+    @org.springframework.beans.factory.annotation.Value("${booking.max-in-flight-per-trip:2}") int admissionLimit;
     @Autowired io.micrometer.core.instrument.MeterRegistry metrics;
     @Autowired TripScheduling scheduling;
     @Autowired PlatformTransactionManager transactions;
@@ -417,12 +418,13 @@ class TripBookingIntegrationTest {
         String body = """
                 {"tripId":%d,"passengerName":"Concurrent","passengerPhone":"0901234567","quantity":1}
                 """;
-        var occupied = new CountDownLatch(4);
+        int permits = admissionLimit;
+        var occupied = new CountDownLatch(permits);
         var release = new CountDownLatch(1);
-        try (var pool = Executors.newFixedThreadPool(4)) {
+        try (var pool = Executors.newFixedThreadPool(permits)) {
             var holders = new ArrayList<Future<Boolean>>();
             try {
-                for (int i = 0; i < 4; i++) {
+                for (int i = 0; i < permits; i++) {
                     holders.add(pool.submit(() -> admission.run(tripId, () -> {
                         occupied.countDown();
                         try {

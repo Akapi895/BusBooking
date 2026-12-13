@@ -91,7 +91,7 @@ class BookingServiceTest {
         assertEquals(newBooking.getBookedAt().plusMinutes(10), newBooking.getHoldExpiresAt());
         assertNotNull(newBooking.getBookingCode());
         assertTrue(newBooking.getBookingCode().startsWith("BK-"));
-        verify(tripRepository, never()).findReservationForUpdate(TRIP_ID);
+        verify(tripRepository, never()).findById(TRIP_ID);
     }
 
     @Test
@@ -105,7 +105,7 @@ class BookingServiceTest {
 
     @Test
     void create_whenTripDoesNotExist_shouldThrowNotFound() {
-        when(tripRepository.findReservationForUpdate(TRIP_ID)).thenReturn(Optional.empty());
+        when(tripRepository.findById(TRIP_ID)).thenReturn(Optional.empty());
 
         assertThrows(ResourceNotFoundException.class,
                 () -> bookingService.create(USER_ID, TRIP_ID, "A", "0901234567", 1));
@@ -115,7 +115,7 @@ class BookingServiceTest {
     @Test
     void create_whenTripIsNotScheduled_shouldReject() {
         Trip trip = mock(Trip.class);
-        when(tripRepository.findReservationForUpdate(TRIP_ID)).thenReturn(Optional.of(trip));
+        when(tripRepository.findById(TRIP_ID)).thenReturn(Optional.of(trip));
         when(trip.getStatus()).thenReturn(TripStatus.CANCELLED);
 
         assertThrows(BusinessException.class,
@@ -127,7 +127,7 @@ class BookingServiceTest {
     @Test
     void create_whenNotEnoughSeats_shouldReject() {
         Trip trip = mock(Trip.class);
-        when(tripRepository.findReservationForUpdate(TRIP_ID)).thenReturn(Optional.of(trip));
+        when(tripRepository.findById(TRIP_ID)).thenReturn(Optional.of(trip));
         when(trip.getStatus()).thenReturn(TripStatus.SCHEDULED);
         when(trip.getDepartureTime()).thenReturn(future);
         when(trip.getAvailableSeats()).thenReturn(1);
@@ -139,9 +139,9 @@ class BookingServiceTest {
     }
 
     @Test
-    void create_whenSeatsBecomeAvailableAfterFirstAttempt_shouldReserveWithRowLocked() {
+    void create_whenSeatsBecomeAvailableAfterFirstAttempt_shouldRetryConditionalUpdate() {
         Trip trip = mock(Trip.class);
-        when(tripRepository.findReservationForUpdate(TRIP_ID)).thenReturn(Optional.of(trip));
+        when(tripRepository.findById(TRIP_ID)).thenReturn(Optional.of(trip));
         when(trip.getStatus()).thenReturn(TripStatus.SCHEDULED);
         when(trip.getDepartureTime()).thenReturn(future);
         when(trip.getAvailableSeats()).thenReturn(3);

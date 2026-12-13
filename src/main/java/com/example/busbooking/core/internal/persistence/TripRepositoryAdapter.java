@@ -110,11 +110,6 @@ public class TripRepositoryAdapter implements TripRepository {
     }
 
     @Override
-    public Optional<Trip> findReservationForUpdate(Long tripId) {
-        return springDataTripRepository.findByIdForUpdate(tripId).map(tripPersistenceMapper::toDomain);
-    }
-
-    @Override
     public boolean hasOverlappingTrip(Long excludedId, Long vehicleId, LocalDateTime departure, LocalDateTime arrival) {
         return springDataTripRepository.hasOverlappingTrip(excludedId, excludedId != null, vehicleId, departure, arrival);
     }
