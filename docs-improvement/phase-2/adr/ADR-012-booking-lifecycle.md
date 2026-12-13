@@ -1,0 +1,26 @@
+# ADR-012 — Giữ ghế, xác nhận và hoàn tiền
+
+## Bối cảnh
+
+Booking của bản gốc chỉ có `CONFIRMED` và `CANCELLED`. Khi nhiều `USER` đặt cùng chuyến, cần giữ đủ ghế trong lúc chờ xác nhận, tránh trừ ghế hai lần nếu mất phản hồi và theo dõi riêng các vé phải hoàn tiền khi hủy chuyến.
+
+## Quyết định
+
+[Core](../../../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java) ghi booking và thay đổi tồn ghế trong cùng giao dịch. [V3](../../../src/main/resources/db/migration/V3__core.sql) kiểm tra sức chứa, tổng tiền bằng đơn giá nhân số lượng, hạn giữ ghế và thời điểm hoàn tiền.
+
+| Thao tác | Trạng thái và tác động |
+|---|---|
+| Tạo vé | `UPDATE … RETURNING` trừ ghế khi chuyến còn đủ điều kiện. Vé vào `HELD`, mặc định giữ 10 phút (`booking.hold-minutes`). Tổng số ghế `HELD` và `CONFIRMED` của một tài khoản trên một chuyến mặc định tối đa 10 (`booking.max-seats-per-user-per-trip`). |
+| Gửi lại yêu cầu | Nếu có `Idempotency-Key`, lưu khóa theo tài khoản trong 24 giờ. Cùng nội dung trả về trạng thái hiện tại của vé cũ. Khác nội dung trả `409`. |
+| Xác nhận | Chủ vé hoặc `ADMIN` đã xác thực 2FA xác nhận trước hạn và trước giờ khởi hành. Vé thành `CONFIRMED`, không trừ ghế lần nữa. |
+| Hết hạn hoặc hủy vé | `expireHolds` chuyển vé quá hạn sang `EXPIRED`. Hủy vé hợp lệ chuyển sang `CANCELLED`. `USER` chỉ được hủy khi còn hơn 30 phút trước giờ đi. `ADMIN` có thể hủy đến trước khi chuyến khởi hành. Mỗi vé chỉ trả ghế một lần. Khi rời `HELD`, hệ thống xóa `hold_expires_at`. |
+| Hủy chuyến (FR-23) | Vé `HELD` chuyển sang `CANCELLED`, vé `CONFIRMED` sang `REFUND_PENDING`. Workflows xếp [email hủy chuyến](ADR-005-notification-jobs.md) vào hàng đợi. |
+| Ghi nhận hoàn tiền (FR-24) | Sau khi hoàn tiền bên ngoài, `ADMIN` chuyển vé sang `REFUNDED`. Thời điểm hoàn tiền phải sau thời điểm đặt. |
+
+## Hệ quả
+
+Khi xác nhận hoặc hủy, hệ thống khóa chuyến trước khi khóa vé. [Sức chứa của chuyến](ADR-004-trip-seat-capacity.md) là giới hạn khi hoàn ghế. Các giao dịch tranh cùng một chuyến có thể phải chờ nhau. `BookingAdmission` giới hạn yêu cầu đồng thời theo chuyến và tổng trên từng instance. API trả `503` kèm `Retry-After` khi đạt ngưỡng.
+
+## Kiểm chứng
+
+Đối chiếu [hợp đồng đặt vé](../../04-api-design.md#434-booking), [truy vấn đối soát tồn ghế](../../02-database-design.md#27-migration-và-vận-hành-schema) và [kiểm thử tranh ghế, rollback và hết hạn](../verification-report.md#đặt-vé-và-quản-lý-chuyến).

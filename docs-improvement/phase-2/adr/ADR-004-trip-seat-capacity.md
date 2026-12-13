@@ -13,6 +13,6 @@ Khi hủy booking, Core phải chặn việc trả ghế vượt sức chứa. S
 ## Hệ quả
 
 - Core không còn đọc dữ liệu của Catalogue khi đặt, hủy hay đổi xe.
-- DB có thêm bất biến `available_seats <= seat_capacity`.
+- [Giữ và hoàn ghế](ADR-012-booking-lifecycle.md) phải tuân thủ ràng buộc `available_seats <= seat_capacity`.
 - Sửa sức chứa xe trong Catalogue không làm thay đổi tồn ghế của chuyến đã tạo. Catalogue vẫn cấm sửa sức chứa khi xe còn chuyến đang vận hành.
 - Mọi chỗ INSERT trực tiếp vào `trips` (dữ liệu demo, test, fixture load test) phải có `seat_capacity`.

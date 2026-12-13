@@ -428,6 +428,8 @@ Các quy tắc vượt phạm vi CHECK/FK do **tầng nghiệp vụ và transact
 
 ## 2.5. Index và tra cứu
 
+[Hướng dẫn EXPLAIN](../load-tests/sql/README.md) mô tả cách kiểm tra chỉ mục trên DB tạm dùng schema V5.
+
 Các khóa `PRIMARY KEY`/`UNIQUE` tạo hoặc dựa trên index tương ứng trong PostgreSQL. Nhóm truy vấn đáng quan tâm khi đánh giá hiệu năng gồm:
 
 | Truy vấn | Trường truy vấn liên quan |
@@ -455,7 +457,7 @@ Các index phục vụ job nền:
 
 ## 2.6. Migration theo module
 
-Flyway dựng trực tiếp 14 bảng trên hai schema. `core` chạy sau `identity` và `catalogue` vì khóa ngoại của chuyến và vé tham chiếu hai module này.
+[Flyway](phase-2/adr/ADR-010-module-schema.md) dựng trực tiếp 14 bảng trên hai schema. Mỗi migration thuộc một module sở hữu dữ liệu. `discovery`, `workflows` và `platform` không sở hữu bảng. `core` chạy sau `identity` và `catalogue` vì khóa ngoại của chuyến và vé tham chiếu hai module này.
 
 | Migration | Bảng |
 |---|---|
@@ -467,7 +469,7 @@ Flyway dựng trực tiếp 14 bảng trên hai schema. `core` chạy sau `ident
 
 ## 2.7. Migration và vận hành schema
 
-Dùng DB trống khi khởi tạo. [Hướng dẫn cài đặt](phase-2/db/02-migration-map.md) mô tả quyền của tài khoản Flyway và ứng dụng.
+Khởi tạo trên DB trống theo [hướng dẫn phân quyền và nạp dữ liệu mẫu](06-running-guide.md#khởi-tạo-và-phân-quyền-postgresql). [ADR-010](phase-2/adr/ADR-010-module-schema.md#thay-đổi-so-với-bản-gốc) so sánh hai lịch sử Flyway độc lập. Khi thay đổi entity hoặc DDL, đối chiếu [ERD](phase-2/diagrams/erd/README.md) và [kiểm tra Java với schema](phase-2/verification-report.md#đối-chiếu-java-với-schema).
 
 Kiểm tra lịch xe chồng lấn trước khi nhập dữ liệu từ hệ thống khác.
 

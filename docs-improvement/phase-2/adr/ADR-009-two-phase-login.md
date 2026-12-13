@@ -26,7 +26,7 @@ Ngược lại, nếu chỉ đưa BCrypt ra ngoài transaction thì có khoảng
 
 ## Hệ quả
 
-- Không connection nào bị giữ trong lúc BCrypt chạy.
+- Không giữ kết nối DB trong lúc BCrypt chạy. Khi xác thực JWT ở những yêu cầu tiếp theo, `findActiveVerifiedPrincipal` chỉ đọc các trường cần để [kiểm tra phiên](ADR-011-browser-sessions.md).
 - Không có khoảng hở nào cho phép cấp phiên dựa trên trạng thái cũ. Trong hai lần đổi mật khẩu song song, đúng một lần thành công.
 - Có thể giới hạn số phép BCrypt chạy đồng thời để dành CPU cho các yêu cầu khác.
 - Unit test giả lập trạng thái thay đổi giữa hai giai đoạn. Test tích hợp làm ba việc:

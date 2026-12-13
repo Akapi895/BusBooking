@@ -10,9 +10,9 @@ Gửi email đồng bộ kéo dài giao dịch. Nếu worker tự ghép dữ li�
   - `notification.api.NotificationCommands.enqueue(NotificationRequest)` dùng `MANDATORY`: yêu cầu gửi được ghi trong transaction của bên gọi, nên rollback thì không có email nào được gửi.
   - Mỗi loại có factory riêng: `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED`.
   - `supersedeKey` (ví dụ `verify-email:<userId>`) kết thúc các job cùng key còn chờ.
-- **Lưu trữ:** bảng `notification_jobs` (V4) chỉ lưu `kind` ở dạng rõ. Người nhận và dữ liệu được mã hóa AES-GCM bằng `OTP_OUTBOX_SECRET`, với dữ liệu liên kết là `kind`.
+- **Lưu trữ:** bảng `notification_jobs` (V4) lưu loại thư và thông tin điều phối ở dạng rõ. Người nhận và nội dung được mã hóa AES-256-GCM bằng `OTP_OUTBOX_SECRET`, với dữ liệu liên kết là `kind`.
 - **Gửi:**
-  - Một worker duy nhất: `SKIP LOCKED`, lease 60 s, tối đa 8 lần, backoff 5 s → 120 s.
+  - Các instance cùng lấy job bằng `SKIP LOCKED`, lease 60 s, tối đa 8 lần, backoff 5 s → 120 s.
   - Job hết hạn (ví dụ OTP đã quá hạn) thì không gửi.
   - Job đã kết thúc được xóa sau một ngày.
 - **Dữ liệu do bên gọi chuẩn bị:**

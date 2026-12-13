@@ -31,7 +31,7 @@ Hệ thống tập trung giải quyết các vấn đề chính sau:
 |---|---|
 | **GUEST** | Xem địa điểm, tìm và xem chuyến xe, đăng ký, xác minh email, đăng nhập và đặt lại mật khẩu |
 | **USER** | Tra cứu chuyến, cập nhật hồ sơ, đổi mật khẩu, giữ ghế, xác nhận, xem lịch sử và hủy vé của mình |
-| **ADMIN** | Sau khi bật 2FA và đăng nhập lại, quản lý nhà xe, phương tiện, địa điểm, tuyến đường, chuyến xe, tra cứu booking và đánh dấu đã hoàn tiền |
+| **ADMIN** | Sau khi bật 2FA và đăng nhập lại, quản lý nhà xe, phương tiện, địa điểm, tuyến đường, chuyến xe, tra cứu booking, đánh dấu đã hoàn tiền và [xem nhật ký kiểm toán](docs-improvement/06-running-guide.md#tra-cứu-nhật-ký-kiểm-toán) |
 
 
 ## 3. Kiến trúc, công nghệ và tổ chức mã nguồn
@@ -40,7 +40,7 @@ BusBooking là **modular monolith**, kết hợp **Layered Architecture** với 
 
 ```mermaid
 flowchart LR
-    Client[Client / Postman] --> Security[Spring Security]
+    Client[Trình duyệt / API client] --> Security[Spring Security]
     Security --> API[Controller / DTO]
     API --> Business[Business Services]
     Business --> Domain[Domain]
@@ -66,12 +66,12 @@ src/main/java/com/example/busbooking/
 |---|---|
 | Backend | **Java 21, Spring Boot**, build/chạy bằng Maven Wrapper |
 | Database | PostgreSQL 16, Spring Data JPA và Flyway V1–V5. Schema `public` cho nghiệp vụ, `audit` cho nhật ký. Chỉ profile `dev` mặc định nạp dữ liệu demo. |
-| Bảo mật | **Spring Security, JWT, BCrypt**, email OTP; phân quyền theo vai trò |
+| Bảo mật | **Spring Security, JWT, BCrypt**, email OTP, [refresh cookie và CSRF](docs-improvement/phase-2/adr/ADR-011-browser-sessions.md), 2FA cho `ADMIN` |
 | Tích hợp | **SMTP** gửi OTP; **Mailpit** hỗ trợ kiểm tra email khi phát triển |
 | API và kiểm thử | REST/JSON, Springdoc OpenAPI/Swagger, JUnit, Mockito, Locust |
 | Môi trường | **Docker Compose** (`compose.yaml`: PostgreSQL, backend, frontend Nginx, Mailpit; `--profile metrics` thêm Prometheus + postgres-exporter khi kiểm tải; `--profile dashboard` thêm Grafana); overlay nhiều backend + Redis và HTTPS trong `deploy/`; cấu hình deploy cloud `render.yaml`; CI GitHub Actions |
 
-> **Khởi tạo trên PostgreSQL trống.** Xem [quyền chạy Flyway và dữ liệu demo](docs-improvement/phase-2/db/02-migration-map.md) trước khi dùng DB có lịch sử khác.
+> **Khởi tạo trên PostgreSQL trống.** Xem [quyền chạy Flyway và dữ liệu demo](docs-improvement/06-running-guide.md#khởi-tạo-và-phân-quyền-postgresql) trước khi dùng DB có lịch sử khác.
 
 ## 4. Cấu hình và chạy nhanh (có thể xem chi tiết tại [Running Guide](docs-improvement/06-running-guide.md))
 
@@ -112,8 +112,8 @@ Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailp
 | [4 Thiết kế API](docs-improvement/04-api-design.md) | Các API, phân quyền và hợp đồng |
 | [5 Tổ chức mã nguồn](docs-improvement/05-source-code-design.md) | Tổ chức packages, services, ports và adapters |
 | [6 Hướng dẫn chạy](docs-improvement/06-running-guide.md) | Cấu hình, khởi chạy, kiểm tra và xử lý lỗi |
-| [Đối chiếu database](docs-improvement/phase-2/db/README.md) | So sánh bản gốc và schema theo module, ánh xạ Java, kịch bản kiểm tra chỉ mục trên PostgreSQL |
-| [Hồ sơ Phase 2](docs-improvement/phase-2/) | [Thay đổi](docs-improvement/phase-2/what-changed.md), [Kết quả & benchmark](docs-improvement/phase-2/verification-report.md), [Đối chiếu tiêu chuẩn](docs-improvement/phase-2/standards-compliance.md) |
+| [Đối chiếu database](docs-improvement/phase-2/adr/ADR-010-module-schema.md) | [Ánh xạ Java và schema](docs-improvement/phase-2/verification-report.md#đối-chiếu-java-với-schema), [truy vết yêu cầu](docs-improvement/phase-2/verification-report.md#truy-vết-yêu-cầu-đến-dữ-liệu), [kiểm tra chỉ mục](load-tests/sql/README.md) |
+| [Hồ sơ Phase 2](docs-improvement/phase-2/) | [So sánh với bản gốc](docs-improvement/phase-2/README.md#so-sánh-với-bản-gốc), [Kết quả & benchmark](docs-improvement/phase-2/verification-report.md), [Đối chiếu tiêu chuẩn](docs-improvement/phase-2/standards-compliance.md) |
 | [Biểu đồ hệ thống](docs-improvement/phase-2/diagrams/) | Use Case, System Architecture, ERD (Mermaid/PlantUML/DBML), Sequence và Deployment |
 | [Kiểm thử tải (Pha 2 & Pha 1)](load-tests/README.md) | Tổng quan bộ kiểm tải Pha 2, soak và link baseline Pha 1 |
 | [Monitoring tùy chọn](deploy/observability/README.md) | Health/log mặc định, metrics và dashboard chỉ bật khi cần |
@@ -123,14 +123,3 @@ Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailp
 Bản tài liệu gốc của upstream được giữ nguyên, chỉ đọc, trong [`docs-upstream/`](docs-upstream/).
 
 > **Lưu ý:** Không commit `.env`, mật khẩu, JWT/OTP secret hay dữ liệu cá nhân thật. Khi thay đổi database, tạo migration Flyway mới thay vì sửa migration đã áp dụng.
-
-### Gợi ý cải tiến cho Pha 2
-
-> Danh sách gợi ý ban đầu, giữ để đối chiếu. Phân trang tìm chuyến, `Idempotency-Key` cho booking, metrics kiểm tải Prometheus + postgres-exporter, dashboard Grafana tùy chọn và [nhật ký kiểm toán trong PostgreSQL](docs-improvement/phase-2/adr/ADR-006-audit-schema.md), mã liên kết request (`X-Request-Id`) trong log, rate limit dùng chung qua Redis, health check backend và CI đã được triển khai (xem [Thay đổi](docs-improvement/phase-2/what-changed.md), [Kết quả Phase 2](docs-improvement/phase-2/verification-report.md)); cache Redis cho API đọc chưa có.
-
-- **Tìm kiếm chuyến xe** đã phân trang. Dùng `EXPLAIN ANALYZE` trên dữ liệu đại diện để đánh giá các chỉ mục khi khối lượng tìm kiếm tăng.
-- **Booking đồng thời:** Pha 1 đã có transaction, khóa bi quan và cập nhật ghế có điều kiện; khi tải lớn, cần đo thời gian chờ khóa để tối ưu thời gian giữ khóa, timeout và connection pool. Cân nhắc cơ chế idempotency để tránh tạo booking lặp khi client gửi lại yêu cầu.
-- **Redis Cache cho API đọc:** Các lượt đọc lặp lại có thể làm tăng tải PostgreSQL; cân nhắc cache địa điểm và kết quả tìm chuyến với TTL, cơ chế vô hiệu hóa khi dữ liệu thay đổi. Số ghế khi đặt vé vẫn phải được kiểm tra và cập nhật tại database trong transaction.
-- **Monitoring và logging:** Bổ sung metric độ trễ API, lỗi, connection pool và thời gian chờ khóa để hỗ trợ phát hiện điểm nghẽn. Chuẩn hóa log có mã liên kết request và cảnh báo, đồng thời che thông tin nhạy cảm.
-- **Mở rộng, Docker và CI/CD:** Trên nền Dockerfile/Compose hiện có, chuẩn hóa cấu hình triển khai, bổ sung health check cho backend và pipeline kiểm thử, build image, triển khai. Trước khi chạy nhiều backend instance, cần đưa bộ đếm rate limit đang lưu trong bộ nhớ sang cơ chế dùng chung.
-- **Kiểm thử tải và bảo mật:** Mở rộng baseline Locust bằng dữ liệu lớn hơn, nhiều tài khoản, tải hỗn hợp đọc/ghi và tranh chấp trên cùng chuyến, kết hợp kiểm tra tính nhất quán ghế. Bổ sung kiểm thử bảo mật tự động và quét dependency để mở rộng độ bao phủ cho JWT, OTP, phân quyền và rate limit đã có.

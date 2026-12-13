@@ -2,17 +2,20 @@
 
 [CI trên `dev` tại `48477a5`](https://github.com/Akapi895/BusBooking/actions/runs/49057546197) đã đạt cả ba nhóm kiểm tra. **Khả năng chịu tải của bản modular monolith vẫn cần được đo lại.** Các số liệu hiệu năng API dưới đây thuộc bản `919bcef` ngày 24/11/2026.
 
-[Phạm vi](#1-phạm-vi-kiểm-chứng) · [Nghiệp vụ](#2-nghiệp-vụ-và-tính-nhất-quán) · [Kiến trúc](#3-kiến-trúc-và-kiểm-toán) · [Baseline](#4-baseline-hiệu-năng-api) · [Truy vấn SQL](#5-kế-hoạch-truy-vấn-sql) · [Kiểm tra tiếp](#6-việc-cần-kiểm-chứng-và-cách-chạy-lại)
+[Phạm vi](#1-phạm-vi-kiểm-chứng) · [Nghiệp vụ](#2-nghiệp-vụ-và-tính-nhất-quán) · [Kiến trúc](#3-kiến-trúc-và-kiểm-toán) · [Java và schema](#đối-chiếu-java-với-schema) · [Truy vết FR/BR](#truy-vết-yêu-cầu-đến-dữ-liệu) · [Baseline](#4-baseline-hiệu-năng-api) · [Truy vấn SQL](#5-kế-hoạch-truy-vấn-sql) · [Kiểm tra tiếp](#6-việc-cần-kiểm-chứng-và-cách-chạy-lại)
 
 ## 1. Phạm vi kiểm chứng
 
 | Mốc | Bằng chứng | Phạm vi kết luận |
 |---|---|---|
+| Flyway V1–V5 theo module | [Kiểm tra local](#kiểm-tra-local-ngày-13122026) và [truy vết yêu cầu](#truy-vết-yêu-cầu-đến-dữ-liệu) | Khởi tạo từ DB trống, seed, ràng buộc dữ liệu, quyền và tra cứu nhật ký |
 | `dev` tại `48477a5`, schema `V35` | [GitHub Actions](https://github.com/Akapi895/BusBooking/actions/runs/49057546197) | Kiểm tra tự động, đóng gói và cấu hình triển khai |
 | Sau khi tách 8 module, schema `V34` | [Đối chiếu hai phiên bản và chạy JAR](#3-kiến-trúc-và-kiểm-toán) | Hợp đồng API, ranh giới module và ghi nhận sự kiện audit |
 | Đợt 24–25/11/2026 và các kiểm thử tích hợp | [Kịch bản nghiệp vụ](#2-nghiệp-vụ-và-tính-nhất-quán) | Đặt vé đồng thời, hoàn ghế, gửi email và giới hạn tần suất |
 | `919bcef` | [Dữ liệu baseline](../../load-tests/results/phase2-before-after.json) | Độ trễ và thông lượng API trong môi trường đo cũ |
 | Chỉ mục `V22` | [Phép đo SQL độc lập](#5-kế-hoạch-truy-vấn-sql) | Thời gian thực thi hai truy vấn trên bộ dữ liệu riêng |
+
+Các mốc V22, V34 và V35 thuộc lịch sử Flyway trước khi gộp. [Bộ migration hiện hành](adr/ADR-010-module-schema.md) bắt đầu lại từ V1 và kết thúc ở V5.
 
 ### Kiểm tra local ngày 13/12/2026
 
@@ -20,13 +23,23 @@ Khi gộp Flyway, 450 test Maven và 2 smoke test HTTP/SMTP đã đạt. Kiểm 
 
 Sau khi thêm màn hình Nhật ký kiểm toán, 451 test Maven và 78 test frontend đã đạt. Trên PostgreSQL riêng, Chromium đặt múi giờ New York đã đăng nhập bằng ADMIN sau khi thiết lập 2FA và lọc theo giờ Việt Nam. Với hai sự kiện lúc 00:00 và 00:01, khoảng từ 00:00 đến trước 00:01 chỉ trả về sự kiện đầu. Đã kiểm tra chi tiết, phân trang, xóa bộ lọc, xử lý lỗi và bố cục màn hình hẹp bằng dữ liệu kiểm thử.
 
+Khi đối chiếu lại DDL trên hai DB PostgreSQL 16 tạm, bản gốc có 9 bảng, bản hiện tại có 14 bảng. Tên của 106 cột hiện hành khớp với các bản [DBML, Mermaid và PlantUML](diagrams/erd/README.md). Xem [bảng so sánh chi tiết](adr/ADR-010-module-schema.md#thay-đổi-so-với-bản-gốc).
+
 Bộ Flyway gồm năm migration theo module. `FlywaySchemaIntegrationTest` kiểm tra thứ tự migration, tính nhất quán của thời gian tạo tài khoản, chuyến, đặt vé và hoàn tiền. Test ghi dữ liệu sai trực tiếp vào PostgreSQL xác nhận các ràng buộc tiền vé, giữ ghế và hoàn tiền trong V3. `AdminEnrollmentIntegrationTest` kiểm tra quyền tra cứu audit và phân trang. `MigrationPreflightIntegrationTest` kiểm tra hàm V5 dọn tối đa 1.000 sự kiện mỗi lượt, giữ lại bản ghi mới và chặn xóa trực tiếp.
 
 Trên DB tạm, profile `prod` chạy 5 migration và chỉ tạo 2 vai trò. Không có tài khoản, chuyến hay vé mẫu. Test `dev` chạy lại seed cùng ngày và sau 1, 7, 30 ngày. Lịch đã có không bị nhân đôi. Chuyến mới theo đúng sức chứa xe. Tổng ghế và số tiền vé khớp.
 
 Kiểm tra sau khi khởi tạo lại Compose ngày 13/12/2026 ghi nhận 152 tài khoản, 13.539 chuyến và 2.277 vé. Không có cặp chuyến trùng tuyến và giờ, không có sai lệch tồn ghế, sức chứa hoặc tổng tiền. Khởi động lại giữ nguyên số dòng. Dữ liệu mẫu phụ thuộc ngày chạy.
 
-Trên DB tạm, các lệnh `grant`, `recover` và `revoke` trong `deploy/admin-account.sql` đều tạo sự kiện tương ứng. Các script `scale-explain-data.sql`, `explain-phase2-indexes.sql` và `explain-admin-and-fk-queries.sql` chạy thành công trên bản sao kiểm thử. Đây là xác nhận script hoạt động, chưa phải phép đo khả năng chịu tải.
+Trên DB tạm, các lệnh `grant`, `recover` và `revoke` trong `deploy/admin-account.sql` đều tạo sự kiện tương ứng. Các [script SQL dùng schema V5](../../load-tests/sql/README.md) chạy thành công trên bản sao kiểm thử. Đây là xác nhận script hoạt động, chưa phải phép đo khả năng chịu tải.
+
+### Hợp đồng OpenAPI của luồng xác thực
+
+Sau khi bổ sung kiểm tra đồng bộ OpenAPI và [các trường bắt buộc của phản hồi xác thực](../04-api-design.md#45-openapi-swagger), `mvn -B verify` đạt 453 bài, không bỏ qua bài nào. Hai smoke test HTTP và SMTP đạt khi chạy riêng. Kiểm tra 313 lớp trong JAR không phát hiện vi phạm ranh giới module.
+
+Trên PostgreSQL 16 tạm với dữ liệu demo, cả `POST /api/auth/login`, `GET /api/auth/csrf`, `POST /api/auth/refresh` và `POST /api/auth/2fa/setup` trả `200` với JSON khớp schema từ `/v3/api-docs`. Login và refresh đặt cookie `HttpOnly`. Cả 43 operation trong [bản xuất](../openapi.json) đều có phản hồi thành công.
+
+[Kiểm thử đồng bộ](../06-running-guide.md#đồng-bộ-openapi) báo `OpenAPI drift` khi bản trong repo thiếu danh sách `required` của ba schema và đạt sau khi xuất lại từ Springdoc. Kiểm tra bằng JSON Schema Draft 2020-12 xác nhận `LoginResponse`, `CsrfResponse` và `TotpSetupResponse` đều từ chối `{}`. Cả tám trường hợp bỏ lần lượt một trường bắt buộc đều bị từ chối.
 
 ### CI trên nhánh dev
 
@@ -98,7 +111,7 @@ Phép so sánh 120 bước bao gồm xác thực, danh mục, đặt vé, xác n
 Kiểm tra Docker với PostgreSQL 16, Mailpit, Nginx và Chrome. Backend dùng tài khoản riêng với Flyway, ghi trực tiếp vào `audit.audit_log`.
 
 1. **Tài khoản.** Đăng ký, nhận OTP qua email, xác minh và đăng nhập.
-2. **Đặt vé.** Giữ 2 ghế, gửi lại cùng `Idempotency-Key` và nhận booking cũ. Sau khi xác nhận, số ghế trống giảm từ 4 xuống 2.
+2. **Đặt vé.** Giữ 2 ghế, gửi lại cùng `Idempotency-Key` và nhận booking cũ. Số ghế trống giảm từ 4 xuống 2 khi giữ chỗ và vẫn là 2 sau khi xác nhận.
 3. **Hoàn tiền.** `ADMIN` hủy chuyến, vé sang `REFUND_PENDING`, `USER` nhận email hủy chuyến. Hoàn tất ghi nhận hoàn tiền rồi đăng xuất.
 
 ### Tính toàn vẹn của nhật ký kiểm toán
@@ -109,6 +122,50 @@ Kiểm tra Docker với PostgreSQL 16, Mailpit, Nginx và Chrome. Backend dùng 
 | [Quyền trên bảng](../../src/test/java/com/example/busbooking/audit/internal/MigrationPreflightIntegrationTest.java) | Tài khoản runtime riêng không thể sửa, xóa, truncate hay drop bảng, kể cả với sự kiện 91 ngày tuổi. Chủ bảng xóa được sự kiện này. Backend từ chối khởi động nếu tài khoản runtime được cấp thêm `DELETE`. |
 | [Ghi audit thất bại](../../src/test/java/com/example/busbooking/audit/internal/AuditFailureRollsBackChangeIntegrationTest.java) | Lỗi khi gọi `record` khiến thao tác vô hiệu hóa nhà xe rollback hoặc đăng nhập không tạo được phiên. |
 | [Rollback và dữ liệu nhạy cảm](../../src/test/java/com/example/busbooking/audit/internal/AuditTrailIntegrationTest.java) | Khi giao dịch rollback, PostgreSQL không lưu sự kiện từ `record`. `recordOutcome` ghi được kết quả trong giao dịch riêng. Test đăng nhập thất bại xác nhận nhật ký không chứa email thô. |
+
+### Đối chiếu Java với schema
+
+[Quyền sở hữu bảng](../02-database-design.md#21-tổng-quan) và [thiết kế mã nguồn](../05-source-code-design.md#53-từng-module) xác định module xử lý từng lỗi. Bảng sau liên kết các rủi ro với mã nguồn và [kiểm thử tích hợp](../../src/test/java/com/example/busbooking/integration/).
+
+| Mã | Tình huống | Cách xử lý và bằng chứng |
+|---|---|---|
+| M1 | Hai giao dịch cùng lưu lịch chồng lấn có thể vượt qua bước kiểm tra trước khi lưu. | `TripRepositoryAdapter` nhận diện `trips_vehicle_schedule_no_overlap` và ném `TripConflictException`. `AdminManagementIntegrationTest.databaseOverlapGuardIsReportedAsATripConflict` gọi trực tiếp repository để kiểm tra ràng buộc GiST. |
+| M2 | Lỗi CHECK hoặc FK từng bị báo nhầm là trùng dữ liệu. | Chỉ chuyển lỗi của đúng khóa duy nhất thành lỗi trùng. `OperatorManagementIntegrationTest` và `LocationManagementIntegrationTest` kiểm tra các vi phạm CHECK. |
+| M3 | Hủy một vé `HELD` có thể để lại thời hạn giữ chỗ. | `SpringDataBookingRepository.updateStatus` xóa `hold_expires_at` khi hủy. `TripBookingIntegrationTest.cancellingAHoldClearsItsExpiry` đọc lại cả hai cột từ DB. |
+| M4 | Giờ tạo nhà xe và phương tiện phụ thuộc múi giờ JVM. | PostgreSQL đặt `created_at` bằng giá trị mặc định trong phiên `Asia/Ho_Chi_Minh`. Hibernate đọc lại bằng `@Generated`. Hai bài kiểm thử tạo nhà xe và xe so sánh với `LOCALTIMESTAMP`. |
+| M5 | Độ dài mặc định của JPA khác DDL. | `BookingEntity` khai báo độ dài mã vé 30, họ tên 100, điện thoại 20 và trạng thái 30. `TripEntity.status` dài 30. |
+| M6 | Tổng tiền phải bằng đơn giá nhân số lượng. | `unit_price` dùng `NUMERIC(12,2)`, `total_amount` dùng `NUMERIC(22,2)`. Java dùng `BigDecimal`. V3 kiểm tra đẳng thức bằng `ck_bookings_amount`. |
+| M7 | Thông báo hủy chuyến. | Workflows chuyển `NotificationRequest` cho Notification. Worker chỉ đọc `notification_jobs`. |
+
+#### Phân loại lỗi PostgreSQL
+
+[ConstraintViolations](../../src/main/java/com/example/busbooking/platform/api/ConstraintViolations.java) đọc trường `constraint` trong lỗi PostgreSQL qua chuỗi nguyên nhân. Cách này xử lý cả SQLSTATE `23P01` khi Hibernate không trích được tên ràng buộc. Nếu không có tên phù hợp, adapter ném lại lỗi gốc.
+
+| Adapter | Tên ràng buộc hoặc chỉ mục được nhận diện |
+|---|---|
+| `BusOperatorRepositoryAdapter` | `uk_bus_operators_normalized_name`, `uk_bus_operators_normalized_email` |
+| `LocationRepositoryAdapter` | `uk_locations_normalized_identity` |
+| `RouteRepositoryAdapter` | `uk_routes_origin_destination` |
+| `VehicleRepositoryAdapter` | `uk_vehicles_license_plate` |
+| `TripRepositoryAdapter` | `trips_vehicle_schedule_no_overlap` |
+
+### Truy vết yêu cầu đến dữ liệu
+
+Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghiệp vụ](../01-overview-and-requirements.md). Cột cuối chỉ cách đối chiếu. Các truy vấn Q1–Q8 và A1–A7 thuộc [bộ script SQL](../../load-tests/sql/README.md), chỉ kiểm tra một phần của từng luồng.
+
+| Yêu cầu | Dữ liệu và cơ chế | Cách đối chiếu |
+|---|---|---|
+| FR-01–FR-04, BR-01–BR-03 | `GUEST` đăng ký `USER`. `users` và `email_verifications` lưu trạng thái xác minh và mã băm. | Đăng ký, nhận OTP qua Mailpit, xác minh rồi đăng nhập. |
+| FR-05–FR-06, FR-08–FR-09, BR-19 | `password_resets` lưu mã băm đặt lại mật khẩu. `token_version` và `refresh_tokens` ràng buộc [phiên](adr/ADR-011-browser-sessions.md) với tài khoản. | Thử lại phiên cũ sau khi đăng xuất, đổi hoặc đặt lại mật khẩu. |
+| FR-07, BR-04 | Cập nhật tên và số điện thoại trên `users`, giữ nguyên email và vai trò. | Đọc lại `GET /api/users/me` sau khi cập nhật. |
+| FR-10, BR-04, BR-15 | `ADMIN` phải xác nhận TOTP và đăng nhập lại. Trigger V1 thu hồi phiên cũ khi thay yếu tố. | `AdminEnrollmentIntegrationTest` và `FlywaySchemaIntegrationTest`. |
+| FR-11–FR-13 | `discovery` lấy ID tuyến từ `catalogue` và chuyến còn ghế từ `core`. | Tra cứu địa điểm, thử tìm chuyến có và không lọc (Q1, Q2), mở chi tiết. |
+| FR-14–FR-16, BR-09–BR-11, BR-16, BR-18 | `booking_idempotency`, `trips.available_seats` và `bookings` thay đổi trong cùng giao dịch. Hết hạn giữ chỗ phải hoàn ghế. | Gửi lại cùng khóa, tranh ghế cuối, kiểm tra rollback và quá hạn (Q4, Q6). |
+| FR-17–FR-18, BR-05, BR-12 | `USER` chỉ thao tác với vé của mình. Hủy vé theo giờ đi và quyền, xóa hạn giữ ghế. | `TripBookingIntegrationTest`, lịch sử vé (Q3) và số ghế đã lấy (Q4). |
+| FR-19–FR-22, BR-06–BR-08, BR-14 | Khóa duy nhất bảo vệ tên, email, tuyến và biển số. [CatalogueUsageGuard](adr/ADR-003-catalogue-usage-guard.md) kiểm tra danh mục đang dùng. | Kiểm thử quản lý nhà xe, địa điểm, tuyến và phương tiện. |
+| FR-23, BR-13, BR-15, BR-17, BR-20 | GiST ngăn trùng lịch xe. Giờ đi và đến theo `Asia/Ho_Chi_Minh`. Hủy chuyến đưa vé `HELD` sang `CANCELLED`, vé `CONFIRMED` sang `REFUND_PENDING` và ghi job email cùng audit. | `AdminManagementIntegrationTest`, vòng đời chuyến (Q5), email (Q7) và danh sách chuyến (A5–A7). |
+| FR-24, BR-05, BR-13, BR-15 | `ADMIN` tra cứu booking theo bộ lọc và ghi nhận `REFUNDED` sau khi hoàn tiền bên ngoài. | [Luồng trình duyệt trên DB tạm](../../frontend/local.e2e.cjs), lọc booking (A1–A4) và tra cứu audit (Q8). |
+| BR-15 | [Nhật ký](adr/ADR-006-audit-schema.md) ghi cùng giao dịch nghiệp vụ hoặc ghi riêng một số lần từ chối. | [Giao dịch và quyền](#tính-toàn-vẹn-của-nhật-ký-kiểm-toán) và [bộ lọc nhật ký của ADMIN](../06-running-guide.md#tra-cứu-nhật-ký-kiểm-toán). |
 
 ## 4. Baseline hiệu năng API
 
@@ -153,7 +210,9 @@ Mỗi lượt dùng một chuyến mới có 40 ghế. Mỗi client gửi một 
 
 ## 5. Kế hoạch truy vấn SQL
 
-Phép đo `EXPLAIN (ANALYZE, BUFFERS)` dùng bộ dữ liệu riêng gồm 50.000 chuyến và 100.000 booking. Ba chỉ mục `V22` được bật và tắt trong cùng giao dịch. Thời gian dưới đây chỉ tính thực thi SQL, tách biệt với phép đo API.
+**Kịch bản hiện tại (V5).** [Hướng dẫn chạy trên DB tạm](../../load-tests/sql/README.md) thêm 200.000 booking vào dữ liệu mẫu rồi so sánh Q1–Q8 có và không có chín chỉ mục. Các truy vấn quản trị và kiểm tra tham chiếu chạy riêng. Trên PostgreSQL 16 tạm, ba lệnh trong hướng dẫn hoàn tất 44 lượt `EXPLAIN` có ghi kết quả, gồm 8 truy vấn × 2 cấu hình chỉ mục và 14 truy vấn × 2 chế độ lập kế hoạch. Sau `ROLLBACK`, cả 40 chỉ mục vẫn còn. Lần kiểm tra này xác nhận quy trình chạy, chưa thiết lập baseline thời gian cho V5.
+
+**Kết quả lịch sử (V22).** Phép đo `EXPLAIN (ANALYZE, BUFFERS)` dùng bộ dữ liệu riêng gồm 50.000 chuyến và 100.000 booking. Ba chỉ mục `V22` được bật và tắt trong cùng giao dịch. Thời gian dưới đây chỉ tính thực thi SQL, tách biệt với phép đo API.
 
 | Truy vấn | Kế hoạch khi có chỉ mục `V22` | Không có `V22` | Có `V22` |
 |---|---|---:|---:|
@@ -164,10 +223,10 @@ Phép đo `EXPLAIN (ANALYZE, BUFFERS)` dùng bộ dữ liệu riêng gồm 50.00
 
 | Hạng mục | Cần kiểm chứng thêm |
 |---|---|
-| Hiệu năng bản module | Chạy bộ nghiệm thu đầy đủ và kiểm tra SLO đọc sau khi bổ sung truy vấn `COUNT` cho trang tìm kiếm đầy. |
+| Hiệu năng bản module | Chạy bộ nghiệm thu đầy đủ và kiểm tra SLO đọc sau khi bổ sung `COUNT` cho trang đầy hoặc trang rỗng sau trang đầu theo [ADR-002](adr/ADR-002-discovery-read-composition.md#quyết-định). |
 | Tải kéo dài | Chạy soak 30 phút trên bản module theo [kịch bản kiểm tải](../../load-tests/README.md). |
 | Tranh chấp ghế | So sánh một và nhiều backend khi nhiều `USER` đặt cùng chuyến trên bản module. |
-| Triển khai cloud | Đã chạy profile `prod` trên Docker local. Chưa xác nhận trên Render hay Neon. |
+| Triển khai cloud | Các phép thử `prod` trong báo cáo dùng Docker local. Cần đối chiếu riêng phiên bản đang chạy trên Render và lịch sử Flyway trên Neon. |
 
 ### Chạy lại các kiểm tra tự động
 
@@ -179,4 +238,4 @@ mvn -B -Dtest=AuthLiveHttpSmokeIT,SmtpMailpitSmokeIT test
 python -B -m unittest discover -s load-tests/tests -v
 ```
 
-**Tài liệu liên quan** · [Thay đổi Phase 2](what-changed.md) · [Đối chiếu tiêu chuẩn](standards-compliance.md) · [Tiêu chí nghiệm thu](../../load-tests/ACCEPTANCE.md)
+**Tài liệu liên quan** · [So sánh với bản gốc](README.md#so-sánh-với-bản-gốc) · [Đối chiếu tiêu chuẩn](standards-compliance.md) · [Tiêu chí nghiệm thu](../../load-tests/ACCEPTANCE.md)

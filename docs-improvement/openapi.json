@@ -896,6 +896,35 @@
         "description": "Send the session cookie and the X-XSRF-TOKEN header from GET /api/auth/csrf. Rotation preserves the existing session deadline. refreshExpiresIn is the remaining time in seconds.",
         "operationId": "refresh",
         "responses": {
+          "200": {
+            "description": "New access JWT and account details",
+            "headers": {
+              "Set-Cookie": {
+                "description": "Rotated HttpOnly refresh cookie",
+                "style": "simple",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Missing or invalid CSRF token",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Invalid request or verification code",
             "content": {
@@ -928,16 +957,6 @@
           },
           "500": {
             "description": "Internal error",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Missing or invalid CSRF token",
             "content": {
               "*/*": {
                 "schema": {
@@ -1037,6 +1056,35 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "Access JWT and account details",
+            "headers": {
+              "Set-Cookie": {
+                "description": "HttpOnly refresh cookie",
+                "style": "simple",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Email verification or 2FA code required",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "400": {
             "description": "Invalid request or verification code",
             "content": {
@@ -1069,16 +1117,6 @@
           },
           "500": {
             "description": "Internal error",
-            "content": {
-              "*/*": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Email verification or 2FA code required",
             "content": {
               "*/*": {
                 "schema": {
@@ -1226,6 +1264,16 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Pending TOTP secret and authenticator enrollment URI",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TotpSetupResponse"
                 }
               }
             }
@@ -2203,16 +2251,6 @@
         ],
         "summary": "Get a CSRF token for refresh and logout using the session cookie",
         "operationId": "csrf",
-        "parameters": [
-          {
-            "name": "csrf",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "$ref": "#/components/schemas/CsrfToken"
-            }
-          }
-        ],
         "responses": {
           "400": {
             "description": "Invalid request or verification code",
@@ -2250,6 +2288,16 @@
               "*/*": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Send the token in X-XSRF-TOKEN together with the CSRF cookie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CsrfResponse"
                 }
               }
             }
@@ -3258,6 +3306,35 @@
           "phone"
         ]
       },
+      "LoginResponse": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "tokenType": {
+            "type": "string"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refreshExpiresIn": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserResponse"
+          }
+        },
+        "required": [
+          "expiresIn",
+          "refreshExpiresIn",
+          "token",
+          "tokenType",
+          "user"
+        ]
+      },
       "LoginRequest": {
         "type": "object",
         "additionalProperties": false,
@@ -3282,6 +3359,43 @@
         "required": [
           "email",
           "password"
+        ]
+      },
+      "TotpSetupRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "currentPassword": {
+            "type": "string",
+            "format": "password",
+            "maxLength": 128,
+            "minLength": 1,
+            "writeOnly": true
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 6,
+            "pattern": "[0-9]{6}"
+          }
+        },
+        "required": [
+          "currentPassword"
+        ]
+      },
+      "TotpSetupResponse": {
+        "type": "object",
+        "properties": {
+          "secret": {
+            "type": "string"
+          },
+          "otpauthUri": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "otpauthUri",
+          "secret"
         ]
       },
       "TotpEnableRequest": {
@@ -3456,19 +3570,16 @@
           }
         }
       },
-      "CsrfToken": {
+      "CsrfResponse": {
         "type": "object",
         "properties": {
-          "parameterName": {
-            "type": "string"
-          },
           "token": {
             "type": "string"
-          },
-          "headerName": {
-            "type": "string"
           }
-        }
+        },
+        "required": [
+          "token"
+        ]
       },
       "Status": {
         "type": "object",
@@ -3480,27 +3591,6 @@
             "type": "boolean"
           }
         }
-      },
-      "TotpSetupRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "currentPassword": {
-            "type": "string",
-            "format": "password",
-            "maxLength": 128,
-            "minLength": 1,
-            "writeOnly": true
-          },
-          "code": {
-            "type": "string",
-            "minLength": 1,
-            "pattern": "[0-9]{6}"
-          }
-        },
-        "required": [
-          "currentPassword"
-        ]
       },
       "Entry": {
         "type": "object",

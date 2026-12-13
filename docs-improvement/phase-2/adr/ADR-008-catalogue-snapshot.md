@@ -24,6 +24,6 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 
 ## Hệ quả
 
-- Trường hợp thường gặp, một lượt tìm chỉ còn một truy vấn `trips`.
+- Khi bản sao có đủ dữ liệu, Core đọc một trang `trips` và có thể chạy thêm `COUNT` theo [quy tắc phân trang](ADR-002-discovery-read-composition.md#quyết-định).
 - Khi chạy nhiều instance, instance khác có thể hiển thị tên tuyến/xe cũ, hoặc chưa thấy tuyến mới khi lọc theo điểm đi/đến, trong tối đa một TTL. Mức này nằm trong giới hạn độ mới hiển thị 30 s.
 - Profile `test` đặt TTL bằng 0, để các test chèn dữ liệu bằng SQL rồi tìm ngay vẫn đúng. Hành vi của bản sao có unit test riêng.

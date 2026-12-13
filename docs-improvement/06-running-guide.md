@@ -53,6 +53,23 @@ docker compose version
 
    `.env.example` mặc định dùng `localhost:5435/busbooking_dev_fresh`. Docker Compose đọc `.env`. Khi chạy Maven hoặc IDE, đặt biến môi trường trực tiếp cho tiến trình Java.
 
+### Khởi tạo và phân quyền PostgreSQL
+
+Lần cài đầu dùng **DB trống**. [Flyway V1–V5](02-database-design.md#26-migration-theo-module) quản lý `public` và `audit` trong cùng database. Nếu lịch sử hoặc checksum không khớp, kiểm tra phiên bản ứng dụng và DB đích. Với lịch sử cũ, chuẩn bị DB mới hoặc chỉ tạo lại DB phát triển khi dữ liệu có thể xóa. Backend không tự reset. Không dùng `repair` để bỏ qua sai lệch.
+
+| Kết nối | Docker Compose | PostgreSQL tự quản lý hoặc trên cloud |
+|---|---|---|
+| Flyway | `busbooking_user` | Đặt `DB_MIGRATION_USERNAME` và `DB_MIGRATION_PASSWORD` cho chủ DB. Cần quyền tạo schema, bảng, hàm, trigger và extension `btree_gist`. |
+| Ứng dụng | [Script khởi tạo](../deploy/postgres/01-runtime.sh) tạo `busbooking_app` trên volume trống | Đặt `DB_USERNAME` và `DB_PASSWORD` cho role `LOGIN` riêng, không sở hữu DB và không là thành viên của role chạy Flyway. |
+
+Dùng chung `DB_URL` và hai mật khẩu khác nhau. Tên role ứng dụng phải khớp `[a-zA-Z_][a-zA-Z0-9_]*`. [MigrationPreflight](../src/main/java/com/example/busbooking/audit/internal/MigrationPreflight.java) kiểm tra cả hai kết nối và quyền trước khi migrate. V5 cấp quyền cho `app_role` lấy từ `spring.datasource.username`. Sau đó backend kiểm tra quyền đọc và ghi nhật ký. Với `dev` hoặc `test` cô lập, có thể dùng chung một role, nhưng cách này chỉ kiểm tra được trigger bảo vệ audit, không kiểm chứng được việc phân quyền giữa hai role.
+
+### Dữ liệu theo profile
+
+- `prod` chỉ chạy `classpath:db/migration`. DB mới có hai vai trò `USER` và `ADMIN`. `GUEST` là trạng thái chưa đăng nhập. Để cấp quyền cho tài khoản đã xác minh email, xem [mục 6.9](#69-quản-trị-tài-khoản-admin).
+- `dev` chạy thêm [danh mục và chuyến](../src/main/resources/db/catalogue/R__demo_catalogue.sql) rồi [tài khoản và vé](../src/main/resources/db/seed/R__dev_seed_data.sql). Flyway chỉ chạy lại từng script khi checksum thay đổi. Mã chuyến mẫu dựa trên ngày Việt Nam, hướng tuyến và khung giờ. Giữ nguyên ID hành lang khi sửa danh mục. Script tạo vé sau tài khoản và chuyến, tính thời điểm hoàn tiền sau khi đặt và chỉ trừ ghế của vé `CONFIRMED` vừa thêm.
+- `test` mặc định không nạp hai script mẫu. [Kiểm tra Flyway theo module](#kiểm-tra-flyway-theo-module) dùng DB kiểm thử riêng.
+
 ## 6.4. Cách 1: Chạy bằng Docker Compose (khuyến nghị)
 
 **Bước 1.** Kiểm tra Compose hợp lệ và xem tên service thực tế: `compose.yaml` (tên project cố định `busbooking`, nên volume/network luôn là `busbooking_*`) có `postgres`, `backend`, `frontend`, `mailpit`; PostgreSQL publish `127.0.0.1:5435:5432`, backend `127.0.0.1:8086:8085` và Actuator `127.0.0.1:8087:8081`, Mailpit UI `127.0.0.1:8026:8025` (chỉ máy host truy cập được); riêng frontend Nginx publish `5173:80` trên mọi interface, máy khác vào qua cổng này. SMTP 1025 chỉ dùng trong Docker network. `--profile metrics` bật `prometheus` và `postgres-exporter` khi kiểm tải; `--profile dashboard` bật thêm `grafana` (mục 6.6). Mặc định chạy profile `dev` (dữ liệu demo, Swagger); trên máy người khác truy cập được, đặt `SPRING_PROFILES_ACTIVE=prod` trong `.env`.
@@ -64,7 +81,7 @@ docker compose config --services
 
 Nếu repository chưa có `compose.yaml` hoặc lệnh kiểm tra báo lỗi, **không tiếp tục với lệnh khởi chạy**; kiểm tra lại bản bàn giao và cấu hình cần thiết.
 
-**Bước 2.** Khởi động Compose với PostgreSQL trống. [Script khởi tạo](../deploy/postgres/01-runtime.sh) tạo `busbooking_app` riêng với `busbooking_user` chạy Flyway. Xem [cách khởi tạo DB](phase-2/db/02-migration-map.md) nếu volume đã có lịch sử khác.
+**Bước 2.** Khởi động Compose sau khi kiểm tra [DB và quyền của hai tài khoản](#khởi-tạo-và-phân-quyền-postgresql).
 
 ```powershell
 docker compose up -d --build
@@ -84,7 +101,7 @@ Thoát chế độ xem log bằng `Ctrl+C` (không dừng container).
 
 **Bước 4.** Mở giao diện tại `http://localhost:5173`, Swagger tại `http://localhost:8086/swagger-ui/index.html` và Mailpit UI tại `http://localhost:8026`. Gửi yêu cầu đăng ký, đợi email xuất hiện trong Mailpit rồi dùng OTP để xác minh.
 
-Profile `dev` nạp dữ liệu demo: danh mục và chuyến từ `src/main/resources/db/catalogue/R__demo_catalogue.sql`, tài khoản và vé từ `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản `demo@busbooking.local` (USER, có sẵn booking) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`, đã xác minh email; kèm danh mục, chuyến xe và các tài khoản `khach001`…`khach150@busbooking.local`.
+[Dữ liệu demo của `dev`](#dữ-liệu-theo-profile) gồm tài khoản `demo@busbooking.local` (USER, có sẵn booking) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`, đã xác minh email; kèm danh mục, chuyến xe và các tài khoản `khach001`…`khach150@busbooking.local`.
 
 **Dừng hệ thống** (không xóa database volume):
 
@@ -107,19 +124,18 @@ Bật HTTPS bằng cách đặt chứng chỉ của tên miền vào `deploy/cer
 docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d --build
 ```
 
-Nginx khi đó nghe cổng 443, cổng 80 chỉ chuyển hướng sang HTTPS, và gửi HSTS. Mọi cấu hình Nginx đều gửi CSP, `X-Content-Type-Options` và `Referrer-Policy`.
+[Nginx TLS](../deploy/nginx/nginx-tls.conf) phục vụ HTTPS trên cổng 443 với TLS 1.2/1.3 và HSTS `includeSubDomains`. Cổng 80 chuyển hướng sang HTTPS trừ đường dẫn xác minh ACME. [Overlay TLS](../deploy/compose.tls.yaml) có profile `acme` để gia hạn qua Certbot. [Cấu hình chung](../deploy/nginx/nginx-app.conf) giới hạn body ở `1m` và gửi CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` và `Permissions-Policy`.
 
-**Deploy lên cloud.** `render.yaml` mô tả backend (Docker, profile `prod`) và frontend (static site, không có bước build). `frontend/config.js` để trống URL API, trình duyệt gọi `/api` cùng origin và Render rewrite `/api/*` tới backend. Backend kết nối tới PostgreSQL quản trị bên ngoài và gửi email qua SMTP.
+**Deploy lên cloud.** [Blueprint Render](../render.yaml) đặt `autoDeployTrigger: checksPass` cho API và web. Khi dùng nhánh `dev`, cả hai dịch vụ chờ [CI](../.github/workflows/ci.yml) thành công trước khi tự triển khai. Blueprint mô tả backend (Docker, profile `prod`) và frontend (static site, không có bước build). `frontend/config.js` để trống URL API, trình duyệt gọi `/api` cùng origin và Render rewrite `/api/*` tới backend. Backend kết nối tới PostgreSQL quản trị bên ngoài và gửi email qua SMTP.
 
 1. **PostgreSQL:** tạo database và lấy chuỗi kết nối của endpoint **direct**, không phải *pooled*, vì pooler bỏ các lệnh `SET lock_timeout`/`SET TIME ZONE` mà Hikari chạy cho mỗi kết nối. Đổi sang dạng JDBC: `jdbc:postgresql://<host>/<db>?sslmode=require`.
 2. **SMTP:** chuẩn bị nhà cung cấp SMTP hỗ trợ cổng thay thế STARTTLS (`2587` trong `render.yaml`, vì nhiều nền tảng cloud miễn phí chặn cổng 25/465/587) và tạo SMTP credential / API key. Tùy cấu hình `SMTP_FROM`:
    - **Có domain riêng:** xác minh domain (SPF, DKIM) và đặt `SMTP_FROM` là địa chỉ thuộc domain đó (ví dụ `no-reply@tenmien.vn`) để gửi được cho mọi người.
    - **Không có domain (chế độ thử):** dùng địa chỉ sandbox của nhà cung cấp SMTP (thường chỉ giao thư tới email chủ tài khoản để tự xác minh tài khoản quản trị).
-3. **Triển khai từ Blueprint (`render.yaml`):** trỏ vào repo và nhánh, rồi nhập các biến môi trường `sync: false` (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SMTP_PASSWORD`, `SMTP_FROM` và các biến SMTP tương ứng). Ba secret JWT/OTP được tự sinh.
+3. **Triển khai từ Blueprint (`render.yaml`):** trỏ vào repo và nhánh, rồi nhập các biến môi trường `sync: false` (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD`, `SMTP_PASSWORD`, `SMTP_FROM` và các biến SMTP tương ứng). Ba secret JWT/OTP được tự sinh.
 4. Frontend gọi `/api` trên cùng origin để trình duyệt giữ refresh cookie `Secure`. Trong `render.yaml`, đặt `CORS_ALLOWED_ORIGINS` của backend thành origin của frontend và trỏ rule rewrite `/api/*` về đúng URL backend. Triển khai frontend và backend từ cùng bản phát hành. Tài khoản có phiên cũ trong `sessionStorage` cần đăng nhập lại một lần.
-5. **Dữ liệu.** `render.yaml` chỉ dùng `classpath:db/migration`. Dùng một DB trống cho lần triển khai đầu tiên với lịch sử mới. Không cho phép chạy tự động trên DB mang lịch sử cũ.
-6. **Quyền.** Chuẩn bị hai tài khoản trên cùng DB theo [hướng dẫn Flyway](phase-2/db/02-migration-map.md). `DB_USERNAME` là LOGIN thông thường. `DB_MIGRATION_USERNAME` là chủ DB. Đặt mật khẩu tương ứng vào `DB_PASSWORD` và `DB_MIGRATION_PASSWORD`.
-7. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Dùng quy trình [cấp quyền và khôi phục 2FA](#69-quản-trị-tài-khoản-admin) sau khi backend đã áp dụng migration V1–V5.
+5. **Dữ liệu và quyền.** Trước khi bật tự triển khai, xác minh DB đích, lịch sử migration và hai tài khoản theo [hướng dẫn Flyway](#khởi-tạo-và-phân-quyền-postgresql).
+6. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Dùng quy trình [cấp quyền và khôi phục 2FA](#69-quản-trị-tài-khoản-admin) sau khi backend đã áp dụng migration V1–V5.
 
 Giới hạn trên gói tài nguyên miễn phí:
 
@@ -205,9 +221,9 @@ Với backend local cổng 8085 hoặc Compose publish 8086, khi tài liệu API
 | Actuator health | http://127.0.0.1:8081/actuator/health (local); http://127.0.0.1:8087/actuator/health (Compose) |
 | Metric pool DB | http://127.0.0.1:8081/actuator/metrics/hikaricp.connections.active (local); cổng 8087 với Compose. Xem thêm `hikaricp.connections.pending`, `.max`, `.idle`, `.acquire` |
 
-Actuator chạy trên cổng quản trị riêng (`MANAGEMENT_PORT`, mặc định 8081) và chỉ nghe `127.0.0.1` (`MANAGEMENT_ADDRESS`); cổng API 8085/8086 không phục vụ `/actuator`. Chỉ mở `health`, `metrics` và `prometheus` (bản scrape cho Prometheus); health không hiện chi tiết và không tính SMTP. Khi dùng Redis cho rate limit, đặt `MANAGEMENT_HEALTH_REDIS=true` để health phản ánh Redis.
+Actuator chạy trên cổng riêng (`MANAGEMENT_PORT`, mặc định 8081). Khi chạy Java trực tiếp, `MANAGEMENT_ADDRESS` mặc định là `127.0.0.1`. Trong Compose, backend lắng nghe trên `0.0.0.0` bên trong container để Prometheus thu thập số liệu. Compose mặc định chỉ mở cổng này trên host tại `127.0.0.1:8087`. Cổng API 8085/8086 không phục vụ `/actuator`. Chỉ mở `health`, `metrics` và `prometheus` (bản scrape cho Prometheus); health không hiện chi tiết và không tính SMTP. Khi dùng Redis cho rate limit, đặt `MANAGEMENT_HEALTH_REDIS=true` để health phản ánh Redis.
 
-**Monitoring tùy chọn cho kiểm tải.** Mặc định có Actuator health/metrics, console log và file `security-audit.log` xoay vòng hằng ngày. Collector và dashboard chỉ chạy khi bật profile tương ứng. Bật profile `metrics` khi cần thu metric của mọi backend (tìm theo DNS tên dịch vụ `backend`) và PostgreSQL qua `postgres_exporter` (gồm số lock đang chờ). PostgreSQL luôn bật `log_lock_waits`:
+**Monitoring tùy chọn cho kiểm tải.** Mặc định có Actuator health/metrics, console log và file `security-audit.log` xoay vòng hằng ngày. [Chính sách lưu file](../deploy/observability/README.md) mặc định giới hạn 90 ngày và 1 GiB cho các file nén. Collector và dashboard chỉ chạy khi bật profile tương ứng. Bật profile `metrics` khi cần thu metric của mọi backend (tìm theo DNS tên dịch vụ `backend`) và PostgreSQL qua `postgres_exporter` (gồm số lock đang chờ). PostgreSQL luôn bật `log_lock_waits`:
 
 ```powershell
 docker compose --profile metrics up -d
@@ -237,25 +253,43 @@ docker compose -f compose.yaml -f deploy/compose.scale.yaml --profile metrics up
 
 Nginx chỉ phân giải tên `backend` lúc khởi động, nên đổi số replica xong phải restart service `frontend`. Truy cập API qua http://localhost:5173/api.
 
-Kiểm tra HTTP và xuất đặc tả API từ **ứng dụng đang chạy**:
+### Đồng bộ OpenAPI
+
+[OpenApiConsoleContractTest](../src/test/java/com/example/busbooking/api/OpenApiConsoleContractTest.java) lấy đặc tả từ `/v3/api-docs` qua MockMvc, ghi `target/openapi.actual.json` và so sánh với [bản trong repo](openapi.json). CI chạy kiểm tra này trong `mvn verify`. Phép so sánh bỏ qua `servers` ở cấp gốc và thứ tự khóa trong object JSON, giữ nguyên thứ tự phần tử trong mảng.
+
+Để kiểm tra riêng, chuẩn bị [DB kiểm thử](#67-kiểm-thử-và-benchmark) rồi chạy từ thư mục gốc.
 
 ```powershell
-Invoke-WebRequest http://localhost:8085/v3/api-docs `
-  -OutFile docs-improvement/openapi.json
+.\mvnw.cmd -B "-Dtest=OpenApiConsoleContractTest" test
+```
+
+Nếu test báo `OpenAPI drift`, đối chiếu thay đổi với hợp đồng API. Khi thay đổi là chủ đích, dùng Python 3 để định dạng lại bản vừa sinh, kiểm tra diff rồi chạy lại test. Đưa bản JSON vào cùng commit với mã nguồn.
+
+```powershell
+@"
+import json
+from pathlib import Path
+
+spec = json.loads(Path("target/openapi.actual.json").read_text(encoding="utf-8"))
+Path("docs-improvement/openapi.json").write_text(
+    json.dumps(spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+"@ | python -
+git diff -- docs-improvement/openapi.json
+.\mvnw.cmd -B "-Dtest=OpenApiConsoleContractTest" test
 ```
 
 Swagger có thể bị tắt ngoài profile `dev`/`test` nếu chưa bật `API_DOCS_ENABLED`; **404 từ Swagger không đồng nghĩa backend bị lỗi**.
 
-**Luồng kiểm tra chức năng tối thiểu:**
+### Kiểm tra chức năng tối thiểu
 
 1. `POST /api/auth/register` — đăng ký một email thử nghiệm; chưa nhận JWT.
 2. Mở Mailpit hoặc hộp thư đã cấu hình để lấy OTP; gọi `POST /api/auth/verify-email`.
 3. `POST /api/auth/login` — nhận JWT, dùng Swagger **Authorize** với Bearer token.
 4. `GET /api/auth/me`, `GET /api/locations`, `GET /api/trips` — kiểm tra xác thực và dữ liệu công khai.
-5. `POST /api/bookings` — giữ ghế cho chuyến còn chỗ (vé `HELD`, giữ 10 phút theo `BOOKING_HOLD_MINUTES`); `POST /api/bookings/{id}/confirm` để xác nhận trước hạn, quá hạn thì vé thành `EXPIRED` và ghế được trả lại; kiểm tra xem/hủy booking theo quyền.
+5. `POST /api/bookings` — giữ ghế cho chuyến còn chỗ (vé `HELD`, giữ 10 phút theo `BOOKING_HOLD_MINUTES`); `POST /api/bookings/{bookingId}/confirm` để xác nhận trước hạn, quá hạn thì vé thành `EXPIRED` và ghế được trả lại; kiểm tra xem/hủy booking theo quyền.
 6. Dùng tài khoản có quyền phù hợp để thử API quản trị; `USER` không được truy cập endpoint chỉ dành cho `ADMIN`.
 
-Chi tiết request/response, quyền và 43 endpoint: [`04-api-design.md`](04-api-design.md). `docs-improvement/openapi.json` hiện còn lỗi response/validation; chỉ xuất lại JSON không bảo đảm các lỗi đặc tả đã được sửa.
+Xem [hợp đồng 43 endpoint](04-api-design.md#42-danh-sách-các-api-đã-triển-khai), [đặc tả OpenAPI và phản hồi xác thực](04-api-design.md#45-openapi-swagger) và [cách cập nhật client](04-api-design.md#46-cập-nhật-client).
 
 ## 6.7. Kiểm thử và benchmark
 
@@ -286,6 +320,8 @@ Test Redis rate limit (`RedisRateLimitIntegrationTest`) chỉ chạy khi có bi�
 **Không trỏ integration test vào database development có dữ liệu cần giữ.** Kiểm tra `application-test.properties`, `TEST_DB_URL` và các biến liên quan trước khi chạy test. Lệnh `test` mặc định chưa bao gồm các class `*SmokeIT`; có thể chạy riêng bằng `.\mvnw.cmd "-Dtest=AuthLiveHttpSmokeIT,SmtpMailpitSmokeIT" test` khi database test và Mailpit sẵn sàng.
 
 Baseline hiệu năng GET Trip / POST Booking Pha 1 trên Kaggle CPU, script Locust, dữ liệu giả lập và kết quả nằm ở [`../load-tests/`](../load-tests/). Bài benchmark Kaggle chạy Java + PostgreSQL + Locust trong notebook, **không yêu cầu Docker bên trong Kaggle**.
+
+Để kiểm tra kế hoạch truy vấn trên PostgreSQL, dùng [bộ script SQL trên DB tạm riêng](../load-tests/sql/README.md).
 
 ## 6.8. Xử lý lỗi thường gặp
 

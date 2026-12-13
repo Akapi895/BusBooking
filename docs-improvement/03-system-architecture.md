@@ -7,14 +7,13 @@ BusBooking là backend đặt vé xe khách viết bằng **Java 21, Spring Boot
 - **Một ứng dụng backend duy nhất**, tổ chức theo kiến trúc **modular monolith**: tám module do Spring Modulith kiểm tra ranh giới ([ADR-001](phase-2/adr/ADR-001-modular-monolith.md)). Có thể chạy nhiều instance giống nhau sau Nginx.
 - **PostgreSQL** lưu nghiệp vụ trong `public` và nhật ký chỉ ghi thêm trong `audit`.
 - **Redis tùy chọn**, chỉ dùng cho giới hạn tần suất xác thực khi chạy nhiều instance.
-- **Giao diện web tĩnh** (`frontend/`: HTML/JS/CSS, không có bước build) do Nginx phục vụ khi chạy Docker Compose. UI gọi API theo `window.BUSBOOKING_API` trong `frontend/config.js`: rỗng nghĩa là cùng origin qua `/api` của Nginx; khi deploy cloud, Render cũng sử dụng cùng origin và rewrite `/api/*` tới backend. Postman hoặc client khác vẫn gọi API trực tiếp được.
-
+- **Giao diện web tĩnh** (`frontend/`) dùng HTML, JavaScript và CSS, không cần bước build. Khi `window.BUSBOOKING_API` trong `frontend/config.js` để trống, trình duyệt gọi `/api` cùng origin. Nginx chuyển tiếp yêu cầu khi chạy Docker Compose. Trên Render, quy tắc rewrite chuyển `/api/*` tới backend.
 
 Bộ sơ đồ nguồn (Mermaid/PlantUML) nằm ở [`phase-2/diagrams/`](phase-2/diagrams/).
 
 ```mermaid
 flowchart LR
-    C["Trình duyệt / Postman"] -->|HTTP| NG["Nginx: UI tĩnh + proxy /api"]
+    C["Trình duyệt"] -->|HTTP| NG["Nginx: UI tĩnh + proxy /api"]
     NG --> APP
     subgraph APP["Backend Spring Boot (1..N instance)"]
         direction TB
@@ -126,12 +125,12 @@ sequenceDiagram
         BS-->>API: Booking HELD, hold_expires_at = now + 10 phút
     end
     API-->>Client: 201 Created
-    Client->>API: POST /api/bookings/{id}/confirm trước hạn
+    Client->>API: POST /api/bookings/{bookingId}/confirm trước hạn
     API->>BS: confirm: khóa chuyến rồi booking, kiểm tra còn hạn và chuyến chưa khởi hành
     BS-->>Client: 200 OK, CONFIRMED
 ```
 
-- Giữ ghế là một câu `UPDATE … RETURNING` có điều kiện, nên PostgreSQL là nơi duy nhất quyết định số ghế bán được.
+- [Giữ ghế](phase-2/adr/ADR-012-booking-lifecycle.md) dùng một câu `UPDATE … RETURNING` có điều kiện, nên PostgreSQL là nơi duy nhất quyết định số ghế bán được.
   - Service kiểm tra lại giờ đi sau khi câu lệnh lấy được khóa.
   - Khi không giữ được ghế, service đọc dòng chuyến dưới khóa để phân biệt chuyến không tồn tại, không còn bán hay hết ghế.
 - `BookingAdmission` chạy trước transaction. Mỗi JVM mặc định cho phép 8 yêu cầu giữ chỗ đồng thời, tối đa 8 trên một chuyến. Khi bật `booking.admission-wait-ms`, yêu cầu có thể chờ đến lượt trên chuyến mà không chiếm kết nối DB. Mỗi JVM giới hạn tổng số người chờ bằng `booking.max-waiting`. Hết thời gian hoặc hết chỗ, API trả 503 kèm `Retry-After`.
@@ -140,12 +139,12 @@ sequenceDiagram
   - Xác nhận một hold đã quá hạn bị từ chối (`HOLD_EXPIRED`) kể cả khi job chưa chạy.
   - Key idempotency quá 24 giờ được dọn mỗi 60 s.
 
-### Tìm và xem chuyến: `GET /api/trips`, `GET /api/trips/{id}`
+### Tìm và xem chuyến: `GET /api/trips`, `GET /api/trips/{tripId}`
 
 `TripDiscovery` lấy một trang chuyến từ Core (chỉ chuyến `SCHEDULED`, chưa khởi hành, còn ghế, sắp theo giờ đi), rồi bổ sung tên tuyến, địa điểm, loại xe và nhà xe từ Catalogue theo lô.
 
 - Catalogue phục vụ phần thông tin hiển thị này từ một bản sao trong bộ nhớ, làm mới mỗi 30 s và bỏ ngay sau khi có thay đổi danh mục được commit ([ADR-008](phase-2/adr/ADR-008-catalogue-snapshot.md)).
-- Ghế trống, giá và trạng thái luôn đọc từ DB.
+- Ghế trống, giá và trạng thái luôn đọc từ DB. [ADR-002](phase-2/adr/ADR-002-discovery-read-composition.md#quyết-định) mô tả trường hợp cần đếm thêm tổng số chuyến để trả header phân trang.
 
 ### Đăng ký, xác minh email, quên mật khẩu
 
@@ -234,12 +233,12 @@ Quy tắc chung:
 - **Truy cập và vai trò.** `GUEST` dùng các API công khai trước khi đăng nhập. Hai vai trò tài khoản là `USER` và `ADMIN`. Tài khoản `ADMIN` được cấp ngoài hệ thống bằng SQL; không có API đổi vai trò ([ADR-007](phase-2/adr/ADR-007-super-admin-demotion.md)).
 - **Quy tắc truy cập:** `SecurityConfig` khai báo quy tắc theo method và path. Quyền sở hữu booking được kiểm tra trong `BookingService`.
 - **Access token:** JWT HS256, 15 phút, mang claim `ver`. `CurrentUserLoader` từ chối token khi `ver` khác `users.token_version`. Đăng xuất, đổi mật khẩu và đặt lại mật khẩu tăng `token_version`, nên mọi token cũ bị thu hồi ngay.
-- **Refresh token:** chuỗi ngẫu nhiên 7 ngày, lưu dạng SHA-256 trong `refresh_tokens`, gửi qua cookie HttpOnly. Mỗi lần làm mới, token được xoay vòng. Dùng lại một token đã xoay thì mọi phiên của tài khoản bị thu hồi.
+- **Refresh token:** chuỗi ngẫu nhiên 7 ngày, lưu dạng SHA-256 trong `refresh_tokens`, gửi qua cookie HttpOnly. Mỗi lần làm mới, token được xoay vòng. Xem [ADR-011](phase-2/adr/ADR-011-browser-sessions.md) về hạn phiên, CSRF và điều kiện thu hồi mọi phiên khi dùng lại token cũ.
 - **TOTP (RFC 6238) cho ADMIN:** API quản trị yêu cầu 2FA đã xác nhận. Bước thiết lập (`/2fa/setup`) chỉ lưu secret chờ xác nhận; bước xác nhận (`/2fa/enable`) mới thu hồi phiên cũ khi kích hoạt hoặc thay thiết bị. Khôi phục qua script vận hành có audit. Secret mã hóa AES-GCM, mỗi bước 30 giây chỉ dùng được một lần.
-- **Mật khẩu và OTP:** `BCryptPasswordHasher` băm mật khẩu; `HmacVerificationCodeProvider` lưu OTP dưới dạng HMAC digest.
+- **Mật khẩu và OTP:** `BCryptPasswordHasher` băm SHA-256 trước BCrypt (`$sha256-bcrypt$`). `HmacVerificationCodeProvider` lưu OTP dưới dạng HMAC digest.
 - **Giới hạn tần suất:**
   - `AuthRateLimitFilter` đếm riêng theo từng cặp IP và endpoint cho `register`, `login`, `refresh`, `verify-email`, `resend-verification`, `forgot-password` và `reset-password`. Ba endpoint `verify-email`, `reset-password` và `refresh` cùng dùng cấu hình `verifyLimit`, mặc định mỗi endpoint cho phép 20 yêu cầu trong 60 giây từ một IP.
-  - `AuthController` và `UserController` giới hạn thêm theo tài khoản cho đăng nhập và đổi mật khẩu.
+  - `AuthController` và `UserController` giới hạn thêm theo tài khoản cho đăng nhập, đổi mật khẩu và thiết lập hoặc xác nhận 2FA.
   - Bộ đếm nằm trong bộ nhớ (`local`, mặc định) hoặc Redis (`AUTH_RATE_LIMIT_BACKEND=redis`, dùng chung giữa các instance). Redis lỗi thì trả `503`.
   - Compose chỉ tin `X-Forwarded-For` từ IP của Nginx.
 - **Nhật ký kiểm toán:** module `audit` ghi đăng nhập, đăng xuất, làm mới phiên, đổi và đặt lại mật khẩu, thay đổi 2FA, thao tác quản trị chuyến, hủy booking của ADMIN, hoàn tiền và sửa tuyến, xe, nhà xe ([ADR-006](phase-2/adr/ADR-006-audit-schema.md)). Logger `security.audit` chỉ còn là log vận hành phụ.
@@ -280,7 +279,7 @@ Thiết kế bảng, ràng buộc và index: [`02-database-design.md`](02-databa
 
 ```mermaid
 flowchart LR
-    U["Trình duyệt / Postman"] -->|":5173"| NG["frontend: Nginx<br/>UI tĩnh + proxy /api"]
+    U["Trình duyệt"] -->|":5173"| NG["frontend: Nginx<br/>UI tĩnh + proxy /api"]
     NG -->|"/api → backend:8085"| APP["backend: Spring Boot"]
     APP -->|JDBC| PG[("postgres:16")]
     APP -->|SMTP| MP["Mailpit"]

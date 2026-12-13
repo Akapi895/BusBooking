@@ -1,6 +1,6 @@
 # Deployment Diagram
 
-Topology triển khai cho 2 môi trường: local/self-hosted Docker Compose (`compose.yaml`, `deploy/`) và cloud deployment (`render.yaml`). Chi tiết vận hành xem [Running Guide](../../../06-running-guide.md).
+Sơ đồ mô tả [Docker Compose](../../../../compose.yaml) và [Render](../../../../render.yaml). Xem [hướng dẫn chạy](../../../06-running-guide.md) để cấu hình từng môi trường.
 
 ```mermaid
 flowchart TB
@@ -26,20 +26,20 @@ flowchart TB
         local_obs -.->|"postgres-exporter :9187 -> :5432"| local_db
     end
 
-    subgraph cloud["Cloud Deployment (render.yaml)"]
-        cloud_web["busbooking-web (Static Site)<br/>frontend/ GUEST / USER / ADMIN + generated config.js<br/>CSP & security headers, /api/* fallback"]
+    subgraph cloud["Cloud Deployment (render.yaml, checksPass)"]
+        cloud_web["busbooking-web (Static Site)<br/>frontend/ GUEST / USER / ADMIN + static config.js<br/>CSP & security headers, /api/* rewrite"]
         cloud_api["busbooking-api (Docker Web Service)<br/>Dockerfile, profile prod, :8085<br/>health check /api/trips"]
         cloud_db[("External Managed PostgreSQL 16<br/>public + audit<br/>Direct JDBC sslmode=require")]
         cloud_smtp["External SMTP Service<br/>STARTTLS :2587"]
 
-        cloud_web -.->|"/api/* rewrite fallback"| cloud_api
+        cloud_web -.->|"same-origin /api/* rewrite"| cloud_api
         cloud_api -->|"Direct JDBC TLS"| cloud_db
         cloud_api -->|"SMTP STARTTLS :2587"| cloud_smtp
     end
 
     user -->|"HTTP :5173 / HTTPS :443"| local_fe
     user -->|"HTTPS static site"| cloud_web
-    user -->|"HTTPS + CORS direct API"| cloud_api
+    user -->|"HTTPS (direct API client)"| cloud_api
 
     classDef runtime fill:#e8f1ff,stroke:#2563eb,color:#111827
     classDef data fill:#fff7ed,stroke:#ea580c,color:#111827
@@ -54,4 +54,8 @@ flowchart TB
 - [`deployment.mmd`](deployment.mmd) (Mermaid)
 - [`deployment.puml`](deployment.puml) (PlantUML)
 
-Cả hai static entry points dùng cùng frontend container. Local integration được kiểm thử; cloud/TLS/scaling runtime không được suy ra PASS từ diagram hoặc Compose parse.
+## Lưu ý khi triển khai
+
+- Compose mặc định mở cổng API và Actuator trên loopback của host. [Cấu hình nhiều backend](../../../../deploy/compose.scale.yaml) bỏ cả hai cổng publish. Nginx và Prometheus kết nối qua mạng nội bộ.
+- Trên Render, hai giao diện dùng chung static site. Trình duyệt gọi `/api` cùng origin để gửi [cookie phiên và CSRF](../../adr/ADR-011-browser-sessions.md). Render chuyển tiếp yêu cầu tới API. Cả hai dịch vụ chờ CI thành công trước khi tự triển khai.
+- [Báo cáo kiểm chứng](../../verification-report.md) ghi rõ phạm vi kiểm tra của từng môi trường.
