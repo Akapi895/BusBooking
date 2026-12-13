@@ -67,7 +67,7 @@ function onSubmit(form, fn) {
 }
 
 // ---------- Views ----------
-const views = ['search', 'bookings', 'account', 'stress', 'auth'];
+const views = ['search', 'bookings', 'account', 'auth'];
 function show(view) {
   if (view !== 'auth') pendingTotpLogin = null;
   views.forEach((v) => ($('#view-' + v).hidden = v !== view));
@@ -710,36 +710,6 @@ $('#bookings').addEventListener('click', async (e) => {
     void loadTrips();
     loadBookings();
   } catch (err) { toast(err.message, true); }
-});
-
-// ---------- Concurrency demo ----------
-onSubmit($('#stress-form'), async ({ tripId, n }) => {
-  const out = $('#stress-out');
-  const before = await api('/trips/' + tripId);
-  out.textContent = `Chuyến #${tripId}: còn ${before.availableSeats} ghế. Đang gửi ${n} yêu cầu cùng lúc…`;
-
-  const body = { tripId: +tripId, passengerName: 'Load Test', passengerPhone: '0900000000', quantity: 1 };
-  const started = performance.now();
-  const results = await Promise.allSettled(Array.from({ length: +n }, () =>
-    api('/bookings', { method: 'POST', body, idempotencyKey: newBookingKey() })));
-  const ms = Math.round(performance.now() - started);
-
-  const ok = results.filter((r) => r.status === 'fulfilled').length;
-  const errors = {};
-  results.filter((r) => r.status === 'rejected').forEach((r) => (errors[r.reason.message] = (errors[r.reason.message] || 0) + 1));
-  const after = await api('/trips/' + tripId);
-  const consistent = before.availableSeats - ok === after.availableSeats && ok <= before.availableSeats;
-
-  out.textContent = [
-    `Ghế trước:      ${before.availableSeats}`,
-    `Yêu cầu gửi:    ${n} (xong trong ${ms} ms)`,
-    `Thành công:     ${ok}`,
-    `Bị từ chối:     ${+n - ok}`,
-    ...Object.entries(errors).map(([m, c]) => `   ${c} × ${m}`),
-    `Ghế sau:        ${after.availableSeats}`,
-    '',
-    consistent ? '[PASS] Nhất quán: không oversell, số ghế khớp số vé bán ra.' : '[FAIL] KHÔNG nhất quán: số ghế không khớp số vé bán ra!',
-  ].join('\n');
 });
 
 // ---------- Auth: login → (register → verify) / (forgot → reset) ----------

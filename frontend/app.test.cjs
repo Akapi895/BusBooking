@@ -13,7 +13,7 @@ const booking = {
 async function page(apiOrigin = '', hostname = 'localhost', initialStorage = {}, initialHandler = null) {
   const elements = new Map();
   const demoNotes = [{ hidden: true }, { hidden: true }];
-  const navButtons = ['search', 'bookings', 'account', 'stress'].map((view) => {
+  const navButtons = ['search', 'bookings', 'account'].map((view) => {
     const attrs = new Map();
     return {
       dataset: { view },
