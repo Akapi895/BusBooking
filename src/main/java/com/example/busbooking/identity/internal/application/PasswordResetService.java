@@ -1,7 +1,6 @@
 package com.example.busbooking.identity.internal.application;
 
 import com.example.busbooking.identity.internal.domain.InvalidVerificationCodeException;
-import com.example.busbooking.identity.internal.domain.VerificationRateLimitException;
 import com.example.busbooking.identity.internal.port.EmailVerificationRepository.ResendResult;
 import com.example.busbooking.identity.internal.port.PasswordHasher;
 import com.example.busbooking.identity.internal.port.PasswordResetRepository;
@@ -43,7 +42,7 @@ public class PasswordResetService {
         Instant expiresAt = now.plus(EmailVerificationService.CODE_TTL);
         var reissue = repository.issue(email, codes.digest(email, code), now, expiresAt,
                 EmailVerificationService.RESEND_COOLDOWN);
-        if (reissue.result() == ResendResult.TOO_SOON) { throw new VerificationRateLimitException(); }
+        // The account cooldown suppresses delivery only. HTTP throttling is applied per IP.
         if (reissue.result() == ResendResult.REPLACED) {
             notifications.enqueue(NotificationRequest.passwordReset(reissue.userId(), email, code, expiresAt));
         }

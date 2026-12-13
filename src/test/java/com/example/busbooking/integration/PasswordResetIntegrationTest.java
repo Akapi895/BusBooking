@@ -9,7 +9,6 @@ import com.example.busbooking.identity.internal.application.LoginCommand;
 import com.example.busbooking.notification.internal.PasswordResetSender;
 import com.example.busbooking.identity.internal.application.PasswordResetService;
 import com.example.busbooking.identity.internal.application.RegisterCommand;
-import com.example.busbooking.identity.internal.domain.VerificationRateLimitException;
 import com.example.busbooking.identity.internal.application.VerifyEmailCommand;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -82,7 +81,26 @@ class PasswordResetIntegrationTest {
             assertThatThrownBy(() -> reset.reset(EMAIL, wrong, "NewPassword456!")).isInstanceOf(InvalidVerificationCodeException.class);
         }
         assertThatThrownBy(() -> reset.reset(EMAIL, code, "NewPassword456!")).isInstanceOf(InvalidVerificationCodeException.class);
-        assertThatThrownBy(() -> reset.request(EMAIL)).isInstanceOf(VerificationRateLimitException.class);
+        reset.request(EMAIL);
+        verify(resetSender, times(1)).send(eq(EMAIL), anyString(), any());
+    }
+
+    @Test
+    void cooldownKeepsTheSamePublicResponseAndTheOriginalCode() throws Exception {
+        verifiedLogin();
+        String first = requestCode(EMAIL);
+        String code = resetCodes.get(EMAIL);
+        assertThat(requestCode(EMAIL)).isEqualTo(first);
+        assertThat(requestCode("reset.phase2.absent@example.com")).isEqualTo(first);
+        verify(resetSender, times(1)).send(eq(EMAIL), anyString(), any());
+        reset.reset(EMAIL, code, "NewPassword456!");
+    }
+
+    private String requestCode(String email) throws Exception {
+        return mvc.perform(post("/api/auth/forgot-password").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\"}"))
+                .andExpect(status().isAccepted()).andExpect(header().doesNotExist("Retry-After"))
+                .andReturn().getResponse().getContentAsString();
     }
 
     @Test
