@@ -2,7 +2,7 @@
 
 - **Mốc gốc:** [`BuiHuy16/Bus-booking-system@fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system)
 - **Nhánh:** `dev`
-- **Schema** gồm 13 bảng `public` và một bảng `audit.audit_log` trong cùng PostgreSQL, Flyway V1–V7.
+- **Schema** gồm 13 bảng `public` và một bảng `audit.audit_log` trong cùng PostgreSQL, Flyway V1–V5.
 
 Phase 2 tập trung vào cải tiến thiết kế hệ thống và hiệu năng:
 

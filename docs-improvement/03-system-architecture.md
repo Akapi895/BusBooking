@@ -265,7 +265,7 @@ flowchart TD
 
 - **Truy cập:** PostgreSQL qua Spring Data JPA và `JdbcTemplate`.
 - **Migration:**
-  - Flyway quản lý cả hai schema qua `db/migration` V1–V7.
+  - Flyway quản lý cả hai schema qua `db/migration` V1–V5.
   - `db/catalogue/R__demo_catalogue.sql` nạp dữ liệu danh mục và chuyến demo.
   - `db/seed/R__dev_seed_data.sql` nạp tài khoản demo, chỉ ở profile `dev`.
 - **Giờ Việt Nam:**

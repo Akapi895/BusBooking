@@ -73,7 +73,7 @@ docker compose ps
 
 **Bước 3.** Xem log khởi động để kiểm tra kết nối database và Flyway:
 
-Log `Database migration preflight passed` xác nhận các kiểm tra trước migration đã đạt. Khi khởi tạo DB mới, Flyway cần quyền tạo schema và extension `btree_gist`. Sau V7, backend kiểm tra riêng [quyền của tài khoản ứng dụng](phase-2/adr/ADR-006-audit-schema.md#quyền-và-thời-hạn-lưu) trên schema `audit` và bảng `audit.audit_log` trước khi phục vụ API.
+Log `Database migration preflight passed` xác nhận các kiểm tra trước migration đã đạt. Khi khởi tạo DB mới, Flyway cần quyền tạo schema và extension `btree_gist`. Sau V5, backend kiểm tra riêng [quyền của tài khoản ứng dụng](phase-2/adr/ADR-006-audit-schema.md#quyền-và-thời-hạn-lưu) trên schema `audit` và bảng `audit.audit_log` trước khi phục vụ API.
 
 ```powershell
 docker compose logs --tail=100
@@ -119,7 +119,7 @@ Nginx khi đó nghe cổng 443, cổng 80 chỉ chuyển hướng sang HTTPS, v�
 4. Frontend gọi `/api` trên cùng origin để trình duyệt giữ refresh cookie `Secure`. Trong `render.yaml`, đặt `CORS_ALLOWED_ORIGINS` của backend thành origin của frontend và trỏ rule rewrite `/api/*` về đúng URL backend. Triển khai frontend và backend từ cùng bản phát hành. Tài khoản có phiên cũ trong `sessionStorage` cần đăng nhập lại một lần.
 5. **Dữ liệu.** `render.yaml` chỉ dùng `classpath:db/migration`. Dùng một DB trống cho lần triển khai đầu tiên với lịch sử mới. Không cho phép chạy tự động trên DB mang lịch sử cũ.
 6. **Quyền.** Chuẩn bị hai tài khoản trên cùng DB theo [hướng dẫn Flyway](phase-2/db/02-migration-map.md). `DB_USERNAME` là LOGIN thông thường. `DB_MIGRATION_USERNAME` là chủ DB. Đặt mật khẩu tương ứng vào `DB_PASSWORD` và `DB_MIGRATION_PASSWORD`.
-7. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Dùng quy trình [cấp quyền và khôi phục 2FA](#69-quản-trị-tài-khoản-admin) sau khi backend đã áp dụng migration V1–V7.
+7. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Dùng quy trình [cấp quyền và khôi phục 2FA](#69-quản-trị-tài-khoản-admin) sau khi backend đã áp dụng migration V1–V5.
 
 Giới hạn trên gói tài nguyên miễn phí:
 

@@ -34,7 +34,7 @@ class FlywaySchemaIntegrationTest {
             var sql = new JdbcTemplate(source);
             assertThat(sql.queryForList("""
                     SELECT description FROM flyway_schema_history WHERE success ORDER BY installed_rank
-                    """, String.class)).startsWith("identity", "catalogue", "core", "notification", "audit");
+                    """, String.class)).containsExactly("identity", "catalogue", "core", "notification", "audit");
             assertThat(sql.queryForList("SELECT name FROM roles", String.class)).containsExactlyInAnyOrder("USER", "ADMIN");
             assertThat(sql.queryForObject("SELECT count(*) FROM users", Long.class)).isZero();
             assertThat(sql.queryForObject("SELECT count(*) FROM trips", Long.class)).isZero();
@@ -95,57 +95,19 @@ class FlywaySchemaIntegrationTest {
     }
 
     @Test
-    void upgradesExistingDemoWithoutReplacingAccountsOrAdminSessions() throws SQLException {
+    void rejectsInconsistentBookingAmountsAndTimestamps() throws SQLException {
         withNewDatabase(source -> {
-            configure(source).target("5").load().migrate();
+            demoAt(source, 0).migrate();
             var sql = new JdbcTemplate(source);
-            sql.execute("""
-                    INSERT INTO users (full_name,email,password,phone,role_id,email_verified,token_version)
-                    SELECT 'Example', lower(name) || '@busbooking.local', 'hash', '0900000000', id, true, 7 FROM roles;
-                    UPDATE users SET email = 'demo@busbooking.local' WHERE email = 'user@busbooking.local';
-                    INSERT INTO refresh_tokens (token_hash,user_id,token_version,created_at,expires_at)
-                    SELECT 'admin-test',id,token_version,now(),now()+interval '1 day'
-                    FROM users WHERE email='admin@busbooking.local';
-                    """);
-            sql.execute(catalogueSql());
-            sql.execute("""
-                    UPDATE trips SET created_at = now() AT TIME ZONE 'Asia/Ho_Chi_Minh';
-                    INSERT INTO bookings (booking_code,user_id,trip_id,passenger_name,passenger_phone,
-                                          quantity,unit_price,total_amount,status,booked_at,refunded_at)
-                    SELECT 'BK' || upper(substr(md5(u.email || ':' || t.id),1,16)),u.id,t.id,'Example','0900000000',
-                           2,100,200,'REFUNDED',(now() AT TIME ZONE 'Asia/Ho_Chi_Minh') - interval '1 hour',
-                           now() - interval '1 day'
-                      FROM users u CROSS JOIN trips t
-                     WHERE u.email='demo@busbooking.local' AND t.status='CANCELLED'
-                       AND t.departure_time > (now() AT TIME ZONE 'Asia/Ho_Chi_Minh') LIMIT 1;
-                    """);
-            String admin = "SELECT row_to_json(u)::text AS account, row_to_json(r)::text AS session FROM users u JOIN refresh_tokens r ON r.user_id=u.id";
-            var original = sql.queryForMap(admin);
-            assertThat(configure(source).load().migrate().migrationsExecuted).isEqualTo(2);
-            assertThat(sql.queryForMap(admin)).isEqualTo(original);
-            assertTimeline(sql);
-            assertThat(sql.queryForObject("SELECT count(*) FROM bookings", Long.class)).isOne();
+            long id = sql.queryForObject("SELECT min(id) FROM bookings WHERE status = 'REFUNDED'", Long.class);
             for (String update : java.util.List.of("total_amount=99", "refunded_at=NULL",
                     "refunded_at=(booked_at AT TIME ZONE 'Asia/Ho_Chi_Minh') - interval '1 second'",
                     "status='CONFIRMED'", "hold_expires_at=booked_at",
                     "status='HELD', refunded_at=NULL")) {
-                assertThatThrownBy(() -> sql.update("UPDATE bookings SET " + update))
+                assertThatThrownBy(() -> sql.update("UPDATE bookings SET " + update + " WHERE id = ?", id))
                         .as(update).isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
             }
-            assertThat(sql.queryForObject("""
-                    SELECT tgenabled='O' FROM pg_trigger WHERE tgrelid='users'::regclass
-                      AND tgname='trg_users_updated_at'
-                    """, Boolean.class)).isTrue();
         });
-    }
-
-    private String catalogueSql() {
-        try {
-            return new org.springframework.core.io.ClassPathResource("db/catalogue/R__demo_catalogue.sql")
-                    .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
-        } catch (java.io.IOException ex) {
-            throw new java.io.UncheckedIOException(ex);
-        }
     }
 
     private Flyway demoAt(DataSource source, int days) {
