@@ -343,6 +343,10 @@ Mỗi thao tác cập nhật tài khoản và ghi sự kiện trong cùng giao d
 
 ### Tra cứu nhật ký kiểm toán
 
+Mở **Quản trị → Nhật ký kiểm toán** (`/admin.html#audit-logs`). Chọn **Từ lúc** và **Đến trước** theo giờ Việt Nam, nhập hành động hoặc chọn kết quả rồi bấm **Áp dụng**. Trong **Bộ lọc nâng cao**, có thể tìm theo ID người thực hiện, loại và ID đối tượng hoặc mã yêu cầu. Chọn **Chi tiết** để xem từng sự kiện. **Làm mới** tải lại trang đầu với bộ lọc đã áp dụng.
+
+Ví dụ để xem mọi sự kiện ngày 13/12/2026 theo giờ Việt Nam, nhập từ 00:00 ngày 13/12 đến trước 00:00 ngày 14/12. API tương ứng là `GET /api/admin/audit-logs?from=2026-12-12T17:00:00Z&to=2026-12-13T17:00:00Z`. API nhận từng mốc độc lập theo ISO 8601 có múi giờ, bao gồm `from` và loại trừ `to`. Khi dùng độ lệch dương trong URL, mã hóa dấu `+` thành `%2B`. Sai định dạng hoặc `from >= to` trả về HTTP 400.
+
 `ADMIN` đã đăng nhập với 2FA có thể gọi `GET /api/admin/audit-logs?action=admin.role_granted&outcome=SUCCEEDED&page=0&size=20` bằng Bearer token. `GUEST` nhận `401`. `USER` và `ADMIN` chưa hoàn tất 2FA nhận `403`.
 
 Mỗi sự kiện trả về `eventId`, `occurredAt`, `action`, `outcome`, `actorId`, `subjectType`, `subjectId`, `requestId` và hai trường metadata được phép là `reason`, `changeRef`. Dùng `requestId` để đối chiếu HTTP hoặc cặp `subjectType` và `subjectId` để xem lịch sử đối tượng. Mặc định trang 0, 20 dòng, tối đa 100 dòng mỗi trang. API chỉ đọc và phản hồi đặt `Cache-Control: no-store`.

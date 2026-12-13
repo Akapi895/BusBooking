@@ -34,7 +34,7 @@ Script seed tạo tài khoản và chuyến trước khi phát sinh vé, sau đ�
 
 ### Email và nhật ký kiểm toán
 
-- **Tra cứu.** `ADMIN` đã xác thực 2FA dùng [`GET /api/admin/audit-logs`](../06-running-guide.md#tra-cứu-nhật-ký-kiểm-toán) để lọc và phân trang sự kiện.
+- **Tra cứu.** `ADMIN` đã xác thực 2FA có thể mở [Nhật ký kiểm toán](../06-running-guide.md#tra-cứu-nhật-ký-kiểm-toán) trong Dashboard, lọc theo giờ Việt Nam, hành động, kết quả, người thực hiện, đối tượng và mã yêu cầu. API `GET /api/admin/audit-logs` lọc thời gian trước khi đếm và phân trang.
 - **Lưu trữ.** Hàm `audit.prune_expired()` trong V5 dọn tối đa 1.000 sự kiện quá 90 ngày mỗi lượt. Trigger vẫn bảo vệ lịch sử, tài khoản ứng dụng không có quyền xóa trực tiếp.
 - **Email.** [`notification_jobs`](adr/ADR-005-notification-jobs.md) tiếp nhận OTP, đặt lại mật khẩu, cảnh báo đăng ký trùng và thông báo hủy chuyến. Payload được mã hóa bằng AES-256-GCM. Worker thử gửi lại nếu SMTP gián đoạn.
 - **Kiểm toán.** Hệ thống ghi thay đổi nghiệp vụ và sự kiện trong [`audit.audit_log`](adr/ADR-006-audit-schema.md) cùng giao dịch. Một số lần từ chối dùng giao dịch riêng. Tài khoản ứng dụng tách riêng chỉ có quyền thêm và đọc trên bảng này.

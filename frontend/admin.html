@@ -24,6 +24,7 @@
         <a href="#vehicles" data-admin-view="vehicles">Phương tiện</a>
         <a href="#trips" data-admin-view="trips">Chuyến xe</a>
         <a href="#bookings" data-admin-view="bookings">Đặt vé &amp; hoàn tiền</a>
+        <a href="#audit-logs" data-admin-view="audit-logs">Nhật ký kiểm toán</a>
         <a href="#account" data-admin-view="account">Tài khoản &amp; bảo mật</a>
       </nav>
       <p class="admin-sidebar-note">Vận hành lịch trình, theo dõi vé và xử lý yêu cầu hoàn tiền.</p>
@@ -43,7 +44,7 @@
           <div class="admin-panels"><section class="admin-panel"><h3>Trạng thái chuyến xe</h3><div id="overview-trips"></div></section><section class="admin-panel"><h3>Trạng thái đặt vé</h3><div id="overview-bookings"></div></section></div>
         </section>
         <section id="admin-data" hidden>
-          <div class="admin-section-head"><h2 id="data-title"></h2><button type="button" id="admin-create" class="primary">Thêm mới</button></div>
+          <div class="admin-section-head"><h2 id="data-title"></h2><button type="button" id="admin-create" class="primary">Thêm mới</button><button type="button" id="audit-refresh" class="ghost" hidden>Làm mới</button></div>
           <form id="admin-filters" class="admin-filters" aria-label="Bộ lọc dữ liệu"></form>
           <form id="booking-lookup" class="admin-filters" hidden><label>Mã ID booking<input name="bookingId" type="number" min="1" step="1" required></label><button class="ghost">Xem chi tiết</button></form>
           <p id="data-count" class="hint" aria-live="polite"></p>

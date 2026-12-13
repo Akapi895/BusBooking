@@ -200,7 +200,7 @@ Khi tạo booking, PostgreSQL giảm ghế và trả giá bằng một `UPDATE �
 | `POST /api/admin/trips` | `routeId`, `vehicleId`, `departureTime`, `arrivalTime`, `price` | Tạo `SCHEDULED`; sức chứa và số ghế ban đầu chép từ xe; trả `201`, header `Location: /api/trips/{id}` |
 | `PUT /api/admin/trips/{tripId}` | Các trường Trip tương ứng | Chỉ cập nhật chuyến `SCHEDULED`; áp dụng kiểm tra đổi xe/sức chứa |
 | `DELETE /api/admin/trips/{tripId}` | `tripId` | Hủy mềm Trip; không xóa DB record |
-| `GET /api/admin/audit-logs` | `action`, `outcome`, `actorId`, `subjectType`, `subjectId`, `requestId`, `page`, `size` | Lọc chính xác theo tất cả điều kiện đã nhập. Mới nhất trước, thứ tự `occurred_at DESC, id DESC`. [Ví dụ và trường trả về](06-running-guide.md#tra-cứu-nhật-ký-kiểm-toán) |
+| `GET /api/admin/audit-logs` | `action`, `outcome`, `actorId`, `subjectType`, `subjectId`, `requestId`, `from`, `to`, `page`, `size` | Lọc theo `from <= occurred_at < to` với từng mốc tùy chọn (ISO 8601 có múi giờ). Các trường khác so khớp chính xác. Mới nhất trước, thứ tự `occurred_at DESC, id DESC`. [Ví dụ và trường trả về](06-running-guide.md#tra-cứu-nhật-ký-kiểm-toán) |
 | `GET /api/admin/bookings` | `userId`, `tripId`, `status`, `page`, `size` (tùy chọn) | Xem danh sách booking toàn hệ thống theo trang; lọc `status=REFUND_PENDING` để xem vé chờ hoàn tiền |
 | `POST /api/admin/bookings/{id}/refund` | `id` | Đánh dấu vé `REFUND_PENDING` là `REFUNDED` sau khi đã hoàn tiền thủ công; trạng thái khác trả `400 BUSINESS_ERROR` |
 

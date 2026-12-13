@@ -5,7 +5,7 @@ Một Nginx phục vụ GUEST và USER (`/`) cùng ADMIN (`/admin.html`, alias `
 | File | Responsibility |
 |---|---|
 | index.html / app.js / style.css | Tra cứu, đăng ký và đăng nhập cho GUEST, đặt vé cho USER |
-| admin.html / admin/admin.js / admin/admin.css | Guarded ADMIN Dashboard, catalogue/trips/bookings/account UI |
+| admin.html / admin/admin.js / admin/admin.css | Guarded ADMIN Dashboard, catalogue/trips/bookings/audit/account UI |
 | admin/resources.js | Form metadata theo DTO create/update |
 | shared/api.js | Session, API client, refresh single-flight, errors/pagination, logout |
 | shared/ui.js | Shared password/escaping/presentation utilities |
@@ -17,7 +17,9 @@ Dashboard ADMIN lấy catalogue/trips và paginated booking totals từ backend,
 
 USER và ADMIN dùng chung API hồ sơ và mật khẩu. ADMIN chưa xác nhận 2FA chỉ thấy phần tài khoản. Thiết lập và thay thiết bị cần mật khẩu hiện tại, riêng thay thiết bị cần mã từ thiết bị cũ. Mã xác nhận có hạn 10 phút. Sau khi xác nhận, đăng nhập lại bằng mã mới. Khi mất thiết bị, sử dụng quy trình khôi phục của người vận hành trong Running Guide. Native password selection/show-hide được giữ.
 
-Datetime-local inputs là giờ Việt Nam, không convert sang browser timezone. Sidebar/table/dialog responsive; table có horizontal scroll bên trong, không làm tràn document.
+Màn hình [Nhật ký kiểm toán](../docs-improvement/06-running-guide.md#tra-cứu-nhật-ký-kiểm-toán) ở `/admin.html#audit-logs` chỉ cho phép đọc. ADMIN có thể lọc và phân trang trên máy chủ, xem chi tiết từ dữ liệu của từng dòng. Trên điện thoại mỗi sự kiện hiển thị thành một thẻ.
+
+Các ô `datetime-local` dùng giờ Việt Nam. Bộ lọc nhật ký gửi `from` và `to` dưới dạng UTC. Những bảng rộng có thanh cuộn ngang riêng.
 
 ## Local
 

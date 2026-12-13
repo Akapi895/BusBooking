@@ -1,6 +1,7 @@
 package com.example.busbooking.audit.internal;
 
 import com.example.busbooking.audit.api.AuditOutcome;
+import com.example.busbooking.platform.api.BusinessException;
 import com.example.busbooking.platform.api.PageQuery;
 import com.example.busbooking.platform.api.PageResult;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -9,6 +10,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -27,7 +29,11 @@ class AuditLogQuery {
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<Entry> find(String action, AuditOutcome outcome, Long actorId, String subjectType,
-                                  String subjectId, String requestId, PageQuery page) {
+                                  String subjectId, String requestId, OffsetDateTime from, OffsetDateTime to,
+                                  PageQuery page) {
+        if (from != null && to != null && !from.isBefore(to)) {
+            throw new BusinessException("The start time must be earlier than the end time");
+        }
         var params = new HashMap<String, Object>();
         String where = " FROM audit.audit_log WHERE true"
                 + filter(params, "action", action)
@@ -36,6 +42,14 @@ class AuditLogQuery {
                 + filter(params, "subject_type", subjectType)
                 + filter(params, "subject_id", subjectId)
                 + filter(params, "request_id", requestId);
+        if (from != null) {
+            where += " AND occurred_at >= :startTime";
+            params.put("startTime", from);
+        }
+        if (to != null) {
+            where += " AND occurred_at < :endTime";
+            params.put("endTime", to);
+        }
         long total = jdbc.queryForObject("SELECT count(*)" + where, params, Long.class);
         params.put("size", page.size());
         params.put("offset", page.page() * page.size());
