@@ -76,37 +76,37 @@ src/
 
 ### Tra cứu theo Logical Component
 
-[Chương 3](03-system-architecture.md#321-thành-phần-logic-logical-components) mô tả 27 trách nhiệm. Bảng này chỉ ra nơi bắt đầu đọc mã. Các hàng dùng chung lớp phản ánh cấu trúc hiện tại. Ví dụ, hai phạm vi tra cứu LC-18a và LC-18b đều dùng `BookingService`.
+[Chương 3](03-system-architecture.md#321-thành-phần-logic-logical-components) mô tả 27 trách nhiệm. Bảng này chỉ ra nơi bắt đầu đọc mã. Các hàng dùng chung lớp phản ánh cấu trúc hiện tại. Ví dụ, hai phạm vi tra cứu LC-19 và LC-20 đều dùng `BookingService`.
 
 | Mã | Thành phần | Điểm vào hoặc lớp xử lý |
 |---|---|---|
 | LC-01 | Account Registration | [`AuthService`](../src/main/java/com/example/busbooking/identity/internal/application/AuthService.java) |
 | LC-02 | Account Verification | [`EmailVerificationService`](../src/main/java/com/example/busbooking/identity/internal/application/EmailVerificationService.java) |
 | LC-03 | Account Profile | [`UserService`](../src/main/java/com/example/busbooking/identity/internal/application/UserService.java) |
-| LC-04a | Authentication | [`AuthService`](../src/main/java/com/example/busbooking/identity/internal/application/AuthService.java), [`UserService`](../src/main/java/com/example/busbooking/identity/internal/application/UserService.java) |
-| LC-04b | Authenticator Enrollment | [`TotpService`](../src/main/java/com/example/busbooking/identity/internal/application/TotpService.java) |
-| LC-05 | Authorization | [`SecurityConfig`](../src/main/java/com/example/busbooking/identity/internal/security/SecurityConfig.java), [`JwtAuthenticationFilter`](../src/main/java/com/example/busbooking/identity/internal/security/JwtAuthenticationFilter.java) |
-| LC-06 | Session Management | [`AuthService`](../src/main/java/com/example/busbooking/identity/internal/application/AuthService.java), [`JwtService`](../src/main/java/com/example/busbooking/identity/internal/security/JwtService.java) |
-| LC-07 | Password Recovery | [`PasswordResetService`](../src/main/java/com/example/busbooking/identity/internal/application/PasswordResetService.java) |
-| LC-08 | Location Lookup | [`LocationController`](../src/main/java/com/example/busbooking/catalogue/internal/web/LocationController.java), [`LocationService`](../src/main/java/com/example/busbooking/catalogue/internal/application/LocationService.java) |
-| LC-09 | Trip Discovery | [`TripDiscovery`](../src/main/java/com/example/busbooking/discovery/internal/application/TripDiscovery.java) |
-| LC-11a | Fleet Administration | [`OperatorService`](../src/main/java/com/example/busbooking/catalogue/internal/application/OperatorService.java), [`VehicleService`](../src/main/java/com/example/busbooking/catalogue/internal/application/VehicleService.java) |
-| LC-11b | Route Network Administration | [`LocationService`](../src/main/java/com/example/busbooking/catalogue/internal/application/LocationService.java), [`RouteService`](../src/main/java/com/example/busbooking/catalogue/internal/application/RouteService.java) |
-| LC-12 | Trip Scheduling | [`TripScheduling`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java), [`TripService`](../src/main/java/com/example/busbooking/core/internal/trip/TripService.java) |
-| LC-13 | Trip Cancellation | [`TripScheduling`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java), [`TripService`](../src/main/java/com/example/busbooking/core/internal/trip/TripService.java) |
-| LC-14 | Trip Lifecycle | [`CoreJobs`](../src/main/java/com/example/busbooking/core/internal/scheduling/CoreJobs.java), [`TripService`](../src/main/java/com/example/busbooking/core/internal/trip/TripService.java) |
-| LC-26 | Booking Admission Control | [`BookingAdmission`](../src/main/java/com/example/busbooking/core/internal/booking/BookingAdmission.java), [`BookingHolds`](../src/main/java/com/example/busbooking/core/internal/booking/BookingHolds.java) |
-| LC-15 | Seat Inventory | [`TripRepositoryAdapter`](../src/main/java/com/example/busbooking/core/internal/persistence/TripRepositoryAdapter.java), [`BookingRepositoryAdapter`](../src/main/java/com/example/busbooking/core/internal/persistence/BookingRepositoryAdapter.java) |
-| LC-16 | Booking Hold Lifecycle | [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java), [`CoreJobs`](../src/main/java/com/example/busbooking/core/internal/scheduling/CoreJobs.java) |
-| LC-18a | Personal Booking Inquiry | [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java), [`BookingController`](../src/main/java/com/example/busbooking/core/internal/web/BookingController.java) |
-| LC-18b | Administrative Booking Inquiry | [`AdminBookingController`](../src/main/java/com/example/busbooking/core/internal/web/AdminBookingController.java), [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java) |
-| LC-19 | Booking Cancellation | [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java) |
-| LC-21 | Refund Tracking | [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java), [`AdminBookingController`](../src/main/java/com/example/busbooking/core/internal/web/AdminBookingController.java) |
-| LC-22a | OTP Email Delivery | [`NotificationJobs`](../src/main/java/com/example/busbooking/notification/internal/NotificationJobs.java), [`SmtpEmailVerificationSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpEmailVerificationSender.java), [`SmtpPasswordResetSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpPasswordResetSender.java) |
-| LC-22b | Event Email Delivery | [`NotificationDeliveryWorker`](../src/main/java/com/example/busbooking/notification/internal/NotificationDeliveryWorker.java), [`SmtpTripCancellationSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpTripCancellationSender.java) |
-| LC-23 | Audit Logging | [`JdbcAuditRecorder`](../src/main/java/com/example/busbooking/audit/internal/JdbcAuditRecorder.java), [`AuditRetentionJob`](../src/main/java/com/example/busbooking/audit/internal/AuditRetentionJob.java) |
-| LC-24 | Audit Inquiry | [`AdminAuditController`](../src/main/java/com/example/busbooking/audit/internal/AdminAuditController.java), [`AuditLogQuery`](../src/main/java/com/example/busbooking/audit/internal/AuditLogQuery.java) |
-| LC-25 | Dashboard Reporting | [`AdminDashboardController`](../src/main/java/com/example/busbooking/workflows/internal/web/AdminDashboardController.java) |
+| LC-04 | Authentication | [`AuthService`](../src/main/java/com/example/busbooking/identity/internal/application/AuthService.java), [`UserService`](../src/main/java/com/example/busbooking/identity/internal/application/UserService.java) |
+| LC-05 | Authenticator Enrollment | [`TotpService`](../src/main/java/com/example/busbooking/identity/internal/application/TotpService.java) |
+| LC-06 | Authorization | [`SecurityConfig`](../src/main/java/com/example/busbooking/identity/internal/security/SecurityConfig.java), [`JwtAuthenticationFilter`](../src/main/java/com/example/busbooking/identity/internal/security/JwtAuthenticationFilter.java) |
+| LC-07 | Session Management | [`AuthService`](../src/main/java/com/example/busbooking/identity/internal/application/AuthService.java), [`JwtService`](../src/main/java/com/example/busbooking/identity/internal/security/JwtService.java) |
+| LC-08 | Password Recovery | [`PasswordResetService`](../src/main/java/com/example/busbooking/identity/internal/application/PasswordResetService.java) |
+| LC-09 | Location Lookup | [`LocationController`](../src/main/java/com/example/busbooking/catalogue/internal/web/LocationController.java), [`LocationService`](../src/main/java/com/example/busbooking/catalogue/internal/application/LocationService.java) |
+| LC-10 | Trip Discovery | [`TripDiscovery`](../src/main/java/com/example/busbooking/discovery/internal/application/TripDiscovery.java) |
+| LC-11 | Fleet Administration | [`OperatorService`](../src/main/java/com/example/busbooking/catalogue/internal/application/OperatorService.java), [`VehicleService`](../src/main/java/com/example/busbooking/catalogue/internal/application/VehicleService.java) |
+| LC-12 | Route Network Administration | [`LocationService`](../src/main/java/com/example/busbooking/catalogue/internal/application/LocationService.java), [`RouteService`](../src/main/java/com/example/busbooking/catalogue/internal/application/RouteService.java) |
+| LC-13 | Trip Scheduling | [`TripScheduling`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java), [`TripService`](../src/main/java/com/example/busbooking/core/internal/trip/TripService.java) |
+| LC-14 | Trip Cancellation | [`TripScheduling`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java), [`TripService`](../src/main/java/com/example/busbooking/core/internal/trip/TripService.java) |
+| LC-15 | Trip Lifecycle | [`CoreJobs`](../src/main/java/com/example/busbooking/core/internal/scheduling/CoreJobs.java), [`TripService`](../src/main/java/com/example/busbooking/core/internal/trip/TripService.java) |
+| LC-16 | Booking Admission Control | [`BookingAdmission`](../src/main/java/com/example/busbooking/core/internal/booking/BookingAdmission.java), [`BookingHolds`](../src/main/java/com/example/busbooking/core/internal/booking/BookingHolds.java) |
+| LC-17 | Seat Inventory | [`TripRepositoryAdapter`](../src/main/java/com/example/busbooking/core/internal/persistence/TripRepositoryAdapter.java), [`BookingRepositoryAdapter`](../src/main/java/com/example/busbooking/core/internal/persistence/BookingRepositoryAdapter.java) |
+| LC-18 | Booking Hold Lifecycle | [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java), [`CoreJobs`](../src/main/java/com/example/busbooking/core/internal/scheduling/CoreJobs.java) |
+| LC-19 | Personal Booking Inquiry | [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java), [`BookingController`](../src/main/java/com/example/busbooking/core/internal/web/BookingController.java) |
+| LC-20 | Administrative Booking Inquiry | [`AdminBookingController`](../src/main/java/com/example/busbooking/core/internal/web/AdminBookingController.java), [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java) |
+| LC-21 | Booking Cancellation | [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java) |
+| LC-22 | Refund Tracking | [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java), [`AdminBookingController`](../src/main/java/com/example/busbooking/core/internal/web/AdminBookingController.java) |
+| LC-23 | OTP Email Delivery | [`NotificationJobs`](../src/main/java/com/example/busbooking/notification/internal/NotificationJobs.java), [`SmtpEmailVerificationSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpEmailVerificationSender.java), [`SmtpPasswordResetSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpPasswordResetSender.java) |
+| LC-24 | Event Email Delivery | [`NotificationDeliveryWorker`](../src/main/java/com/example/busbooking/notification/internal/NotificationDeliveryWorker.java), [`SmtpTripCancellationSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpTripCancellationSender.java) |
+| LC-25 | Audit Logging | [`JdbcAuditRecorder`](../src/main/java/com/example/busbooking/audit/internal/JdbcAuditRecorder.java), [`AuditRetentionJob`](../src/main/java/com/example/busbooking/audit/internal/AuditRetentionJob.java) |
+| LC-26 | Audit Inquiry | [`AdminAuditController`](../src/main/java/com/example/busbooking/audit/internal/AdminAuditController.java), [`AuditLogQuery`](../src/main/java/com/example/busbooking/audit/internal/AuditLogQuery.java) |
+| LC-27 | Dashboard Reporting | [`AdminDashboardController`](../src/main/java/com/example/busbooking/workflows/internal/web/AdminDashboardController.java) |
 
 `platform` cung cấp [`TravelTime`](../src/main/java/com/example/busbooking/platform/api/TravelTime.java) cho BR-20 và [`PayloadCipher`](../src/main/java/com/example/busbooking/platform/api/PayloadCipher.java) cho dữ liệu cần mã hóa. Xem [hợp đồng của tám module](03-system-architecture.md#322-trách-nhiệm-và-hợp-đồng-của-module-responsibilities).
 
@@ -187,8 +187,8 @@ src/
 ```mermaid
 flowchart TD
     A["core.internal.web.BookingController"] --> B["core.internal.booking.BookingHolds"]
-    B --> AD["LC-26 · BookingAdmission"]
-    B -->|Đã nhận yêu cầu| C["LC-15, LC-16 · BookingService"]
+    B --> AD["LC-16 · BookingAdmission"]
+    B -->|Đã nhận yêu cầu| C["LC-17, LC-18 · BookingService"]
     C -->|"gọi interface"| D["core.internal.booking.BookingRepository"]
     C -->|"gọi interface"| T["core.internal.trip.TripRepository"]
     E["core.internal.persistence.BookingRepositoryAdapter"] -.->|implements| D

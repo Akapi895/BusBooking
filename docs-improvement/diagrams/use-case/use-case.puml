@@ -9,26 +9,26 @@ actor "ADMIN" as admin
 note right of admin : Privileged operations require 2FA and a new login
 
 rectangle "BusBooking System" {
-    usecase "Browse locations\nLC-08" as UC_locations
-    usecase "Search & view trips\nLC-09" as UC_trips
+    usecase "Browse locations\nLC-09" as UC_locations
+    usecase "Search & view trips\nLC-10" as UC_trips
     usecase "Register & verify OTP\nLC-01, LC-02" as UC_register
-    usecase "Reset password\nLC-07" as UC_reset_pw
-    usecase "Log in\nLC-04a" as UC_login
-    usecase "Refresh token\nLC-06" as UC_refresh
-    usecase "Log out\nLC-06" as UC_logout
-    usecase "Manage profile & password\nLC-03, LC-04a" as UC_profile
-    usecase "Manage 2FA (TOTP)\nLC-04b" as UC_totp
-    usecase "Hold seats\nLC-26, LC-15, LC-16" as UC_hold
-    usecase "View booking history\nLC-18a" as UC_history
-    usecase "Confirm booking\nLC-16" as UC_confirm
-    usecase "View booking details\nLC-18a, LC-18b" as UC_booking_detail
-    usecase "Cancel booking\nLC-19" as UC_cancel_booking
-    usecase "Manage operators & vehicles\nLC-11a" as UC_manage_operators
-    usecase "Manage locations & routes\nLC-11b" as UC_manage_routes
-    usecase "Manage & cancel trips\nLC-12, LC-13, LC-14" as UC_manage_trips
-    usecase "Inspect bookings & refund\nLC-18b, LC-21" as UC_admin_bookings
-    usecase "View dashboard summary\nLC-25" as UC_dashboard
-    usecase "Read audit events\nLC-24" as UC_audit_logs
+    usecase "Reset password\nLC-08" as UC_reset_pw
+    usecase "Log in\nLC-04" as UC_login
+    usecase "Refresh token\nLC-07" as UC_refresh
+    usecase "Log out\nLC-07" as UC_logout
+    usecase "Manage profile & password\nLC-03, LC-04" as UC_profile
+    usecase "Manage 2FA (TOTP)\nLC-05" as UC_totp
+    usecase "Hold seats\nLC-16, LC-17, LC-18" as UC_hold
+    usecase "View booking history\nLC-19" as UC_history
+    usecase "Confirm booking\nLC-18" as UC_confirm
+    usecase "View booking details\nLC-19, LC-20" as UC_booking_detail
+    usecase "Cancel booking\nLC-21" as UC_cancel_booking
+    usecase "Manage operators & vehicles\nLC-11" as UC_manage_operators
+    usecase "Manage locations & routes\nLC-12" as UC_manage_routes
+    usecase "Manage & cancel trips\nLC-13, LC-14, LC-15" as UC_manage_trips
+    usecase "Inspect bookings & refund\nLC-20, LC-22" as UC_admin_bookings
+    usecase "View dashboard summary\nLC-27" as UC_dashboard
+    usecase "Read audit events\nLC-26" as UC_audit_logs
 }
 
 guest --> UC_locations

@@ -6,7 +6,7 @@
 
 BusBooking sử dụng **PostgreSQL** để quản lý tài khoản, phân quyền, xác thực email, đặt lại mật khẩu, phiên đăng nhập, nhà xe, địa điểm, phương tiện, tuyến đường, chuyến xe, đặt vé, hàng đợi email và nhật ký kiểm toán. **Flyway** quản lý thay đổi schema thông qua các migration SQL trong source code.
 
-Một PostgreSQL có hai schema dùng chung lịch sử Flyway. [Quyền sở hữu bảng](03-system-architecture.md#33-sở-hữu-dữ-liệu) được xác định theo module. Ví dụ, LC-15 cập nhật tồn ghế và LC-16 ghi vé trong cùng giao dịch của `core`. LC-22a và LC-22b cùng dùng `notification_jobs` do `notification` quản lý. Xem [sơ đồ phân công](03-system-architecture.md#321-thành-phần-logic-logical-components).
+Một PostgreSQL có hai schema dùng chung lịch sử Flyway. [Quyền sở hữu bảng](03-system-architecture.md#33-sở-hữu-dữ-liệu) được xác định theo module. Ví dụ, LC-17 cập nhật tồn ghế và LC-18 ghi vé trong cùng giao dịch của `core`. LC-23 và LC-24 cùng dùng `notification_jobs` do `notification` quản lý. Xem [sơ đồ phân công](03-system-architecture.md#321-thành-phần-logic-logical-components).
 
 - `public` có 13 bảng nghiệp vụ.
 - `audit` chứa `audit_log` để truy vết các thao tác nhạy cảm.

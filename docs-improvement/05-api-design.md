@@ -29,49 +29,49 @@ Cột LC chỉ ra trách nhiệm chính trên đường xử lý HTTP. Các API 
 | # | Method | Endpoint | Nhóm | Quyền truy cập | Mô tả | LC liên quan |
 |---:|---|---|---|---|---|---|
 | 1 | POST | `/api/auth/register` | Authentication | GUEST / USER / ADMIN | Đăng ký USER, gửi OTP xác minh email | LC-01 |
-| 2 | POST | `/api/auth/login` | Authentication | GUEST / USER / ADMIN | Đăng nhập, nhận JWT và refresh cookie | LC-04a, LC-06 |
-| 3 | GET | `/api/auth/csrf` | Authentication | GUEST / USER / ADMIN | Lấy CSRF token cho refresh và logout bằng cookie | LC-06 |
-| 4 | POST | `/api/auth/refresh` | Authentication | USER / ADMIN (refresh cookie + CSRF) | Cấp access JWT mới, xoay vòng refresh token | LC-06 |
+| 2 | POST | `/api/auth/login` | Authentication | GUEST / USER / ADMIN | Đăng nhập, nhận JWT và refresh cookie | LC-04, LC-07 |
+| 3 | GET | `/api/auth/csrf` | Authentication | GUEST / USER / ADMIN | Lấy CSRF token cho refresh và logout bằng cookie | LC-07 |
+| 4 | POST | `/api/auth/refresh` | Authentication | USER / ADMIN (refresh cookie + CSRF) | Cấp access JWT mới, xoay vòng refresh token | LC-07 |
 | 5 | POST | `/api/auth/verify-email` | Authentication | GUEST / USER / ADMIN | Xác minh email bằng OTP 6 số | LC-02 |
 | 6 | POST | `/api/auth/resend-verification` | Authentication | GUEST / USER / ADMIN | Gửi lại OTP xác minh | LC-02 |
-| 7 | POST | `/api/auth/forgot-password` | Authentication | GUEST / USER / ADMIN | Gửi mã đặt lại mật khẩu | LC-07 |
-| 8 | POST | `/api/auth/reset-password` | Authentication | GUEST / USER / ADMIN | Đặt lại mật khẩu bằng mã | LC-07 |
-| 9 | POST | `/api/auth/logout` | Authentication | USER / ADMIN (refresh cookie kèm CSRF hoặc Bearer khi không có refresh cookie) | Thu hồi mọi phiên của tài khoản | LC-06 |
-| 10 | GET | `/api/auth/me` | Authentication | USER / ADMIN | Thông tin tài khoản hiện tại | LC-05, LC-06 |
-| 11 | POST | `/api/auth/2fa/setup` | Two-factor | ADMIN | Bắt đầu thiết lập hoặc thay TOTP | LC-04b |
-| 12 | POST | `/api/auth/2fa/enable` | Two-factor | ADMIN | Xác nhận mã và bật TOTP | LC-04b |
-| 13 | GET | `/api/auth/2fa` | Two-factor | ADMIN | Trạng thái TOTP (đang bật, đang chờ xác nhận) | LC-04b |
+| 7 | POST | `/api/auth/forgot-password` | Authentication | GUEST / USER / ADMIN | Gửi mã đặt lại mật khẩu | LC-08 |
+| 8 | POST | `/api/auth/reset-password` | Authentication | GUEST / USER / ADMIN | Đặt lại mật khẩu bằng mã | LC-08 |
+| 9 | POST | `/api/auth/logout` | Authentication | USER / ADMIN (refresh cookie kèm CSRF hoặc Bearer khi không có refresh cookie) | Thu hồi mọi phiên của tài khoản | LC-07 |
+| 10 | GET | `/api/auth/me` | Authentication | USER / ADMIN | Thông tin tài khoản hiện tại | LC-06, LC-07 |
+| 11 | POST | `/api/auth/2fa/setup` | Two-factor | ADMIN | Bắt đầu thiết lập hoặc thay TOTP | LC-05 |
+| 12 | POST | `/api/auth/2fa/enable` | Two-factor | ADMIN | Xác nhận mã và bật TOTP | LC-05 |
+| 13 | GET | `/api/auth/2fa` | Two-factor | ADMIN | Trạng thái TOTP (đang bật, đang chờ xác nhận) | LC-05 |
 | 14 | GET | `/api/users/me` | User Profile | USER / ADMIN | Xem profile | LC-03 |
 | 15 | PUT | `/api/users/me` | User Profile | USER / ADMIN | Sửa họ tên, điện thoại | LC-03 |
-| 16 | PUT | `/api/users/me/password` | User Profile | USER / ADMIN | Đổi mật khẩu | LC-04a |
-| 17 | GET | `/api/users/me/bookings` | Booking History | USER (lịch sử của mình); ADMIN không được truy cập | Lịch sử Booking có phân trang | LC-18a |
-| 18 | GET | `/api/locations` | Public Location | GUEST / USER / ADMIN | Danh sách Location | LC-08 |
-| 19 | GET | `/api/trips` | Public Trip | GUEST / USER / ADMIN | Tìm chuyến còn ghế | LC-09 |
-| 20 | GET | `/api/trips/{tripId}` | Public Trip | GUEST / USER / ADMIN | Chi tiết chuyến | LC-09 |
-| 21 | POST | `/api/bookings` | Booking | USER | Giữ ghế (Booking `HELD`) | LC-26, LC-15, LC-16 |
-| 22 | GET | `/api/bookings/{bookingId}` | Booking | USER sở hữu vé / ADMIN | Xem Booking | LC-18a, LC-18b |
-| 23 | POST | `/api/bookings/{bookingId}/confirm` | Booking | USER sở hữu vé / ADMIN | Xác nhận Booking `HELD` trước hạn giữ | LC-16 |
-| 24 | DELETE | `/api/bookings/{bookingId}` | Booking | USER sở hữu vé / ADMIN | Hủy Booking, hoàn ghế | LC-19 |
-| 25 | GET | `/api/admin/trips` | Admin Trip | ADMIN | Danh sách chuyến mọi trạng thái có phân trang | LC-12 |
-| 26 | POST | `/api/admin/trips` | Admin Trip | ADMIN | Tạo chuyến | LC-12 |
-| 27 | PUT | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Sửa chuyến | LC-12 |
-| 28 | DELETE | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Hủy mềm chuyến | LC-13 |
-| 29 | GET | `/api/admin/bookings` | Admin Booking | ADMIN | Danh sách Booking toàn hệ thống | LC-18b |
-| 30 | POST | `/api/admin/bookings/{id}/refund` | Admin Booking | ADMIN | Đánh dấu đã hoàn tiền | LC-21 |
-| 31 | GET | `/api/admin/locations` | Admin Location | ADMIN | Danh sách Location | LC-11b |
-| 32 | POST | `/api/admin/locations` | Admin Location | ADMIN | Tạo Location | LC-11b |
-| 33 | PUT | `/api/admin/locations/{locationId}` | Admin Location | ADMIN | Sửa Location | LC-11b |
-| 34 | GET | `/api/admin/operators` | Admin Operator | ADMIN | Danh sách nhà xe | LC-11a |
-| 35 | POST | `/api/admin/operators` | Admin Operator | ADMIN | Tạo nhà xe | LC-11a |
-| 36 | PUT | `/api/admin/operators/{operatorId}` | Admin Operator | ADMIN | Sửa nhà xe | LC-11a |
-| 37 | GET | `/api/admin/routes` | Admin Route | ADMIN | Danh sách tuyến | LC-11b |
-| 38 | POST | `/api/admin/routes` | Admin Route | ADMIN | Tạo tuyến | LC-11b |
-| 39 | PUT | `/api/admin/routes/{routeId}` | Admin Route | ADMIN | Sửa tuyến | LC-11b |
-| 40 | GET | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Danh sách phương tiện | LC-11a |
-| 41 | POST | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Tạo phương tiện | LC-11a |
-| 42 | PUT | `/api/admin/vehicles/{vehicleId}` | Admin Vehicle | ADMIN | Sửa phương tiện | LC-11a |
-| 43 | GET | `/api/admin/audit-logs` | Audit | ADMIN | Tra cứu sự kiện kiểm toán sau khi xác thực 2FA | LC-24 |
-| 44 | GET | `/api/admin/dashboard/summary` | Admin Dashboard | ADMIN | Tổng số bản ghi danh mục và số chuyến, booking theo trạng thái | LC-25 |
+| 16 | PUT | `/api/users/me/password` | User Profile | USER / ADMIN | Đổi mật khẩu | LC-04 |
+| 17 | GET | `/api/users/me/bookings` | Booking History | USER (lịch sử của mình); ADMIN không được truy cập | Lịch sử Booking có phân trang | LC-19 |
+| 18 | GET | `/api/locations` | Public Location | GUEST / USER / ADMIN | Danh sách Location | LC-09 |
+| 19 | GET | `/api/trips` | Public Trip | GUEST / USER / ADMIN | Tìm chuyến còn ghế | LC-10 |
+| 20 | GET | `/api/trips/{tripId}` | Public Trip | GUEST / USER / ADMIN | Chi tiết chuyến | LC-10 |
+| 21 | POST | `/api/bookings` | Booking | USER | Giữ ghế (Booking `HELD`) | LC-16, LC-17, LC-18 |
+| 22 | GET | `/api/bookings/{bookingId}` | Booking | USER sở hữu vé / ADMIN | Xem Booking | LC-19, LC-20 |
+| 23 | POST | `/api/bookings/{bookingId}/confirm` | Booking | USER sở hữu vé / ADMIN | Xác nhận Booking `HELD` trước hạn giữ | LC-18 |
+| 24 | DELETE | `/api/bookings/{bookingId}` | Booking | USER sở hữu vé / ADMIN | Hủy Booking, hoàn ghế | LC-21 |
+| 25 | GET | `/api/admin/trips` | Admin Trip | ADMIN | Danh sách chuyến mọi trạng thái có phân trang | LC-13 |
+| 26 | POST | `/api/admin/trips` | Admin Trip | ADMIN | Tạo chuyến | LC-13 |
+| 27 | PUT | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Sửa chuyến | LC-13 |
+| 28 | DELETE | `/api/admin/trips/{tripId}` | Admin Trip | ADMIN | Hủy mềm chuyến | LC-14 |
+| 29 | GET | `/api/admin/bookings` | Admin Booking | ADMIN | Danh sách Booking toàn hệ thống | LC-20 |
+| 30 | POST | `/api/admin/bookings/{id}/refund` | Admin Booking | ADMIN | Đánh dấu đã hoàn tiền | LC-22 |
+| 31 | GET | `/api/admin/locations` | Admin Location | ADMIN | Danh sách Location | LC-12 |
+| 32 | POST | `/api/admin/locations` | Admin Location | ADMIN | Tạo Location | LC-12 |
+| 33 | PUT | `/api/admin/locations/{locationId}` | Admin Location | ADMIN | Sửa Location | LC-12 |
+| 34 | GET | `/api/admin/operators` | Admin Operator | ADMIN | Danh sách nhà xe | LC-11 |
+| 35 | POST | `/api/admin/operators` | Admin Operator | ADMIN | Tạo nhà xe | LC-11 |
+| 36 | PUT | `/api/admin/operators/{operatorId}` | Admin Operator | ADMIN | Sửa nhà xe | LC-11 |
+| 37 | GET | `/api/admin/routes` | Admin Route | ADMIN | Danh sách tuyến | LC-12 |
+| 38 | POST | `/api/admin/routes` | Admin Route | ADMIN | Tạo tuyến | LC-12 |
+| 39 | PUT | `/api/admin/routes/{routeId}` | Admin Route | ADMIN | Sửa tuyến | LC-12 |
+| 40 | GET | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Danh sách phương tiện | LC-11 |
+| 41 | POST | `/api/admin/vehicles` | Admin Vehicle | ADMIN | Tạo phương tiện | LC-11 |
+| 42 | PUT | `/api/admin/vehicles/{vehicleId}` | Admin Vehicle | ADMIN | Sửa phương tiện | LC-11 |
+| 43 | GET | `/api/admin/audit-logs` | Audit | ADMIN | Tra cứu sự kiện kiểm toán sau khi xác thực 2FA | LC-26 |
+| 44 | GET | `/api/admin/dashboard/summary` | Admin Dashboard | ADMIN | Tổng số bản ghi danh mục và số chuyến, booking theo trạng thái | LC-27 |
 
 ## 5.3. Hợp đồng và quy tắc nghiệp vụ chính
 

@@ -159,7 +159,7 @@ Có thể tìm chuyến trước khi đăng nhập. Để đặt vé, người d
 
 #### BF-01 - Đăng ký, xác minh email và đăng nhập
 
-**Thành phần** · LC-01 và LC-02 đăng ký, xác minh email qua LC-22a. LC-04a kiểm tra đăng nhập và LC-06 cấp phiên.
+**Thành phần** · LC-01 và LC-02 đăng ký, xác minh email qua LC-23. LC-04 kiểm tra đăng nhập và LC-07 cấp phiên.
 
 **Liên quan** · BReq-07, BReq-09 · FR-01–04, FR-10 · BR-01–04
 
@@ -185,7 +185,7 @@ Nếu dịch vụ email tạm ngừng, hệ thống giữ công việc gửi th�
 
 #### BF-02 - Tìm kiếm chuyến xe
 
-**Thành phần** · LC-08 tra địa điểm, LC-09 ghép lịch và thông tin công khai.
+**Thành phần** · LC-09 tra địa điểm, LC-10 ghép lịch và thông tin công khai.
 
 **Liên quan** · BReq-01 · FR-11–13 · BR-07–09, BR-20
 
@@ -204,7 +204,7 @@ flowchart TD
 
 #### BF-03 - Tạo và xác nhận booking
 
-**Thành phần** · LC-26 kiểm soát tải. LC-15 cấp ghế, LC-16 giữ chỗ và xác nhận vé.
+**Thành phần** · LC-16 kiểm soát tải. LC-17 cấp ghế, LC-18 giữ chỗ và xác nhận vé.
 
 **Liên quan** · BReq-02–04 · FR-14–17 · BR-05, BR-09–11, BR-16, BR-18
 
@@ -232,7 +232,7 @@ Khi không nhận được phản hồi, người đặt có thể kiểm tra l�
 
 #### BF-04 - Hủy booking
 
-**Thành phần** · LC-05 kiểm tra quyền truy cập. LC-19 kiểm tra quyền trên vé và điều kiện hủy, LC-15 trả ghế.
+**Thành phần** · LC-06 kiểm tra quyền truy cập. LC-21 kiểm tra quyền trên vé và điều kiện hủy, LC-17 trả ghế.
 
 **Liên quan** · BReq-02–03, BReq-06 · FR-17–18 · BR-05, BR-10, BR-12
 
@@ -253,7 +253,7 @@ Hủy một vé theo BF-04 không làm thay đổi lịch chạy của chuyến.
 
 #### BF-05 - Quản trị chuyến xe
 
-**Thành phần** · LC-12 lập lịch, LC-13 hủy chuyến, LC-14 cập nhật trạng thái theo giờ. LC-22b gửi thư hủy chuyến và LC-21 ghi nhận hoàn tiền.
+**Thành phần** · LC-13 lập lịch, LC-14 hủy chuyến, LC-15 cập nhật trạng thái theo giờ. LC-24 gửi thư hủy chuyến và LC-22 ghi nhận hoàn tiền.
 
 **Liên quan** · BReq-05–06, BReq-08–09 · FR-19–26 · BR-06–08, BR-13–15, BR-17
 

@@ -5,14 +5,14 @@ skinparam rectangleRoundCorner 12
 skinparam defaultTextAlignment center
 skinparam nodesep 24
 skinparam ranksep 24
-rectangle "**identity**\nLC-01 · Account Registration\nLC-02 · Account Verification\nLC-03 · Account Profile\nLC-04a · Authentication\nLC-04b · Authenticator Enrollment\nLC-05 · Authorization\nLC-06 · Session Management\nLC-07 · Password Recovery" as id #EAF2FF
-rectangle "**core**\nLC-26 · Booking Admission Control\nLC-15 · Seat Inventory\nLC-16 · Booking Hold Lifecycle\nLC-18a · Personal Booking Inquiry\nLC-18b · Administrative Booking Inquiry\nLC-19 · Booking Cancellation\nLC-21 · Refund Tracking\nLC-14 · Trip Lifecycle" as co #EAF2FF
-rectangle "**catalogue**\nLC-08 · Location Lookup\nLC-11a · Fleet Administration\nLC-11b · Route Network Administration" as ca #EAF2FF
-rectangle "**notification**\nLC-22a · OTP Email Delivery\nLC-22b · Event Email Delivery" as nt #E6F6F1
-rectangle "**core + workflows**\nLC-12 · Trip Scheduling\nLC-13 · Trip Cancellation" as cw #FFF3D9
-rectangle "**discovery**\nLC-09 · Trip Discovery" as di #E6F6F1
-rectangle "**audit**\nLC-23 · Audit Logging\nLC-24 · Audit Inquiry" as au #E6F6F1
-rectangle "**workflows**\nLC-25 · Dashboard Reporting" as wf #E6F6F1
+rectangle "**identity**\nLC-01 · Account Registration\nLC-02 · Account Verification\nLC-03 · Account Profile\nLC-04 · Authentication\nLC-05 · Authenticator Enrollment\nLC-06 · Authorization\nLC-07 · Session Management\nLC-08 · Password Recovery" as id #EAF2FF
+rectangle "**core**\nLC-15 · Trip Lifecycle\nLC-16 · Booking Admission Control\nLC-17 · Seat Inventory\nLC-18 · Booking Hold Lifecycle\nLC-19 · Personal Booking Inquiry\nLC-20 · Administrative Booking Inquiry\nLC-21 · Booking Cancellation\nLC-22 · Refund Tracking" as co #EAF2FF
+rectangle "**catalogue**\nLC-09 · Location Lookup\nLC-11 · Fleet Administration\nLC-12 · Route Network Administration" as ca #EAF2FF
+rectangle "**notification**\nLC-23 · OTP Email Delivery\nLC-24 · Event Email Delivery" as nt #E6F6F1
+rectangle "**core + workflows**\nLC-13 · Trip Scheduling\nLC-14 · Trip Cancellation" as cw #FFF3D9
+rectangle "**discovery**\nLC-10 · Trip Discovery" as di #E6F6F1
+rectangle "**audit**\nLC-25 · Audit Logging\nLC-26 · Audit Inquiry" as au #E6F6F1
+rectangle "**workflows**\nLC-27 · Dashboard Reporting" as wf #E6F6F1
 rectangle "**platform**\nThời gian · Mã hóa\nPhân trang · Xử lý lỗi" as pl #F2F4F7
 id -[hidden]right-> co
 co -[hidden]right-> ca
