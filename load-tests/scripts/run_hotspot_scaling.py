@@ -41,11 +41,11 @@ class FixtureRuntime:
 
 
 @contextmanager
-def scratch_database(admin):
+def scratch_database(admin, *, template="template0"):
     name = "bb_hotspot_" + secrets.token_hex(8)
     with psycopg.connect(**admin, autocommit=True, connect_timeout=5) as connection:
         database = sql.Identifier(name)
-        connection.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(database))
+        connection.execute(sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(database, sql.Identifier(template)))
         try:
             yield dict(admin, dbname=name)
         finally:
@@ -59,14 +59,15 @@ def free_port():
 
 
 @contextmanager
-def backend(jar, dsn, key, log_path, admission, management_port=0):
+def backend(jar, dsn, key, log_path, admission, management_port=0, *, cpu_ids=None):
     port = free_port()
     while port == management_port:
         port = free_port()
     url = f"http://127.0.0.1:{port}"
     inherited_prefixes = (
         "SPRING_", "SERVER_", "DB_", "JWT_", "EMAIL_", "OTP_", "SMTP_", "AUTH_",
-        "BOOKING_", "MANAGEMENT_", "BOOTSTRAP_", "AUDIT_", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS",
+        "BOOKING_", "MANAGEMENT_", "BOOTSTRAP_", "AUDIT_", "CATALOGUE_", "DISCOVERY_",
+        "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS",
     )
     env = {name: value for name, value in os.environ.items() if not name.startswith(inherited_prefixes)}
     env.update(
@@ -90,6 +91,9 @@ def backend(jar, dsn, key, log_path, admission, management_port=0):
             env=env, stdout=log, stderr=subprocess.STDOUT,
         )
     try:
+        if cpu_ids:
+            import psutil
+            psutil.Process(process.pid).cpu_affinity(cpu_ids)
         deadline = time.monotonic() + 75
         with requests.Session() as probe:
             probe.trust_env = False

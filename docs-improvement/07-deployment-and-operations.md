@@ -46,6 +46,8 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 | `CATALOGUE_SNAPSHOT_TTL` | `30s` | Thời hạn dự phòng tính từ lần nạp hoặc xác minh gần nhất. Khi phiên bản không đổi, chỉ gia hạn. Đặt `0s` để tắt cả hai bản sao và kiểm tra phiên bản. |
 | `CATALOGUE_REVISION_INTERVAL` | `1s` | Khoảng thời gian giữa hai lần kiểm tra phiên bản danh mục khi có lượt đọc. Phải lớn hơn 0. |
 | `CATALOGUE_WARMUP_ENABLED` | `true` | Làm nóng các API đọc công khai trước khi báo sẵn sàng. Đặt `false` để bỏ qua bước này. |
+| `BOOKING_WARMUP_ENABLED` | `true` | Trước khi báo sẵn sàng, đọc và kiểm tra dữ liệu mẫu của yêu cầu giữ ghế trong bộ nhớ. Không đăng nhập, tạo vé hay ghi vào DB. |
+| `DISCOVERY_COALESCING_WAIT_MS` | 500 ms | Thời gian tối đa một yêu cầu chờ kết quả tìm chuyến dùng chung. Phải lớn hơn 0. Hết hạn trả `503` và `Retry-After: 1`. |
 | `EMAIL_OUTBOX_CONCURRENCY` | 2 | Số luồng gửi SMTP đồng thời trên mỗi instance, từ 1 đến 32. |
 | `EMAIL_OUTBOX_BATCH_SIZE` | 10 | Số lần gửi tối đa mỗi lô trên mỗi instance, từ 1 đến 1.000. Tính cả lần thử lại. |
 | `EMAIL_OUTBOX_POLL_MS` | 1.000 ms | Thời gian chờ trước lô đầu và sau mỗi lô. Đặt số nguyên dương. |

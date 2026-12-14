@@ -15,7 +15,7 @@ class Fixtures:
         self.password = "AcceptanceA1!" + secrets.token_urlsafe(12)
         self.data = {}
 
-    def prepare(self, *, snapshot=True):
+    def prepare(self, *, snapshot=True, route_pairs=None):
         f = self.rt.config["fixture"]
         digest = base64.b64encode(hashlib.sha256(self.password.encode()).digest())
         password_hash = "$sha256-bcrypt$" + bcrypt.hashpw(digest, bcrypt.gensalt(rounds=10)).decode()
@@ -38,9 +38,13 @@ class Fixtures:
             operator = conn.execute("INSERT INTO bus_operators(name,address,phone,email,status) "
                 "VALUES('Load Operator','Test Address','0901234567','operator@acceptance.example','ACTIVE') RETURNING id").fetchone()[0]
             routes, vehicles = [], []
-            for i in range(100):
+            if route_pairs is None:
+                route_pairs = [(i, i + 1) for i in range(100)]
+            if len(route_pairs) != 100:
+                raise ValueError("The trip fixture cycles through exactly 100 routes.")
+            for i, (origin, destination) in enumerate(route_pairs):
                 routes.append(conn.execute("INSERT INTO routes(origin_id,destination_id,estimated_duration_minutes,status) "
-                    "VALUES(%s,%s,120,'ACTIVE') RETURNING id", (locations[i], locations[i + 1])).fetchone()[0])
+                    "VALUES(%s,%s,120,'ACTIVE') RETURNING id", (locations[origin], locations[destination])).fetchone()[0])
                 vehicles.append(conn.execute("INSERT INTO vehicles(operator_id,license_plate,vehicle_type,seat_capacity,status) "
                     "VALUES(%s,%s,'BUS',%s,'ACTIVE') RETURNING id", (operator, f"LT-{i:05d}", f["capacity"])).fetchone()[0])
             trips = conn.execute("INSERT INTO trips(route_id,vehicle_id,departure_time,arrival_time,price,seat_capacity,available_seats,status) "
@@ -49,10 +53,11 @@ class Fixtures:
                 "date_trunc('day',now())+interval '30 days'+((g-1)/100)*interval '4 hours'+interval '2 hours',"
                 "150000,%s,%s,'SCHEDULED' FROM generate_series(1,%s) g RETURNING id,route_id,departure_time",
                 (routes, vehicles, f["capacity"], f["capacity"], f["trips"])).fetchall()
+            endpoints = {r: (locations[o], locations[d]) for r, (o, d) in zip(routes, route_pairs)}
             self.data = {"principals": principals, "users": users, "locations": locations, "operator": operator,
                          "routes": routes, "vehicles": vehicles, "capacity": f["capacity"],
-                         "trips": [{"id": tid, "route": route, "origin": locations[routes.index(route)],
-                                    "destination": locations[routes.index(route) + 1], "date": str(date.date())}
+                         "trips": [{"id": tid, "route": route, "origin": endpoints[route][0],
+                                    "destination": endpoints[route][1], "date": str(date.date())}
                                    for tid, route, date in trips],
                          "price": 150000, "setup": "SQL fixture, no claim that bulk users exercised registration"}
         save(self.rt.root / "fixture.json", self.data)

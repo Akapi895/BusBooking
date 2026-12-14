@@ -162,6 +162,8 @@ class OpenApiConsoleContractTest {
         int operations=0;
         assertThat(paths.get("/api/bookings").at("/post/responses/503/headers/Retry-After/schema/type").asString())
                 .isEqualTo("integer");
+        assertThat(paths.get("/api/trips").at("/get/responses/503/headers/Retry-After/schema/type").asString())
+                .isEqualTo("integer");
         for (var path:paths) for (var method:Set.of("get","post","put","delete","patch")) if(path.has(method)) operations++;
         assertThat(operations).isEqualTo(44);
         for (String resource:Set.of("locations","operators","routes","vehicles")) {

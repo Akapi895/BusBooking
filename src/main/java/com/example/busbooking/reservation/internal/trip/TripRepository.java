@@ -17,9 +17,8 @@ public interface TripRepository {
     Trip save(Trip trip);
 
     /** @param routeIds routes to include, or {@code null} for every route */
-    List<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate, LocalDateTime now, int page, int size);
-
-    long countBookable(Collection<Long> routeIds, LocalDate departureDate, LocalDateTime now);
+    PageResult<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate,
+                                            LocalDateTime now, PageQuery page);
 
     Optional<TripSnapshot> findSnapshotById(Long tripId);
 

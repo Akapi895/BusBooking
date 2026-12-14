@@ -21,21 +21,41 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
   - `vehicleSummaries(ids)`.
 - `discovery.internal.application.TripDiscovery` ghép kết quả theo lô. Số truy vấn không tăng theo số chuyến:
   1. Lấy ID các tuyến khớp, chỉ khi có lọc theo điểm đi/đến. Nếu không tuyến nào khớp, trả rỗng mà không đọc bảng `trips`.
-  2. Lấy một trang chuyến. [TripQueryService](../../src/main/java/com/example/busbooking/reservation/internal/trip/TripQueryService.java) chạy thêm `COUNT` nếu trang đầy hoặc trang rỗng có `page > 0`. Với trang ngắn còn lại, tổng số chuyến bằng số dòng bỏ qua cộng số dòng vừa đọc.
+  2. [TripQueryService](../../src/main/java/com/example/busbooking/reservation/internal/trip/TripQueryService.java) đọc trang và tổng số chuyến trong cùng một giao dịch `REPEATABLE READ`, dùng cùng mốc thời gian.
   3. Lấy thông tin tuyến và xe cho các ID trên trang.
 - [SpringDataTripRepository](../../src/main/java/com/example/busbooking/reservation/internal/persistence/SpringDataTripRepository.java) dùng phép chiếu JPQL để tạo `TripSnapshot` từ tám trường cho tìm kiếm, chi tiết, lịch sử vé và danh sách chuyến của ADMIN. Truy vấn này bỏ qua `created_at` và `seat_capacity`. Luồng ghi và khóa ghế vẫn dùng dữ liệu nghiệp vụ đầy đủ.
 - Hình dạng JSON giữ nguyên (`discovery.api.TripView`). Trang quản trị `/api/admin/trips` dùng cùng `TripViews.describe`.
 - Với `GET /api/users/me/bookings`, Reservation lấy vé của USER hiện tại và chuyển tập ID chuyến duy nhất trên trang cho [BookingTripViews](../../src/main/java/com/example/busbooking/reservation/api/read/BookingTripViews.java). Discovery đọc các chuyến theo lô qua `findTrips`, ghép danh mục và trả thông tin hiển thị theo ID. Lịch sử bao gồm cả chuyến đã kết thúc và chuyến đã hủy.
 
+### Phân trang tìm chuyến
+
+[TripRepositoryAdapter](../../src/main/java/com/example/busbooking/reservation/internal/persistence/TripRepositoryAdapter.java) dùng chung điều kiện cho truy vấn trang và `COUNT`. Chỉ thêm bộ lọc tuyến và ngày khi có giá trị. Thứ tự công khai luôn tăng dần theo `(departure_time, id)`.
+
+| Trường hợp | Cách đọc |
+|---|---|
+| Trang đầu | Đọc trang trước. Chỉ đếm khi trang đầy. |
+| Các trang tiếp theo | Đếm trước. Nếu trang vượt phạm vi, trả danh sách rỗng với tổng chính xác. |
+| Trang gần cuối | Đọc giảm dần cả hai khóa từ cuối tập kết quả, giới hạn đúng số dòng còn lại rồi đảo thứ tự trong bộ nhớ. |
+
+### Gộp yêu cầu đồng thời (Request Coalescing)
+
+- [TripController](../../src/main/java/com/example/busbooking/discovery/internal/web/TripController.java) chỉ gộp các lượt tìm công khai không có bộ lọc, cùng `page` và `size` trên một JVM.
+- Một yêu cầu đọc dữ liệu. Các yêu cầu trùng đang chờ nhận cùng kết quả hoặc cùng lỗi. Controller xóa khóa trước khi trả kết quả, kể cả khi truy vấn lỗi.
+- Mỗi yêu cầu chờ có thời hạn riêng, mặc định 500 ms. Khi hết hạn hoặc bị ngắt, yêu cầu đó nhận `503` và `Retry-After: 1`. Truy vấn gốc vẫn chạy và tiếp tục phục vụ các yêu cầu đang chờ khác. Giới hạn này chỉ áp dụng cho thời gian chờ kết quả dùng chung.
+- Lượt tìm có bộ lọc, xem chi tiết, lịch sử vé và các thao tác ghi luôn chạy riêng.
+
 ## Hệ quả (Consequences)
 
 - Không còn quan hệ JPA hay SQL chéo module trên đường đọc công khai.
-- [Bản sao danh mục](ADR-008-cache-catalogue-snapshots.md) giảm các lần đọc thông tin tuyến và xe. Chi phí đếm tổng số chuyến vẫn phụ thuộc vào trang kết quả. Xem [phép đo với phân trang hiện tại](../08-verification-and-validation.md#tối-ưu-cache-và-truy-vấn-đọc-ngày-14122026).
-- Ghế trống, giá và trạng thái luôn đọc mới từ Reservation. Discovery không dùng chúng để ra quyết định ghi.
+- [Bản sao danh mục](ADR-008-cache-catalogue-snapshots.md) giảm các lần đọc thông tin tuyến và xe. Chi phí đếm tổng còn phụ thuộc số chuyến khớp và kế hoạch thực thi của PostgreSQL.
+- Các yêu cầu đồng thời có thể thấy cùng ảnh chụp dữ liệu tại thời điểm giao dịch đọc. Controller không lưu trang đã hoàn tất. Reservation kiểm tra lại trạng thái chuyến và số ghế khi ghi.
 
 ## Kiểm chứng (Compliance)
 
-Kiểm tra cách Discovery ghép thông tin chuyến với danh mục qua các hợp đồng đọc. Xem [`DiscoveryModuleTest`](../../src/test/java/com/example/busbooking/discovery/DiscoveryModuleTest.java).
+- [Ghép thông tin chuyến với danh mục](../../src/test/java/com/example/busbooking/discovery/DiscoveryModuleTest.java)
+- [Gộp yêu cầu trùng và phục hồi sau lỗi](../../src/test/java/com/example/busbooking/discovery/TripControllerTest.java)
+- [Thứ tự và tổng số chuyến khi phân trang](../../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java)
+- [Kiểm tải phân trang và khởi động nguội](../08-verification-and-validation.md#phân-trang-và-khởi-động-nguội-ngày-14122026)
 
 **Yêu cầu liên quan** · [ASR-04](../02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu)
 

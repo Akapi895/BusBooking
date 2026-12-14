@@ -2350,6 +2350,25 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Timed out waiting for a shared search or database unavailable.",
+            "headers": {
+              "Retry-After": {
+                "description": "Retry delay in seconds",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }

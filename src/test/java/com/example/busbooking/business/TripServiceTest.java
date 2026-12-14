@@ -45,7 +45,8 @@ class TripServiceTest {
     @Test
     void searchBookable_passesRouteIdsAndVietnamNowAndReturnsSnapshots() {
         LocalDate departureDate = LocalDate.of(2026, 10, 25);
-        when(tripRepository.searchBookable(List.of(1L, 3L), departureDate, now, 0, 20)).thenReturn(List.of(trip(10L).snapshot()));
+        when(tripRepository.searchBookable(List.of(1L, 3L), departureDate, now, new PageQuery(0, 20)))
+                .thenReturn(new PageResult<>(List.of(trip(10L).snapshot()), 0, 20, 1));
 
         var result = queries.searchBookable(List.of(1L, 3L), departureDate, 0, 20);
 
@@ -55,11 +56,12 @@ class TripServiceTest {
 
     @Test
     void searchBookable_withoutRouteFilterDelegatesNull() {
-        when(tripRepository.searchBookable(null, null, now, 0, 20)).thenReturn(List.of());
+        when(tripRepository.searchBookable(null, null, now, new PageQuery(0, 20)))
+                .thenReturn(new PageResult<>(List.of(), 0, 20, 0));
 
         assertThat(queries.searchBookable(null, null, 0, 20).items()).isEmpty();
 
-        verify(tripRepository).searchBookable(null, null, now, 0, 20);
+        verify(tripRepository).searchBookable(null, null, now, new PageQuery(0, 20));
         verifyNoMoreInteractions(tripRepository);
     }
 

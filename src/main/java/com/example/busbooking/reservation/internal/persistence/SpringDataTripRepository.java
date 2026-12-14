@@ -41,45 +41,6 @@ public interface SpringDataTripRepository
                                   LocalDateTime start, LocalDateTime end,
                                   boolean skipRoute, boolean skipStatus, boolean skipDate, Pageable pageable);
 
-    @Query(SNAPSHOT + """
-        WHERE (:allRoutes = true OR t.routeId IN :routeIds)
-          AND (:skipDate = true OR t.departureTime >= :departureDate)
-          AND (:skipDate = true OR t.departureTime < :departureDateEnd)
-          AND t.departureTime > :now
-          AND t.status = com.example.busbooking.reservation.api.read.TripStatus.SCHEDULED
-          AND t.availableSeats > 0
-        ORDER BY t.departureTime ASC, t.id ASC
-        """)
-    List<TripSnapshot> searchBookable(
-            @Param("routeIds") Collection<Long> routeIds,
-            @Param("allRoutes") boolean allRoutes,
-            @Param("departureDate") LocalDateTime departureDate,
-            @Param("departureDateEnd") LocalDateTime departureDateEnd,
-            @Param("skipDate") boolean skipDate,
-            @Param("now") LocalDateTime now,
-            Pageable page
-    );
-
-    /** Same filter as {@link #searchBookable}; keep the two in step. */
-    @Query("""
-        SELECT COUNT(t)
-        FROM TripEntity t
-        WHERE (:allRoutes = true OR t.routeId IN :routeIds)
-          AND (:skipDate = true OR t.departureTime >= :departureDate)
-          AND (:skipDate = true OR t.departureTime < :departureDateEnd)
-          AND t.departureTime > :now
-          AND t.status = com.example.busbooking.reservation.api.read.TripStatus.SCHEDULED
-          AND t.availableSeats > 0
-        """)
-    long countBookable(
-            @Param("routeIds") Collection<Long> routeIds,
-            @Param("allRoutes") boolean allRoutes,
-            @Param("departureDate") LocalDateTime departureDate,
-            @Param("departureDateEnd") LocalDateTime departureDateEnd,
-            @Param("skipDate") boolean skipDate,
-            @Param("now") LocalDateTime now
-    );
-
     @Query("""
         SELECT CASE WHEN COUNT(t) > 0 THEN TRUE ELSE FALSE END FROM TripEntity t
         WHERE t.vehicleId = :vehicleId AND (:exclude = false OR t.id <> :excludedId)

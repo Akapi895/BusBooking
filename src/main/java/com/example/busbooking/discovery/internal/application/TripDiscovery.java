@@ -20,7 +20,7 @@ import java.util.Map;
 
 /**
  * Public search and detail. Composes Reservation and Catalogue read contracts with no per-trip lookups: matching
- * route IDs, one page of trips (plus a count when the page is full), then route and vehicle details in batch.
+ * route IDs, one page of trips with exact totals, then route and vehicle details in batch.
  */
 @Service
 public class TripDiscovery implements TripViews, BookingTripViews {

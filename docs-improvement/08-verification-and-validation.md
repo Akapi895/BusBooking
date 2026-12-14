@@ -409,6 +409,86 @@ So sánh bản V8 đã có kiểm tra phiên bản và làm nóng với bản b�
 | Ba lần khởi động, mỗi lần đọc 500 lượt/s trong 15 giây | P95 tìm chuyến 44,3 / 17,5 / 17,5 ms. Không có lỗi. |
 | Một lần khởi động, 500 lượt đọc/s cùng 10 lượt giữ ghế/s trong 30 giây | P95/P99 tìm chuyến 19,73/28,66 ms, giữ ghế 23,05/432,59 ms. Đủ 15.300 phản hồi hợp lệ theo lịch gửi. Không có yêu cầu gửi trễ quá 100 ms. |
 
+### Phân trang và khởi động nguội ngày 14/12/2026
+
+[Kịch bản local](../load-tests/README.md#5-tìm-chuyến-và-khởi-động-nguội) · [Quyết định thiết kế](adr/ADR-002-compose-trip-read-models.md#phân-trang-tìm-chuyến)
+
+| Điều kiện | Cách đo |
+|---|---|
+| Môi trường | Windows, Java 21, một JVM giới hạn heap 512 MiB. Client và JVM dùng hai nhóm CPU logic riêng (4 và 12) trên cùng máy. PostgreSQL 16 trong Docker, 2 CPU, 2 GiB RAM. |
+| Dữ liệu | DB mới cho mỗi lần khởi động, 50.000 chuyến, 100 tuyến, 500 chuyến/tuyến. Mỗi điểm đi hoặc đến khớp 10 tuyến. Mỗi lượt giữ một ghế trên một chuyến riêng. |
+| Tải | Mỗi giây gửi 300 lượt tìm chia đều cho 6 kiểu, 100 lượt xem chi tiết, 100 lượt xem địa điểm và 10 lượt giữ ghế. Không thử lại. |
+| Cửa sổ | Đo 30 giây từ khi phát hiện `/readyz` trả 200. Lần thứ ba chạy thêm 120 giây liên tục. Không lấy OpenAPI hay thu thập số liệu JVM trong lúc đo. |
+| Cách tính | P95/P99 tính từ lịch gửi, kể cả phản hồi về sau ranh giới. Thông lượng tính theo thời điểm hoàn tất kiểm tra phản hồi trong cửa sổ. |
+
+**Cách kiểm soát phép đo**
+
+- Bộ tạo tải kiểm tra `perf_counter` sau mỗi lần chờ và từ chối lượt đo có yêu cầu gửi sớm. Đã loại các lượt thăm dò dùng đồng hồ cũ vì có phản hồi hoàn tất trước cửa sổ dự kiến. Chưa đủ dữ liệu để quy riêng mẫu 377,33 ms trước đây cho client hay API.
+- Bản gốc `4ad0cda` (SHA-256 JAR `ba963bd467b2`) dừng sau 9,63 giây khi có 2.001 yêu cầu đang chờ. Chưa đủ 30 giây để so sánh trực tiếp các phân vị. Bản mới dùng JAR `9271dac681ae`. Cả hai nạp dữ liệu và chạy `ANALYZE`, không gọi `VACUUM` thủ công.
+- Với `page=2000&size=20`, `EXPLAIN ANALYZE` ghi nhận PostgreSQL đọc ngược 10.000 dòng qua `idx_trips_bookable_departure` để lấy 20 dòng. Đọc từ đầu cần đi qua 40.020 dòng. Tổng 50.000 chuyến vẫn được đếm chính xác.
+
+**Khởi động nguội** · 500 lượt đọc/s và 10 lượt giữ ghế/s. Hai phân vị tìm kiếm là giá trị cao nhất theo từng phân vị trong 6 kiểu tìm.
+
+| Lượt | P95 / P99 tìm kiếm (ms) | P95 / P99 giữ ghế (ms) | Đọc hoàn tất | Giữ ghế hoàn tất |
+|---|---:|---:|---:|---:|
+| 1 | 34,94 / 86,38 | 111,97 / 1.146,02 | 14.998 | 300 |
+| 2 | 26,52 / 72,09 | 33,78 / 639,58 | 14.998 | 300 |
+| 3 | 51,00 / 110,59 | 215,90 / 1.229,87 | 14.998 | 300 |
+
+- Cả ba lần đạt ngưỡng độ trễ đọc, mỗi lần có 2 lượt đọc hoàn tất sau giây thứ 30. Cả ba cửa sổ thiếu 2 lượt đọc so với mục tiêu 15.000. P99 giữ ghế vượt 1.000 ms ở lần 1 và 3.
+- Không có yêu cầu gửi trễ quá 100 ms. Độ trễ trên đường giữ ghế khi khởi động cần được đo riêng để xác định nguyên nhân.
+
+**Tải ổn định trong 120 giây của lần 3** — Đạt 60.000 lượt đọc và 1.200 lượt giữ ghế hoàn tất trong cửa sổ. Mỗi nhóm đạt ngưỡng độ trễ [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu).
+
+| Thao tác | Số yêu cầu theo lịch | P95 (ms) | P99 (ms) |
+|---|---:|---:|---:|
+| Cặp điểm đi và đến | 6.000 | 10,53 | 14,71 |
+| Chỉ điểm đi | 6.000 | 10,61 | 14,51 |
+| Chỉ điểm đến | 6.000 | 10,84 | 15,21 |
+| Theo ngày | 6.000 | 10,76 | 20,66 |
+| Không lọc, trang đầu | 6.000 | 14,42 | 22,37 |
+| Không lọc, trang 2.000 | 6.000 | 18,66 | 25,77 |
+| Chi tiết chuyến | 12.000 | 7,12 | 11,29 |
+| Địa điểm | 12.000 | 7,05 | 10,26 |
+| Giữ ghế | 1.200 | 13,58 | 18,84 |
+
+- **Đối soát** — Cả ba lần chạy ở 500 lượt đọc/s trả đúng 107.100 phản hồi theo lịch, gồm 2.100 lượt giữ ghế. Số vé, số tiền, khóa idempotency và tồn ghế khớp PostgreSQL.
+- **Giới hạn** — Trên toàn bộ 150 giây của lần 3, 15.000 yêu cầu không lọc tạo 14.515 truy vấn đếm sau khi trừ một truy vấn làm nóng theo `pg_stat_statements`. Mức giảm phụ thuộc số yêu cầu trùng đang chạy. Chưa kiểm chứng khi nhiều người tranh ghế cùng chuyến hay trên Cloud.
+
+**Đối chứng ở 510 lượt đọc/s** — Trong 30 giây đầu, 15.298/15.300 lượt đọc và 300/300 lượt giữ ghế hoàn tất trong cửa sổ. Hai lượt đọc còn lại hoàn tất sau ranh giới. P95/P99 tìm kiếm cao nhất là 24,08/63,45 ms, giữ ghế là 36,19/956,59 ms. Cả 15.600 phản hồi hợp lệ. Đây là một lần đo riêng trên local.
+
+### So sánh A/B khi khởi động ngày 14/12/2026
+
+**Chẩn đoán** — Hai JAR tạm ghi mốc thời gian trên lượt giữ ghế đầu tiên. Mẫu ngăn xếp cho thấy Jackson khởi tạo bộ đọc JSON và Hibernate Validator nạp quy tắc kiểm tra `BookingRequest`. Khoảng từ sau tra cứu người dùng tới khi vào controller mất 739–868 ms. Trong một lượt chẩn đoán sau khi làm nóng, khoảng này còn 148 ms. Các JAR chẩn đoán không tham gia A/B.
+
+| Điều kiện | Thiết lập |
+|---|---|
+| A · `618d5b94bd` | Bản local đã tối ưu truy vấn, phân trang và gộp yêu cầu đồng thời. |
+| B · `7bb92e9103` | Thêm [làm nóng dữ liệu đầu vào](../src/main/java/com/example/busbooking/reservation/internal/web/BookingRequestWarmup.java) và giới hạn chờ [truy vấn dùng chung](adr/ADR-002-compose-trip-read-models.md#gộp-yêu-cầu-đồng-thời-request-coalescing) ở 500 ms. |
+| [A/B Benchmark](../load-tests/README.md#so-sánh-ab) | Ba cặp AB, BA, AB. Mỗi lượt chạy JVM Java 21 mới, heap tối đa 512 MiB. Trên cùng máy Windows, JVM dùng 12 CPU logic, client dùng 4 CPU logic còn lại. |
+| Dữ liệu | PostgreSQL 16 trong Docker, 2 CPU, 2 GiB RAM. Sáu DB riêng sao từ cùng DB mẫu sau `VACUUM (ANALYZE) trips`. 50.000 chuyến, 100 tuyến, 10.000 USER tạo tải. |
+| Lịch gửi | Mỗi giây có 50 lượt cho mỗi kiểu tìm kiếm ở bảng trên, 100 lượt xem chi tiết, 100 lượt xem địa điểm và 10 lượt giữ ghế trên các chuyến khác nhau. |
+| Cửa sổ | Đo 30 giây đầu sau readiness và 60 giây tiếp theo. Đếm số hoàn tất đúng cửa sổ, tính độ trễ theo lịch gửi và báo cáo trung vị các phân vị của ba JVM cho từng bản. |
+
+| Chỉ số | A | B |
+|---|---:|---:|
+| Thời gian đến readiness, trung vị | 14,56 s | 14,96 s |
+| Lượt giữ ghế đầu tiên, trung vị | 1.050,19 ms | 423,45 ms |
+| P99 giữ ghế 30 giây đầu, cặp 1 / 2 / 3 (ms) | 793,89 / 650,70 / 744,07 | 115,53 / 137,09 / 123,65 |
+| P95 / P99 giữ ghế 30 giây đầu (ms) | 43,91 / 744,07 | 19,77 / 123,65 |
+| P95 / P99 tìm kiếm 30 giây đầu (ms) | 26,48 / 46,71 | 20,30 / 27,78 |
+| P95 / P99 giữ ghế 60 giây tiếp theo (ms) | 9,87 / 11,82 | 9,88 / 12,30 |
+| P95 / P99 tìm kiếm 60 giây tiếp theo (ms) | 12,85 / 16,74 | 12,85 / 15,29 |
+| Lượt đạt ngưỡng độ trễ ở cả hai cửa sổ | 3/3 | 3/3 |
+| Lượt đạt thông lượng trong 30 giây đầu | 0/3 | 0/3 |
+| Lượt đạt thông lượng trong 60 giây tiếp theo | 2/3 | 2/3 |
+
+- **Độ trễ** — Với tìm kiếm, lấy giá trị cao nhất trong sáu kiểu cho từng phân vị của mỗi JVM rồi lấy trung vị. P99 giữ ghế lúc khởi động giảm 83,4%. Khi ổn định, P99 giữ ghế tăng 0,48 ms. Thời gian đến readiness dao động 12,38–15,07 s ở A và 11,33–15,08 s ở B.
+- **Thông lượng** — Trong 30 giây đầu, A hoàn tất 14.997–14.998/15.000 lượt đọc, B hoàn tất 14.998/15.000 ở cả ba lần. Lượt đọc cuối được lên lịch trước ranh giới 2 ms. Các phản hồi đến muộn được tính vào cửa sổ hoàn tất thực tế. Cả sáu lượt chạy đều chưa đạt đủ tiêu chí ở mức gửi 500 lượt đọc/s.
+- **Đối soát** — Cả sáu lượt có bộ tạo tải hợp lệ, 270.000 phản hồi đọc và 5.400 phản hồi giữ ghế đúng kỳ vọng, không có lỗi. Tất cả lượt giữ ghế hoàn tất đúng cửa sổ. Booking, số tiền, khóa idempotency và tồn ghế khớp PostgreSQL.
+- **Đo riêng ở 510 lượt đọc/s** — B hoàn tất 15.297 lượt đọc và 300 lượt giữ ghế trong 30 giây đầu, 30.598 lượt đọc và 600 lượt giữ ghế trong 60 giây tiếp theo. P99 giữ ghế lần lượt là 72,28 và 29,66 ms. Cả hai cửa sổ đạt ngưỡng thông lượng và độ trễ, với kết quả đối soát đúng.
+- **Giới hạn chờ truy vấn dùng chung** — Trên DB tạm, giữ khóa bảng `trips` để chặn truy vấn đầu tiên. Yêu cầu trùng trả `503` với `Retry-After: 1` sau 532 ms, trong khi PostgreSQL chỉ có một truy vấn đang đợi khóa. Sau khi nhả khóa, yêu cầu đầu tiên và yêu cầu kế tiếp đều trả `200`.
+
 ### Kế hoạch truy vấn SQL
 
 **Kịch bản tại mốc V5.** [Hướng dẫn chạy trên DB tạm](../load-tests/sql/README.md) thêm 200.000 booking vào dữ liệu mẫu rồi so sánh Q1–Q8 có và không có chín chỉ mục. Các truy vấn quản trị và kiểm tra tham chiếu chạy riêng. Trên PostgreSQL 16 tạm, ba lệnh trong hướng dẫn hoàn tất 44 lượt `EXPLAIN` có ghi kết quả, gồm 8 truy vấn × 2 cấu hình chỉ mục và 14 truy vấn × 2 chế độ lập kế hoạch. Sau `ROLLBACK`, cả 40 chỉ mục vẫn còn. Lần kiểm tra này xác nhận quy trình chạy, chưa thiết lập baseline thời gian cho V5.
@@ -594,7 +674,7 @@ Mỗi dòng dẫn đến tiêu chí nghiệm thu của một ASR. [Ma trận tru
 | [ASR-01](02-architecture-drivers.md#asr-01--tính-đúng-đắn-của-giao-dịch) | Một phần | [15 đợt tranh ghế](#đo-tranh-ghế-trên-local-ngày-13122026) đối soát đúng tồn ghế, mã vé và khóa chống trùng. Đã kiểm tra chính sách hủy 30 và 60 phút trên hai vé cùng chuyến. |
 | [ASR-02](02-architecture-drivers.md#asr-02--độ-bền-và-khôi-phục-dữ-liệu) | Chưa đo | Cần diễn tập khởi động lại và mất máy chủ DB. Kiểm tra RPO bằng 0 khi khởi động lại, ≤ 1 phút cho vé khi mất máy và RTO ≤ 1 giờ. |
 | [ASR-03](02-architecture-drivers.md#asr-03--xử-lý-chuyến-nóng) | Chưa đạt | [Đo lại P1](#tranh-ghế-sau-khi-sửa-p1), chỉ 4/21 đợt đạt ngân sách P95 chuyến thường. Hai đợt khởi động có P99 chuyến nóng vượt 2 giây. |
-| [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) | Một phần | [Tải hỗn hợp mùa lễ](#tải-hỗn-hợp-mùa-lễ-trên-local-ngày-14122026) đạt 500 lượt đọc/s và 10 lượt giữ ghế thành công/s, đạt độ trễ và độ mới trong các mẫu kiểm tra. Đã đo [tải đọc riêng](#đọc-dữ-liệu-trên-local-ngày-14122026). Cần kiểm chứng thêm tải hỗn hợp ngày thường, đăng nhập, xác nhận, hủy vé và đỉnh mở bán 3–5 lần tải mùa lễ. |
+| [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) | Một phần | [Tải hỗn hợp mùa lễ](#tải-hỗn-hợp-mùa-lễ-trên-local-ngày-14122026) đạt mục tiêu ổn định và độ mới trong các mẫu kiểm tra. Đã đo [tải đọc riêng](#đọc-dữ-liệu-trên-local-ngày-14122026) và [sáu kiểu tìm kiếm](#phân-trang-và-khởi-động-nguội-ngày-14122026). [So sánh A/B](#so-sánh-ab-khi-khởi-động-ngày-14122026) cho thấy P99 giữ ghế đạt ngưỡng ở cả ba cặp. Thông lượng đọc trong 30 giây đầu còn thiếu 2–3 lượt khi gửi đúng 500 lượt/s. Cần kiểm chứng thêm tải hỗn hợp ngày thường, đăng nhập, xác nhận, hủy vé và đỉnh mở bán 3–5 lần tải mùa lễ. |
 | [ASR-05](02-architecture-drivers.md#asr-05--khả-năng-mở-rộng) | Chưa đo | Cần đo thông lượng đạt SLO khi tăng từ một lên ba instance với DB chưa bão hòa. Phép đo tranh 40 ghế trên một đến ba JVM chưa xác nhận mức tăng ≥ 2,1 lần. |
 | [ASR-06](02-architecture-drivers.md#asr-06--an-ninh-và-kiểm-soát-truy-cập) | Một phần | Có [kiểm thử thiết lập và khôi phục 2FA](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị). Giới hạn 5 phiên cho USER và 2 phiên cho ADMIN còn là đề xuất. |
 | [ASR-07](02-architecture-drivers.md#asr-07--tính-sẵn-sàng-và-chịu-lỗi) | Một phần | Có [kiểm tra trạng thái sẵn sàng](#dashboard-kiểm-tra-sẵn-sàng-và-giới-hạn-giữ-ghế). Đã [thử phục hồi khi dừng JVM và mô phỏng cảnh báo worker](#xử-lý-bất-đồng-bộ-và-phục-hồi). Cần đo tỷ lệ sẵn sàng của từng chức năng tìm chuyến và đặt vé, với mục tiêu 99,9% trong điều kiện thường và 99,95% vào mùa lễ. |
@@ -609,7 +689,7 @@ Mỗi dòng dẫn đến tiêu chí nghiệm thu của một ASR. [Ma trận tru
 
 | Hạng mục | Cần kiểm chứng thêm |
 |---|---|
-| Hiệu năng bản module | Chạy bộ nghiệm thu đầy đủ và kiểm tra SLO đọc sau khi bổ sung `COUNT` cho trang đầy hoặc trang rỗng sau trang đầu theo [ADR-002](adr/ADR-002-compose-trip-read-models.md#quyết-định-decision). |
+| Hiệu năng bản module | Chạy bộ nghiệm thu đầy đủ, bao gồm chi phí đếm tổng và phân trang theo [ADR-002](adr/ADR-002-compose-trip-read-models.md#phân-trang-tìm-chuyến). |
 | Tải kéo dài | Chạy soak 30 phút trên bản module theo [kịch bản kiểm tải](../load-tests/README.md). |
 | Tranh chấp ghế | Lặp lại phép đo một và hai JVM trên hạ tầng cô lập, theo dõi cả P95 của chuyến thường và P99 của chuyến nóng. |
 | Thiết lập và khôi phục 2FA | Ưu tiên cao. Đối chiếu toàn bộ luồng ADMIN với NIST SP 800-63B (AAL2) và ASVS V2. |

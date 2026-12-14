@@ -31,13 +31,7 @@ public class TripQueryService implements TripReadQueries, TripUsageQueries {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate,
                                                    int page, int size) {
-        var now = TravelTime.now(clock);
-        var items = trips.searchBookable(routeIds, departureDate, now, page, size);
-        // A short page already tells the total; only count when more rows may exist.
-        boolean lastPage = items.size() < size && (page == 0 || !items.isEmpty());
-        long total = lastPage ? (long) page * size + items.size()
-                : trips.countBookable(routeIds, departureDate, now);
-        return new PageResult<>(items, page, size, total);
+        return trips.searchBookable(routeIds, departureDate, TravelTime.now(clock), new PageQuery(page, size));
     }
 
     @Override
