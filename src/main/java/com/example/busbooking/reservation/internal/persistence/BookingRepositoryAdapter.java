@@ -75,6 +75,9 @@ public class BookingRepositoryAdapter implements BookingRepository {
     public long expireHolds(java.time.LocalDateTime now) {
         return repository.expireHolds(now);
     }
+    public Optional<java.time.LocalDateTime> oldestHoldExpiry() {
+        return repository.oldestHoldExpiry();
+    }
     public List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status) {
         return findForAdmin(userId, tripId, status, Pageable.unpaged());
     }

@@ -26,4 +26,5 @@ public interface BookingRepository extends SeatCommitments {
     Booking confirm(Long bookingId);
     /** Moves lapsed holds to EXPIRED and returns their seats to the trips, in one statement. */
     long expireHolds(java.time.LocalDateTime now);
+    Optional<java.time.LocalDateTime> oldestHoldExpiry();
 }

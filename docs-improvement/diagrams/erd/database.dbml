@@ -1,6 +1,6 @@
 Project busbooking {
   database_type: 'PostgreSQL'
-  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V7 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
+  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V8 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
 }
 
 Table roles {
@@ -118,6 +118,15 @@ Table routes {
 
   checks {
     `origin_id <> destination_id` [name: 'chk_routes_different_locations']
+  }
+}
+
+Table catalogue_revision {
+  singleton boolean [pk, default: true]
+  trips bigint [not null, default: 0]
+  locations bigint [not null, default: 0]
+  checks {
+    `singleton`
   }
 }
 

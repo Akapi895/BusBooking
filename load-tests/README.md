@@ -12,7 +12,7 @@ Thư mục này chứa bộ khung kiểm thử hiệu năng và nghiệm thu **P
 | Baseline trước Pha 2 | [`results/phase2-before-after.json`](results/phase2-before-after.json) | Môi trường và kết quả từng lượt của `919bcef` |
 | Mã nguồn harness & workload | [`scripts/bbtest/`](scripts/bbtest/), [`scripts/`](scripts/) | Package lõi `bbtest`, Locust workloads, `run_acceptance.py`, `run_soak.py`, `run_hotspot_scaling.py` |
 | Notebook chạy nghiệm thu | [`notebook/busbooking-architecture-acceptance.ipynb`](notebook/busbooking-architecture-acceptance.ipynb) | Chạy độc lập `MODE = 'smoke'` hoặc `'acceptance'` |
-| Kiểm thử đơn vị cho harness | [`tests/`](tests/) | 39 unit test Python (chạy tự động trên CI) |
+| Kiểm thử đơn vị cho harness | [`tests/`](tests/) | Unit test Python chạy tự động trên CI |
 | Kế hoạch truy vấn PostgreSQL | [`sql/`](sql/README.md) | Hướng dẫn chạy `EXPLAIN (ANALYZE, BUFFERS)` trên DB tạm dùng Flyway V5 |
 | Baseline lịch sử Pha 1 | [`phase1-baseline/`](phase1-baseline/README.md) | Báo cáo, notebook, seed SQL, 2 script Locust và kết quả gốc Pha 1 |
 
@@ -83,6 +83,52 @@ Kịch bản: 300 người dùng ảo (VU) với vai trò `USER`, nghỉ 0,2–0
 
 Mỗi cấu hình chạy trên DB seed mới. Script lưu `summary.json`, `locust_stats*.csv` và `prometheus.json` trong thư mục chỉ định bằng `--out`.
 
+## 5. Tìm chuyến và khởi động nguội
+
+Chạy [run_read_mix.py](scripts/run_read_mix.py) từ thư mục gốc với JAR và PostgreSQL 16 local như mục 3. Tài khoản `busbooking_test` cần quyền tạo DB và cài các extension của Flyway. Khai báo `PGPASSWORD` cho tiến trình thử nghiệm. Mỗi lượt tự tạo và xóa một DB tạm, giữ kết quả trong thư mục `--output` mới.
+
+```powershell
+$runner = @("run", "--isolated", "--no-project", "--python", "3.12",
+    "--with-requirements", "load-tests/requirements-kaggle.txt", "--with", "aiohttp==3.14.3",
+    "python", "-B", "load-tests/scripts/run_read_mix.py",
+    "--jar", "target/busbooking-0.0.1-SNAPSHOT.jar", "--pg-port", "55438", "--client-cpus", "4")
+uv @runner --output target/read-mix
+uv @runner --seconds 0 --read-rate 510 --output target/read-headroom
+foreach ($run in 1..3) {
+    uv @runner --seconds 0 --output "target/read-cold-$run"
+}
+```
+
+| Tham số | Ý nghĩa |
+|---|---|
+| `--client-cpus 4` | Tách 4 CPU logic cuối cho client, JVM dùng phần còn lại. Cần máy có hơn 4 CPU logic và hỗ trợ CPU affinity. Bỏ cờ để hệ điều hành tự lập lịch. |
+| `--seconds 120` | Đo 120 giây sau 30 giây đầu ngay khi `/readyz` trả 200. Đặt bằng 0 để chỉ đo khởi động. |
+| `--read-rate 510` | Gửi thêm 2% lượt đọc để kiểm tra thông lượng thực nhận. Giữ nguyên ngưỡng 500 lượt đọc và 10 lượt giữ ghế hoàn tất mỗi giây tính trung bình trong cửa sổ. |
+| `--pair-only` | Dùng cả điểm đi và đến cho mọi lượt tìm. Mặc định chia đều cho cả cặp, từng đầu tuyến, ngày, không lọc và trang 2.000 không lọc. |
+| `--vacuum` | Chạy `VACUUM (ANALYZE) trips` trên DB tạm sau khi nạp dữ liệu để đo riêng ảnh hưởng của bước bảo trì. Mặc định chỉ chạy `ANALYZE`. |
+
+- **Dữ liệu** — 50.000 chuyến, 100 tuyến từ 10 điểm đi đến 10 điểm đến, 40 ghế/chuyến. Mỗi lượt giữ một ghế trên một chuyến riêng.
+- **Lịch gửi** — Mặc định mỗi giây có 300 lượt tìm, 100 lượt xem chi tiết, 100 lượt lấy địa điểm và 10 lượt giữ ghế. Tính độ trễ từ lịch gửi tới khi kiểm tra xong phản hồi. Không gọi OpenAPI hay lấy mẫu JVM trong cửa sổ đo.
+- **Đồng hồ** — Client kiểm tra lại thời điểm gửi bằng `perf_counter` sau khi chờ. Trên Windows, tiến trình yêu cầu độ phân giải 1 ms trong lúc đo rồi khôi phục khi kết thúc.
+- **Kiểm chứng** — Kiểm tra thứ tự ID, tổng số dòng và số trang. Đối soát vé, tiền, khóa idempotency và tồn ghế sau khi dừng JVM.
+- **Kết quả** — `summary.json` tách độ trễ theo lịch gửi và số phản hồi hoàn tất trong từng cửa sổ. Phản hồi sát ranh giới có thể hoàn tất ở cửa sổ sau. Mã thoát khác 0 nếu một cửa sổ thiếu thông lượng, vượt ngưỡng độ trễ, có lỗi, bộ tạo tải quá tải hoặc đối soát sai.
+
+### So sánh A/B
+
+Dùng hai JAR riêng biệt có cùng schema Flyway và cùng hợp đồng API. Ví dụ trên máy có 16 CPU logic, với PostgreSQL 16 giới hạn 2 CPU, 2 GiB RAM.
+
+```powershell
+uv run --isolated --no-project --python 3.12 --with-requirements load-tests/requirements-kaggle.txt --with aiohttp==3.14.3 python -B load-tests/scripts/run_read_mix.py --jar target/read-ab/A.jar --candidate-jar target/read-ab/B.jar --pg-port 55438 --client-cpus 4 --vacuum --read-rate 500 --seconds 60 --output target/read-ab/paired
+```
+
+| Điều kiện | Quy ước |
+|---|---|
+| Thứ tự | Ba cặp `AB`, `BA`, `AB`. Mỗi lượt khởi động một JVM mới, `-Xmx512m`, múi giờ `Asia/Ho_Chi_Minh`. |
+| Dữ liệu | A tạo schema ban đầu. Nạp fixture một lần rồi tạo một bản sao PostgreSQL riêng cho mỗi lượt. Dùng cùng người dùng, chuyến, khóa idempotency, lịch gửi và cấu hình CPU. |
+| Đo lường | Tách 30 giây đầu sau readiness và 60 giây tiếp theo. Ghi thêm thời gian đến readiness và độ trễ 10 lượt giữ ghế đầu theo thứ tự gửi. |
+| Báo cáo | Mỗi lượt có `summary.json`. `comparison.json` chứa mã SHA-256, dữ liệu từng lượt và trung vị của các P95/P99 theo từng bản. Không gộp mẫu của các JVM. Kiểm tra `generator_valid`, `latency_pass`, `throughput_pass` và `reconciled` trước khi kết luận. |
+| Đối chứng | Giữ nguyên mục tiêu hoàn tất 500 lượt đọc/s và 10 lượt giữ ghế/s. Đo riêng ở 510 lượt đọc/s nếu cần kiểm tra dư địa tại ranh giới cửa sổ. |
+
 ## Hợp đồng hiện tại
 
-Bộ kiểm tải dùng DB trống với Flyway V1–V7. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/05-api-design.md) có 44 thao tác. Bộ kiểm thử đo độ bao phủ của cả 44 thao tác, bao gồm `GET /api/auth/csrf`, `GET /api/admin/dashboard/summary` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.
+Bộ kiểm tải dùng DB trống với Flyway V1–V8. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/05-api-design.md) có 44 thao tác. Bộ kiểm thử đo độ bao phủ của cả 44 thao tác, bao gồm `GET /api/auth/csrf`, `GET /api/admin/dashboard/summary` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.

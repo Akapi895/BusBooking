@@ -3,6 +3,15 @@ package com.example.busbooking.discovery.internal.web;
 import com.example.busbooking.discovery.api.TripView;
 import com.example.busbooking.discovery.internal.application.TripDiscovery;
 import com.example.busbooking.platform.api.PageQuery;
+import com.example.busbooking.platform.api.PageResult;
+import com.example.busbooking.platform.api.ApiError;
+import com.example.busbooking.platform.api.ApiException;
+import com.example.busbooking.platform.api.ErrorResponse;
+import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,17 +22,32 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 @RestController
 @RequestMapping("/api/trips")
 public class TripController {
     private final TripDiscovery discovery;
+    private final long waitMs;
+    private final ConcurrentHashMap<PageQuery, CompletableFuture<PageResult<TripView>>> inFlight =
+            new ConcurrentHashMap<>();
 
-    public TripController(TripDiscovery discovery) {
+    public TripController(TripDiscovery discovery, @Value("${discovery.coalescing-wait-ms:500}") long waitMs) {
+        if (waitMs <= 0) throw new IllegalArgumentException("discovery.coalescing-wait-ms must be positive");
         this.discovery = discovery;
+        this.waitMs = waitMs;
     }
 
     @GetMapping
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "503", description = "Timed out waiting for a shared search or database unavailable.",
+            headers = @Header(name = "Retry-After", description = "Retry delay in seconds",
+                    schema = @Schema(type = "integer")),
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public ResponseEntity<List<TripView>> searchTrips(
             @RequestParam(required = false) Long originId,
             @RequestParam(required = false) Long destinationId,
@@ -31,9 +55,49 @@ public class TripController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         var pagination = new PageQuery(page, size);
-        var result = discovery.search(originId, destinationId, departureDate, pagination.page(), pagination.size());
+        var result = originId == null && destinationId == null && departureDate == null
+                ? unfiltered(pagination) : discovery.search(originId, destinationId, departureDate, page, size);
         return ResponseEntity.ok().headers(headers -> result.headers().forEach(headers::set))
                 .body(result.items());
+    }
+
+    // Only overlapping public requests for the same unfiltered page can share the
+    // expensive exact count. Never retain completed pages or run work on a shared pool.
+    private PageResult<TripView> unfiltered(PageQuery page) {
+        var request = new CompletableFuture<PageResult<TripView>>();
+        var active = inFlight.putIfAbsent(page, request);
+        if (active != null) {
+            try {
+                // A waiter's deadline must not complete or cancel the shared query.
+                return active.get(waitMs, TimeUnit.MILLISECONDS);
+            } catch (TimeoutException ex) {
+                throw new SearchUnavailable(ex);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new SearchUnavailable(ex);
+            } catch (ExecutionException ex) {
+                if (ex.getCause() instanceof RuntimeException failure) throw failure;
+                if (ex.getCause() instanceof Error error) throw error;
+                throw new IllegalStateException(ex.getCause());
+            }
+        }
+        try {
+            var result = discovery.search(null, null, null, page.page(), page.size());
+            inFlight.remove(page, request);
+            request.complete(result);
+            return result;
+        } catch (RuntimeException | Error failure) {
+            inFlight.remove(page, request);
+            request.completeExceptionally(failure);
+            throw failure;
+        }
+    }
+
+    private static final class SearchUnavailable extends ApiException {
+        SearchUnavailable(Exception cause) {
+            super(null, ApiError.of(503, "SERVICE_UNAVAILABLE", "Please retry shortly")
+                    .withHeader("Retry-After", "1"), cause);
+        }
     }
 
     @GetMapping("/{tripId}")

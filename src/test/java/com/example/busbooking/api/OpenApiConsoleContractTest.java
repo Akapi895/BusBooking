@@ -45,6 +45,19 @@ class OpenApiConsoleContractTest {
     }
 
     @Test
+    void publicLocationsDocumentValidatorsAndBodylessRevalidation() throws Exception {
+        var operation = generatedSpec().at("/paths/~1api~1locations/get");
+        assertThat(operation.get("parameters").toString()).contains("If-None-Match");
+        for (String code : Set.of("200", "304")) {
+            assertThat(operation.at("/responses/" + code + "/headers/ETag/schema/type").asString())
+                    .isEqualTo("string");
+        }
+        assertThat(operation.at("/responses/200/content/*~1*/schema/items/$ref").asString())
+                .isEqualTo("#/components/schemas/LocationResponse");
+        assertThat(operation.at("/responses/304").has("content")).isFalse();
+    }
+
+    @Test
     void documentsAuthenticationSuccessBodiesAndRefreshCookies() throws Exception {
         var api = generatedSpec();
         var paths = api.get("paths");
@@ -148,6 +161,8 @@ class OpenApiConsoleContractTest {
                 .isTrue();
         int operations=0;
         assertThat(paths.get("/api/bookings").at("/post/responses/503/headers/Retry-After/schema/type").asString())
+                .isEqualTo("integer");
+        assertThat(paths.get("/api/trips").at("/get/responses/503/headers/Retry-After/schema/type").asString())
                 .isEqualTo("integer");
         for (var path:paths) for (var method:Set.of("get","post","put","delete","patch")) if(path.has(method)) operations++;
         assertThat(operations).isEqualTo(44);

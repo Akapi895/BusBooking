@@ -16,7 +16,7 @@ class SmtpEmailVerificationSenderTest {
     void composesEmailWithOtpAndExpiry() {
         JavaMailSender smtp = mock(JavaMailSender.class);
         var sender = new SmtpEmailVerificationSender(smtp, "noreply@example.com");
-        sender.send("hoang@example.com", "012345", Instant.parse("2026-10-22T00:10:00Z"));
+        sender.send("hoang@example.com", "012345", Instant.parse("2026-10-22T00:10:00Z"), null);
         var message = ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(smtp).send(message.capture());
         assertThat(message.getValue().getTo()).containsExactly("hoang@example.com");
@@ -30,7 +30,7 @@ class SmtpEmailVerificationSenderTest {
         doThrow(new MailSendException("sensitive SMTP details"))
                 .when(smtp).send(any(SimpleMailMessage.class));
         var sender = new SmtpEmailVerificationSender(smtp, "noreply@example.com");
-        assertThatThrownBy(() -> sender.send("hoang@example.com", "012345", Instant.now()))
+        assertThatThrownBy(() -> sender.send("hoang@example.com", "012345", Instant.now(), null))
                 .isInstanceOf(EmailDeliveryException.class)
                 .hasMessageNotContaining("sensitive")
                 .hasMessageNotContaining("012345")

@@ -46,9 +46,9 @@ class PasswordResetIntegrationTest {
     void setup() {
         cleanup();
         doAnswer(call -> { verifyCodes.put(call.getArgument(0), call.getArgument(1)); return null; })
-                .when(verificationSender).send(anyString(), anyString(), any());
+                .when(verificationSender).send(anyString(), anyString(), any(), any());
         doAnswer(call -> { resetCodes.put(call.getArgument(0), call.getArgument(1)); return null; })
-                .when(resetSender).send(anyString(), anyString(), any());
+                .when(resetSender).send(anyString(), anyString(), any(), any());
     }
 
     @AfterEach
@@ -82,7 +82,7 @@ class PasswordResetIntegrationTest {
         }
         assertThatThrownBy(() -> reset.reset(EMAIL, code, "NewPassword456!")).isInstanceOf(InvalidVerificationCodeException.class);
         reset.request(EMAIL);
-        verify(resetSender, times(1)).send(eq(EMAIL), anyString(), any());
+        verify(resetSender, times(1)).send(eq(EMAIL), anyString(), any(), any());
     }
 
     @Test
@@ -92,7 +92,7 @@ class PasswordResetIntegrationTest {
         String code = resetCodes.get(EMAIL);
         assertThat(requestCode(EMAIL)).isEqualTo(first);
         assertThat(requestCode("reset.phase2.absent@example.com")).isEqualTo(first);
-        verify(resetSender, times(1)).send(eq(EMAIL), anyString(), any());
+        verify(resetSender, times(1)).send(eq(EMAIL), anyString(), any(), any());
         reset.reset(EMAIL, code, "NewPassword456!");
     }
 

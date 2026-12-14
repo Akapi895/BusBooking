@@ -43,6 +43,24 @@ class LocationManagementIntegrationTest {
         jdbc.update("DELETE FROM users WHERE id IN (?, ?)", admin, user);
     }
 
+    @Test void publicLocationsRevalidateOnlyMatchingRepresentations() throws Exception {
+        jdbc.update("INSERT INTO locations(name,province,address) VALUES (?,?,?)", suffix, "Ha Noi", "A");
+        String etag = mvc.perform(get("/api/locations"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-cache, private"))
+                .andReturn().getResponse().getHeader("ETag");
+        assertThat(etag).startsWith("W/\"");
+        mvc.perform(get("/api/locations").header("If-None-Match", "\"other\", " + etag))
+                .andExpect(status().isNotModified()).andExpect(header().string("ETag", etag))
+                .andExpect(content().string(""));
+        mvc.perform(get("/api/locations").param("q", "missing" + suffix).header("If-None-Match", etag))
+                .andExpect(status().isOk()).andExpect(content().json("[]"));
+        jdbc.update("UPDATE locations SET address='B' WHERE name=?", suffix);
+        var changed = mvc.perform(get("/api/locations").header("If-None-Match", etag))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(changed.getHeader("ETag")).isNotNull().isNotEqualTo(etag);
+    }
+
     @Test void publicListSearchesCaseInsensitivelyAndReturnsFullResponse() throws Exception {
         jdbc.update("INSERT INTO locations(name,province,address) VALUES (?, ?, ?)",
                 "Bến xe " + suffix, "Hà Nội", "Đường " + suffix);

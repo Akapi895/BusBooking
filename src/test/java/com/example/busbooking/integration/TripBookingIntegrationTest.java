@@ -224,7 +224,11 @@ class TripBookingIntegrationTest {
         mvc.perform(get("/api/bookings/" + booking.id()).header("Authorization", "Bearer " + jwt.issue(adminId).value()))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/users/me/bookings").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(booking.id()));
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(booking.id()))
+                .andExpect(jsonPath("$[0].trip.origin").value(org.hamcrest.Matchers.startsWith("Origin ")))
+                .andExpect(jsonPath("$[0].trip.destination").value(org.hamcrest.Matchers.startsWith("Destination ")))
+                .andExpect(jsonPath("$[0].trip.departureTime").isNotEmpty())
+                .andExpect(jsonPath("$[0].trip.operatorName").value(org.hamcrest.Matchers.startsWith("Operator ")));
         mvc.perform(delete("/api/bookings/" + booking.id()).header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId)).isEqualTo(4);
@@ -275,10 +279,12 @@ class TripBookingIntegrationTest {
                 }
                 assertThat(jdbc.queryForObject("SELECT status FROM bookings WHERE id = ?", String.class, booking.getId()))
                         .isEqualTo("HELD");
+                assertThat(bookingService.holdExpiryLagSeconds()).isGreaterThan(60);
             });
         }
         bookingService.expireHolds();
         bookingService.expireHolds();
+        assertThat(bookingService.holdExpiryLagSeconds()).isZero();
         assertThat(jdbc.queryForObject("SELECT status FROM bookings WHERE id = ?", String.class, booking.getId()))
                 .isEqualTo("EXPIRED");
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId))
@@ -633,6 +639,25 @@ class TripBookingIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId)).isEqualTo(before);
         mvc.perform(post("/api/bookings/" + hold.getId() + "/confirm").header("Authorization", "Bearer " + jwt.issue(userId).value()))
                 .andExpect(status().isConflict()).andExpect(jsonPath("$.error").value("HOLD_EXPIRED"));
+    }
+
+    @Test
+    void reversePaginationReturnsTheSameOrderAndOnlyTheRemainingRows() throws Exception {
+        for (int hour : List.of(10, 12, 14)) insertTrip(day.atTime(hour, 0), 4, "SCHEDULED");
+        Long fifth = insertTrip(day.atTime(16, 0), 4, "SCHEDULED");
+        Long sixth = insertTrip(day.atTime(18, 0), 4, "SCHEDULED");
+        Long seventh = insertTrip(day.atTime(20, 0), 4, "SCHEDULED");
+        for (int page : List.of(2, 3)) {
+            var result = mvc.perform(get("/api/trips").param("destinationId", destinationId.toString())
+                            .param("page", Integer.toString(page)).param("size", "2"))
+                    .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "7"))
+                    .andExpect(header().string("X-Total-Pages", "4"));
+            if (page == 2) {
+                result.andExpect(jsonPath("$[0].id").value(fifth)).andExpect(jsonPath("$[1].id").value(sixth));
+            } else {
+                result.andExpect(jsonPath("$.length()").value(1)).andExpect(jsonPath("$[0].id").value(seventh));
+            }
+        }
     }
 
     @Test

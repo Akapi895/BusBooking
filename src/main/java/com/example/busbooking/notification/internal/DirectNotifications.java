@@ -34,7 +34,7 @@ class DirectNotifications implements NotificationCommands {
 
     private void send(NotificationRequest request) {
         try {
-            dispatcher.deliver(request);
+            dispatcher.deliver(request, null);
         } catch (EmailDeliveryException failure) {
             if (request.kind() == NotificationKind.VERIFY_EMAIL || request.kind() == NotificationKind.PASSWORD_RESET) {
                 throw failure;

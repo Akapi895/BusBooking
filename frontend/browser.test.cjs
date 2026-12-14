@@ -56,7 +56,9 @@ async function browserPage(t, { loggedIn = true } = {}) {
     else if (path === '/api/locations') body = [{ id: 1, name: 'Hà Nội' }, { id: 2, name: 'Hải Phòng' }];
     else if (path === '/api/trips') body = paged(Array.from({ length: 201 }, (_, i) => trip(i + 1)));
     else if (/^\/api\/trips\/\d+$/.test(path)) body = trip(Number(path.split('/').at(-1)));
-    else if (path === '/api/users/me/bookings') body = paged(state.bookings.filter((b) => !url.searchParams.has('status') || b.status === url.searchParams.get('status')).toReversed());
+    else if (path === '/api/users/me/bookings') body = paged(state.bookings
+      .filter((b) => !url.searchParams.has('status') || b.status === url.searchParams.get('status'))
+      .toReversed().map((b) => ({ ...b, trip: trip(b.tripId) })));
     else if (path === '/api/bookings' && method === 'POST') {
       const data = request.postDataJSON();
       state.creates++;
@@ -111,8 +113,11 @@ test('real browser: X, countdown, reopen, F5 and confirmation preserve a single 
   await p.page.locator('#book-close').click();
   await p.page.reload();
   await p.page.locator('#hold-list [data-hold]').waitFor();
+  const beforeHistory = p.state.requests.length;
   await p.page.getByRole('button', { name: 'Vé của tôi', exact: true }).click();
   await p.page.locator('#bookings [data-hold]').waitFor();
+  assert.match(await p.page.locator('#bookings').textContent(), /Hà Nội → Hải Phòng/);
+  assert.equal(p.state.requests.slice(beforeHistory).filter(r => r.path.startsWith('/api/trips/')).length, 0);
   await p.page.locator('#bookings [data-hold]').click();
   await p.page.waitForFunction(() => document.querySelector('#book-dialog').open);
   assert.equal(await p.page.locator('#hold-countdown').textContent(), left);

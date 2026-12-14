@@ -43,7 +43,14 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 | `JWT_EXPIRATION_MS` | `900000` (15 phút) | Thời hạn của access token. |
 | `JWT_REFRESH_EXPIRATION_MS` | `604800000` (7 ngày) | Thời hạn của refresh token. |
 | `DB_LOCK_TIMEOUT` | `3s` | Thời gian chờ lấy khóa trong PostgreSQL. |
-| `CATALOGUE_SNAPSHOT_TTL` | `30s` | Thời gian lưu bản sao danh mục trong bộ nhớ. Đặt `0s` để tắt. |
+| `CATALOGUE_SNAPSHOT_TTL` | `30s` | Thời hạn dự phòng tính từ lần nạp hoặc xác minh gần nhất. Khi phiên bản không đổi, chỉ gia hạn. Đặt `0s` để tắt cả hai bản sao và kiểm tra phiên bản. |
+| `CATALOGUE_REVISION_INTERVAL` | `1s` | Khoảng thời gian giữa hai lần kiểm tra phiên bản danh mục khi có lượt đọc. Phải lớn hơn 0. |
+| `CATALOGUE_WARMUP_ENABLED` | `true` | Làm nóng các API đọc công khai trước khi báo sẵn sàng. Đặt `false` để bỏ qua bước này. |
+| `BOOKING_WARMUP_ENABLED` | `true` | Trước khi báo sẵn sàng, đọc và kiểm tra dữ liệu mẫu của yêu cầu giữ ghế trong bộ nhớ. Không đăng nhập, tạo vé hay ghi vào DB. |
+| `DISCOVERY_COALESCING_WAIT_MS` | 500 ms | Thời gian tối đa một yêu cầu chờ kết quả tìm chuyến dùng chung. Phải lớn hơn 0. Hết hạn trả `503` và `Retry-After: 1`. |
+| `EMAIL_OUTBOX_CONCURRENCY` | 2 | Số luồng gửi SMTP đồng thời trên mỗi instance, từ 1 đến 32. |
+| `EMAIL_OUTBOX_BATCH_SIZE` | 10 | Số lần gửi tối đa mỗi lô trên mỗi instance, từ 1 đến 1.000. Tính cả lần thử lại. |
+| `EMAIL_OUTBOX_POLL_MS` | 1.000 ms | Thời gian chờ trước lô đầu và sau mỗi lô. Đặt số nguyên dương. |
 | `BOOKING_CANCELLATION_NOTICE_MINUTES` | 30 phút trong Compose | Thời gian báo trước tối thiểu khi hủy vé. Áp dụng cho lượt giữ chỗ mới. Dùng cùng giá trị trên mọi bản sao backend. |
 | `BOOKING_MAX_IN_FLIGHT_PER_TRIP` | 2 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa cho một chuyến trên mỗi JVM. |
 | `BOOKING_MAX_IN_FLIGHT_TOTAL` | 8 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa trên mỗi JVM. |
@@ -61,7 +68,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 ### Khởi tạo và phân quyền PostgreSQL
 
 - **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống.
-- **Schema** — [Flyway V1–V7](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+- **Schema** — [Flyway V1–V8](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
 
 | Vai trò PostgreSQL | Docker Compose | Yêu cầu trên môi trường production |
 |---|---|---|
@@ -75,6 +82,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 |---|---|
 | Trước migration | [MigrationPreflight](../src/main/java/com/example/busbooking/audit/internal/MigrationPreflight.java) kiểm tra kết nối và quyền của cả hai tài khoản. |
 | Migration V5 | Flyway cấp quyền cho `app_role` lấy từ `spring.datasource.username`. |
+| Migration V8 | Cấp `SELECT` trên `public.catalogue_revision` cho `app_role`. Trigger cập nhật phiên bản khi ghi danh mục. |
 | Trước khi phục vụ API | Backend kiểm tra [quyền truy cập nhật ký](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu). |
 
 ### Spring Profiles
@@ -223,7 +231,7 @@ docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d --build
 | Actuator | `127.0.0.1:8087` | Nội bộ |
 | Hộp thư thử nghiệm | `http://localhost:8026` | Hộp thư của người nhận |
 
-`GET /readyz` kiểm tra Spring Boot và kết nối PostgreSQL.
+Compose và Render dùng `GET /readyz` để kiểm tra Spring Boot và kết nối PostgreSQL. Khi bật làm nóng, API chỉ báo sẵn sàng sau khi [PublicReadWarmup](../src/main/java/com/example/busbooking/discovery/internal/web/PublicReadWarmup.java) hoàn tất. Nếu yêu cầu nội bộ lỗi, ứng dụng dừng khởi động. Kiểm tra log, kết nối HTTP loopback và PostgreSQL trước khi thử lại.
 
 - HTTP `200` với `{"status":"UP"}` — Sẵn sàng phục vụ.
 - HTTP `503` — Chưa sẵn sàng phục vụ.
@@ -259,6 +267,45 @@ Invoke-RestMethod http://localhost:5173/api/locations
 
 - **Actuator** — Chỉ mở `health`, `metrics` và `prometheus` trong mạng nội bộ.
 - **Redis** — Đặt `MANAGEMENT_HEALTH_REDIS=true` để đưa Redis vào trạng thái sức khỏe tổng thể.
+
+#### Giám sát bộ nhớ đệm
+
+Lọc `/actuator/metrics/{tên chỉ số}` theo `tag=cache:locations` (địa điểm) hoặc `tag=cache:trips` (tuyến và xe).
+
+| Chỉ số | Ý nghĩa |
+|---|---|
+| `catalogue.cache.requests` | Lượt đọc bản sao theo `result` gồm `hit` (còn hạn), `miss` (phải nạp) và `stale` (dùng bản cũ khi đang nạp) |
+| `catalogue.cache.size` | Số địa điểm hoặc tổng số tuyến và xe trong bộ nhớ |
+| `catalogue.cache.reload` | Số lần và thời gian nạp, kể cả lần lỗi |
+| `catalogue.cache.failures` | Số lần nạp lỗi |
+| `catalogue.cache.invalidations` | Số lần vô hiệu hóa sau commit cục bộ hoặc khi phát hiện phiên bản mới |
+| `catalogue.cache.revision.failures` | Lỗi đọc phiên bản chung, không lọc theo tag. Kiểm tra V8 và quyền `SELECT` trên `public.catalogue_revision` |
+
+Tính tỷ lệ hit hoặc miss bằng số lượt tương ứng chia cho tổng `hit + miss + stale` trong cùng khoảng đo. Mỗi lượt đo tương ứng một lần đọc bản sao. Một yêu cầu tìm chuyến có thể đọc nhiều lần và tra thêm ID còn thiếu trong PostgreSQL.
+
+#### Giám sát tác vụ nền
+
+| Chỉ số Actuator | Phạm vi | Cách đọc |
+|---|---|---|
+| `notification.queue.pending` | PostgreSQL | Số thư còn chờ, đang gửi hoặc đang đợi thử lại |
+| `notification.queue.oldest` | PostgreSQL | Tuổi thư chưa hoàn tất lâu nhất, tính bằng giây |
+| `notification.queue.failed` | PostgreSQL | Số thư hủy chuyến cần [đối soát thủ công](#khôi-phục-thư-hủy-chuyến) |
+| `notification.queue.expired` | Instance | Số thư đã hết hạn khi kết thúc tác vụ, kể cả khi đã đủ 8 lượt thử |
+| `notification.queue.exhausted` | Instance | Số thư chưa hết hạn hoặc không có hạn dùng bị loại sau 8 lượt thử. Lọc theo `kind` gồm `VERIFY_EMAIL`, `PASSWORD_RESET` và `REGISTRATION_NOTICE` |
+| `notification.queue.superseded` | Instance | Số thư bị thay thế sau khi giao dịch phát hành thư mới hoàn tất |
+| `background.worker.last.success` | Instance | Thời điểm hoàn tất thành công gần nhất theo Unix time (giây), 0 nếu chưa thành công |
+| `background.worker.success.age` | Instance | Số giây từ lần thành công gần nhất hoặc từ khi khởi tạo |
+| `background.worker.lag` | Instance | Số giây trễ so với lịch bắt đầu lượt tiếp theo, bằng 0 trong lúc chạy |
+| `background.worker.duration`, `background.worker.failures` | Instance | Thời gian chạy và số lượt chạy lỗi của worker |
+| `notification.delivery.retries` | Instance | Số lần nhận lại công việc từ lần thứ hai, gồm cả thu hồi sau khi lease hết hạn |
+| `notification.delivery.latency` | Instance | Thời gian từ khi ghi tác vụ đến khi SMTP chấp nhận thư. Chỉ tính lần gửi thành công |
+| `booking.hold.expiry.lag` | PostgreSQL | Số giây quá hạn của lượt giữ chỗ chưa thu hồi lâu nhất |
+
+- **Tổng hợp** — Chỉ số PostgreSQL được lấy mẫu mỗi 15 giây. Dùng `max` giữa các instance để tránh đếm trùng. Dùng nhãn `kind` cho độ trễ, số lần thử lại và các chỉ số lấy mẫu từ hàng đợi.
+- **Hết lượt thử** — Dùng `sum by (kind) (increase(notification_queue_exhausted_total[5m]))` để xem mức tăng trong 5 phút trên toàn cụm. Nếu chỉ số tăng, kiểm tra lỗi SMTP và hạn mức gửi. Thư hủy chuyến được theo dõi riêng qua `notification.queue.failed`.
+- **Theo dõi worker** — Lọc theo `worker=mail_delivery` hoặc `worker=hold_expiry`. Bộ giám sát chạy độc lập mỗi 15 giây, ghi `WORKER_STALLED` sau 180 giây chưa có lượt thành công và `WORKER_RECOVERED` khi phục hồi. Một lượt thành công có thể gồm thư đang chờ thử lại.
+- **Cảnh báo trong log** — `NOTIFICATION_CODE_DELAYED` khi OTP chờ từ 60 giây, `HOLD_EXPIRY_DELAYED` khi ghế quá hạn trên 60 giây, `TRIP_NOTICE_DELIVERY_FAILED` khi cần đối soát.
+- **Hạn mức SMTP** — Điều chỉnh số luồng, kích thước lô và khoảng nghỉ theo [ADR-005](adr/ADR-005-use-transactional-email-outbox.md). Ví dụ, với một instance, lô 2 thư và khoảng nghỉ 1.000 ms cho phép tối đa hai lần gửi mỗi giây. Tính cả các instance khác dùng chung tài khoản SMTP.
 
 #### Giám sát khi kiểm tải
 
@@ -335,7 +382,7 @@ LIMIT 20;
 | Thiếu quyền kiểm toán | Kiểm tra hai tài khoản, quyền `USAGE` trên `audit`, `INSERT` và `SELECT` trên `audit.audit_log` | Backend hoàn tất kiểm tra quyền |
 | Backend báo lỗi khóa | Đối chiếu tên biến, định dạng Base64 và độ dài sau giải mã với mục 7.2 | `/readyz` trả `200`, đăng nhập 2FA thành công |
 | Cổng đã được sử dụng | Dùng `docker ps` và `Get-NetTCPConnection -State Listen` để xác định tiến trình | Truy cập đúng địa chỉ ở mục 7.5 |
-| Không nhận OTP | Kiểm tra SMTP, hộp thư và nhật ký tiến trình gửi thư. Có tối đa 8 lần thử trong thời hạn OTP | Nhận và xác minh được mã mới |
+| Không nhận OTP | Kiểm tra SMTP, hộp thư và nhật ký tiến trình gửi thư. Tối đa 8 lần thử. Worker bỏ qua thư đã bị thay thế hoặc mã chỉ còn hiệu lực tối đa 30 giây | Nhận và xác minh được mã mới |
 | Swagger UI trả `404` | Kiểm tra `API_DOCS_ENABLED`, profile và cổng API | Trên `dev`, mở `/swagger-ui/index.html` hoặc `/v3/api-docs` |
 | `/readyz` trả `401` trong khi Actuator báo `UP` | Kiểm tra phiên bản JAR trong container. Với Compose cục bộ, chạy lại `docker compose up -d --build` nếu image đã cũ | Gọi `GET /readyz` trên cổng API mà không gửi token |
 | HTTP `401` hoặc `403` | Kiểm tra phiên, CSRF, quyền sở hữu, vai trò và 2FA theo [ma trận quyền](05-api-design.md#ma-trận-quyền-tổng-quát) | Gọi lại bằng phiên có quyền phù hợp |
@@ -345,7 +392,10 @@ LIMIT 20;
 ### Khôi phục thư hủy chuyến
 
 - **Thử lại** — Khoảng cách giữa hai lần gửi tối đa 15 phút.
-- **Dừng thử lại** — Nếu gửi thất bại khi tác vụ đã tồn tại ít nhất 7 ngày, tiến trình ghi `TRIP_NOTICE_DELIVERY_FAILED` kèm mã tác vụ.
+- **Hết thời gian thử lại** — `retry_window_elapsed` khi gửi lỗi sau ít nhất 7 ngày kể từ lúc tạo tác vụ.
+- **Mất phản hồi SMTP** — `smtp_ack_unknown` khi đã bắt đầu truyền nội dung nhưng chưa xác định được kết quả. Dừng gửi ngay để đối soát.
+- **Lease hết hạn** — `delivery_uncertain` khi nhận lại tác vụ do lease hết hạn từ lượt nhận thứ ba.
+- **Tra cứu** — Tra `TRIP_NOTICE_DELIVERY_FAILED` theo `jobId` và đối chiếu `deliveryId` với `X-BusBooking-Delivery-Id` hoặc `Message-ID` nếu nhà cung cấp giữ nguyên header.
 - **Đối soát** — Tìm các thư cần xử lý bằng truy vấn sau.
 
 ```sql
@@ -355,7 +405,19 @@ WHERE kind = 'TRIP_CANCELLED' AND failed_at IS NOT NULL
 ORDER BY failed_at, id;
 ```
 
-1. Khôi phục SMTP và xác nhận nhà cung cấp chưa nhận thư.
+**Nhà cung cấp đã nhận thư** — Sau khi đối chiếu đúng tác vụ và lượt nhận, đánh dấu hoàn tất để tránh gửi trùng. Thay `123` và `3` bằng `id` và `attempts` đã kiểm tra. Nếu không có dòng trả về, kiểm tra lại trạng thái.
+
+```sql
+UPDATE public.notification_jobs
+SET finished_at = CURRENT_TIMESTAMP, failed_at = NULL, payload = ''::bytea
+WHERE id = 123 AND attempts = 3 AND kind = 'TRIP_CANCELLED'
+  AND failed_at IS NOT NULL AND finished_at IS NULL AND lease_until IS NULL
+RETURNING id, finished_at;
+```
+
+**Nhà cung cấp chưa nhận thư** — Nếu chưa đủ bằng chứng, giữ nguyên tác vụ.
+
+1. Khôi phục SMTP và xác nhận cần gửi bù.
 2. Dùng tài khoản sở hữu hàm hoặc tài khoản có quyền `EXECUTE` trên hàm và quyền đọc, cập nhật `public.notification_jobs`.
 3. Gọi [hàm gửi bù của V7](../src/main/resources/db/migration/V7__trip_notice_recovery.sql) trên đúng cơ sở dữ liệu. Thay `123` bằng mã tác vụ đã xác minh.
 
@@ -368,7 +430,7 @@ SELECT * FROM public.retry_trip_notice(123);
 | Hàm trả về một dòng | Tác vụ đã vào lại hàng đợi. |
 | Hàm trả về 0 dòng | Kiểm tra trạng thái trước khi thao tác tiếp. |
 | Gửi thành công | Tiến trình đặt `finished_at` và xóa nội dung thư. |
-| Gửi thất bại | Tác vụ quay lại trạng thái chờ xử lý thủ công. |
+| Gửi thất bại | Áp dụng lại chính sách thử lại theo tuổi tác vụ và trạng thái lease. |
 
 - Giữ nguyên `OTP_OUTBOX_SECRET` để giải mã thư tồn đọng.
 - Tránh chạy đồng thời tiến trình gửi thư V5 và V7. V5 có thể xóa thư sau 8 lần thử.

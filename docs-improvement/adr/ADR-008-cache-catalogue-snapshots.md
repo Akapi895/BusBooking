@@ -17,24 +17,49 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 
 ## Quyết định (Decision)
 
-- `catalogue.internal.application.CatalogueSnapshot` giữ trong bộ nhớ một bản sao **chỉ gồm dữ liệu hiển thị**: điểm đầu cuối và tên của tuyến, loại xe, sức chứa, tên nhà xe. `CatalogueQueries` trả lời `routeIdsBetween`, `routeSummaries` và `vehicleSummaries` từ bản sao này.
-- **Làm mới:**
-  - Truy vấn đầu tiên sau khi hết TTL kích hoạt nạp lại bản sao. TTL do `catalogue.snapshot-ttl` quy định, mặc định 30 giây. Đặt `CATALOGUE_SNAPSHOT_TTL=0` để tắt bản sao.
-  - Trong lúc một luồng nạp lại, các luồng khác dùng bản cũ.
-  - Lần nạp đầu tiên thì mọi luồng chờ.
-- **Sau khi ghi danh mục**, `invalidateAfterCommit()` tăng số phiên bản trên instance vừa commit. Truy vấn tiếp theo phát hiện bản sao cũ và nạp lại. Các instance khác vẫn dùng bản sao riêng cho tới khi hết TTL hoặc có thay đổi cục bộ.
-- **Tra cứu theo ID.** Khi ghép dữ liệu của chuyến, `routeSummaries` và `vehicleSummaries` tra thêm trong DB theo lô nếu bản sao thiếu ID. Khi lọc theo điểm đi và đến, `routeIdsBetween` vẫn có thể chưa thấy tuyến mới trên instance khác.
+- `CatalogueSnapshot` quản lý hai bản sao độc lập trên mỗi instance.
+  - `trips` lưu điểm đầu cuối, tên tuyến, loại xe, sức chứa và tên nhà xe. Khi có cả hai đầu tuyến, `routeIdsBetween` tra bảng băm theo cặp có thứ tự `(originId, destinationId)` với chi phí trung bình O(1). Ràng buộc `uk_routes_origin_destination` bảo đảm cặp này duy nhất. Lọc một đầu tuyến vẫn duyệt danh mục.
+  - `locations` lưu danh sách địa điểm công khai theo thứ tự PostgreSQL trả về. Tìm theo từ khóa và tra cứu của ADMIN vẫn đọc PostgreSQL.
+- **Làm mới theo phiên bản**
+  - Khi phiên bản không đổi, lần kiểm tra thành công gia hạn bản sao. Cơ chế dự phòng dùng TTL 30 giây tính từ lần nạp hoặc xác minh thành công gần nhất. Đặt `CATALOGUE_SNAPSHOT_TTL=0` để tắt cả hai bản sao và bỏ qua truy vấn phiên bản.
+  - Nếu không xác minh được và TTL hết hạn, một luồng nạp lại. Các luồng khác có thể dùng dữ liệu cũ cùng thế hệ trong lúc nạp. Khi chưa có dữ liệu hoặc bản sao đã bị vô hiệu hóa, các luồng chờ lần nạp hiện tại.
+- **Sau commit**, thay đổi địa điểm vô hiệu hóa cả hai bản sao vì tên địa điểm xuất hiện trong tuyến. Thay đổi tuyến, xe hoặc nhà xe chỉ vô hiệu hóa `trips`. Các instance khác phát hiện thay đổi qua phiên bản dùng chung.
+- Theo dõi [chỉ số bộ nhớ đệm](../07-deployment-and-operations.md#giám-sát-bộ-nhớ-đệm) qua Micrometer.
+- **Tra cứu theo ID.** Khi ghép dữ liệu của chuyến, `routeSummaries` và `vehicleSummaries` tra thêm trong DB theo lô nếu bản sao thiếu ID. Khi lọc theo điểm đi và đến, `routeIdsBetween` có thể chưa thấy tuyến mới cho tới lần kiểm tra phiên bản kế tiếp.
 - **Không đưa vào bản sao:** ghế trống, giá, trạng thái và giờ chạy luôn đọc từ Reservation. Đặt, xác nhận và hủy vé vẫn kiểm tra dưới khóa dòng chuyến.
+
+### Đồng bộ giữa các instance
+
+1. [Flyway V8](../../src/main/resources/db/migration/V8__catalogue_revision.sql) tạo một dòng trong `public.catalogue_revision`. Trigger tăng phiên bản theo câu lệnh ghi ngay trong giao dịch thay đổi danh mục. Rollback hoàn tác cả thay đổi và phiên bản.
+2. [CatalogueSnapshot](../../src/main/java/com/example/busbooking/catalogue/internal/application/CatalogueSnapshot.java) kiểm tra phiên bản khi đọc lần đầu và ở lượt đọc đầu tiên sau mỗi khoảng `CATALOGUE_REVISION_INTERVAL` (mặc định 1 giây). Hai bản sao dùng chung một lần kiểm tra. Instance không có lượt đọc không truy vấn định kỳ.
+3. Một luồng kiểm tra phiên bản. Các lượt đọc đồng thời có thể tiếp tục dùng bản đã xác minh trong khi chờ PostgreSQL. Khi chưa có mốc phiên bản đầu tiên, các luồng cùng chờ một lần kiểm tra.
+4. Khi phát hiện thay đổi, instance vô hiệu hóa bản sao tương ứng trước khi đọc lại. Lượt đọc trong giao dịch truy vấn trực tiếp PostgreSQL để tránh đưa dữ liệu chưa commit vào cache.
+
+### Xác thực lại phản hồi HTTP
+
+- [GET /api/locations](../05-api-design.md#533-public-location-và-public-trip) trả `ETag` theo nội dung và thứ tự của kết quả. Trình duyệt có thể lưu riêng và phải xác thực lại trước khi dùng. Khi `If-None-Match` khớp, API trả `304` với phần thân rỗng.
+- Controller luôn lấy danh sách từ Catalogue trước khi so sánh. Chỉ danh sách đầy đủ dùng lại DTO và ETag khi vẫn là cùng bản sao bất biến. Kết quả lọc theo từ khóa không lưu trong bộ nhớ của controller.
+
+### Làm nóng trước khi nhận tải
+
+- [PublicReadWarmup](../../src/main/java/com/example/busbooking/discovery/internal/web/PublicReadWarmup.java) gọi nội bộ `GET /api/locations`, `GET /api/trips?size=20` và chi tiết chuyến đầu tiên qua HTTP loopback. Nếu chưa có chuyến, ứng dụng nạp thông tin tuyến và xe qua hợp đồng của Catalogue.
+- Spring Boot hoàn tất bước này trước khi chuyển sang `ACCEPTING_TRAFFIC`. Compose và Render kiểm tra `/readyz`. Các lệnh gọi trực tiếp đến cổng API có thể đến sớm hơn nếu client bỏ qua readiness.
 
 ## Hệ quả (Consequences)
 
 - Khi bản sao có đủ dữ liệu, Reservation đọc một trang `trips` và có thể chạy thêm `COUNT` theo [quy tắc phân trang](ADR-002-compose-trip-read-models.md#quyết-định-decision).
-- TTL là mốc kiểm tra độ mới khi đọc. Trong lúc một luồng nạp lại, luồng khác vẫn có thể đọc dữ liệu đã quá TTL. Vì thế 30 giây không phải giới hạn tuyệt đối về độ trễ hiển thị trên toàn cụm.
+- Nhất quán cuối cùng (eventual consistency). Khoảng kiểm tra một giây chưa tính thời gian chờ kết nối và nạp lại. Khi đọc phiên bản lỗi, instance chưa có mốc đối chiếu sẽ đọc trực tiếp PostgreSQL. Instance đã có mốc tiếp tục dùng TTL và thử lại ở kỳ tiếp theo.
+- Các lệnh ghi danh mục cùng cập nhật một dòng. Cần đo lại tranh chấp nếu danh mục thay đổi thường xuyên. Giữ ghế và xác nhận vé không ghi dòng này.
+- Bước làm nóng tăng thời gian chờ readiness. Có thể tắt qua `CATALOGUE_WARMUP_ENABLED=false` theo [hướng dẫn vận hành](../07-deployment-and-operations.md#giám-sát-bộ-nhớ-đệm).
 - Profile `test` đặt TTL bằng 0, để các test chèn dữ liệu bằng SQL rồi tìm ngay vẫn đúng. Hành vi của bản sao có unit test riêng.
 
 ## Kiểm chứng (Compliance)
 
-Kiểm tra dữ liệu danh mục mà Discovery nhận được khi bản sao được cập nhật. Xem [`CatalogueSnapshotTest`](../../src/test/java/com/example/busbooking/business/CatalogueSnapshotTest.java).
+- [Phiên bản, TTL và lỗi đọc](../../src/test/java/com/example/busbooking/business/CatalogueSnapshotTest.java)
+- [Nâng cấp V7 lên V8 và rollback](../../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java)
+- [Readiness và nạp cache](../../src/test/java/com/example/busbooking/api/ActuatorIntegrationTest.java)
+- [ETag và phản hồi 304](../../src/test/java/com/example/busbooking/integration/LocationManagementIntegrationTest.java)
+- [Kiểm tải và đồng bộ hai JVM](../08-verification-and-validation.md#tối-ưu-cache-và-truy-vấn-đọc-ngày-14122026)
 
 **Yêu cầu liên quan** · [ASR-04](../02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu)
 

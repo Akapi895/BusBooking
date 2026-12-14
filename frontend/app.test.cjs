@@ -644,6 +644,22 @@ const pagedResponse = (items, page = 0, total = items.length, size = 20, date = 
   json: async () => items,
 });
 
+test('a full booking history page renders 20 different trips in one request', async () => {
+  const rows = Array.from({ length: 20 }, (_, id) => ({ ...booking, id, tripId: id + 100, status: 'CONFIRMED',
+    trip: { origin: 'From ' + id, destination: 'To ' + id, departureTime: '2026-12-02T10:00:00', operatorName: 'Bus ' + id }
+  }));
+  const p = await page('', 'localhost', { token: 'jwt' }, async (url) => {
+    if (url.endsWith('/auth/me')) return { status: 200, ok: true, headers: new Headers(), json: async () => ({ id: 2 }) };
+    if (url.includes('/users/me/bookings?page=')) return pagedResponse(rows, 0, 20, 20);
+    return pagedResponse([]);
+  });
+  const start = p.requests.length;
+  await p.run('loadBookings()');
+  assert.equal(p.requests.length - start, 1);
+  assert.match(p.element('#bookings').innerHTML, /From 0 → To 0/);
+  assert.match(p.element('#bookings').innerHTML, /Bus 19/);
+});
+
 test('F5 restores active holds from backend, keeps history consistent and never posts', async () => {
   const handler = async (url) => {
     if (url.endsWith('/auth/me')) return { status: 200, ok: true, headers: new Headers({ Date: serverDate }), json: async () => ({ id: 2, fullName: 'User' }) };

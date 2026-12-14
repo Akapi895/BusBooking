@@ -1,6 +1,8 @@
 package com.example.busbooking.reservation.internal.web;
 
 import com.example.busbooking.reservation.internal.booking.BookingHolds;
+import com.example.busbooking.reservation.api.read.BookingTripViews;
+import com.example.busbooking.reservation.internal.booking.Booking;
 import com.example.busbooking.reservation.internal.booking.BookingService;
 import com.example.busbooking.reservation.internal.booking.BookingStatus;
 import com.example.busbooking.platform.api.ErrorResponse;
@@ -28,11 +30,14 @@ public class BookingController {
     private final BookingService bookingService;
     private final BookingDtoMapper mapper;
     private final BookingHolds holds;
+    private final BookingTripViews trips;
 
-    public BookingController(BookingService bookingService, BookingDtoMapper mapper, BookingHolds holds) {
+    public BookingController(BookingService bookingService, BookingDtoMapper mapper, BookingHolds holds,
+                             BookingTripViews trips) {
         this.bookingService = bookingService;
         this.mapper = mapper;
         this.holds = holds;
+        this.trips = trips;
     }
 
     @PostMapping("/bookings")
@@ -82,6 +87,8 @@ public class BookingController {
     }
 
     @GetMapping("/users/me/bookings")
+    @Operation(summary = "List my bookings with trip summaries",
+            description = "Each booking includes the current route, departure time and operator for display.")
     public ResponseEntity<List<BookingHistoryResponse>> history(Authentication authentication,
                                                 @RequestParam(required = false) BookingStatus status,
                                                 @RequestParam(defaultValue = "0") int page,
@@ -89,8 +96,10 @@ public class BookingController {
         var pagination = new PageQuery(page, size);
         var result = bookingService.historyPage(userId(authentication), status,
                 pagination.page(), pagination.size());
+        var summaries = trips.summaries(result.items().stream().map(Booking::getTripId).distinct().toList());
         return ResponseEntity.ok().headers(headers -> result.headers().forEach(headers::set))
-                .body(result.items().stream().map(mapper::toHistoryResponse).toList());
+                .body(result.items().stream()
+                        .map(booking -> mapper.toHistoryResponse(booking, summaries.get(booking.getTripId()))).toList());
     }
 
     private Long userId(Authentication authentication) {

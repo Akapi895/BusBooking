@@ -2,8 +2,14 @@ package com.example.busbooking.catalogue.internal.application;
 
 import com.example.busbooking.catalogue.api.read.RouteSummary;
 import com.example.busbooking.catalogue.api.read.VehicleSummary;
+import com.example.busbooking.catalogue.internal.domain.Location;
+import com.example.busbooking.catalogue.internal.port.CatalogueRevisions;
+import com.example.busbooking.catalogue.internal.port.LocationRepository;
 import com.example.busbooking.catalogue.internal.port.RouteRepository;
 import com.example.busbooking.catalogue.internal.port.VehicleRepository;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.dao.DataAccessException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -18,24 +24,21 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 
-/**
- * In-memory copy of the display data trip views need (route endpoints and names, vehicle type and operator name),
- * so a public search costs one query (the trips) instead of four. Only display data: seats, prices and trip status
- * are always read from the database.
- *
- * <p>The copy is reloaded when older than {@code catalogue.snapshot-ttl} (0 turns it off). A catalogue write on this
- * instance invalidates it after commit; other instances see the change within the TTL. While one thread reloads,
- * the others keep using the previous copy.
- */
+/** Independent public display data. Seat availability, price and status stay in Reservation. */
 @Component
 public class CatalogueSnapshot {
     record RouteEntry(long originId, long destinationId, RouteSummary summary) { }
+    record Endpoints(long originId, long destinationId) { }
 
-    record State(long generation, Instant loadedAt, Map<Long, RouteEntry> routes, Map<Long, VehicleSummary> vehicles) {
+    record State(Map<Long, RouteEntry> routes, Map<Long, VehicleSummary> vehicles,
+                 Map<Endpoints, Long> byEndpoints) {
         List<Long> routeIdsBetween(Long originId, Long destinationId) {
+            if (originId != null && destinationId != null) {
+                Long id = byEndpoints.get(new Endpoints(originId, destinationId));
+                return id == null ? List.of() : List.of(id);
+            }
             return routes.entrySet().stream()
                     .filter(route -> originId == null || route.getValue().originId() == originId)
                     .filter(route -> destinationId == null || route.getValue().destinationId() == destinationId)
@@ -45,65 +48,120 @@ public class CatalogueSnapshot {
 
     private final RouteRepository routes;
     private final VehicleRepository vehicles;
+    private final LocalSnapshot<State> trips;
+    private final LocalSnapshot<List<Location>> locations;
     private final Clock clock;
-    private final Duration ttl;
-    private final AtomicLong generation = new AtomicLong();
-    private final ReentrantLock reload = new ReentrantLock();
-    private volatile State state;
+    private final boolean enabled;
+    private final CatalogueRevisions revisions;
+    private final Duration checkInterval;
+    private final Counter checkFailures;
+    private final ReentrantLock checking = new ReentrantLock();
+    private volatile Instant nextCheck = Instant.MIN;
+    private volatile Instant verifiedAt;
+    private CatalogueRevisions.Revision observed;
 
     @Autowired
-    public CatalogueSnapshot(RouteRepository routes, VehicleRepository vehicles, ObjectProvider<Clock> clock,
-                             @Value("${catalogue.snapshot-ttl:30s}") Duration ttl) {
-        // The platform clock is absent when the catalogue module is bootstrapped on its own (module tests).
-        this(routes, vehicles, clock.getIfAvailable(Clock::systemUTC), ttl);
+    public CatalogueSnapshot(RouteRepository routes, VehicleRepository vehicles, LocationRepository locations,
+                             ObjectProvider<Clock> clock, @Value("${catalogue.snapshot-ttl:30s}") Duration ttl,
+                             MeterRegistry registry, CatalogueRevisions revisions,
+                             @Value("${catalogue.revision-interval}") Duration checkInterval) {
+        this(routes, vehicles, locations, clock.getIfAvailable(Clock::systemUTC), ttl, registry, revisions, checkInterval);
     }
 
-    public CatalogueSnapshot(RouteRepository routes, VehicleRepository vehicles, Clock clock, Duration ttl) {
+    public CatalogueSnapshot(RouteRepository routes, VehicleRepository vehicles, LocationRepository locations,
+                             Clock clock, Duration ttl, MeterRegistry registry,
+                             CatalogueRevisions revisions, Duration checkInterval) {
+        if (checkInterval.isNegative() || checkInterval.isZero()) {
+            throw new IllegalArgumentException("catalogue.revision-interval must be positive");
+        }
+        this.clock = clock;
+        this.enabled = ttl.isPositive();
+        this.revisions = revisions;
+        this.checkInterval = checkInterval;
+        this.checkFailures = registry.counter("catalogue.cache.revision.failures");
         this.routes = routes;
         this.vehicles = vehicles;
-        this.clock = clock;
-        this.ttl = ttl;
+        this.trips = new LocalSnapshot<>("trips", clock, ttl, registry, this::load,
+                data -> data.routes().size() + data.vehicles().size());
+        this.locations = new LocalSnapshot<>("locations", clock, ttl, registry,
+                () -> List.copyOf(locations.search("")), List::size);
     }
 
-    /** The current copy, reloading it first if needed; empty when the snapshot is turned off. */
     Optional<State> current() {
-        if (ttl.isZero() || ttl.isNegative()) return Optional.empty();
-        State seen = state;
-        if (fresh(seen)) return Optional.of(seen);
-        if (seen != null && !reload.tryLock()) return Optional.of(seen); // someone else is reloading
-        if (seen == null) reload.lock();                                    // first load: wait for it
+        if (!canUseCache()) return Optional.empty();
+        return trips.current(verifiedAt);
+    }
+
+    Optional<List<Location>> publicLocations() {
+        if (!canUseCache()) return Optional.empty();
+        return locations.current(verifiedAt);
+    }
+
+    // Never publish uncommitted data or wait for a revision check while holding a database connection.
+    private boolean canUseCache() {
+        if (!enabled || TransactionSynchronizationManager.isActualTransactionActive()) return false;
+        if (!clock.instant().isBefore(nextCheck)) checkRevision();
+        return verifiedAt != null;
+    }
+
+    // One query per active instance per interval, shared by both snapshots. No polling while idle.
+    private void checkRevision() {
+        // Only cold readers need to wait for the initial baseline. Warm readers can use
+        // the last verified generation while one request checks PostgreSQL.
+        if (verifiedAt == null) checking.lock();
+        else if (!checking.tryLock()) return;
         try {
-            State latest = state;
-            if (fresh(latest)) return Optional.of(latest);
-            long loading = generation.get();
-            State loaded = load(loading);
-            // A write committed during the load leaves it stale: it is used once, then reloaded.
-            state = loaded;
-            return Optional.of(loaded);
+            Instant now = clock.instant();
+            if (now.isBefore(nextCheck)) return;
+            verify(now);
+            nextCheck = clock.instant().plus(checkInterval);
         } finally {
-            reload.unlock();
+            checking.unlock();
         }
     }
 
-    /** Call inside a catalogue write; the copy is dropped once the write commits. */
+    private void verify(Instant now) {
+        try {
+            var latest = revisions.read();
+            if (observed != null) {
+                if (latest.trips() != observed.trips()) trips.invalidate();
+                if (latest.locations() != observed.locations()) locations.invalidate();
+            }
+            observed = latest;
+            verifiedAt = now;
+        } catch (DataAccessException unavailable) {
+            checkFailures.increment();
+            // Never extend freshness on failure. Without a baseline, bypass both caches.
+        }
+    }
+
     public void invalidateAfterCommit() {
+        afterCommit(trips::invalidate);
+    }
+
+    void invalidateLocationsAfterCommit() {
+        afterCommit(() -> {
+            locations.invalidate();
+            trips.invalidate(); // route summaries include location names
+        });
+    }
+
+    private void afterCommit(Runnable invalidate) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() { generation.incrementAndGet(); }
+                @Override public void afterCommit() { invalidate.run(); }
             });
         } else {
-            generation.incrementAndGet();
+            invalidate.run();
         }
     }
 
-    private boolean fresh(State candidate) {
-        return candidate != null && candidate.generation() == generation.get()
-                && candidate.loadedAt().plus(ttl).isAfter(clock.instant());
-    }
-
-    private State load(long loadingGeneration) {
+    private State load() {
         Map<Long, RouteEntry> routeEntries = new HashMap<>();
+        Map<Endpoints, Long> byEndpoints = new HashMap<>();
         for (var route : routes.search(null, null, null)) {
+            // V2 enforces one route for each ordered pair, including inactive routes.
+            byEndpoints.put(new Endpoints(route.origin().id(), route.destination().id()), route.id());
             routeEntries.put(route.id(), new RouteEntry(route.origin().id(), route.destination().id(),
                     new RouteSummary(route.origin().name(), route.destination().name(), route.estimatedDurationMinutes())));
         }
@@ -112,6 +170,6 @@ public class CatalogueSnapshot {
             vehicleEntries.put(vehicle.id(), new VehicleSummary(vehicle.vehicleType(), vehicle.seatCapacity(),
                     vehicle.operator().name()));
         }
-        return new State(loadingGeneration, clock.instant(), Map.copyOf(routeEntries), Map.copyOf(vehicleEntries));
+        return new State(Map.copyOf(routeEntries), Map.copyOf(vehicleEntries), Map.copyOf(byEndpoints));
     }
 }

@@ -94,6 +94,13 @@ entity "routes" as routes {
     * status : varchar(20)
 }
 
+entity "catalogue_revision" as catalogue_revision {
+    * singleton : boolean <<PK>>
+    --
+    * trips : bigint
+    * locations : bigint
+}
+
 entity "trips" as trips {
     * id : bigint <<PK>>
     --

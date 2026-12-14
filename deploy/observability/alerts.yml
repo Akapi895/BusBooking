@@ -10,6 +10,30 @@ groups:
           summary: Backend instance is down
           description: Prometheus cannot scrape {{ $labels.instance }} for more than 1 minute.
 
+      - alert: BackgroundWorkerStalled
+        expr: background_worker_success_age_seconds{job="backend"} >= 180
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: Worker {{ $labels.worker }} stalled on {{ $labels.instance }}
+          description: No successful worker cycle in three minutes. Check scheduler lag and job failures.
+
+      - alert: HoldExpiryDelayed
+        expr: max(booking_hold_expiry_lag_seconds{job="backend"}) > 60
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: Seat holds have remained past expiry for more than one minute
+
+      - alert: TripNoticeNeedsReview
+        expr: max(notification_queue_failed{job="backend",kind="TRIP_CANCELLED"}) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Check trip notice delivery history before manual retry
+
       - alert: HighHttp5xxRate
         expr: sum(rate(http_server_requests_seconds_count{status=~"5..",uri!~"/actuator.*"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{uri!~"/actuator.*"}[5m])), 1e-9) > 0.05
         for: 2m

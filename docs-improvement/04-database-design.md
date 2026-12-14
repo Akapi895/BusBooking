@@ -8,7 +8,7 @@ BusBooking sử dụng **PostgreSQL** để quản lý tài khoản, phân quy�
 
 Một PostgreSQL có hai schema dùng chung lịch sử Flyway. [Quyền sở hữu bảng](03-system-architecture.md#335-quyền-sở-hữu-dữ-liệu-data-ownership) được xác định theo module. Ví dụ, LC-17 cập nhật tồn ghế và LC-18 ghi vé trong cùng giao dịch của `reservation`. LC-23 và LC-24 cùng dùng `notification_jobs` do `notification` quản lý. Xem [sơ đồ phân công](03-system-architecture.md#321-thành-phần-logic-logical-components).
 
-- `public` có 13 bảng nghiệp vụ.
+- `public` có 13 bảng nghiệp vụ và một bảng phiên bản danh mục.
 - `audit` chứa `audit_log` để truy vết các thao tác nhạy cảm.
 
 Thiết kế tách các thực thể theo trách nhiệm để hạn chế trùng lặp dữ liệu. Schema dùng:
@@ -30,6 +30,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 | `locations` | catalogue | Địa điểm đi/đến |
 | `vehicles` | catalogue | Phương tiện thuộc nhà xe |
 | `routes` | catalogue | Tuyến đường giữa hai địa điểm |
+| `catalogue_revision` | catalogue | Phiên bản hai bản sao danh mục dùng chung giữa các instance |
 | `trips` | reservation | Lịch khởi hành cụ thể của một tuyến, kèm sức chứa và số ghế còn trống |
 | `bookings` | reservation | Đơn đặt vé của `USER`, gồm giữ chỗ và hoàn tiền |
 | `booking_idempotency` | reservation | Khóa `Idempotency-Key` của yêu cầu tạo booking, giữ 24 giờ |
@@ -38,7 +39,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 
 > **Nguồn chính xác của schema:**
 >
-> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V7) và `public.flyway_schema_history`.
+> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V8) và `public.flyway_schema_history`.
 > - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
 >   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; chỉ bật ở profile `dev`;
 >   - `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục.
@@ -138,6 +139,12 @@ erDiagram
         int estimated_duration_minutes
         varchar status
     }
+    CATALOGUE_REVISION {
+        boolean singleton PK
+        bigint trips
+        bigint locations
+    }
+
     TRIPS {
         bigint id PK
         bigint route_id FK
@@ -203,7 +210,7 @@ erDiagram
 
 Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` là **1 – 0..1**: mỗi tài khoản có nhiều nhất một challenge OTP và một challenge đặt lại mật khẩu đang được lưu. `booking_idempotency.booking_id` để trống trong lúc yêu cầu đang xử lý. Các quan hệ một–nhiều khác được thể hiện bằng khóa ngoại ở bảng phía nhiều. Các FK từ `email_verifications`, `password_resets`, `refresh_tokens`, `booking_idempotency` dùng `ON DELETE CASCADE`.
 
-`notification_jobs` và `audit.audit_log` không có khóa ngoại. Nhật ký vẫn giữ ID tham chiếu khi đối tượng nghiệp vụ bị xóa.
+`catalogue_revision`, `notification_jobs` và `audit.audit_log` không có khóa ngoại. Nhật ký vẫn giữ ID tham chiếu khi đối tượng nghiệp vụ bị xóa.
 
 ## 4.3. Các bảng và trường chính
 
@@ -311,6 +318,16 @@ Khi đặt lại mật khẩu thành công, mật khẩu mới được lưu, `u
 | `status` | VARCHAR(20) | Trạng thái: `ACTIVE`, `INACTIVE`, `MAINTENANCE` |
 | `created_at` | TIMESTAMP | Thời điểm tạo (giờ Việt Nam) |
 
+**`catalogue_revision`**
+
+| Cột | Kiểu | Ý nghĩa |
+|---|---|---|
+| `singleton` | BOOLEAN PK | Chỉ nhận `true`, giới hạn bảng ở một dòng |
+| `trips` | BIGINT | Tăng khi ghi địa điểm, tuyến, xe hoặc nhà xe |
+| `locations` | BIGINT | Tăng khi ghi địa điểm |
+
+Tài khoản ứng dụng chỉ có quyền đọc bảng này. Trigger chạy với quyền chủ sở hữu, cập nhật phiên bản theo câu lệnh trong cùng giao dịch. Xem [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md).
+
 ### 4.3.3. Tuyến, chuyến và đặt vé
 
 **`routes`**
@@ -382,11 +399,11 @@ Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ kh�
 | `kind` | VARCHAR(40) | `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED`; là dữ liệu liên kết khi mã hóa payload |
 | `supersede_key` | VARCHAR(100) | Ví dụ `verify-email:<userId>`; job mới cùng key kết thúc job cũ còn chờ |
 | `payload` | BYTEA | Người nhận và nội dung email, mã hóa AES-GCM bằng `OTP_OUTBOX_SECRET`; đặt rỗng khi job kết thúc |
-| `attempts` | INT | Số lần worker đã nhận việc. Giới hạn 8 lần cho các thư ngoài `TRIP_CANCELLED` |
+| `attempts` | INT | Số lần worker đã nhận việc. Các thư ngoài `TRIP_CANCELLED` có tối đa 8 lượt. Xem [chỉ số hết lượt thử](07-deployment-and-operations.md#giám-sát-tác-vụ-nền). |
 | `created_at`, `next_attempt_at` | TIMESTAMPTZ | Thời điểm tạo và lần thử gửi sớm nhất tiếp theo (tối đa 15 phút giữa hai lần thử thư hủy chuyến, 2 phút với thư khác) |
 | `lease_until` | TIMESTAMPTZ | Hạn giữ job của worker đang gửi (60 giây) |
 | `expires_at` | TIMESTAMPTZ | Quá hạn thì không gửi nữa (ví dụ OTP đã hết hiệu lực) |
-| `failed_at` | TIMESTAMPTZ | Thư hủy chuyến chờ xử lý thủ công sau khi gửi lỗi từ ngày thứ 7. Payload còn mã hóa. |
+| `failed_at` | TIMESTAMPTZ | Thư hủy chuyến cần [đối soát](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến) do mất xác nhận hoặc hết thời gian thử lại. Giữ payload mã hóa. |
 | `finished_at` | TIMESTAMPTZ | Thời điểm kết thúc (gửi xong, bị thay thế, hết hạn hoặc hết lượt thử); job kết thúc được xóa sau một ngày |
 
 **`audit.audit_log`** (V5) lưu sự kiện theo [ADR-006](adr/ADR-006-isolate-audit-schema.md). Thay đổi nghiệp vụ và sự kiện tương ứng cùng commit. Một số lần từ chối được ghi bằng giao dịch riêng.
@@ -434,7 +451,7 @@ Các quy tắc vượt phạm vi CHECK/FK do **tầng nghiệp vụ và transact
 
 ## 4.5. Index và tra cứu
 
-[Hướng dẫn EXPLAIN](../load-tests/sql/README.md) mô tả cách kiểm tra chỉ mục trên DB tạm dùng schema V7.
+[Hướng dẫn EXPLAIN](../load-tests/sql/README.md) mô tả cách kiểm tra chỉ mục trên DB tạm dùng schema V8.
 
 Các khóa `PRIMARY KEY`/`UNIQUE` tạo hoặc dựa trên index tương ứng trong PostgreSQL. Nhóm truy vấn đáng quan tâm khi đánh giá hiệu năng gồm:
 
@@ -463,7 +480,7 @@ Các index phục vụ job nền:
 
 ## 4.6. Migration theo module
 
-[Flyway](adr/ADR-010-use-module-owned-migrations.md) dựng trực tiếp 14 bảng trên hai schema. Mỗi migration thuộc một module sở hữu dữ liệu. `discovery`, `reporting`, `workflows` và `platform` không sở hữu bảng. V3 giữ nguyên tên `V3__core.sql` và checksum để tương thích với lịch sử Flyway. V3 tạo các bảng của `reservation` sau `identity` và `catalogue` vì khóa ngoại của chuyến và vé tham chiếu hai module này.
+[Flyway](adr/ADR-010-use-module-owned-migrations.md) dựng trực tiếp 15 bảng trên hai schema. Mỗi migration thuộc một module sở hữu dữ liệu. `discovery`, `reporting`, `workflows` và `platform` không sở hữu bảng. V3 giữ nguyên tên `V3__core.sql` và checksum để tương thích với lịch sử Flyway. V3 tạo các bảng của `reservation` sau `identity` và `catalogue` vì khóa ngoại của chuyến và vé tham chiếu hai module này.
 
 | Migration | Bảng |
 |---|---|
@@ -474,6 +491,7 @@ Các index phục vụ job nền:
 | [V5 · Audit](../src/main/resources/db/migration/V5__audit.sql) | `audit.audit_log` |
 | [V6 · Reservation](../src/main/resources/db/migration/V6__booking_cancellation_policy.sql) | Chính sách hủy của từng vé |
 | [V7 · Notification](../src/main/resources/db/migration/V7__trip_notice_recovery.sql) | `failed_at` đánh dấu thư hủy chuyến chờ xử lý thủ công. Hàm `public.retry_trip_notice(bigint)` xếp lại [một thư đã đối soát](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). |
+| [V8 · Catalogue](../src/main/resources/db/migration/V8__catalogue_revision.sql) | `catalogue_revision` và bốn trigger cập nhật phiên bản trong giao dịch ghi danh mục |
 
 ## 4.7. Migration và vận hành schema
 

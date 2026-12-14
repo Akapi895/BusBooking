@@ -1,6 +1,7 @@
 package com.example.busbooking.reservation.internal.web;
 
 import com.example.busbooking.reservation.internal.booking.Booking;
+import com.example.busbooking.reservation.api.read.BookingTripViews.BookingTripSummary;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -18,7 +19,7 @@ public class BookingDtoMapper {
                                 b.getBookedAt(),
                                 b.getHoldExpiresAt());
     }
-    public BookingHistoryResponse toHistoryResponse(Booking b) {
+    public BookingHistoryResponse toHistoryResponse(Booking b, BookingTripSummary trip) {
         return new BookingHistoryResponse(b.getId(), 
                                         b.getBookingCode(), 
                                         b.getTripId(),
@@ -28,6 +29,6 @@ public class BookingDtoMapper {
                                         b.getTotalAmount(), 
                                         b.getStatus(), 
                                         b.getBookedAt(),
-                                b.getHoldExpiresAt());
+                                b.getHoldExpiresAt(), trip);
     }
 }

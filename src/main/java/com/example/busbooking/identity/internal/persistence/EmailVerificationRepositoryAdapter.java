@@ -1,6 +1,8 @@
 package com.example.busbooking.identity.internal.persistence;
 
 import com.example.busbooking.identity.internal.port.EmailVerificationRepository;
+import com.example.busbooking.notification.api.NotificationCommands;
+import com.example.busbooking.notification.api.NotificationKind;
 import com.example.busbooking.identity.internal.domain.User;
 import com.example.busbooking.identity.internal.port.UserRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,10 +21,12 @@ import java.util.List;
 public class EmailVerificationRepositoryAdapter implements EmailVerificationRepository {
     private final JdbcTemplate jdbc;
     private final UserRepository users;
+    private final NotificationCommands notifications;
 
-    public EmailVerificationRepositoryAdapter(JdbcTemplate jdbc, UserRepository users) {
+    public EmailVerificationRepositoryAdapter(JdbcTemplate jdbc, UserRepository users, NotificationCommands notifications) {
         this.jdbc = jdbc;
         this.users = users;
+        this.notifications = notifications;
     }
 
     @Override
@@ -52,10 +56,14 @@ public class EmailVerificationRepositoryAdapter implements EmailVerificationRepo
         if (!MessageDigest.isEqual(digest.getBytes(StandardCharsets.US_ASCII),
                 challenge.digest().getBytes(StandardCharsets.US_ASCII))) {
             jdbc.update("UPDATE email_verifications SET failed_attempts = failed_attempts + 1 WHERE user_id = ?", challenge.userId());
+            if (challenge.attempts() + 1 >= maxAttempts) {
+                notifications.retireCode(NotificationKind.VERIFY_EMAIL, challenge.userId());
+            }
             return false;
         }
         jdbc.update("UPDATE users SET email_verified = TRUE WHERE id = ?", challenge.userId());
         jdbc.update("DELETE FROM email_verifications WHERE user_id = ?", challenge.userId());
+        notifications.retireCode(NotificationKind.VERIFY_EMAIL, challenge.userId());
         return true;
     }
 

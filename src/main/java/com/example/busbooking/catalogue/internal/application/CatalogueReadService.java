@@ -32,8 +32,7 @@ public class CatalogueReadService implements CatalogueQueries, TripResources {
         this.snapshot = snapshot;
     }
 
-    // The three reads below open no transaction of their own: served from the snapshot they need no connection,
-    // and each fallback query runs in the repository's own short read-only transaction.
+    // Snapshot hits share a periodic revision check. Fallback queries use repository transactions.
 
     @Override
     public List<Long> routeIdsBetween(Long originId, Long destinationId) {

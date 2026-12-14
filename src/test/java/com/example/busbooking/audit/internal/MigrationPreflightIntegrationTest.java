@@ -74,6 +74,17 @@ class MigrationPreflightIntegrationTest {
     }
 
     @Test
+    void runtimeCanChangeCatalogueButOnlyTriggersCanAdvanceRevisions() {
+        migrate(primary, writerConnection());
+        var runtime = new JdbcTemplate(writerConnection());
+        runtime.update("INSERT INTO locations (name, province, address) VALUES ('A','B','C')");
+        assertThat(runtime.queryForObject("SELECT trips = 1 AND locations = 1 FROM catalogue_revision",
+                Boolean.class)).isTrue();
+        assertThatThrownBy(() -> runtime.update("UPDATE catalogue_revision SET trips = 0"))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+    }
+
+    @Test
     void runtimeMayAppendButCannotChangeHistoryOrOwnSchema() {
         migrate(primary, writerConnection());
         var runtime = new JdbcTemplate(writerConnection());

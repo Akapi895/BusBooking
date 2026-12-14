@@ -140,6 +140,8 @@ Content-Type: application/json
 
 Lịch sử cá nhân và danh sách booking quản trị nhận `page` (mặc định 0), `size` (mặc định 20, tối đa 100) và trả mảng JSON, sắp xếp theo thời điểm đặt mới nhất rồi theo ID giảm dần. Lịch sử cá nhân nhận thêm bộ lọc `status` (tùy chọn).
 
+Mỗi vé trong lịch sử cá nhân giữ `tripId` và bổ sung `trip` gồm `origin`, `destination`, `departureTime` và `operatorName`. Đây là thông tin chuyến hiện tại. Giao diện hiển thị cả trang bằng một yêu cầu và dùng `tripId` khi thiếu thông tin chuyến.
+
 Năm danh sách phân trang (`GET /api/trips`, `GET /api/admin/trips`, `GET /api/users/me/bookings`, `GET /api/admin/bookings`, `GET /api/admin/audit-logs`) trả kèm header `X-Page`, `X-Page-Size`, `X-Total-Count`, `X-Total-Pages`; CORS expose các header này.
 
 ```json
@@ -153,9 +155,12 @@ Năm danh sách phân trang (`GET /api/trips`, `GET /api/admin/trips`, `GET /api
 
 | API | Bộ lọc / tham số | Ý nghĩa |
 |---|---|---|
-| `GET /api/locations` | `q` (tùy chọn) | Danh sách Location để lấy ID và tìm chuyến |
+| `GET /api/locations` | `q` và header `If-None-Match` (tùy chọn) | Danh sách công khai dùng bản sao trong bộ nhớ khi `q` trống. Truy vấn có từ khóa đọc trực tiếp PostgreSQL |
 | `GET /api/trips` | `originId`, `destinationId`, `departureDate`, `page`, `size` | Trả mảng chuyến `SCHEDULED` vẫn còn ghế và chưa khởi hành, sắp xếp theo giờ đi rồi ID |
 | `GET /api/trips/{tripId}` | `tripId` | Chi tiết một chuyến xe |
+
+- **Địa điểm** — Phản hồi `200` kèm `ETag` và `Cache-Control: no-cache, private`. Client có thể gửi lại ETag qua `If-None-Match` cho cùng URL. Khi nội dung còn khớp, API trả `304 Not Modified` không có thân phản hồi. Khi nội dung đổi, API trả `200` kèm danh sách và ETag mới.
+- **Tìm chuyến** — Các lượt tìm đồng thời không có bộ lọc, cùng trang và kích thước trang có thể dùng chung kết quả. Nếu chờ quá thời hạn, API trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Client có thể thử lại sau 1 giây.
 
 Ví dụ:
 
@@ -163,7 +168,7 @@ Ví dụ:
 GET /api/trips?originId=1&destinationId=2&departureDate=2026-11-10
 ```
 
-Ngày có dạng `YYYY-MM-DD` theo giờ Việt Nam. Phân trang mặc định `page=0&size=20`, với `size` từ 1 đến 100. Khi trang đầy hoặc trang rỗng có `page > 0`, Reservation chạy thêm [truy vấn đếm tổng](adr/ADR-002-compose-trip-read-models.md#quyết-định-decision). Tên trường và cấu trúc phản hồi theo `TripView` trong [OpenAPI](openapi.json).
+Ngày có dạng `YYYY-MM-DD` theo giờ Việt Nam. Phân trang mặc định `page=0&size=20`, với `size` từ 1 đến 100. Kết quả tăng dần theo giờ khởi hành rồi đến ID. [Quy tắc phân trang](adr/ADR-002-compose-trip-read-models.md#phân-trang-tìm-chuyến) giữ tổng chính xác kể cả khi yêu cầu vượt trang cuối. Cấu trúc phản hồi theo `TripView` trong [OpenAPI](openapi.json).
 
 ### 5.3.4. Booking
 

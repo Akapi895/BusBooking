@@ -1,5 +1,6 @@
 package com.example.busbooking.reservation.internal.trip;
 
+import com.example.busbooking.reservation.api.read.TripSnapshot;
 import com.example.busbooking.reservation.api.read.TripStatus;
 import com.example.busbooking.platform.api.PageQuery;
 import com.example.busbooking.platform.api.PageResult;
@@ -11,16 +12,17 @@ import java.util.List;
 import java.util.Optional;
 
 public interface TripRepository {
-    PageResult<Trip> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery page);
+    PageResult<TripSnapshot> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery page);
 
     Trip save(Trip trip);
 
     /** @param routeIds routes to include, or {@code null} for every route */
-    List<Trip> searchBookable(Collection<Long> routeIds, LocalDate departureDate, LocalDateTime now, int page, int size);
+    PageResult<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate,
+                                            LocalDateTime now, PageQuery page);
 
-    long countBookable(Collection<Long> routeIds, LocalDate departureDate, LocalDateTime now);
+    Optional<TripSnapshot> findSnapshotById(Long tripId);
 
-    Optional<Trip> findById(Long tripId);
+    List<TripSnapshot> findSnapshotsByIdIn(Collection<Long> tripIds);
 
     Optional<Trip> findByIdForUpdate(Long tripId);
 

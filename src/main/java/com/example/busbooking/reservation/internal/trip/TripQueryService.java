@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -30,28 +31,25 @@ public class TripQueryService implements TripReadQueries, TripUsageQueries {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate,
                                                    int page, int size) {
-        var now = TravelTime.now(clock);
-        var items = trips.searchBookable(routeIds, departureDate, now, page, size).stream()
-                .map(Trip::snapshot).toList();
-        // A short page already tells the total; only count when more rows may exist.
-        boolean lastPage = items.size() < size && (page == 0 || !items.isEmpty());
-        long total = lastPage ? (long) page * size + items.size()
-                : trips.countBookable(routeIds, departureDate, now);
-        return new PageResult<>(items, page, size, total);
+        return trips.searchBookable(routeIds, departureDate, TravelTime.now(clock), new PageQuery(page, size));
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<TripSnapshot> findTrip(long tripId) {
-        return trips.findById(tripId).map(Trip::snapshot);
+        return trips.findSnapshotById(tripId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TripSnapshot> findTrips(Collection<Long> tripIds) {
+        return trips.findSnapshotsByIdIn(tripIds);
     }
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<TripSnapshot> listForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery page) {
-        var result = trips.findForAdmin(routeId, status, departureDate, page);
-        return new PageResult<>(result.items().stream().map(Trip::snapshot).toList(),
-                result.page(), result.size(), result.totalElements());
+        return trips.findForAdmin(routeId, status, departureDate, page);
     }
 
     @Override

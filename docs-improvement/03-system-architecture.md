@@ -102,7 +102,7 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 | FR-14 | Giữ chỗ | LC-18 | LC-13, LC-16, LC-17 |
 | FR-15 | Kiểm tra khả năng đặt vé | LC-17 | LC-13, LC-15, LC-16, LC-18 |
 | FR-16 | Xác nhận vé | LC-18 | LC-06, LC-13, LC-15, LC-17 |
-| FR-17 | Xem vé | LC-19, LC-20 | LC-06 |
+| FR-17 | Xem vé | LC-19, LC-20 | LC-06, LC-10, LC-11, LC-12, LC-13 |
 | FR-18 | Hủy vé | LC-21 | LC-06, LC-13, LC-15, LC-17, LC-25 |
 | FR-19 | Quản lý nhà xe | LC-11 | LC-13, LC-25 |
 | FR-20 | Quản lý địa điểm | LC-12 | — |
@@ -161,7 +161,7 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 |---|---|---|
 | `identity` | LC-01 – LC-08 | Xác thực, phân quyền và quản lý phiên cùng phụ thuộc vào trạng thái bảo mật của tài khoản. |
 | `catalogue` | LC-09, LC-11, LC-12 | Địa điểm, tuyến, nhà xe và phương tiện là dữ liệu dùng chung cho lập lịch và tra cứu. |
-| `discovery` | LC-10 | Tách việc tổng hợp kết quả tìm kiếm để tối ưu truy vấn đọc độc lập với thao tác đặt vé. |
+| `discovery` | LC-10 | Ghép thông tin chuyến cho tìm kiếm, chi tiết chuyến và lịch sử vé. Tối ưu truy vấn đọc độc lập với thao tác đặt vé. |
 | `reservation` | LC-13 – LC-22 | Quản lý lịch chuyến, tồn ghế và vé trong cùng ranh giới giao dịch. |
 | `notification` | LC-23, LC-24 | Tách thời gian gửi và thử lại email khỏi giao dịch nghiệp vụ. |
 | `audit` | LC-25, LC-26 | Nhật ký có quy tắc ghi, quyền tra cứu và thời hạn lưu riêng. |
@@ -218,7 +218,7 @@ Nếu chuyển nguyên `AdminTripController` vào `reservation`, việc gọi `T
 | Module sở hữu | Dữ liệu được quản lý |
 |---|---|
 | `reservation` | Chuyến, tồn ghế, vé và khóa chống đặt trùng |
-| `catalogue` | Địa điểm, nhà xe, tuyến và phương tiện |
+| `catalogue` | Địa điểm, nhà xe, tuyến, phương tiện và phiên bản danh mục |
 | `identity` | Tài khoản, vai trò, thông tin xác minh và phiên |
 | `notification` | Tác vụ gửi thư |
 | `audit` | Nhật ký kiểm toán |
@@ -238,6 +238,7 @@ Nếu chuyển nguyên `AdminTripController` vào `reservation`, việc gọi `T
 | Đăng ký và khôi phục mật khẩu | `identity` tạo yêu cầu xác minh, `notification` nhận tác vụ gửi OTP | Chỉ gửi mã còn hiệu lực |
 | Đăng nhập | LC-04 kiểm tra mật khẩu trước khi khóa tài khoản. LC-07 cấp phiên sau khi kiểm tra lại trạng thái tài khoản và TOTP nếu áp dụng | Giới hạn thời gian giữ kết nối trong lúc xử lý BCrypt. [ADR-009](adr/ADR-009-use-two-phase-authentication.md) |
 | Tìm chuyến | LC-10 ghép dữ liệu chuyến với bản sao danh mục trên từng instance | Giá, trạng thái và số ghế lấy từ PostgreSQL. [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md) |
+| Lịch sử vé | LC-19 lấy một trang vé của USER. Discovery ghép thông tin chuyến theo lô qua `BookingTripViews` | Giữ thứ tự vé, kể cả chuyến đã hủy hoặc đã kết thúc. [ADR-002](adr/ADR-002-compose-trip-read-models.md) |
 | Lập lịch | LC-13 kiểm tra tuyến, xe và lịch đã sử dụng trước khi ghi chuyến | Bảo toàn cam kết với vé đã nhận |
 | Báo cáo | LC-27 trong `reporting` lấy số liệu tổng hợp từ `catalogue` và `reservation` | Mỗi module tự đếm trên dữ liệu mình sở hữu |
 
@@ -305,7 +306,7 @@ Module chủ trì hoặc `workflows` mở giao dịch. Các hợp đồng ghi d�
 | Thu hồi chỗ hết hạn | `SKIP LOCKED` bỏ qua chuyến đang bận để xử lý ở lượt sau |
 | Tạo hoặc sửa chuyến | Tạo theo thứ tự tuyến → xe → chuyến. Sửa theo thứ tự chuyến → tuyến → xe |
 | Xác minh OTP | Khóa tài khoản trước yêu cầu xác minh. Ghi nhận cả lần nhập sai |
-| Xử lý email | Các tiến trình nhận tác vụ bằng `SKIP LOCKED` và giữ quyền xử lý có thời hạn (*lease*) |
+| Xử lý email | Worker nhận tác vụ bằng `SKIP LOCKED`, kiểm tra lại trạng thái tác vụ, lease và hạn OTP ngay trước khi truyền nội dung. Thư hủy chuyến mất phản hồi sau khi truyền nội dung được giữ để đối soát. SMTP chạy ngoài giao dịch. [ADR-005](adr/ADR-005-use-transactional-email-outbox.md) |
 
 #### Hai nhóm cùng đặt ghế cuối
 
@@ -359,7 +360,7 @@ flowchart LR
 |---|---|---|
 | PostgreSQL, schema `public` | Dữ liệu nghiệp vụ và hàng đợi email dùng chung | Mọi bản sao backend cùng kiểm tra và cấp ghế trên dữ liệu gốc |
 | PostgreSQL, schema `audit` | Nhật ký kiểm toán trong cùng cơ sở dữ liệu | Có thể ghi cùng giao dịch nghiệp vụ. Sự cố cơ sở dữ liệu ảnh hưởng cả hai schema |
-| Bộ nhớ JVM | Bản sao danh mục và bộ đếm xác thực cục bộ | Sau khi cập nhật danh mục, bản sao tại nơi ghi được đánh dấu cần làm mới. Các bản sao khác làm mới theo TTL |
+| Bộ nhớ JVM | Bản sao danh mục và bộ đếm xác thực cục bộ | Instance ghi vô hiệu hóa cache sau commit. Các instance khác kiểm tra phiên bản PostgreSQL khi đọc, mặc định mỗi giây một lần. [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md) |
 | Redis tùy chọn | Bộ đếm giới hạn tần suất xác thực dùng chung | Hạn mức được chia sẻ giữa các bản sao khi bật Redis |
 
 **Đọc tiếp** · [Mục lục](README.md) · [04 · Thiết kế cơ sở dữ liệu](04-database-design.md)

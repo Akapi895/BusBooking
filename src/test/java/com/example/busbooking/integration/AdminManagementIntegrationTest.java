@@ -431,7 +431,7 @@ class AdminManagementIntegrationTest {
         // Direct delivery in the test profile: one email per refund, sent after the cancellation committed.
         String customerEmail = jdbc.queryForObject("SELECT email FROM users WHERE id = ?", String.class, user);
         verify(cancellationMail).send(eq(customerEmail), eq("Passenger"), anyString(), anyString(), any(),
-                eq(booking.getBookingCode()), argThat(refund -> refund.compareTo(booking.getTotalAmount()) == 0));
+                eq(booking.getBookingCode()), argThat(refund -> refund.compareTo(booking.getTotalAmount()) == 0), org.mockito.ArgumentMatchers.isNull());
         verifyNoMoreInteractions(cancellationMail);
         mvc.perform(delete("/api/admin/trips/" + id).header("Authorization", token(admin))).andExpect(status().isOk());
         verifyNoMoreInteractions(cancellationMail);

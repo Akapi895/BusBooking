@@ -1,6 +1,7 @@
 package com.example.busbooking.api;
 
 import com.example.busbooking.reservation.internal.booking.Booking;
+import com.example.busbooking.reservation.api.read.BookingTripViews;
 import com.example.busbooking.reservation.internal.web.BookingController;
 import com.example.busbooking.reservation.internal.web.BookingDtoMapper;
 import com.example.busbooking.reservation.internal.web.BookingHistoryResponse;
@@ -32,6 +33,8 @@ class BookingControllerTest {
     @Mock
     private BookingDtoMapper mapper;
 
+    @Mock private BookingTripViews trips;
+
     @org.mockito.Spy com.example.busbooking.reservation.internal.booking.BookingAdmission admission = new com.example.busbooking.reservation.internal.booking.BookingAdmission(8, 8, 0, 0,
             new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
 
@@ -40,7 +43,7 @@ class BookingControllerTest {
     @org.junit.jupiter.api.BeforeEach
     void wire() {
         bookingController = new BookingController(bookingService, mapper,
-                new com.example.busbooking.reservation.internal.booking.BookingHolds(admission, bookingService));
+                new com.example.busbooking.reservation.internal.booking.BookingHolds(admission, bookingService), trips);
     }
 
     private Authentication authentication(String userId, String... roles) {
@@ -117,14 +120,19 @@ class BookingControllerTest {
         BookingHistoryResponse response2 = mock(BookingHistoryResponse.class);
         when(bookingService.historyPage(7L, null, 0, 20)).thenReturn(
                 new com.example.busbooking.platform.api.PageResult<>(List.of(booking1, booking2), 0, 20, 2));
-        when(mapper.toHistoryResponse(booking1)).thenReturn(response1);
-        when(mapper.toHistoryResponse(booking2)).thenReturn(response2);
+        when(booking1.getTripId()).thenReturn(42L);
+        when(booking2.getTripId()).thenReturn(42L);
+        var summary = new BookingTripViews.BookingTripSummary("A", "B", null, "Operator");
+        when(trips.summaries(List.of(42L))).thenReturn(java.util.Map.of(42L, summary));
+        when(mapper.toHistoryResponse(booking1, summary)).thenReturn(response1);
+        when(mapper.toHistoryResponse(booking2, summary)).thenReturn(response2);
 
         var result = bookingController.history(authentication("7", "ROLE_USER"), null, 0, 20);
 
         assertEquals(List.of(response1, response2), result.getBody());
         assertEquals("1", result.getHeaders().getFirst("X-Total-Pages"));
         verify(bookingService).historyPage(7L, null, 0, 20);
+        verify(trips).summaries(List.of(42L));
     }
 
     @Test

@@ -1,7 +1,6 @@
 package com.example.busbooking.notification.internal;
 
 import com.example.busbooking.platform.api.TravelTime;
-import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 
@@ -19,12 +18,8 @@ public final class SmtpTripCancellationSender implements TripCancellationSender 
 
     @Override
     public void send(String email, String passengerName, String origin, String destination, LocalDateTime departure,
-                     String bookingCode, BigDecimal refund) {
-        try {
-            sender.send(message(email, passengerName, origin, destination, departure, bookingCode, refund));
-        } catch (MailException failure) {
-            throw new EmailDeliveryException();
-        }
+                     String bookingCode, BigDecimal refund, DeliveryAttempt attempt) {
+        SmtpDelivery.send(sender, message(email, passengerName, origin, destination, departure, bookingCode, refund), attempt);
     }
 
     SimpleMailMessage message(String email, String passengerName, String origin, String destination,

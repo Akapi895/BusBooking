@@ -20,4 +20,9 @@ class SchedulingConfig {
     ThreadPoolTaskScheduler deliveryScheduler(ThreadPoolTaskSchedulerBuilder builder) {
         return builder.poolSize(2).threadNamePrefix("delivery-").build();
     }
+
+    @Bean
+    ThreadPoolTaskScheduler watchdogScheduler(ThreadPoolTaskSchedulerBuilder builder) {
+        return builder.poolSize(1).threadNamePrefix("watchdog-").build();
+    }
 }

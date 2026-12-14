@@ -2153,6 +2153,8 @@
         "tags": [
           "booking-controller"
         ],
+        "summary": "List my bookings with trip summaries",
+        "description": "Each booking includes the current route, departure time and operator for display.",
         "operationId": "history",
         "parameters": [
           {
@@ -2348,6 +2350,25 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Timed out waiting for a shared search or database unavailable.",
+            "headers": {
+              "Retry-After": {
+                "description": "Retry delay in seconds",
+                "style": "simple",
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            },
+            "content": {
+              "*/*": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -2392,6 +2413,13 @@
         "operationId": "list_5",
         "parameters": [
           {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "q",
             "in": "query",
             "required": false,
@@ -2402,7 +2430,15 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Matching locations",
+            "headers": {
+              "ETag": {
+                "style": "simple",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
@@ -2410,6 +2446,17 @@
                   "items": {
                     "$ref": "#/components/schemas/LocationResponse"
                   }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Locations unchanged",
+            "headers": {
+              "ETag": {
+                "style": "simple",
+                "schema": {
+                  "type": "string"
                 }
               }
             }
@@ -3843,6 +3890,27 @@
           "holdExpiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "trip": {
+            "$ref": "#/components/schemas/BookingTripSummary"
+          }
+        }
+      },
+      "BookingTripSummary": {
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "departureTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "operatorName": {
+            "type": "string"
           }
         }
       },

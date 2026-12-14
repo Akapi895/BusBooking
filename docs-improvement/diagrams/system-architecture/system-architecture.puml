@@ -15,7 +15,7 @@ package "Backend: modular monolith (Java 21 + Spring Boot 4)" {
     component "reporting\nLC-27\n(ADMIN dashboard summary)" as reporting
     component "discovery\nLC-10\n(public trip search & detail)" as discovery
     component "reservation\nLC-13, LC-14, LC-15, LC-16, LC-17, LC-18\nLC-19, LC-20, LC-21, LC-22\n(trips, seat counter, bookings,\nidempotency, scheduled jobs)" as reservation
-    component "catalogue\nLC-09, LC-11, LC-12\n(locations, routes, operators, vehicles,\nin-memory snapshot)" as catalogue
+    component "catalogue\nLC-09, LC-11, LC-12\n(locations, routes, operators, vehicles,\nlocal snapshots + shared revision)" as catalogue
     component "identity\nLC-01, LC-02, LC-03, LC-04, LC-05\nLC-06, LC-07, LC-08\n(accounts, sessions, OTP, TOTP)" as identity
     component "notification\nLC-23, LC-24\n(notification_jobs + SMTP worker)" as notification
     component "audit\nLC-25, LC-26\n(audit.audit_log)" as audit
@@ -24,7 +24,7 @@ package "Backend: modular monolith (Java 21 + Spring Boot 4)" {
     component "Spring Boot Actuator\n(:8081 loopback /actuator)" as actuator
 }
 
-database "PostgreSQL 16\n(public + audit, Flyway V1-V7)" as postgres
+database "PostgreSQL 16\n(public + audit, Flyway V1-V8)" as postgres
 database "Redis 7\n(Optional shared auth rate limit)" as redis
 cloud "SMTP Server / Mailpit\n(OTP, password reset, trip notices)" as smtp
 

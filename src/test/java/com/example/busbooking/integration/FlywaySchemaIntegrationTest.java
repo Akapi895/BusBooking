@@ -8,6 +8,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
 import javax.sql.DataSource;
@@ -35,7 +37,7 @@ class FlywaySchemaIntegrationTest {
             assertThat(sql.queryForList("""
                     SELECT description FROM flyway_schema_history WHERE success ORDER BY installed_rank
                     """, String.class)).containsExactly("identity", "catalogue", "core", "notification", "audit",
-                            "booking cancellation policy", "trip notice recovery");
+                            "booking cancellation policy", "trip notice recovery", "catalogue revision");
             assertThat(sql.queryForList("SELECT name FROM roles", String.class)).containsExactlyInAnyOrder("USER", "ADMIN");
             assertThat(sql.queryForObject("SELECT count(*) FROM users", Long.class)).isZero();
             assertThat(sql.queryForObject("SELECT count(*) FROM trips", Long.class)).isZero();
@@ -151,6 +153,32 @@ class FlywaySchemaIntegrationTest {
     }
 
     @Test
+    void v8SharesOnlyCommittedRevisionsWithOtherConnections() throws SQLException {
+        withNewDatabase(source -> {
+            configure(source).target("7").load().migrate();
+            var sql = new JdbcTemplate(source);
+            sql.update("INSERT INTO locations(name, province, address) VALUES ('A','B','C')");
+            assertThat(configure(source).load().migrate().migrationsExecuted).isOne();
+            var other = new JdbcTemplate(new DriverManagerDataSource(
+                    ((DriverManagerDataSource) source).getUrl(), username, password));
+            String revision = "SELECT trips || '/' || locations FROM catalogue_revision";
+            new TransactionTemplate(new DataSourceTransactionManager(source)).executeWithoutResult(tx -> {
+                sql.update("UPDATE locations SET name = 'D'");
+                assertThat(sql.queryForObject(revision, String.class)).isEqualTo("1/1");
+                assertThat(other.queryForObject(revision, String.class)).isEqualTo("0/0");
+                tx.setRollbackOnly();
+            });
+            assertThat(other.queryForObject(revision, String.class)).isEqualTo("0/0");
+            sql.update("UPDATE locations SET name = 'E'");
+            assertThat(other.queryForObject(revision, String.class)).isEqualTo("1/1");
+            sql.update("UPDATE routes SET status = 'ACTIVE'");
+            sql.update("UPDATE vehicles SET status = 'ACTIVE'");
+            sql.update("UPDATE bus_operators SET status = 'ACTIVE'");
+            assertThat(other.queryForObject(revision, String.class)).isEqualTo("4/1");
+        });
+    }
+
+    @Test
     void upgradeFromV5PreservesExistingBookingPolicy() throws SQLException {
         withNewDatabase(source -> {
             String[] locations = {"classpath:db/migration", "classpath:db/catalogue", "classpath:db/seed"};
@@ -177,7 +205,7 @@ class FlywaySchemaIntegrationTest {
                     RETURNING id
                     """, Long.class);
             var app = configure(source).load();
-            assertThat(app.migrate().migrationsExecuted).isOne();
+            assertThat(app.migrate().migrationsExecuted).isEqualTo(2);
             assertThat(sql.queryForList("SELECT * FROM public.retry_trip_notice(?)", id)).isEmpty();
             assertThat(sql.queryForObject("""
                     SELECT failed_at IS NULL AND attempts = 8 AND next_attempt_at > now()

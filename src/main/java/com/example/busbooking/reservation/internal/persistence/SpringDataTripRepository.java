@@ -1,6 +1,7 @@
 
 package com.example.busbooking.reservation.internal.persistence;
 
+import com.example.busbooking.reservation.api.read.TripSnapshot;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,57 +19,27 @@ import java.util.Optional;
 public interface SpringDataTripRepository
         extends JpaRepository<TripEntity, Long> {
 
-    @Query("""
-        SELECT t FROM TripEntity t
+    String SNAPSHOT = """
+        SELECT new com.example.busbooking.reservation.api.read.TripSnapshot(
+            t.id, t.routeId, t.vehicleId, t.departureTime, t.arrivalTime, t.price, t.availableSeats, t.status)
+        FROM TripEntity t
+        """;
+
+    @Query(SNAPSHOT + " WHERE t.id = :id")
+    Optional<TripSnapshot> findSnapshotById(Long id);
+
+    @Query(SNAPSHOT + " WHERE t.id IN :ids")
+    List<TripSnapshot> findSnapshotsByIdIn(Collection<Long> ids);
+
+    @Query(SNAPSHOT + """
         WHERE (:skipRoute = true OR t.routeId = :routeId)
           AND (:skipStatus = true OR t.status = :status)
           AND (:skipDate = true OR (t.departureTime >= :start AND t.departureTime < :end))
         ORDER BY t.departureTime ASC, t.id ASC
         """)
-    Page<TripEntity> findForAdmin(Long routeId, com.example.busbooking.reservation.api.read.TripStatus status,
+    Page<TripSnapshot> findForAdmin(Long routeId, com.example.busbooking.reservation.api.read.TripStatus status,
                                   LocalDateTime start, LocalDateTime end,
                                   boolean skipRoute, boolean skipStatus, boolean skipDate, Pageable pageable);
-
-    @Query("""
-        SELECT t
-        FROM TripEntity t
-        WHERE (:allRoutes = true OR t.routeId IN :routeIds)
-          AND (:skipDate = true OR t.departureTime >= :departureDate)
-          AND (:skipDate = true OR t.departureTime < :departureDateEnd)
-          AND t.departureTime > :now
-          AND t.status = com.example.busbooking.reservation.api.read.TripStatus.SCHEDULED
-          AND t.availableSeats > 0
-        ORDER BY t.departureTime ASC, t.id ASC
-        """)
-    List<TripEntity> searchBookable(
-            @Param("routeIds") Collection<Long> routeIds,
-            @Param("allRoutes") boolean allRoutes,
-            @Param("departureDate") LocalDateTime departureDate,
-            @Param("departureDateEnd") LocalDateTime departureDateEnd,
-            @Param("skipDate") boolean skipDate,
-            @Param("now") LocalDateTime now,
-            Pageable page
-    );
-
-    /** Same filter as {@link #searchBookable}; keep the two in step. */
-    @Query("""
-        SELECT COUNT(t)
-        FROM TripEntity t
-        WHERE (:allRoutes = true OR t.routeId IN :routeIds)
-          AND (:skipDate = true OR t.departureTime >= :departureDate)
-          AND (:skipDate = true OR t.departureTime < :departureDateEnd)
-          AND t.departureTime > :now
-          AND t.status = com.example.busbooking.reservation.api.read.TripStatus.SCHEDULED
-          AND t.availableSeats > 0
-        """)
-    long countBookable(
-            @Param("routeIds") Collection<Long> routeIds,
-            @Param("allRoutes") boolean allRoutes,
-            @Param("departureDate") LocalDateTime departureDate,
-            @Param("departureDateEnd") LocalDateTime departureDateEnd,
-            @Param("skipDate") boolean skipDate,
-            @Param("now") LocalDateTime now
-    );
 
     @Query("""
         SELECT CASE WHEN COUNT(t) > 0 THEN TRUE ELSE FALSE END FROM TripEntity t

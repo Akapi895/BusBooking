@@ -4,6 +4,7 @@ import com.example.busbooking.catalogue.api.read.CatalogueQueries;
 import com.example.busbooking.catalogue.api.read.RouteSummary;
 import com.example.busbooking.catalogue.api.read.VehicleSummary;
 import com.example.busbooking.reservation.api.read.TripReadQueries;
+import com.example.busbooking.reservation.api.read.BookingTripViews;
 import com.example.busbooking.reservation.api.read.TripSnapshot;
 import com.example.busbooking.discovery.api.TripView;
 import com.example.busbooking.discovery.api.TripViews;
@@ -12,14 +13,17 @@ import com.example.busbooking.platform.api.ResourceNotFoundException;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Public search and detail. Composes Reservation and Catalogue read contracts with no per-trip lookups: matching
- * route IDs, one page of trips (plus a count when the page is full), then route and vehicle details in batch.
+ * route IDs, one page of trips with exact totals, then route and vehicle details in batch.
  */
 @Service
-public class TripDiscovery implements TripViews {
+public class TripDiscovery implements TripViews, BookingTripViews {
     private final TripReadQueries trips;
     private final CatalogueQueries catalogue;
 
@@ -40,6 +44,17 @@ public class TripDiscovery implements TripViews {
     public TripView detail(long tripId) {
         return describe(trips.findTrip(tripId)
                 .orElseThrow(() -> new ResourceNotFoundException("Trip not found with id: " + tripId)));
+    }
+
+    @Override
+    public Map<Long, BookingTripSummary> summaries(Collection<Long> tripIds) {
+        if (tripIds.isEmpty()) return Map.of();
+        var result = new HashMap<Long, BookingTripSummary>();
+        for (var trip : describe(trips.findTrips(tripIds))) {
+            result.put(trip.id(), new BookingTripSummary(trip.origin(), trip.destination(),
+                    trip.departureTime(), trip.operatorName()));
+        }
+        return result;
     }
 
     @Override
