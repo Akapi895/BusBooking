@@ -2,9 +2,16 @@ package com.example.busbooking.security;
 
 import com.example.busbooking.identity.internal.security.BCryptPasswordHasher;
 import com.example.busbooking.identity.internal.domain.InvalidAuthInputException;
+import com.example.busbooking.platform.api.ApiException;
 import com.example.busbooking.identity.internal.security.PasswordEncoderConfig;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -15,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BCryptPasswordHasherTest {
     private final BCryptPasswordHasher hasher = new BCryptPasswordHasher(
-            new PasswordEncoderConfig().passwordEncoder());
+            new PasswordEncoderConfig().passwordEncoder(), new SimpleMeterRegistry(), 1);
 
     @Test
     void hashesWithRandomSaltAndVerifiesCorrectPassword() {
@@ -58,12 +65,61 @@ class BCryptPasswordHasherTest {
         var encoder = mock(PasswordEncoder.class);
         when(encoder.encode(anyString())).thenReturn("dummy");
         when(encoder.matches(anyString(), eq("dummy"))).thenReturn(true);
-        var passwords = new BCryptPasswordHasher(encoder);
+        var passwords = new BCryptPasswordHasher(encoder, new SimpleMeterRegistry(), 1);
         assertThat(passwords.matches("BusTrip2026!", null)).isFalse();
         assertThat(passwords.matches("BusTrip2026!", "unsupported")).isFalse();
         assertThat(passwords.matches("BusTrip2026!", "$sha256-bcrypt$broken")).isFalse();
         verify(encoder, times(3)).matches(anyString(), eq("dummy"));
         verify(encoder, times(1)).encode(anyString());
+    }
+
+    @Test
+    void boundsWaitingAcrossHashAndMatchAndReturnsPermitsAfterDraining() throws Exception {
+        var encoder = mock(PasswordEncoder.class);
+        var metrics = new SimpleMeterRegistry();
+        var passwords = new BCryptPasswordHasher(encoder, metrics, 1);
+        var release = new CountDownLatch(1);
+        var started = new CountDownLatch(1);
+        when(encoder.encode(anyString())).thenAnswer(call -> {
+            started.countDown();
+            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            return "encoded";
+        });
+        var waiting = metrics.get("auth.bcrypt.waiting").gauge();
+        try (var workers = Executors.newFixedThreadPool(3)) {
+            var active = workers.submit(() -> passwords.hash("first"));
+            try {
+                assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
+                var hash = workers.submit(() -> passwords.hash("second"));
+                var match = workers.submit(() -> passwords.matches("third", null));
+                org.awaitility.Awaitility.await().pollInterval(Duration.ofMillis(2)).atMost(Duration.ofSeconds(2))
+                        .until(() -> waiting.value() == 2);
+                assertThatThrownBy(() -> passwords.hash("overflow")).isInstanceOf(ApiException.class);
+                release.countDown();
+                assertThat(hash.get(2, TimeUnit.SECONDS)).endsWith("encoded");
+                assertThat(match.get(2, TimeUnit.SECONDS)).isFalse();
+            } finally {
+                release.countDown();
+            }
+            assertThat(active.get(2, TimeUnit.SECONDS)).endsWith("encoded");
+        }
+        assertThat(waiting.value()).isZero();
+        assertThat(metrics.get("auth.bcrypt.active").gauge().value()).isZero();
+        assertThat(metrics.get("auth.bcrypt.rejected").counter().count()).isEqualTo(1);
+    }
+
+    @Test
+    void releasesCapacityOnFailureAndUsesTheJvmBudgetByDefault() {
+        var encoder = mock(PasswordEncoder.class);
+        var metrics = new SimpleMeterRegistry();
+        var passwords = new BCryptPasswordHasher(encoder, metrics, 0);
+        assertThat(metrics.get("auth.bcrypt.limit").gauge().value())
+                .isEqualTo(Math.max(1, Runtime.getRuntime().availableProcessors() - 1));
+        when(encoder.encode(anyString())).thenThrow(new IllegalStateException("encoder failed"));
+        assertThatThrownBy(() -> passwords.hash("valid")).isInstanceOf(IllegalStateException.class);
+        assertThat(metrics.get("auth.bcrypt.active").gauge().value()).isZero();
+        assertThatThrownBy(() -> new BCryptPasswordHasher(encoder, metrics, -1))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

@@ -46,10 +46,6 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
     Optional<java.time.LocalDateTime> oldestHoldExpiry();
 
     List<BookingEntity> findAllByUserIdOrderByBookedAtDescIdDesc(Long userId, Pageable page);
-    List<BookingEntity> findAllByUserIdAndStatusOrderByBookedAtDescIdDesc(
-            Long userId, BookingStatus status, Pageable page);
-    long countByUserId(Long userId);
-    long countByUserIdAndStatus(Long userId, BookingStatus status);
 
     interface BookingOwnership {
         Long getTripId();
@@ -62,14 +58,4 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT b FROM BookingEntity b WHERE b.id = :id")
     Optional<BookingEntity> findByIdForUpdate(@Param("id") Long id);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE bookings SET status = 'REFUND_PENDING'
-         WHERE trip_id = :tripId AND status = 'CONFIRMED'
-        """, nativeQuery = true)
-    int markTripRefundPending(@Param("tripId") Long tripId);
-
-    List<BookingEntity> findByTripIdAndStatusOrderById(Long tripId, BookingStatus status);
-
 }

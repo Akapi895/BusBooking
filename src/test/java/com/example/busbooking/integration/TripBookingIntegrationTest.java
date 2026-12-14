@@ -200,6 +200,22 @@ class TripBookingIntegrationTest {
         TripView[] trips = json.readValue(result.getResponse().getContentAsString(), TripView[].class);
         assertThat(trips[0].routeId()).isEqualTo(routeId);
         assertThat(trips[0].vehicleId()).isEqualTo(vehicleId);
+
+        mvc.perform(get("/api/trips").param("compact", "true").param("size", "1")
+                        .param("originId", originId.toString()).param("destinationId", destinationId.toString())
+                        .param("departureDate", day.toString()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Total-Count", "2"))
+                .andExpect(header().string("X-Total-Pages", "2"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(trips[0].id()))
+                .andExpect(jsonPath("$[0].origin").value(trips[0].origin()))
+                .andExpect(jsonPath("$[0].operatorName").value(trips[0].operatorName()))
+                .andExpect(jsonPath("$[0].availableSeats").value(trips[0].availableSeats()))
+                .andExpect(jsonPath("$[0].route").doesNotExist())
+                .andExpect(jsonPath("$[0].vehicle").doesNotExist())
+                .andExpect(jsonPath("$[0].routeId").doesNotExist())
+                .andExpect(jsonPath("$[0].vehicleId").doesNotExist());
     }
 
     @Test
@@ -771,6 +787,14 @@ class TripBookingIntegrationTest {
         mvc.perform(get("/api/users/me/bookings").header("Authorization", bearer).param("size", "1").param("page", "1"))
                 .andExpect(status().isOk()).andExpect(header().string("X-Total-Pages", "2"))
                 .andExpect(header().string("X-Total-Count", "2"));
+        mvc.perform(get("/api/users/me/bookings").header("Authorization", bearer)
+                        .param("size", "1").param("page", "2"))
+                .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "2"))
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/users/me/bookings").header("Authorization", bearer)
+                        .param("status", "CONFIRMED").param("size", "1").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "1"))
+                .andExpect(jsonPath("$.length()").value(0));
         jdbc.update("UPDATE bookings SET hold_expires_at = hold_expires_at - interval '1 hour' WHERE id = ?", held.getId());
         bookingService.expireHolds();
         bookingService.expireHolds();

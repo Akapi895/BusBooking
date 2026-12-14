@@ -8,6 +8,7 @@ import com.example.busbooking.platform.api.ApiError;
 import com.example.busbooking.platform.api.ApiException;
 import com.example.busbooking.platform.api.ErrorResponse;
 import io.swagger.v3.oas.annotations.headers.Header;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -43,22 +44,26 @@ public class TripController {
     }
 
     @GetMapping
-    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "200", description = "TripView by default, TripListItem when compact=true.",
+            content = @Content(mediaType = "application/json", array = @ArraySchema(
+                    schema = @Schema(type = "object", anyOf = {TripView.class, TripListItem.class}))))
     @ApiResponse(responseCode = "503", description = "Timed out waiting for a shared search or database unavailable.",
             headers = @Header(name = "Retry-After", description = "Retry delay in seconds",
                     schema = @Schema(type = "integer")),
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    public ResponseEntity<List<TripView>> searchTrips(
+    public ResponseEntity<List<?>> searchTrips(
             @RequestParam(required = false) Long originId,
             @RequestParam(required = false) Long destinationId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate departureDate,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "false") boolean compact) {
         var pagination = new PageQuery(page, size);
         var result = originId == null && destinationId == null && departureDate == null
                 ? unfiltered(pagination) : discovery.search(originId, destinationId, departureDate, page, size);
-        return ResponseEntity.ok().headers(headers -> result.headers().forEach(headers::set))
-                .body(result.items());
+        // Project after coalescing so both representations share the same query and exact total.
+        List<?> items = compact ? result.items().stream().map(TripListItem::from).toList() : result.items();
+        return ResponseEntity.ok().headers(headers -> result.headers().forEach(headers::set)).body(items);
     }
 
     // Only overlapping public requests for the same unfiltered page can share the

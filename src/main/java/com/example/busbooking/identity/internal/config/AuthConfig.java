@@ -51,8 +51,9 @@ public class AuthConfig {
     @Bean
     public TotpService totpService(UserRepository users, TotpRepository repository, TotpProvider provider,
                                    PasswordHasher passwords, Clock clock, AuditRecorder audit,
-                                   RefreshTokenRepository refreshTokens) {
-        return new TotpService(users, repository, provider, passwords, clock, audit, refreshTokens);
+                                   RefreshTokenRepository refreshTokens, PlatformTransactionManager transactions) {
+        return new TotpService(users, repository, provider, passwords, clock, audit, refreshTokens,
+                new TransactionTemplate(transactions));
     }
 
     @Bean

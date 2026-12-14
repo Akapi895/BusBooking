@@ -409,6 +409,40 @@ Kiểm tra Docker với PostgreSQL 16, Mailpit, Nginx và Chrome. Backend dùng 
 
 ## 8.4. Đánh giá hiệu năng
 
+### Quản lý tài nguyên ứng dụng
+
+**Kiểm tra ngày 15/12/2026** · [ADR-009](adr/ADR-009-use-two-phase-authentication.md#giới-hạn-bcrypt) giới hạn BCrypt trên một JVM. So sánh JAR A `8bfbc8f9591a` và B `cc948a25ee86` theo thứ tự A–B–B–A. Mỗi lượt khởi động một JVM mới.
+
+- **Môi trường** · Java 21, 4 CPU logic, heap tối đa 512 MiB, HikariCP tối đa 10 kết nối. PostgreSQL 16 local, 5.000 chuyến, 100 USER giả lập.
+- **Kịch bản** · Gửi 200 lượt tìm chuyến không lọc và 10 lượt giữ ghế mỗi giây trong 8 giây. Làm nóng 4 giây, sau đó hai cửa sổ 2 giây lần lượt có 2 và 8 USER đăng nhập đồng thời. Dùng đúng mật khẩu của tài khoản giả lập, không thử lại.
+- **Hiệu chỉnh** · Phương án thử với 2 phép BCrypt, không chờ, từ chối 6/8 lượt đăng nhập ở cả hai lần đo. B cho phép 3 phép chạy đồng thời, tối đa 6 luồng chờ và giới hạn chờ 300 ms mỗi phép.
+
+| Cửa sổ có 8 lượt đăng nhập | A lần 1 | B lần 1 | B lần 2 | A lần 2 |
+|---|---:|---:|---:|---:|
+| Đăng nhập thành công | 8/8 | 8/8 | 8/8 | 8/8 |
+| Đăng nhập chậm nhất (ms) | 322,19 | 319,93 | 294,89 | 346,31 |
+| P95 tìm chuyến (ms) | 19,90 | 19,59 | 14,33 | 23,40 |
+| P95 giữ ghế (ms) | 25,76 | 25,64 | 25,03 | 30,00 |
+
+- **Đối soát** · Mỗi bản đạt 3.200/3.200 lượt tìm, 160/160 lượt giữ ghế và 20/20 lượt đăng nhập. Số phiên, mã vé, tài khoản, chuyến, khóa chống trùng và tồn ghế khớp DB. Không ghi nhận timeout lấy kết nối.
+- **Kiểm thử** · [Quá tải và phục hồi](../src/test/java/com/example/busbooking/api/PasswordCapacityIntegrationTest.java) kiểm tra phản hồi `503`, `Retry-After` và số phép đang chạy. [Thiết lập 2FA](../src/test/java/com/example/busbooking/integration/LoginConcurrencyIntegrationTest.java) từ chối khi mật khẩu, phiên hoặc trạng thái thay đổi trong lúc kiểm tra. [Đặt lại mật khẩu](../src/test/java/com/example/busbooking/integration/PasswordResetIntegrationTest.java) vẫn giới hạn số lần nhập sai mã.
+- **Giới hạn** · Hai lượt mỗi bản chỉ kiểm tra tải ngắn. Chưa đủ mẫu để khẳng định cải thiện độ trễ ổn định hoặc nghiệm thu toàn bộ ASR-04.
+
+#### Đo tài nguyên ở High Load
+
+JAR cuối `9fa9006973e3`, một JVM với 4 CPU logic và heap tối đa 512 MiB. Bộ kiểm tải gửi 200 lượt đọc/s và 10 lượt giữ ghế/s trên 50.000 chuyến và 10.000 USER. Đo 30 giây sau readiness và 90 giây tiếp theo. Lượt này dùng JWT kiểm thử và không tạo tải đăng nhập. Có 214 lần lấy chỉ số từ Actuator, với Tomcat MBean bật riêng cho phép đo.
+
+| Chỉ số | 30 giây đầu | 90 giây tiếp theo |
+|---|---:|---:|
+| P95 đọc cao nhất trong các nhóm (ms) | 27,69 | 21,74 |
+| P95 giữ ghế (ms) | 28,85 | 21,05 |
+| Lượt đọc hoàn tất trong cửa sổ | 5.998 / 6.000 | 18.001 / 18.000 |
+| Lượt giữ ghế hoàn tất trong cửa sổ | 300 / 300 | 900 / 900 |
+
+- **Tài nguyên quan sát được** · Tối đa 4/10 kết nối HikariCP đang dùng, 0 kết nối chờ trong các mẫu và 0 timeout lấy kết nối. Tối đa 5/200 luồng Tomcat bận trên cổng API. Heap cao nhất khoảng 189 MiB trên 512 MiB. Tổng thời gian dừng GC ghi nhận là 141 ms, tính cả khởi động.
+- **Đối soát** · 24.000 lượt đọc và 1.200 lượt giữ ghế đều có phản hồi hợp lệ. Vé, tài khoản, chuyến, khóa chống trùng và tồn ghế khớp DB. Hai lượt đọc chưa hoàn tất khi cửa sổ đầu kết thúc. Một lượt hoàn tất trong cửa sổ sau và một lượt hoàn tất sau khi đo.
+- **Quyết định** · Giữ cấu hình HikariCP, Tomcat và JVM hiện hành. Lượt ổn định đạt mục tiêu High Load, cửa sổ đầu đạt SLO độ trễ nhưng thiếu thông lượng đúng hạn. Chưa có phép đo đủ dài để đánh giá xu hướng dùng heap hoặc hành vi ở Peak Load.
+
 ### Dashboard, kiểm tra sẵn sàng và giới hạn giữ ghế
 
 - [Bản OpenAPI](openapi.json) có 44 thao tác. Chromium kiểm tra màn hình tổng quan chỉ gọi một API quản trị, hiển thị đúng cả trạng thái có 0 bản ghi và giữ bộ lọc khi chuyển trang danh sách chuyến. Kiểm thử tích hợp đối chiếu các số đếm với PostgreSQL và kiểm tra quyền ADMIN có 2FA.
@@ -708,6 +742,53 @@ Cả hai cửa sổ đạt SLO độ trễ. Bộ thử cố định vẫn báo t
 - **Tranh ghế** — Cả 18 đợt giữ đúng 40 ghế. B giảm thời gian giữ đủ ghế, P95 của yêu cầu thành công giảm 10,6% nhưng P95 mọi phản hồi tăng 7,6%. Số 503 thay đổi giữa vòng ngắn và vòng dài. Kết quả áp dụng cho một JVM local, chưa đánh giá tải nhiều instance hoặc mức ảnh hưởng lên chuyến thường.
 - **Giới hạn** — Dữ liệu SQL quản trị có sẵn lịch sử booking. Các lượt HTTP bắt đầu với 50.000 chuyến và bảng booking trống. Phép đo HTTP so sánh cả nhóm thay đổi, không xác định riêng chi phí từng chỉ mục.
 
+### Phân tích độ trễ API đọc ngày 15/12/2026
+
+- **Phạm vi** · [Phân trang tìm chuyến và lịch sử vé](adr/ADR-002-compose-trip-read-models.md#phân-trang-tìm-chuyến). JAR `02826f33aa4c` trước khi gộp trang với tổng số và `dd3d421e2f18` sau khi gộp và bỏ giao dịch tường minh cho truy vấn chuyến theo lô.
+- **Môi trường** · Mỗi bản dùng một JVM 4 CPU logic, heap 512 MiB, DB riêng trên PostgreSQL 16 giới hạn 2 CPU và 2 GiB. Dữ liệu gồm 5.000 chuyến, 100 tuyến, 100 xe và 100 USER. Máy phát tải cùng host.
+- **A/B** · 100 yêu cầu/s theo lịch, mỗi 40 ms phát đồng thời bốn yêu cầu. Làm nóng 12 giây mỗi bản rồi đo 8 khối xen kẽ, mỗi khối 10 giây. Mỗi luồng có 1.000 mẫu mỗi bản. Đơn vị ms, tính P95 và P99 theo thứ hạng gần nhất trên toàn bộ mẫu của từng bản, tắt bộ đo từng giai đoạn.
+
+| Luồng | P95 trước | P95 sau | Δ P95 | P99 trước | P99 sau |
+|---|---:|---:|---:|---:|---:|
+| Tìm không lọc, 100 chuyến | 8,92 | 6,18 | -30,7% | 13,21 | 8,34 |
+| Lọc điểm đi, 50 chuyến | 7,72 | 5,56 | -27,9% | 11,41 | 7,62 |
+| Lọc điểm đến, 50 chuyến | 7,30 | 5,43 | -25,6% | 12,18 | 8,36 |
+| Lịch sử, 100 vé | 12,38 | 8,74 | -29,4% | 17,71 | 11,57 |
+
+- **JFR và Micrometer** · Đo riêng 375 mẫu mỗi luồng mỗi bản sau khi bỏ 5 giây đầu ghi JFR. P95 chờ đọc socket PostgreSQL giảm từ 5,36 xuống 2,45 ms khi tìm không lọc và từ 6,55 xuống 3,81 ms khi xem lịch sử. Khoảng chờ này bao gồm cả xử lý tại DB và giao tiếp.
+- **Đối chiếu** · P95 giảm ở cả 16 cặp so sánh theo luồng và khối. Mười ca đối chiếu HTTP khớp tổng số và thứ tự ID, gồm cả trang vượt phạm vi, lọc trạng thái và USER khác.
+- **Giới hạn** · Lượt ngắn trước đó với 400 mẫu mỗi luồng mỗi bản ghi nhận P99 lọc điểm đi tăng từ 12,74 lên 16,75 ms. Kết quả chỉ áp dụng cho tải đọc local. Xem [phép đo tải hỗn hợp ASR-04](#tải-hỗn-hợp-trên-local-ngày-15122026) trên cùng JAR.
+
+### Tải hỗn hợp trên local ngày 15/12/2026
+
+- **Phạm vi** · [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) trên JAR `dd3d421e2f18`, một JVM mới và DB tạm mới cho từng mức. Heap tối đa 512 MiB. JVM dùng 12 CPU logic, bộ phát tải dùng 4 CPU logic còn lại trên cùng máy. PostgreSQL 16 trên Docker giới hạn 2 CPU và 2 GiB.
+- **Kịch bản** · [run_read_mix.py](../load-tests/scripts/run_read_mix.py) với 50.000 chuyến và 10.000 USER. Normal, High, Peak lần lượt gửi 50/1, 200/10 và 500/10 lượt đọc/giữ mỗi giây. Trong tải đọc có 60% tìm chuyến, 20% chi tiết và 20% địa điểm. Mỗi lần giữ một ghế trên một chuyến riêng.
+- **Cách chấm** · Đếm số phản hồi hoàn tất trong 30 giây từ khi sẵn sàng và 120 giây tiếp theo. Số trước dấu / là lượt hoàn tất, số sau là mục tiêu. Độ trễ tính từ lịch gửi đến khi kiểm tra xong phản hồi. P95 đọc là giá trị cao nhất trong 8 nhóm. Ngưỡng đọc 300 ms, giữ ghế 500 ms.
+
+| Mức tải · Cửa sổ | Đọc | Giữ ghế | P95 đọc (ms) | P95 giữ (ms) | Kết quả |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Normal · Khởi động | 1.500/1.500 | 30/30 | 27,93 | 25,20 | Đạt |
+| Normal · Ổn định | 6.000/6.000 | 120/120 | 20,79 | 18,25 | Đạt |
+| High · Khởi động | 5.999/6.000 | 300/300 | 22,54 | 21,14 | Chưa đạt |
+| High · Ổn định | 24.000/24.000 | 1.200/1.200 | 16,08 | 21,62 | Đạt |
+| Peak · Khởi động | 14.998/15.000 | 300/300 | 18,13 | 18,84 | Chưa đạt |
+| Peak · Ổn định | 60.000/60.000 | 1.200/1.200 | 18,08 | 13,42 | Đạt |
+
+- **Đối soát** · 112.500 lượt đọc và 3.150 lượt giữ ghế thành công, 0 lỗi. Mã vé, USER, chuyến, giá trị vé, khóa idempotency và tồn ghế đều khớp. Bộ phát tải hợp lệ trong cả sáu cửa sổ.
+- **Thông lượng** · Khi khởi động, High có 1 lượt đọc và Peak có 2 lượt đọc hoàn tất sau mốc 30 giây. Đo riêng ở 510 lượt đọc/s và 10 lượt giữ/s cho 15.298 lượt đọc và 300 lượt giữ hoàn tất trong 30 giây. Phép đo bổ sung giữ nguyên kết quả chấm ở 500/10.
+
+**Kiểm tra bổ sung trên JVM riêng** · Trong lượt đầu, mỗi mức chạy 30 giây tải nền theo cùng lịch, thêm 10 lần đăng nhập và 30 chu trình giữ, xác nhận, hủy. Đơn vị ms. Với 10 mẫu, P95 đăng nhập là giá trị lớn nhất.
+
+| Mức tải | P95 đăng nhập | P95 xác nhận | P95 hủy vé |
+|---|---:|---:|---:|
+| Normal | 273,67 | 16,16 | 20,30 |
+| High | 760,49 | 14,45 | 20,64 |
+| Peak | 957,32 | 147,78 | 87,33 |
+
+- **Lặp lại đăng nhập** · Trên JVM mới, lần đầu mất 808,11 ms ở High và 1.522,41 ms ở Peak. Chín lần tiếp theo mỗi mức mất 72,47–186,68 ms. Trong cả hai lượt, chỉ lần đầu vượt 500 ms. Chưa xác định nguyên nhân cụ thể.
+- **Độ mới khi có tải** · 270/270 lần đọc đầu tiên sau giữ, xác nhận và hủy trả đúng trạng thái vé trong lịch sử USER. Tối đa 32,60 ms từ phản hồi ghi đến khi kiểm tra xong lịch sử và 16,30 ms đến khi kiểm tra xong tồn ghế trên cả chi tiết và tìm chuyến.
+- **Sau khi dừng tải** · Chín lần đổi giá và hủy chuyến đều hiển thị đúng ở lần đọc đầu. Thời gian lớn nhất là 4,49 ms cho giá, 4,17 ms cho trạng thái hủy và 16,77 ms cho thống kê chuyến trên dashboard ADMIN.
+
 ### Kế hoạch truy vấn SQL
 
 #### V8 và V9 · Truy vấn ADMIN
@@ -917,7 +998,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | [ASR-01](02-architecture-drivers.md#asr-01--tính-đúng-đắn-của-giao-dịch) | Một phần | [Tranh ghế](#kiểm-tải-ab-sau-khi-sửa-bộ-chấm-asr-03) đối soát đúng từng vé và yêu cầu gốc. Đã thử chính sách hủy 30 và 60 phút trên cùng chuyến. Cần đối chiếu đầy đủ các tình huống đồng thời và lỗi giữa giao dịch. |
 | [ASR-02](02-architecture-drivers.md#asr-02--độ-bền-và-khôi-phục-dữ-liệu) | Chưa đo | Cần diễn tập mất instance và khởi động lại PostgreSQL, đối chiếu vé đã ghi bền và giao dịch dở dang. RPO/RTO khi mất máy chủ là đề xuất. |
 | [ASR-03](02-architecture-drivers.md#asr-03--xử-lý-chuyến-nóng) | Đạt trong kịch bản | [Kiểm tải A/B trên 1–3 JVM](#kiểm-tải-ab-sau-khi-sửa-bộ-chấm-asr-03) đạt 21/21 đợt mỗi bản. Bản hiện tại giữ thành công 420/420 lượt thường khi có tranh ghế, P95 cao nhất 368,36 ms. |
-| [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) | Một phần | [Peak Load](#tải-hỗn-hợp-mùa-lễ-trên-local-ngày-14122026) đạt ở tải ổn định trong phép đo V8. [A/B V8 và V9](#đọc-và-giữ-ghế) đạt P95 nhưng thiếu thông lượng khởi động. [Đã đo xác nhận và hủy](#ghi-dữ-liệu-và-tranh-ghế) trên tải ghi riêng. Cần kiểm tra Normal, High, đăng nhập và lặp lại trên cùng bản phát hành. |
+| [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) | Một phần | [Tải hỗn hợp trên cùng JAR](#tải-hỗn-hợp-trên-local-ngày-15122026) đạt 3/3 cửa sổ ổn định và 1/3 cửa sổ khởi động. High và Peak thiếu lượt đọc hoàn tất trong 30 giây đầu. P95 đăng nhập vượt 500 ms ở hai mức này trong phép đo bổ sung. |
 | [ASR-05](02-architecture-drivers.md#asr-05--khả-năng-mở-rộng) | Một phần | Đã kiểm tra đối soát giao dịch trên 1–3 JVM. Cần đo thông lượng duy trì đạt SLO trên tải rải đều, hiệu suất mở rộng và mức bão hòa DB. |
 | [ASR-06](02-architecture-drivers.md#asr-06--an-ninh-và-kiểm-soát-truy-cập) | Một phần | Đã thử [thiết lập và khôi phục 2FA](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị) và [hợp đồng xác thực](#hợp-đồng-openapi-của-luồng-xác-thực). Cần đối chiếu quyền, thu hồi phiên và bộ đếm dùng chung trên nhiều instance. |
 | [ASR-07](02-architecture-drivers.md#asr-07--tính-sẵn-sàng-và-chịu-lỗi) | Một phần | Đã thử [readiness](#dashboard-kiểm-tra-sẵn-sàng-và-giới-hạn-giữ-ghế) và [dừng JVM, cảnh báo worker](#xử-lý-bất-đồng-bộ-và-phục-hồi). Cần diễn tập mất instance khi có tải và gián đoạn phụ trợ. |
@@ -932,9 +1013,9 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 
 | Hạng mục | Cần kiểm chứng thêm |
 |---|---|
-| Hiệu năng bản module | Chạy bộ nghiệm thu đầy đủ, bao gồm chi phí đếm tổng và phân trang theo [ADR-002](adr/ADR-002-compose-trip-read-models.md#phân-trang-tìm-chuyến). |
+| Hiệu năng bản module | Kiểm tra lại thông lượng lúc khởi động và độ trễ đăng nhập ở High, Peak. Tiếp tục đo chi phí đếm tổng và phân trang theo [ADR-002](adr/ADR-002-compose-trip-read-models.md#phân-trang-tìm-chuyến). |
 | Tải kéo dài | Chạy soak 30 phút trên bản module theo [kịch bản kiểm tải](../load-tests/README.md). |
-| Tranh chấp ghế | Tách thời gian thiết lập kết nối, chờ Tomcat và lập lịch CPU. Lặp trên host phát tải riêng khi có điều kiện. Kiểm chứng thêm các mức Normal, High và Peak trên cùng bản phát hành. |
+| Tranh chấp ghế | Tách thời gian thiết lập kết nối, chờ Tomcat và lập lịch CPU. Lặp trên host phát tải riêng khi có điều kiện. |
 | Thiết lập và khôi phục 2FA | Ưu tiên cao. Đối chiếu toàn bộ luồng ADMIN với NIST SP 800-63B (AAL2) và ASVS V2. |
 | Triển khai cloud | Các phép thử `prod` trong báo cáo dùng Docker local. Cần đối chiếu riêng phiên bản đang chạy trên Render và lịch sử Flyway trên Neon. |
 
@@ -944,7 +1025,6 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 |---|---|---|
 | Bảo mật | Ghi audit cho request bị giới hạn tần suất theo IP (`429`) | Hiện chỉ giới hạn theo tài khoản mới được ghi |
 | Dữ liệu | Backup, PITR, archive, chính sách lưu trữ booking và đối soát định kỳ | Thời hạn lưu booking chưa được chốt |
-| Hiệu năng | Giới hạn số phép BCrypt chạy đồng thời | BCrypt dùng chung CPU với các tác vụ đọc |
 | Hiệu năng | Giới hạn đặt vé toàn cụm cho chuyến nóng | `BookingAdmission` hiện tính theo từng instance |
 | Vận hành | Bầu leader cho các job lặp | Hiện mọi instance đều chạy job, an toàn nhờ khóa dòng, `SKIP LOCKED` và lease |
 | Kiến trúc | Cân nhắc event publication registry của Spring Modulith so với hàng đợi hiện có | Không chạy song song hai cơ chế cho cùng một việc |

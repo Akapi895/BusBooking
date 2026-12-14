@@ -11,6 +11,7 @@ import com.example.busbooking.notification.api.NotificationCommands;
 import com.example.busbooking.notification.api.NotificationRequest;
 import org.springframework.transaction.annotation.Transactional;
 
+import org.springframework.transaction.support.TransactionOperations;
 import java.time.Clock;
 import java.time.Instant;
 
@@ -20,11 +21,13 @@ public class PasswordResetService {
     private final NotificationCommands notifications;
     private final PasswordHasher passwords;
     private final Clock clock;
+    private final TransactionOperations transactions;
     private final AuditRecorder audit;
 
     public PasswordResetService(PasswordResetRepository repository, VerificationCodeProvider codes,
                                 NotificationCommands notifications, PasswordHasher passwords, Clock clock,
-                                AuditRecorder audit) {
+                                AuditRecorder audit, TransactionOperations transactions) {
+        this.transactions = transactions;
         this.audit = audit;
         this.repository = repository;
         this.codes = codes;
@@ -50,20 +53,22 @@ public class PasswordResetService {
     }
 
     /** A wrong code still commits its attempt count and audit event before the request fails. */
-    @Transactional(noRollbackFor = InvalidVerificationCodeException.class)
     public void reset(String rawEmail, String code, String newPassword) {
         String account = AccountRef.of(rawEmail);
         if (code == null || !code.matches("[0-9]{6}")) {
-            audit.record(AuditEvent.denied("auth.password_reset", "account", account).with("reason", "invalid_code"));
+            audit.recordOutcome(AuditEvent.denied("auth.password_reset", "account", account).with("reason", "invalid_code"));
             throw new InvalidVerificationCodeException();
         }
         String email = AuthInputPolicy.email(rawEmail);
         AuthInputPolicy.registrationPassword(newPassword);
-        if (!repository.reset(email, codes.digest(email, code), passwords.hash(newPassword), clock,
-                EmailVerificationService.MAX_ATTEMPTS)) {
-            audit.record(AuditEvent.denied("auth.password_reset", "account", account).with("reason", "invalid_code"));
-            throw new InvalidVerificationCodeException();
-        }
-        audit.record(AuditEvent.succeeded("auth.password_reset", "account", account));
+        String digest = codes.digest(email, code);
+        String hash = passwords.hash(newPassword);
+        boolean changed = transactions.execute(status -> {
+            boolean accepted = repository.reset(email, digest, hash, clock, EmailVerificationService.MAX_ATTEMPTS);
+            audit.record(accepted ? AuditEvent.succeeded("auth.password_reset", "account", account)
+                    : AuditEvent.denied("auth.password_reset", "account", account).with("reason", "invalid_code"));
+            return accepted;
+        });
+        if (!changed) throw new InvalidVerificationCodeException();
     }
 }

@@ -43,13 +43,13 @@ class TripControllerTest {
             return empty;
         }).thenReturn(empty);
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var leader = pool.submit(() -> controller.searchTrips(null, null, null, 0, 20));
+            var leader = pool.submit(() -> controller.searchTrips(null, null, null, 0, 20, false));
             try {
                 assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
                 var waiter = pool.submit(() -> {
                     if (interrupt) Thread.currentThread().interrupt();
                     try {
-                        controller.searchTrips(null, null, null, 0, 20);
+                        controller.searchTrips(null, null, null, 0, 20, false);
                         throw new AssertionError("expected 503");
                     } catch (ApiException failure) {
                         assertThat(Thread.currentThread().isInterrupted()).isEqualTo(interrupt);
@@ -62,7 +62,7 @@ class TripControllerTest {
                 assertThat(failure.error().headers()).containsEntry("Retry-After", "1");
                 assertThat(failure.getCause()).isInstanceOf(interrupt
                         ? InterruptedException.class : java.util.concurrent.TimeoutException.class);
-                assertThatThrownBy(() -> controller.searchTrips(null, null, null, 0, 20))
+                assertThatThrownBy(() -> controller.searchTrips(null, null, null, 0, 20, false))
                         .isInstanceOf(ApiException.class);
                 verify(discovery).search(null, null, null, 0, 20);
             } finally {
@@ -70,7 +70,7 @@ class TripControllerTest {
             }
             assertThat(leader.get(2, TimeUnit.SECONDS).getStatusCode().value()).isEqualTo(200);
         }
-        controller.searchTrips(null, null, null, 0, 20);
+        controller.searchTrips(null, null, null, 0, 20, false);
         verify(discovery, times(2)).search(null, null, null, 0, 20);
     }
 
@@ -93,17 +93,17 @@ class TripControllerTest {
         when(discovery.search(1L, null, null, 0, 20)).thenReturn(empty);
         when(discovery.search(null, null, null, 1, 20)).thenReturn(new PageResult<>(List.of(), 1, 20, 0));
         try (var pool = Executors.newFixedThreadPool(2)) {
-            var one = pool.submit(() -> controller.searchTrips(null, null, null, 0, 20));
+            var one = pool.submit(() -> controller.searchTrips(null, null, null, 0, 20, false));
             assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
             var two = pool.submit(() -> {
                 follower.set(Thread.currentThread());
-                return controller.searchTrips(null, null, null, 0, 20);
+                return controller.searchTrips(null, null, null, 0, 20, true);
             });
             try {
                 await().atMost(Duration.ofSeconds(2)).until(() -> follower.get() != null
                         && follower.get().getState() == Thread.State.TIMED_WAITING);
-                controller.searchTrips(1L, null, null, 0, 20);
-                controller.searchTrips(null, null, null, 1, 20);
+                controller.searchTrips(1L, null, null, 0, 20, false);
+                controller.searchTrips(null, null, null, 1, 20, false);
             } finally {
                 release.countDown();
             }
@@ -119,7 +119,7 @@ class TripControllerTest {
         verify(discovery).search(null, null, null, 0, 20);
         verify(discovery).search(1L, null, null, 0, 20);
         verify(discovery).search(null, null, null, 1, 20);
-        controller.searchTrips(null, null, null, 0, 20);
+        controller.searchTrips(null, null, null, 0, 20, false);
         verify(discovery, times(2)).search(null, null, null, 0, 20);
     }
 }

@@ -68,6 +68,7 @@ services:
       BOOKING_ADMISSION_WAIT_MS: ${BOOKING_ADMISSION_WAIT_MS:-500}
 
       DB_URL: jdbc:postgresql://postgres:5432/busbooking_dev_fresh
+      AUTH_BCRYPT_MAX_CONCURRENT: ${AUTH_BCRYPT_MAX_CONCURRENT:-0}
       DB_CONNECTION_TIMEOUT_MS: ${DB_CONNECTION_TIMEOUT_MS:-500}
       DB_LOCK_TIMEOUT: ${DB_LOCK_TIMEOUT:-3s}
       DB_USERNAME: busbooking_app

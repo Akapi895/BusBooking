@@ -12,6 +12,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 
 @Configuration
@@ -30,7 +32,8 @@ public class EmailVerificationConfig {
     @Bean
     public PasswordResetService passwordResetService(PasswordResetRepository repository, VerificationCodeProvider codes,
             NotificationCommands notifications, PasswordHasher passwords, Clock clock,
-            com.example.busbooking.audit.api.AuditRecorder audit) {
-        return new PasswordResetService(repository, codes, notifications, passwords, clock, audit);
+            com.example.busbooking.audit.api.AuditRecorder audit, PlatformTransactionManager transactions) {
+        return new PasswordResetService(repository, codes, notifications, passwords, clock, audit,
+                new TransactionTemplate(transactions));
     }
 }

@@ -15,13 +15,14 @@ import com.example.busbooking.platform.api.BusinessException;
 import com.example.busbooking.audit.api.AuditEvent;
 import com.example.busbooking.audit.api.AuditRecorder;
 import org.springframework.stereotype.Service;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Trip assignment and cancellation, each in one transaction. Route and vehicle rows are locked
- * (FOR UPDATE) before the trip is written, so a concurrent catalogue deactivation, capacity change or
+ * (FOR NO KEY UPDATE) before the trip is written, so a concurrent catalogue deactivation, capacity change or
  * identity change either waits for this transaction or sees the new trip.
  */
 @Service
@@ -54,10 +55,7 @@ public class TripScheduling {
 
     @Transactional
     public TripSnapshot update(long tripId, SaveTripCommand command) {
-        // Trip row first, then route, then vehicle: the order every trip change uses.
-        trips.lockChangeableTrip(tripId);
-        command.validate();
-        TripSnapshot updated = trips.update(tripId, command, assign(command));
+        TripSnapshot updated = trips.update(tripId, command, () -> assign(command));
         audit.record(AuditEvent.succeeded("trip.updated", "trip", tripId)
                 .with("route_id", updated.routeId()).with("vehicle_id", updated.vehicleId()));
         return updated;
@@ -78,6 +76,7 @@ public class TripScheduling {
         RouteSummary route = catalogue.routeSummaries(List.of(trip.routeId())).get(trip.routeId());
         Map<Long, String> emails = identity.contactEmails(
                 cancellation.refunds().stream().map(TripCancellation.RefundOwed::userId).toList());
+        var notices = new ArrayList<NotificationRequest>(cancellation.refunds().size());
         for (var refund : cancellation.refunds()) {
             String email = emails.get(refund.userId());
             if (route == null || email == null || email.isBlank()) {
@@ -86,9 +85,10 @@ public class TripScheduling {
                         .with("trip_id", tripId).with("reason", route == null ? "missing_route" : "missing_email"));
                 continue;
             }
-            notifications.enqueue(NotificationRequest.tripCancelled(refund.bookingId(), email, refund.passengerName(),
+            notices.add(NotificationRequest.tripCancelled(refund.bookingId(), email, refund.passengerName(),
                     route.origin(), route.destination(), trip.departureTime(), refund.bookingCode(), refund.amount()));
         }
+        if (!notices.isEmpty()) notifications.enqueueTripCancellations(notices);
         return cancellation;
     }
 

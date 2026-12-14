@@ -47,7 +47,7 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 
 ## Hệ quả (Consequences)
 
-- Khi bản sao có đủ dữ liệu, Reservation đọc một trang `trips` và có thể chạy thêm `COUNT` theo [quy tắc phân trang](ADR-002-compose-trip-read-models.md#quyết-định-decision).
+- Khi bản sao có đủ dữ liệu, Reservation lấy trang đầu và tổng số chuyến trong một câu SQL. Các trang sau dùng truy vấn đếm riêng theo [quy tắc phân trang](ADR-002-compose-trip-read-models.md#quyết-định-decision).
 - Nhất quán cuối cùng (eventual consistency). Khoảng kiểm tra một giây chưa tính thời gian chờ kết nối và nạp lại. Khi đọc phiên bản lỗi, instance chưa có mốc đối chiếu sẽ đọc trực tiếp PostgreSQL. Instance đã có mốc tiếp tục dùng TTL và thử lại ở kỳ tiếp theo.
 - Các lệnh ghi danh mục cùng cập nhật một dòng. Cần đo lại tranh chấp nếu danh mục thay đổi thường xuyên. Giữ ghế và xác nhận vé không ghi dòng này.
 - Bước làm nóng tăng thời gian chờ readiness. Có thể tắt qua `CATALOGUE_WARMUP_ENABLED=false` theo [hướng dẫn vận hành](../07-deployment-and-operations.md#giám-sát-bộ-nhớ-đệm).

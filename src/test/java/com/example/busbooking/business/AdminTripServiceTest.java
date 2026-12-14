@@ -27,7 +27,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** Trip scheduling as Workflows run it: catalogue locks through TripResources, then Reservation's TripService. */
+/** Trip scheduling with the real reservation service and mocked catalogue locks. */
 @ExtendWith(MockitoExtension.class)
 class AdminTripServiceTest {
     @Mock TripRepository trips;
@@ -138,11 +138,25 @@ class AdminTripServiceTest {
         verify(trips).save(argThat(saved -> saved.getSeatCapacity() == 30));
         // Lock order: trip, then route, then vehicle.
         var order = inOrder(trips, catalogue, bookings);
-        order.verify(trips, calls(1)).findByIdForUpdate(3L);
+        verify(trips, times(1)).findByIdForUpdate(3L);
+        order.verify(trips).findByIdForUpdate(3L);
         order.verify(catalogue).lockRoute(1L);
         order.verify(catalogue).lockVehicle(2L);
         order.verify(bookings).countTakenSeats(3L);
         order.verify(trips).save(any());
+    }
+
+    @Test void updateRechecksDepartureAfterWaitingForCatalogueWithoutRelockingTrip() {
+        activeReferences();
+        var changingClock = mock(java.time.Clock.class);
+        when(changingClock.instant()).thenReturn(clock.instant(), java.time.Instant.parse("2026-11-11T00:00:00Z"));
+        when(trips.findByIdForUpdate(3L)).thenReturn(Optional.of(existing(2L, TripStatus.SCHEDULED)));
+        var scheduling = new TripScheduling(new TripService(trips, bookings, changingClock),
+                catalogue, catalogueReads, identity, notifications, audit);
+        assertThatThrownBy(() -> scheduling.update(3L, command())).isInstanceOf(TripConflictException.class);
+        verify(catalogue).lockVehicle(2L);
+        verify(trips, times(1)).findByIdForUpdate(3L);
+        verify(trips, never()).save(any());
     }
 
     @Test void vehicleChangeRejectsInsufficientCapacityWithoutSaving() {

@@ -1,5 +1,7 @@
 package com.example.busbooking.reservation.internal.booking;
 
+import com.example.busbooking.platform.api.PageQuery;
+import com.example.busbooking.platform.api.PageResult;
 import com.example.busbooking.reservation.internal.inventory.SeatCommitments;
 
 import java.util.List;
@@ -23,8 +25,7 @@ public interface BookingRepository extends SeatCommitments {
     Optional<Booking> findByIdForUpdate(Long bookingId);
     List<Booking> findByUserId(Long userId);
     List<Booking> findByUserId(Long userId, int page, int size);
-    List<Booking> findByUserId(Long userId, BookingStatus status, int page, int size);
-    long countByUserId(Long userId, BookingStatus status);
+    PageResult<Booking> historyPage(Long userId, BookingStatus status, PageQuery page);
     Booking updateStatus(Long bookingId, BookingStatus status);
     Booking markRefunded(Long bookingId, java.time.Instant refundedAt);
     Booking confirm(Long bookingId);
