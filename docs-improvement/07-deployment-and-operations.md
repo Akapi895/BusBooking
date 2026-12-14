@@ -43,7 +43,9 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 | `JWT_EXPIRATION_MS` | `900000` (15 phút) | Thời hạn của access token. |
 | `JWT_REFRESH_EXPIRATION_MS` | `604800000` (7 ngày) | Thời hạn của refresh token. |
 | `DB_LOCK_TIMEOUT` | `3s` | Thời gian chờ lấy khóa trong PostgreSQL. |
-| `CATALOGUE_SNAPSHOT_TTL` | `30s` | TTL cho danh sách địa điểm công khai và thông tin tuyến, xe trên từng instance. Đặt `0s` để tắt cả hai. |
+| `CATALOGUE_SNAPSHOT_TTL` | `30s` | Thời hạn dự phòng tính từ lần nạp hoặc xác minh gần nhất. Khi phiên bản không đổi, chỉ gia hạn. Đặt `0s` để tắt cả hai bản sao và kiểm tra phiên bản. |
+| `CATALOGUE_REVISION_INTERVAL` | `1s` | Khoảng thời gian giữa hai lần kiểm tra phiên bản danh mục khi có lượt đọc. Phải lớn hơn 0. |
+| `CATALOGUE_WARMUP_ENABLED` | `true` | Làm nóng các API đọc công khai trước khi báo sẵn sàng. Đặt `false` để bỏ qua bước này. |
 | `EMAIL_OUTBOX_CONCURRENCY` | 2 | Số luồng gửi SMTP đồng thời trên mỗi instance, từ 1 đến 32. |
 | `EMAIL_OUTBOX_BATCH_SIZE` | 10 | Số lần gửi tối đa mỗi lô trên mỗi instance, từ 1 đến 1.000. Tính cả lần thử lại. |
 | `EMAIL_OUTBOX_POLL_MS` | 1.000 ms | Thời gian chờ trước lô đầu và sau mỗi lô. Đặt số nguyên dương. |
@@ -64,7 +66,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 ### Khởi tạo và phân quyền PostgreSQL
 
 - **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống.
-- **Schema** — [Flyway V1–V7](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+- **Schema** — [Flyway V1–V8](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
 
 | Vai trò PostgreSQL | Docker Compose | Yêu cầu trên môi trường production |
 |---|---|---|
@@ -78,6 +80,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 |---|---|
 | Trước migration | [MigrationPreflight](../src/main/java/com/example/busbooking/audit/internal/MigrationPreflight.java) kiểm tra kết nối và quyền của cả hai tài khoản. |
 | Migration V5 | Flyway cấp quyền cho `app_role` lấy từ `spring.datasource.username`. |
+| Migration V8 | Cấp `SELECT` trên `public.catalogue_revision` cho `app_role`. Trigger cập nhật phiên bản khi ghi danh mục. |
 | Trước khi phục vụ API | Backend kiểm tra [quyền truy cập nhật ký](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu). |
 
 ### Spring Profiles
@@ -226,7 +229,7 @@ docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d --build
 | Actuator | `127.0.0.1:8087` | Nội bộ |
 | Hộp thư thử nghiệm | `http://localhost:8026` | Hộp thư của người nhận |
 
-`GET /readyz` kiểm tra Spring Boot và kết nối PostgreSQL.
+Compose và Render dùng `GET /readyz` để kiểm tra Spring Boot và kết nối PostgreSQL. Khi bật làm nóng, API chỉ báo sẵn sàng sau khi [PublicReadWarmup](../src/main/java/com/example/busbooking/discovery/internal/web/PublicReadWarmup.java) hoàn tất. Nếu yêu cầu nội bộ lỗi, ứng dụng dừng khởi động. Kiểm tra log, kết nối HTTP loopback và PostgreSQL trước khi thử lại.
 
 - HTTP `200` với `{"status":"UP"}` — Sẵn sàng phục vụ.
 - HTTP `503` — Chưa sẵn sàng phục vụ.
@@ -273,7 +276,8 @@ Lọc `/actuator/metrics/{tên chỉ số}` theo `tag=cache:locations` (địa �
 | `catalogue.cache.size` | Số địa điểm hoặc tổng số tuyến và xe trong bộ nhớ |
 | `catalogue.cache.reload` | Số lần và thời gian nạp, kể cả lần lỗi |
 | `catalogue.cache.failures` | Số lần nạp lỗi |
-| `catalogue.cache.invalidations` | Số lần vô hiệu hóa bản sao trên instance sau khi ghi |
+| `catalogue.cache.invalidations` | Số lần vô hiệu hóa sau commit cục bộ hoặc khi phát hiện phiên bản mới |
+| `catalogue.cache.revision.failures` | Lỗi đọc phiên bản chung, không lọc theo tag. Kiểm tra V8 và quyền `SELECT` trên `public.catalogue_revision` |
 
 Tính tỷ lệ hit hoặc miss bằng số lượt tương ứng chia cho tổng `hit + miss + stale` trong cùng khoảng đo. Mỗi lượt đo tương ứng một lần đọc bản sao. Một yêu cầu tìm chuyến có thể đọc nhiều lần và tra thêm ID còn thiếu trong PostgreSQL.
 

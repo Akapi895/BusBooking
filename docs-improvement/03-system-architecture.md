@@ -218,7 +218,7 @@ Nếu chuyển nguyên `AdminTripController` vào `reservation`, việc gọi `T
 | Module sở hữu | Dữ liệu được quản lý |
 |---|---|
 | `reservation` | Chuyến, tồn ghế, vé và khóa chống đặt trùng |
-| `catalogue` | Địa điểm, nhà xe, tuyến và phương tiện |
+| `catalogue` | Địa điểm, nhà xe, tuyến, phương tiện và phiên bản danh mục |
 | `identity` | Tài khoản, vai trò, thông tin xác minh và phiên |
 | `notification` | Tác vụ gửi thư |
 | `audit` | Nhật ký kiểm toán |
@@ -360,7 +360,7 @@ flowchart LR
 |---|---|---|
 | PostgreSQL, schema `public` | Dữ liệu nghiệp vụ và hàng đợi email dùng chung | Mọi bản sao backend cùng kiểm tra và cấp ghế trên dữ liệu gốc |
 | PostgreSQL, schema `audit` | Nhật ký kiểm toán trong cùng cơ sở dữ liệu | Có thể ghi cùng giao dịch nghiệp vụ. Sự cố cơ sở dữ liệu ảnh hưởng cả hai schema |
-| Bộ nhớ JVM | Bản sao danh mục và bộ đếm xác thực cục bộ | Sau khi cập nhật danh mục, bản sao tại nơi ghi được đánh dấu cần làm mới. Các bản sao khác làm mới theo TTL |
+| Bộ nhớ JVM | Bản sao danh mục và bộ đếm xác thực cục bộ | Instance ghi vô hiệu hóa cache sau commit. Các instance khác kiểm tra phiên bản PostgreSQL khi đọc, mặc định mỗi giây một lần. [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md) |
 | Redis tùy chọn | Bộ đếm giới hạn tần suất xác thực dùng chung | Hạn mức được chia sẻ giữa các bản sao khi bật Redis |
 
 **Đọc tiếp** · [Mục lục](README.md) · [04 · Thiết kế cơ sở dữ liệu](04-database-design.md)

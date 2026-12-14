@@ -2394,6 +2394,13 @@
         "operationId": "list_5",
         "parameters": [
           {
+            "name": "If-None-Match",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "q",
             "in": "query",
             "required": false,
@@ -2404,7 +2411,15 @@
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "Matching locations",
+            "headers": {
+              "ETag": {
+                "style": "simple",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
             "content": {
               "*/*": {
                 "schema": {
@@ -2412,6 +2427,17 @@
                   "items": {
                     "$ref": "#/components/schemas/LocationResponse"
                   }
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Locations unchanged",
+            "headers": {
+              "ETag": {
+                "style": "simple",
+                "schema": {
+                  "type": "string"
                 }
               }
             }

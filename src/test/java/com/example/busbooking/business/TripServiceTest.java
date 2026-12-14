@@ -45,7 +45,7 @@ class TripServiceTest {
     @Test
     void searchBookable_passesRouteIdsAndVietnamNowAndReturnsSnapshots() {
         LocalDate departureDate = LocalDate.of(2026, 10, 25);
-        when(tripRepository.searchBookable(List.of(1L, 3L), departureDate, now, 0, 20)).thenReturn(List.of(trip(10L)));
+        when(tripRepository.searchBookable(List.of(1L, 3L), departureDate, now, 0, 20)).thenReturn(List.of(trip(10L).snapshot()));
 
         var result = queries.searchBookable(List.of(1L, 3L), departureDate, 0, 20);
 
@@ -65,8 +65,8 @@ class TripServiceTest {
 
     @Test
     void findTrip_returnsSnapshotOrEmpty() {
-        when(tripRepository.findById(10L)).thenReturn(Optional.of(trip(10L)));
-        when(tripRepository.findById(99L)).thenReturn(Optional.empty());
+        when(tripRepository.findSnapshotById(10L)).thenReturn(Optional.of(trip(10L).snapshot()));
+        when(tripRepository.findSnapshotById(99L)).thenReturn(Optional.empty());
 
         assertThat(queries.findTrip(10L)).contains(trip(10L).snapshot());
         assertThat(queries.findTrip(99L)).isEmpty();
@@ -77,7 +77,7 @@ class TripServiceTest {
         LocalDate date = LocalDate.of(2026, 10, 25);
         var page = new PageQuery(2, 10);
         when(tripRepository.findForAdmin(1L, TripStatus.CANCELLED, date, page))
-                .thenReturn(new PageResult<>(List.of(trip(4L)), 2, 10, 21));
+                .thenReturn(new PageResult<>(List.of(trip(4L).snapshot()), 2, 10, 21));
 
         assertThat(queries.listForAdmin(1L, TripStatus.CANCELLED, date, page))
                 .isEqualTo(new PageResult<>(List.of(trip(4L).snapshot()), 2, 10, 21));

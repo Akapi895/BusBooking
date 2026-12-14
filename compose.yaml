@@ -57,6 +57,8 @@ services:
       # dev seeds demo accounts (known password) and enables Swagger; set SPRING_PROFILES_ACTIVE=prod on a shared server.
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
       CATALOGUE_SNAPSHOT_TTL: ${CATALOGUE_SNAPSHOT_TTL:-30s}
+      CATALOGUE_REVISION_INTERVAL: ${CATALOGUE_REVISION_INTERVAL:-1s}
+      CATALOGUE_WARMUP_ENABLED: ${CATALOGUE_WARMUP_ENABLED:-true}
       BOOKING_CANCELLATION_NOTICE_MINUTES: ${BOOKING_CANCELLATION_NOTICE_MINUTES:-30}
       BOOKING_MAX_IN_FLIGHT_PER_TRIP: ${BOOKING_MAX_IN_FLIGHT_PER_TRIP:-2}
       BOOKING_MAX_IN_FLIGHT_TOTAL: ${BOOKING_MAX_IN_FLIGHT_TOTAL:-8}
@@ -104,9 +106,9 @@ services:
       default:
       proxy:
 
-    # The runtime image has no curl/wget; bash's /dev/tcp asks Actuator directly.
+    # Readiness includes completion of the public read warm-up.
     healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8085 && printf 'GET /readyz HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q '^HTTP/.* 200 ' <&3"]
       interval: 10s
       timeout: 5s
       retries: 3

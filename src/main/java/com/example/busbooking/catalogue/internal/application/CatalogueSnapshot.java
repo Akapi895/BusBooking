@@ -3,10 +3,13 @@ package com.example.busbooking.catalogue.internal.application;
 import com.example.busbooking.catalogue.api.read.RouteSummary;
 import com.example.busbooking.catalogue.api.read.VehicleSummary;
 import com.example.busbooking.catalogue.internal.domain.Location;
+import com.example.busbooking.catalogue.internal.port.CatalogueRevisions;
 import com.example.busbooking.catalogue.internal.port.LocationRepository;
 import com.example.busbooking.catalogue.internal.port.RouteRepository;
 import com.example.busbooking.catalogue.internal.port.VehicleRepository;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.dao.DataAccessException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,18 +19,26 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.locks.ReentrantLock;
 
-/** Independent, lazily loaded public display data. Seat availability, price and status stay in Reservation. */
+/** Independent public display data. Seat availability, price and status stay in Reservation. */
 @Component
 public class CatalogueSnapshot {
     record RouteEntry(long originId, long destinationId, RouteSummary summary) { }
+    record Endpoints(long originId, long destinationId) { }
 
-    record State(Map<Long, RouteEntry> routes, Map<Long, VehicleSummary> vehicles) {
+    record State(Map<Long, RouteEntry> routes, Map<Long, VehicleSummary> vehicles,
+                 Map<Endpoints, Long> byEndpoints) {
         List<Long> routeIdsBetween(Long originId, Long destinationId) {
+            if (originId != null && destinationId != null) {
+                Long id = byEndpoints.get(new Endpoints(originId, destinationId));
+                return id == null ? List.of() : List.of(id);
+            }
             return routes.entrySet().stream()
                     .filter(route -> originId == null || route.getValue().originId() == originId)
                     .filter(route -> destinationId == null || route.getValue().destinationId() == destinationId)
@@ -39,16 +50,35 @@ public class CatalogueSnapshot {
     private final VehicleRepository vehicles;
     private final LocalSnapshot<State> trips;
     private final LocalSnapshot<List<Location>> locations;
+    private final Clock clock;
+    private final boolean enabled;
+    private final CatalogueRevisions revisions;
+    private final Duration checkInterval;
+    private final Counter checkFailures;
+    private final ReentrantLock checking = new ReentrantLock();
+    private volatile Instant nextCheck = Instant.MIN;
+    private volatile Instant verifiedAt;
+    private CatalogueRevisions.Revision observed;
 
     @Autowired
     public CatalogueSnapshot(RouteRepository routes, VehicleRepository vehicles, LocationRepository locations,
                              ObjectProvider<Clock> clock, @Value("${catalogue.snapshot-ttl:30s}") Duration ttl,
-                             MeterRegistry registry) {
-        this(routes, vehicles, locations, clock.getIfAvailable(Clock::systemUTC), ttl, registry);
+                             MeterRegistry registry, CatalogueRevisions revisions,
+                             @Value("${catalogue.revision-interval}") Duration checkInterval) {
+        this(routes, vehicles, locations, clock.getIfAvailable(Clock::systemUTC), ttl, registry, revisions, checkInterval);
     }
 
     public CatalogueSnapshot(RouteRepository routes, VehicleRepository vehicles, LocationRepository locations,
-                             Clock clock, Duration ttl, MeterRegistry registry) {
+                             Clock clock, Duration ttl, MeterRegistry registry,
+                             CatalogueRevisions revisions, Duration checkInterval) {
+        if (checkInterval.isNegative() || checkInterval.isZero()) {
+            throw new IllegalArgumentException("catalogue.revision-interval must be positive");
+        }
+        this.clock = clock;
+        this.enabled = ttl.isPositive();
+        this.revisions = revisions;
+        this.checkInterval = checkInterval;
+        this.checkFailures = registry.counter("catalogue.cache.revision.failures");
         this.routes = routes;
         this.vehicles = vehicles;
         this.trips = new LocalSnapshot<>("trips", clock, ttl, registry, this::load,
@@ -58,11 +88,51 @@ public class CatalogueSnapshot {
     }
 
     Optional<State> current() {
-        return trips.current();
+        if (!canUseCache()) return Optional.empty();
+        return trips.current(verifiedAt);
     }
 
     Optional<List<Location>> publicLocations() {
-        return locations.current();
+        if (!canUseCache()) return Optional.empty();
+        return locations.current(verifiedAt);
+    }
+
+    // Never publish uncommitted data or wait for a revision check while holding a database connection.
+    private boolean canUseCache() {
+        if (!enabled || TransactionSynchronizationManager.isActualTransactionActive()) return false;
+        if (!clock.instant().isBefore(nextCheck)) checkRevision();
+        return verifiedAt != null;
+    }
+
+    // One query per active instance per interval, shared by both snapshots. No polling while idle.
+    private void checkRevision() {
+        // Only cold readers need to wait for the initial baseline. Warm readers can use
+        // the last verified generation while one request checks PostgreSQL.
+        if (verifiedAt == null) checking.lock();
+        else if (!checking.tryLock()) return;
+        try {
+            Instant now = clock.instant();
+            if (now.isBefore(nextCheck)) return;
+            verify(now);
+            nextCheck = clock.instant().plus(checkInterval);
+        } finally {
+            checking.unlock();
+        }
+    }
+
+    private void verify(Instant now) {
+        try {
+            var latest = revisions.read();
+            if (observed != null) {
+                if (latest.trips() != observed.trips()) trips.invalidate();
+                if (latest.locations() != observed.locations()) locations.invalidate();
+            }
+            observed = latest;
+            verifiedAt = now;
+        } catch (DataAccessException unavailable) {
+            checkFailures.increment();
+            // Never extend freshness on failure. Without a baseline, bypass both caches.
+        }
     }
 
     public void invalidateAfterCommit() {
@@ -88,7 +158,10 @@ public class CatalogueSnapshot {
 
     private State load() {
         Map<Long, RouteEntry> routeEntries = new HashMap<>();
+        Map<Endpoints, Long> byEndpoints = new HashMap<>();
         for (var route : routes.search(null, null, null)) {
+            // V2 enforces one route for each ordered pair, including inactive routes.
+            byEndpoints.put(new Endpoints(route.origin().id(), route.destination().id()), route.id());
             routeEntries.put(route.id(), new RouteEntry(route.origin().id(), route.destination().id(),
                     new RouteSummary(route.origin().name(), route.destination().name(), route.estimatedDurationMinutes())));
         }
@@ -97,6 +170,6 @@ public class CatalogueSnapshot {
             vehicleEntries.put(vehicle.id(), new VehicleSummary(vehicle.vehicleType(), vehicle.seatCapacity(),
                     vehicle.operator().name()));
         }
-        return new State(Map.copyOf(routeEntries), Map.copyOf(vehicleEntries));
+        return new State(Map.copyOf(routeEntries), Map.copyOf(vehicleEntries), Map.copyOf(byEndpoints));
     }
 }

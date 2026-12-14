@@ -32,8 +32,7 @@ public class TripQueryService implements TripReadQueries, TripUsageQueries {
     public PageResult<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate,
                                                    int page, int size) {
         var now = TravelTime.now(clock);
-        var items = trips.searchBookable(routeIds, departureDate, now, page, size).stream()
-                .map(Trip::snapshot).toList();
+        var items = trips.searchBookable(routeIds, departureDate, now, page, size);
         // A short page already tells the total; only count when more rows may exist.
         boolean lastPage = items.size() < size && (page == 0 || !items.isEmpty());
         long total = lastPage ? (long) page * size + items.size()
@@ -44,21 +43,19 @@ public class TripQueryService implements TripReadQueries, TripUsageQueries {
     @Override
     @Transactional(readOnly = true)
     public Optional<TripSnapshot> findTrip(long tripId) {
-        return trips.findById(tripId).map(Trip::snapshot);
+        return trips.findSnapshotById(tripId);
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<TripSnapshot> findTrips(Collection<Long> tripIds) {
-        return trips.findAllById(tripIds).stream().map(Trip::snapshot).toList();
+        return trips.findSnapshotsByIdIn(tripIds);
     }
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<TripSnapshot> listForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery page) {
-        var result = trips.findForAdmin(routeId, status, departureDate, page);
-        return new PageResult<>(result.items().stream().map(Trip::snapshot).toList(),
-                result.page(), result.size(), result.totalElements());
+        return trips.findForAdmin(routeId, status, departureDate, page);
     }
 
     @Override

@@ -10,12 +10,24 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import static org.assertj.core.api.Assertions.assertThat;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {"catalogue.warmup-enabled=true", "catalogue.snapshot-ttl=5m"})
 @ActiveProfiles("test")
 class ActuatorIntegrationTest {
     private final HttpClient http = HttpClient.newHttpClient();
     @Value("${local.server.port}") int apiPort;
     @Value("${local.management.port}") int managementPort;
+
+    @Test
+    void bothSnapshotsWereLoadedBeforeReadiness() throws Exception {
+        assertThat(get(apiPort, "/readyz").statusCode()).isEqualTo(200);
+        for (String cache : java.util.List.of("locations", "trips")) {
+            var loads = get(managementPort, "/actuator/metrics/catalogue.cache.requests?tag=cache:"
+                    + cache + "&tag=result:miss");
+            assertThat(loads.statusCode()).isEqualTo(200);
+            assertThat(loads.body()).contains("\"value\":1.0");
+        }
+    }
 
     @Test
     void managementPortServesHealthAndHikariMetrics() throws Exception {

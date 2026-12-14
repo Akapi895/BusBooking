@@ -155,9 +155,11 @@ Năm danh sách phân trang (`GET /api/trips`, `GET /api/admin/trips`, `GET /api
 
 | API | Bộ lọc / tham số | Ý nghĩa |
 |---|---|---|
-| `GET /api/locations` | `q` (tùy chọn) | Danh sách công khai dùng bản sao trong bộ nhớ khi `q` trống. Truy vấn có từ khóa đọc trực tiếp PostgreSQL |
+| `GET /api/locations` | `q` và header `If-None-Match` (tùy chọn) | Danh sách công khai dùng bản sao trong bộ nhớ khi `q` trống. Truy vấn có từ khóa đọc trực tiếp PostgreSQL |
 | `GET /api/trips` | `originId`, `destinationId`, `departureDate`, `page`, `size` | Trả mảng chuyến `SCHEDULED` vẫn còn ghế và chưa khởi hành, sắp xếp theo giờ đi rồi ID |
 | `GET /api/trips/{tripId}` | `tripId` | Chi tiết một chuyến xe |
+
+- **Địa điểm** — Phản hồi `200` kèm `ETag` và `Cache-Control: no-cache, private`. Client có thể gửi lại ETag qua `If-None-Match` cho cùng URL. Khi nội dung còn khớp, API trả `304 Not Modified` không có thân phản hồi. Khi nội dung đổi, API trả `200` kèm danh sách và ETag mới.
 
 Ví dụ:
 

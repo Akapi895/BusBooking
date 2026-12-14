@@ -98,6 +98,12 @@ erDiagram
         varchar status
     }
 
+    catalogue_revision {
+        boolean singleton PK
+        bigint trips
+        bigint locations
+    }
+
     trips {
         bigint id PK
         bigint route_id FK

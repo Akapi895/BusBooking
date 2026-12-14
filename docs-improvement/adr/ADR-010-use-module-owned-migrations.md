@@ -10,7 +10,7 @@
 
 ## Quyết định (Decision)
 
-Dùng một PostgreSQL, một pool kết nối ứng dụng và một bảng lịch sử `public.flyway_schema_history`. [Năm migration](../04-database-design.md#46-migration-theo-module) lần lượt tạo dữ liệu của `identity`, `catalogue`, `reservation`, `notification` và `audit`. Bốn module `discovery`, `reporting`, `workflows` và `platform` chỉ dùng hợp đồng hoặc cung cấp tiện ích, không sở hữu bảng.
+Dùng một PostgreSQL, một pool kết nối ứng dụng và một bảng lịch sử `public.flyway_schema_history`. [Năm migration đầu tiên](../04-database-design.md#46-migration-theo-module) lần lượt tạo dữ liệu của `identity`, `catalogue`, `reservation`, `notification` và `audit`. Bốn module `discovery`, `reporting`, `workflows` và `platform` chỉ dùng hợp đồng hoặc cung cấp tiện ích, không sở hữu bảng.
 
 Các khóa ngoại vẫn bảo vệ tham chiếu giữa bảng của các module. Mã Java truy cập dữ liệu qua module sở hữu. [Schema `audit`](ADR-006-isolate-audit-schema.md) tách quyền ghi nhật ký khỏi quyền sửa dữ liệu nghiệp vụ trong `public`.
 
@@ -26,9 +26,9 @@ Số liệu đối chiếu trên PostgreSQL 16 cho hai DB khởi tạo độc l�
 | Chỉ mục, kể cả chỉ mục do ràng buộc tạo | 18 | 40 |
 | Trigger do ứng dụng định nghĩa | 1 | 4 |
 
-V6 bổ sung `bookings.cancellation_notice_minutes` cho Reservation và V7 bổ sung `notification_jobs.failed_at` cho Notification. Mỗi migration thêm một cột và một ràng buộc CHECK. V7 còn tạo hàm `public.retry_trip_notice(bigint)` để người vận hành [xếp lại thư sau khi đối soát](../07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). DB đã ở V5 chạy tiếp hai migration, không cần khởi tạo lại.
+V6 bổ sung `bookings.cancellation_notice_minutes` cho Reservation và V7 bổ sung `notification_jobs.failed_at` cho Notification. Mỗi migration thêm một cột và một ràng buộc CHECK. V7 còn tạo hàm `public.retry_trip_notice(bigint)` để người vận hành [xếp lại thư sau khi đối soát](../07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). V8 bổ sung `catalogue_revision` và bốn trigger cho [đồng bộ cache](ADR-008-cache-catalogue-snapshots.md). DB ở V5 chạy tiếp ba migration và giữ nguyên dữ liệu.
 
-Năm bảng mới gồm `password_resets` và `refresh_tokens` cho [tài khoản và phiên](ADR-011-secure-browser-sessions.md), `booking_idempotency` cho [yêu cầu đặt vé lặp](ADR-012-implement-booking-lifecycle.md), `notification_jobs` cho [email](ADR-005-use-transactional-email-outbox.md) và `audit.audit_log` cho nhật ký. [Thiết kế DB](../04-database-design.md#41-tổng-quan) liệt kê module sở hữu từng bảng.
+Ở mốc V5, năm bảng mới gồm `password_resets` và `refresh_tokens` cho [tài khoản và phiên](ADR-011-secure-browser-sessions.md), `booking_idempotency` cho [yêu cầu đặt vé lặp](ADR-012-implement-booking-lifecycle.md), `notification_jobs` cho [email](ADR-005-use-transactional-email-outbox.md) và `audit.audit_log` cho nhật ký. [Thiết kế DB](../04-database-design.md#41-tổng-quan) liệt kê module sở hữu từng bảng.
 
 - `users` lưu phiên bản token và hai khóa TOTP hiện hành, chờ xác nhận. Bảng `roles` chỉ chứa `USER` và `ADMIN`. `GUEST` là trạng thái chưa đăng nhập.
 - `trips` lưu [sức chứa tại thời điểm gán xe](ADR-004-store-trip-seat-capacity.md). Ràng buộc GiST chặn lịch chồng lấn trên cùng xe. Giờ đi và đến dùng giờ Việt Nam.
@@ -36,7 +36,7 @@ Năm bảng mới gồm `password_resets` và `refresh_tokens` cho [tài khoản
 
 ## Hệ quả (Consequences)
 
-Các module dùng chung giao dịch và lịch triển khai DB. V1–V7 là lịch sử mới, độc lập với V1–V16 và các bản trung gian. Lần cài đầu cần [DB trống và hai tài khoản khi chạy production](../07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql). Khi thêm bảng, migration của module phải cấp quyền tương ứng cho tài khoản ứng dụng.
+Các module dùng chung giao dịch và lịch triển khai DB. V1–V8 là lịch sử mới, độc lập với V1–V16 và các bản trung gian. Lần cài đầu cần [DB trống và hai tài khoản khi chạy production](../07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql). Khi thêm bảng, migration của module phải cấp quyền tương ứng cho tài khoản ứng dụng.
 
 ## Kiểm chứng (Compliance)
 

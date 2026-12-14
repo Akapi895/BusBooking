@@ -1,8 +1,7 @@
 package com.example.busbooking.data;
 
 import com.example.busbooking.reservation.internal.persistence.SpringDataTripRepository;
-import com.example.busbooking.reservation.internal.trip.Trip;
-import com.example.busbooking.reservation.internal.persistence.TripEntity;
+import com.example.busbooking.reservation.api.read.TripSnapshot;
 import com.example.busbooking.reservation.internal.persistence.TripPersistenceMapper;
 import com.example.busbooking.reservation.internal.persistence.TripRepositoryAdapter;
 import org.junit.jupiter.api.Test;
@@ -27,7 +26,7 @@ class TripRepositoryAdapterTest {
     private TripPersistenceMapper mapper;
 
     @Mock
-    private Trip trip;
+    private TripSnapshot trip;
 
     private final java.time.LocalDateTime now = LocalDate.of(2026, 10, 24).atStartOfDay();
 
@@ -56,14 +55,12 @@ class TripRepositoryAdapterTest {
 
     @Test
     void searchBookable_withDateUsesHalfOpenWholeDayRange() {
-        TripEntity entity = mock(TripEntity.class);
         when(repository.searchBookable(List.of(1L, 2L), false, LocalDate.of(2026, 10, 25).atStartOfDay(),
                 LocalDate.of(2026, 10, 26).atStartOfDay(), false, now, firstPage))
-                .thenReturn(List.of(entity));
-        when(mapper.toDomain(entity)).thenReturn(trip);
+                .thenReturn(List.of(trip));
 
         assertEquals(List.of(trip), adapter().searchBookable(List.of(1L, 2L), LocalDate.of(2026, 10, 25), now, 0, 20));
 
-        verify(mapper).toDomain(entity);
+        verifyNoInteractions(mapper);
     }
 }

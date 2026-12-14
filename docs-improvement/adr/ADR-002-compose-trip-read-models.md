@@ -23,13 +23,14 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
   1. Lấy ID các tuyến khớp, chỉ khi có lọc theo điểm đi/đến. Nếu không tuyến nào khớp, trả rỗng mà không đọc bảng `trips`.
   2. Lấy một trang chuyến. [TripQueryService](../../src/main/java/com/example/busbooking/reservation/internal/trip/TripQueryService.java) chạy thêm `COUNT` nếu trang đầy hoặc trang rỗng có `page > 0`. Với trang ngắn còn lại, tổng số chuyến bằng số dòng bỏ qua cộng số dòng vừa đọc.
   3. Lấy thông tin tuyến và xe cho các ID trên trang.
+- [SpringDataTripRepository](../../src/main/java/com/example/busbooking/reservation/internal/persistence/SpringDataTripRepository.java) dùng phép chiếu JPQL để tạo `TripSnapshot` từ tám trường cho tìm kiếm, chi tiết, lịch sử vé và danh sách chuyến của ADMIN. Truy vấn này bỏ qua `created_at` và `seat_capacity`. Luồng ghi và khóa ghế vẫn dùng dữ liệu nghiệp vụ đầy đủ.
 - Hình dạng JSON giữ nguyên (`discovery.api.TripView`). Trang quản trị `/api/admin/trips` dùng cùng `TripViews.describe`.
 - Với `GET /api/users/me/bookings`, Reservation lấy vé của USER hiện tại và chuyển tập ID chuyến duy nhất trên trang cho [BookingTripViews](../../src/main/java/com/example/busbooking/reservation/api/read/BookingTripViews.java). Discovery đọc các chuyến theo lô qua `findTrips`, ghép danh mục và trả thông tin hiển thị theo ID. Lịch sử bao gồm cả chuyến đã kết thúc và chuyến đã hủy.
 
 ## Hệ quả (Consequences)
 
 - Không còn quan hệ JPA hay SQL chéo module trên đường đọc công khai.
-- [Bản sao danh mục](ADR-008-cache-catalogue-snapshots.md) giảm các lần đọc thông tin tuyến và xe. Chi phí đếm tổng số chuyến vẫn phụ thuộc vào trang kết quả. Cần [đo lại độ trễ](../08-verification-and-validation.md#87-giới-hạn-và-việc-còn-mở) với phân trang hiện tại.
+- [Bản sao danh mục](ADR-008-cache-catalogue-snapshots.md) giảm các lần đọc thông tin tuyến và xe. Chi phí đếm tổng số chuyến vẫn phụ thuộc vào trang kết quả. Xem [phép đo với phân trang hiện tại](../08-verification-and-validation.md#tối-ưu-cache-và-truy-vấn-đọc-ngày-14122026).
 - Ghế trống, giá và trạng thái luôn đọc mới từ Reservation. Discovery không dùng chúng để ra quyết định ghi.
 
 ## Kiểm chứng (Compliance)

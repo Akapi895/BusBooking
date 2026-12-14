@@ -55,7 +55,7 @@ src/
 │   └── resources/
 │       ├── application.properties, application-dev.properties, application-test.properties
 │       └── db/
-│           ├── migration/                  # Flyway V1–V7 (public + audit)
+│           ├── migration/                  # Flyway V1–V8 (public + audit)
 │           ├── catalogue/                  # R__demo_catalogue.sql (danh mục và chuyến demo, chỉ profile dev)
 │           └── seed/                       # R__dev_seed_data.sql (tài khoản demo, chỉ profile dev)
 └── test/java/com/example/busbooking/
@@ -133,7 +133,7 @@ src/
 - **`application`:**
   - `LocationService`, `OperatorService`, `RouteService`, `VehicleService`: CRUD và luật "đang được dùng";
   - `CatalogueReadService`: hiện thực `CatalogueQueries` và `TripResources`;
-  - `CatalogueSnapshot` quản lý hai bản sao độc lập cho danh sách địa điểm và thông tin tuyến, xe. `LocalSnapshot` xử lý TTL, đồng bộ khi nạp lại và ghi chỉ số Micrometer.
+  - `CatalogueSnapshot` quản lý hai bản sao độc lập cho danh sách địa điểm và thông tin tuyến, xe. `JdbcCatalogueRevisions` đọc phiên bản chung từ PostgreSQL. `LocalSnapshot` xử lý TTL, đồng bộ khi nạp lại và ghi chỉ số Micrometer.
   - các command `Save*Command`.
 - **`domain`:** `Location`, `Operator`, `Route`, `Vehicle`, enum trạng thái, exception (`Duplicate*`, `*InUseException`, `VehicleIdentityLockedException`…).
 - **`port` / `persistence` / `web`:** repository port và adapter JPA; `LocationController` công khai; các `Admin*Controller` cùng DTO.
@@ -143,6 +143,7 @@ src/
 
 - `TripDiscovery` hiện thực `TripViews` để ghép `TripSnapshot` của Reservation với `RouteSummary` và `VehicleSummary` của Catalogue theo lô.
 - `BookingTripViews` thuộc `reservation::read`. `TripDiscovery` hiện thực hợp đồng này để trả thông tin chuyến theo ID cho trang lịch sử vé.
+- `PublicReadWarmup` gọi API đọc công khai qua loopback trước khi Spring Boot báo sẵn sàng.
 - `TripController` phục vụ `GET /api/trips` và `GET /api/trips/{tripId}`.
 
 ### Identity

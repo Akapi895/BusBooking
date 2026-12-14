@@ -10,14 +10,14 @@
 |---|---|---|
 | 9 module ngày 14/12/2026 | [Kiểm tra ranh giới 9 module](#kiểm-tra-ranh-giới-9-module) | Tách Dashboard, giữ chung chuyến, tồn ghế và vé |
 | OpenAPI ngày 14/12/2026 | [Hợp đồng xác thực và giới hạn tần suất](#hợp-đồng-openapi-của-luồng-xác-thực) | Đối chiếu đặc tả do Springdoc sinh với bản trong repo và kiểm tra phản hồi của API |
-| Flyway V1–V7 theo module | [Kiểm tra P1](#kiểm-tra-p1-ngày-14122026) và [truy vết yêu cầu](#truy-vết-yêu-cầu-đến-dữ-liệu) | Khởi tạo từ DB trống, seed, ràng buộc dữ liệu, quyền và tra cứu nhật ký |
+| Flyway V1–V8 theo module | [Kiểm tra P1](#kiểm-tra-p1-ngày-14122026) và [truy vết yêu cầu](#truy-vết-yêu-cầu-đến-dữ-liệu) | Khởi tạo từ DB trống, seed, ràng buộc dữ liệu, quyền và tra cứu nhật ký |
 | `dev` tại `48477a5`, schema `V35` | [GitHub Actions](https://github.com/Akapi895/BusBooking/actions/runs/49057546197) | Kiểm tra tự động, đóng gói và cấu hình triển khai |
 | Sau khi tách 8 module, schema `V34` | [Đối chiếu hai phiên bản và chạy JAR](#83-kiến-trúc-và-kiểm-toán) | Hợp đồng API, ranh giới module và ghi nhận sự kiện audit |
 | Đợt 24–25/11/2026 và các kiểm thử tích hợp | [Kịch bản nghiệp vụ](#82-nghiệp-vụ-và-tính-nhất-quán) | Đặt vé đồng thời, hoàn ghế, gửi email và giới hạn tần suất |
 | `919bcef` | [Dữ liệu baseline](../load-tests/results/phase2-before-after.json) | Độ trễ và thông lượng API trong môi trường đo cũ |
 | Chỉ mục `V22` | [Phép đo SQL độc lập](#kế-hoạch-truy-vấn-sql) | Thời gian thực thi hai truy vấn trên bộ dữ liệu riêng |
 
-Các mốc V22, V34 và V35 thuộc lịch sử Flyway trước khi gộp. [Bộ migration hiện hành](adr/ADR-010-use-module-owned-migrations.md) bắt đầu lại từ V1 và kết thúc ở V7.
+Các mốc V22, V34 và V35 thuộc lịch sử Flyway trước khi gộp. [Bộ migration hiện hành](adr/ADR-010-use-module-owned-migrations.md) bắt đầu lại từ V1 và kết thúc ở V8.
 
 ## 8.2. Nghiệp vụ và tính nhất quán
 
@@ -57,7 +57,7 @@ Khi gộp Flyway, 450 test Maven và 2 smoke test HTTP/SMTP đã đạt. Kiểm 
 
 Sau khi thêm màn hình Nhật ký kiểm toán, 451 test Maven và 78 test frontend đã đạt. Trên PostgreSQL riêng, Chromium đặt múi giờ New York đã đăng nhập bằng ADMIN sau khi thiết lập 2FA và lọc theo giờ Việt Nam. Với hai sự kiện lúc 00:00 và 00:01, khoảng từ 00:00 đến trước 00:01 chỉ trả về sự kiện đầu. Đã kiểm tra chi tiết, phân trang, xóa bộ lọc, xử lý lỗi và bố cục màn hình hẹp bằng dữ liệu kiểm thử.
 
-Khi đối chiếu lại DDL trên hai DB PostgreSQL 16 tạm, bản gốc có 9 bảng, bản hiện tại có 14 bảng. Tên của 106 cột hiện hành khớp với các bản [DBML, Mermaid và PlantUML](diagrams/erd/README.md). Xem [bảng so sánh chi tiết](adr/ADR-010-use-module-owned-migrations.md#thay-đổi-so-với-bản-gốc).
+Khi đối chiếu lại DDL trên hai DB PostgreSQL 16 tạm, bản gốc có 9 bảng, bản V5 có 14 bảng. Tên của 106 cột ở mốc V5 khớp với các bản [DBML, Mermaid và PlantUML](diagrams/erd/README.md). Xem [bảng so sánh chi tiết](adr/ADR-010-use-module-owned-migrations.md#thay-đổi-so-với-bản-gốc).
 
 Bộ Flyway gồm năm migration theo module. `FlywaySchemaIntegrationTest` kiểm tra thứ tự migration, tính nhất quán của thời gian tạo tài khoản, chuyến, đặt vé và hoàn tiền. Test ghi dữ liệu sai trực tiếp vào PostgreSQL xác nhận các ràng buộc tiền vé, giữ ghế và hoàn tiền trong V3. `AdminEnrollmentIntegrationTest` kiểm tra quyền tra cứu audit và phân trang. `MigrationPreflightIntegrationTest` kiểm tra hàm V5 dọn tối đa 1.000 sự kiện mỗi lượt, giữ lại bản ghi mới và chặn xóa trực tiếp.
 
@@ -325,9 +325,93 @@ Thử riêng với PostgreSQL giữ khóa dòng chuyến quá hạn. Mã SQLSTAT
 - **Địa điểm** — Trong 6.000 yêu cầu ở lần đo lại, bản mới ghi nhận 5.998 hit, 2 miss, 0 lượt dùng bản cũ và 0 lỗi nạp. Không có cập nhật danh mục trong phép đo.
 - **Giới hạn** — Mỗi bản trả đúng 51.000 phản hồi qua hai kịch bản, chưa tính khởi động tải ở 150 yêu cầu/giây. Cả hai vượt ngưỡng P95 trong 15 giây đầu khi nhận tải đột ngột. Một lần khởi động mỗi bản chưa đủ để xác định nguyên nhân chênh lệch. Chưa đo tải hỗn hợp cùng giữ ghế hoặc độ mới sau thay đổi dữ liệu.
 
+#### Làm nóng API và đồng bộ phiên bản danh mục (V8)
+
+So sánh `462d645` với bản có [kiểm tra phiên bản và làm nóng API](adr/ADR-008-cache-catalogue-snapshots.md). Mỗi bản khởi động JVM ba lần trên cùng bộ dữ liệu 50.000 chuyến đã nạp. Mỗi lần gửi 500 yêu cầu/giây ngay sau HTTP 200 từ `/readyz`, dùng tỷ lệ 60/20/20 như trên. Mỗi lần đo 15 giây, 7.500 phản hồi hợp lệ, không có lỗi.
+
+| Chỉ số | Trước (3 lần) | Sau (3 lần) |
+|---|---|---|
+| P95 tìm chuyến (ms) | 193,9 / 832,3 / 774,9 | 117,7 / 22,9 / 22,5 |
+| P99 tìm chuyến (ms) | 351,4 / 1.122,4 / 1.043,3 | 283,3 / 45,8 / 49,6 |
+| P95 chung (ms) | 146,9 / 781,9 / 728,6 | 115,0 / 19,2 / 19,2 |
+| Từ khi chạy JVM đến readiness (giây) | 11,29 / 17,89 / 15,71 | 17,03 / 16,28 / 15,05 |
+| Thời gian riêng của bước làm nóng (ms) | Tắt | 662 / 553 / 405 |
+
+- **Độ mới danh mục** — Hai JVM dùng chung PostgreSQL, TTL 10 phút, kiểm tra phiên bản mỗi giây. Sau ba lần đổi tên địa điểm bằng SQL, cả hai API địa điểm và tìm chuyến trả tên mới trên cả hai JVM sau 779–913 ms tính từ lúc lệnh SQL kết thúc. Giao dịch rollback giữ nguyên tên. Kết quả là quan sát với truy vấn lặp, không phải giới hạn cứng.
+- **Phạm vi** — Khởi động mới JVM trên DB đang chạy. Kịch bản này chỉ đo lượt đọc. Ba lượt đo mỗi bản chưa đủ để dự báo độ trễ production.
+
+Đã đối chiếu 15 bảng và tên 111 cột trên PostgreSQL 16 sau migration V8 với [sơ đồ chương 04](04-database-design.md#42-sơ-đồ-quan-hệ-erd) và [các bản ERD](diagrams/erd/README.md). [Kiểm thử quyền](../src/test/java/com/example/busbooking/audit/internal/MigrationPreflightIntegrationTest.java) xác nhận tài khoản ứng dụng đọc được phiên bản, không được cập nhật trực tiếp.
+
+### Tải hỗn hợp mùa lễ trên local ngày 14/12/2026
+
+**Đạt mức tải mùa lễ của [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) với chuyến thường.** Mỗi cửa sổ 300 giây hoàn tất 150.000 lượt đọc và 3.000 lượt giữ ghế thành công. Tổng cộng 459.000 yêu cầu chính, không có lỗi.
+
+| Điều kiện | Cách đo |
+|---|---|
+| Môi trường | Một JVM Java 21, heap 256–1.024 MiB. PostgreSQL 16, Flyway V8, Docker 2 CPU và 2 GiB RAM. Máy Windows chạy cả API và bộ tạo tải. |
+| Dữ liệu | 10.000 USER, 50.000 chuyến ban đầu, 40 ghế/chuyến. Mỗi yêu cầu giữ một ghế trên một chuyến riêng, dùng JWT của bộ kiểm tải và khóa idempotency riêng. |
+| Lịch gửi | Hai luồng độc lập theo thời gian định trước (open model). Mỗi giây gửi 300 lượt tìm chuyến, 100 lượt xem chi tiết, 100 lượt xem địa điểm và 10 lượt giữ ghế. Không thử lại. |
+| Thời gian | Làm nóng 180 giây. Đo liên tục ba cửa sổ 300 giây trên cùng JVM và DB. Độ trễ tính từ lịch gửi tới khi nhận và kiểm tra phản hồi. |
+| Cách tính | Đếm phản hồi hoàn tất trong từng cửa sổ. Tính phân vị theo lịch gửi, kể cả phản hồi về sau ranh giới cửa sổ. Không cộng các truy vấn kiểm chứng vào tải mục tiêu. |
+
+| Thao tác | Cửa sổ 1 | Cửa sổ 2 | Cửa sổ 3 | Ngưỡng P95 / P99 (ms) |
+|---|---:|---:|---:|---:|
+| Tìm chuyến | 11,12 / 17,47 | 11,68 / 18,80 | 11,73 / 18,51 | 300 / 800 |
+| Chi tiết chuyến | 6,14 / 11,34 | 6,23 / 12,10 | 6,41 / 11,08 | 300 / 800 |
+| Địa điểm | 5,63 / 9,32 | 5,77 / 10,28 | 5,79 / 9,70 | 300 / 800 |
+| Giữ ghế | 12,88 / 21,65 | 12,63 / 20,84 | 12,82 / 21,27 | 500 / 1.000 |
+
+**Độ mới dữ liệu** — Thời gian lớn nhất từ khi API ghi trả thành công tới khi client kiểm tra được giá trị mới. Mỗi lần kiểm tra đều thấy dữ liệu mới ngay ở lần đọc đầu tiên.
+
+| Dữ liệu | Số mẫu | Lớn nhất | Yêu cầu |
+|---|---:|---:|---|
+| Vé vừa giữ trong lịch sử USER | 9.000 | 34,00 ms | Đọc ngay |
+| Ghế còn lại trên chi tiết và tìm chuyến | 900 | 100,21 ms | ≤ 60 giây |
+| Giá mới trên chi tiết và tìm chuyến | 9 | 10,95 ms | ≤ 60 giây |
+| Chuyến đã hủy trên chi tiết và kết quả tìm kiếm | 9 | 8,56 ms | ≤ 30 giây |
+| Số chuyến theo trạng thái trên dashboard ADMIN sau hủy | 9 | 21,80 ms | ≤ 60 giây |
+
+- **Đối soát** — Tính cả làm nóng, 10.800 phản hồi HTTP 201 khớp với 10.800 vé và 10.800 khóa idempotency. Khi kết thúc có 6.003 vé `HELD` và 4.797 vé `EXPIRED`. Không có mã vé trùng, lệch tồn ghế hay sai số tiền. Chín chuyến bổ sung dùng để kiểm tra đổi giá và hủy chuyến.
+- **Giới hạn** — Đây là phép đo ở tải cố định trên local. Chưa xác định công suất tối đa, khả năng chịu tải khi tranh ghế cùng chuyến hoặc hiệu năng trên Cloud.
+
+### Tối ưu cache và truy vấn đọc ngày 14/12/2026
+
+So sánh bản V8 đã có kiểm tra phiên bản và làm nóng với bản bổ sung [chỉ mục và gia hạn cache](adr/ADR-008-cache-catalogue-snapshots.md), ETag và [phép chiếu khi đọc chuyến](adr/ADR-002-compose-trip-read-models.md). Mỗi bản dùng một bản sao riêng của cùng DB, một JVM, 30 giây làm nóng và 120 giây đo ở tải 500 lượt đọc/s cùng 10 lượt giữ ghế/s. Client luôn tải đủ nội dung để so sánh cùng lượng dữ liệu.
+
+| Thao tác | Số yêu cầu mỗi bản | P95 trước → sau (ms) | P99 trước → sau (ms) |
+|---|---:|---:|---:|
+| Tìm chuyến | 36.000 | 12,28 → 11,80 | 24,86 → 20,29 |
+| Chi tiết chuyến | 12.000 | 6,80 → 6,50 | 16,67 → 12,38 |
+| Địa điểm | 12.000 | 5,94 → 5,86 | 11,28 → 11,00 |
+| Giữ ghế | 1.200 | 13,64 → 13,16 | 27,42 → 23,07 |
+
+| Chỉ số | Trước | Sau |
+|---|---:|---:|
+| Số lượt nạp bản sao danh mục | 12 | 2 |
+| Câu SQL nạp toàn bộ địa điểm, tuyến hoặc xe | 18 | 3 |
+| Tổng số lệnh bắt đầu bằng `SELECT` | 113.281 | 113.265 |
+| Số cột lấy cho mỗi chuyến trong trang tìm kiếm | 10 | 8 |
+| Thời gian CPU của JVM trong 120 giây | 127,73 giây | 123,27 giây |
+| Heap trung bình / cao nhất quan sát được | 155,98 / 187,33 MiB | 146,96 / 218,76 MiB |
+| Bộ nhớ tiến trình (RSS) trung bình | 687,78 MiB | 692,93 MiB |
+| Kết nối Hikari đang dùng trung bình / cao nhất | 1,34 / 5 | 1,54 / 4 |
+| Số luồng chờ kết nối cao nhất quan sát được | 0 | 0 |
+
+- **Cách đo** — Các lượt nạp và SQL tính cả khởi động và làm nóng qua Micrometer và `pg_stat_statements`. CPU, bộ nhớ và kết nối lấy mẫu mỗi 2 giây trong cửa sổ đo. Không thay đổi danh mục trong phép so sánh.
+- **Đối soát** — Cả hai bản trả đúng 61.200 phản hồi theo lịch gửi. Tính theo thời điểm hoàn tất trong cửa sổ, bản trước có 59.999 lượt đọc, bản sau có 60.000, mỗi bản có 1.200 lượt giữ ghế. Tính cả làm nóng, 1.500 vé mỗi bản khớp dữ liệu PostgreSQL, số ghế, số tiền và khóa idempotency.
+- **Kiểm tra riêng trên hai JVM** — ETag của danh sách 101 địa điểm từ JVM thứ nhất cho phản hồi `304` ở JVM thứ hai, giảm thân phản hồi từ 8.565 byte xuống 0 byte. Khi đổi tên địa điểm, hai JVM trả danh sách và kết quả tìm chuyến mới sau 923 và 979 ms tính từ khi lệnh SQL kết thúc. Khi giữ khóa trên bảng phiên bản ở DB tạm, 24 yêu cầu có ETag hoàn tất trong 47 ms trong lúc yêu cầu kiểm tra phiên bản vẫn chờ.
+- **Giới hạn** — Đây là một cặp phép đo, chưa tách riêng tác động của từng thay đổi. Số lượt nạp danh mục giảm rõ rệt, tổng số truy vấn thay đổi ít. Heap cao nhất và RSS trung bình tăng ở lần đo này.
+
+**Kiểm tra khởi động** — Trong 30 giây làm nóng của phép so sánh trên, P95 tìm chuyến của bản mới lên 377,33 ms. Bộ tạo tải gửi trễ hơn 100 ms ở 971/15.300 yêu cầu (6,35%), vượt ngưỡng 5% của [cấu hình kiểm tải](../load-tests/config/acceptance.yaml). Chưa xác định nguyên nhân. Các lần đo riêng ngay sau `/readyz` bỏ bước lấy OpenAPI và thu thập số liệu JVM trong lúc tạo tải.
+
+| Kịch bản riêng | Kết quả trên bản mới |
+|---|---|
+| Ba lần khởi động, mỗi lần đọc 500 lượt/s trong 15 giây | P95 tìm chuyến 44,3 / 17,5 / 17,5 ms. Không có lỗi. |
+| Một lần khởi động, 500 lượt đọc/s cùng 10 lượt giữ ghế/s trong 30 giây | P95/P99 tìm chuyến 19,73/28,66 ms, giữ ghế 23,05/432,59 ms. Đủ 15.300 phản hồi hợp lệ theo lịch gửi. Không có yêu cầu gửi trễ quá 100 ms. |
+
 ### Kế hoạch truy vấn SQL
 
-**Kịch bản hiện tại (V5).** [Hướng dẫn chạy trên DB tạm](../load-tests/sql/README.md) thêm 200.000 booking vào dữ liệu mẫu rồi so sánh Q1–Q8 có và không có chín chỉ mục. Các truy vấn quản trị và kiểm tra tham chiếu chạy riêng. Trên PostgreSQL 16 tạm, ba lệnh trong hướng dẫn hoàn tất 44 lượt `EXPLAIN` có ghi kết quả, gồm 8 truy vấn × 2 cấu hình chỉ mục và 14 truy vấn × 2 chế độ lập kế hoạch. Sau `ROLLBACK`, cả 40 chỉ mục vẫn còn. Lần kiểm tra này xác nhận quy trình chạy, chưa thiết lập baseline thời gian cho V5.
+**Kịch bản tại mốc V5.** [Hướng dẫn chạy trên DB tạm](../load-tests/sql/README.md) thêm 200.000 booking vào dữ liệu mẫu rồi so sánh Q1–Q8 có và không có chín chỉ mục. Các truy vấn quản trị và kiểm tra tham chiếu chạy riêng. Trên PostgreSQL 16 tạm, ba lệnh trong hướng dẫn hoàn tất 44 lượt `EXPLAIN` có ghi kết quả, gồm 8 truy vấn × 2 cấu hình chỉ mục và 14 truy vấn × 2 chế độ lập kế hoạch. Sau `ROLLBACK`, cả 40 chỉ mục vẫn còn. Lần kiểm tra này xác nhận quy trình chạy, chưa thiết lập baseline thời gian cho V5.
 
 **Kết quả lịch sử (V22).** Phép đo `EXPLAIN (ANALYZE, BUFFERS)` dùng bộ dữ liệu riêng gồm 50.000 chuyến và 100.000 booking. Ba chỉ mục `V22` được bật và tắt trong cùng giao dịch. Thời gian dưới đây chỉ tính thực thi SQL, tách biệt với phép đo API.
 
@@ -379,7 +463,7 @@ Mỗi lượt dùng một chuyến mới có 40 ghế. Mỗi client gửi một 
 
 ## 8.5. Đối chiếu tiêu chuẩn
 
-Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, triển khai và bộ kiểm tải với Flyway V1–V7. Mỗi dòng là một tiêu chí trong phạm vi dự án. **Có căn cứ** nghĩa là nhóm đã chỉ ra cơ chế hoặc phép kiểm tra liên quan. **Một phần** cho biết còn thiếu điều kiện. **Không áp dụng** dành cho tình huống ngoài phạm vi. Kết quả tự đánh giá chỉ áp dụng cho các tiêu chí liệt kê dưới đây. Dự án chưa có kết luận chứng nhận độc lập trong báo cáo này.
+Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, triển khai và bộ kiểm tải với Flyway V1–V8. Mỗi dòng là một tiêu chí trong phạm vi dự án. **Có căn cứ** nghĩa là nhóm đã chỉ ra cơ chế hoặc phép kiểm tra liên quan. **Một phần** cho biết còn thiếu điều kiện. **Không áp dụng** dành cho tình huống ngoài phạm vi. Kết quả tự đánh giá chỉ áp dụng cho các tiêu chí liệt kê dưới đây. Dự án chưa có kết luận chứng nhận độc lập trong báo cáo này.
 
 | Nhóm tiêu chí | Có căn cứ | Một phần | Không áp dụng |
 |---|---:|---:|---:|
@@ -405,7 +489,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | Interaction Capability | Có căn cứ | Static UI (`frontend/`) covering search, seat holds (HTTP `Date` countdown sync), booking history/cancel, auth + TOTP 2FA, profile update, password change; WCAG 2.1 AA semantics (skip-link, landmarks, `aria-current`, modal ARIA + `role="alert"`, `aria-busy`, `aria-pressed`, `prefers-reduced-motion`, AA contrast); frontend tests in `frontend/app.test.cjs` and browser suites. |
 | Reliability | Có căn cứ | `Idempotency-Key` (`V3`), PostgreSQL GiST schedule exclusion (`V3`), durable email queue `notification_jobs` written in the business transaction and claimed with `FOR UPDATE SKIP LOCKED` + lease (`V4`), cancellation refund workflow (`V3`), seat holds `HELD -> CONFIRMED/EXPIRED` (`V3`); zero seat/revenue drift in oracle check. |
 | Security | Có căn cứ | `202` anti-enumeration registration, 15-min JWTs + 7-day refresh token rotation/reuse revocation (`V1`), per-user seat cap, 128-char Unicode password hashing, transactional audit trail in `audit.audit_log` (`V5`), mandatory TOTP for privileged `ADMIN` operations (`V1`), TLS/header hardening. |
-| Maintainability | Có căn cứ | Modular monolith of 9 Spring Modulith modules with published `api` packages and private `internal` packages; boundaries checked in CI (`ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`); Ports & Adapters inside each module; 7 versioned Flyway migrations (V1–V7); decisions recorded in [`adr/`](adr/); diagrams in [`diagrams/`](diagrams/). |
+| Maintainability | Có căn cứ | Modular monolith of 9 Spring Modulith modules with published `api` packages and private `internal` packages; boundaries checked in CI (`ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`); Ports & Adapters inside each module; 8 versioned Flyway migrations (V1–V8); decisions recorded in [`adr/`](adr/); diagrams in [`diagrams/`](diagrams/). |
 | Flexibility | Có căn cứ | Env-driven config (`.env.example`, `.env.docker.example`), pluggable `local`/`redis` rate-limit backend, Compose overlays (`deploy/compose.scale.yaml`, `deploy/compose.tls.yaml`), `render.yaml`, loopback Actuator port. |
 | Safety | Không áp dụng | Web ticket reservation software; no physical or safety-critical actuation. |
 
@@ -510,7 +594,7 @@ Mỗi dòng dẫn đến tiêu chí nghiệm thu của một ASR. [Ma trận tru
 | [ASR-01](02-architecture-drivers.md#asr-01--tính-đúng-đắn-của-giao-dịch) | Một phần | [15 đợt tranh ghế](#đo-tranh-ghế-trên-local-ngày-13122026) đối soát đúng tồn ghế, mã vé và khóa chống trùng. Đã kiểm tra chính sách hủy 30 và 60 phút trên hai vé cùng chuyến. |
 | [ASR-02](02-architecture-drivers.md#asr-02--độ-bền-và-khôi-phục-dữ-liệu) | Chưa đo | Cần diễn tập khởi động lại và mất máy chủ DB. Kiểm tra RPO bằng 0 khi khởi động lại, ≤ 1 phút cho vé khi mất máy và RTO ≤ 1 giờ. |
 | [ASR-03](02-architecture-drivers.md#asr-03--xử-lý-chuyến-nóng) | Chưa đạt | [Đo lại P1](#tranh-ghế-sau-khi-sửa-p1), chỉ 4/21 đợt đạt ngân sách P95 chuyến thường. Hai đợt khởi động có P99 chuyến nóng vượt 2 giây. |
-| [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) | Một phần | [Tải đọc local](#đọc-dữ-liệu-trên-local-ngày-14122026) đạt ngưỡng sau khi làm nóng ở 200 và 500 yêu cầu/giây. Chưa đạt khi nhận ngay 500 yêu cầu/giây sau khởi động. Cần kiểm tra độ mới dữ liệu và thông lượng khi đồng thời giữ ghế. |
+| [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) | Một phần | [Tải hỗn hợp mùa lễ](#tải-hỗn-hợp-mùa-lễ-trên-local-ngày-14122026) đạt 500 lượt đọc/s và 10 lượt giữ ghế thành công/s, đạt độ trễ và độ mới trong các mẫu kiểm tra. Đã đo [tải đọc riêng](#đọc-dữ-liệu-trên-local-ngày-14122026). Cần kiểm chứng thêm tải hỗn hợp ngày thường, đăng nhập, xác nhận, hủy vé và đỉnh mở bán 3–5 lần tải mùa lễ. |
 | [ASR-05](02-architecture-drivers.md#asr-05--khả-năng-mở-rộng) | Chưa đo | Cần đo thông lượng đạt SLO khi tăng từ một lên ba instance với DB chưa bão hòa. Phép đo tranh 40 ghế trên một đến ba JVM chưa xác nhận mức tăng ≥ 2,1 lần. |
 | [ASR-06](02-architecture-drivers.md#asr-06--an-ninh-và-kiểm-soát-truy-cập) | Một phần | Có [kiểm thử thiết lập và khôi phục 2FA](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị). Giới hạn 5 phiên cho USER và 2 phiên cho ADMIN còn là đề xuất. |
 | [ASR-07](02-architecture-drivers.md#asr-07--tính-sẵn-sàng-và-chịu-lỗi) | Một phần | Có [kiểm tra trạng thái sẵn sàng](#dashboard-kiểm-tra-sẵn-sàng-và-giới-hạn-giữ-ghế). Đã [thử phục hồi khi dừng JVM và mô phỏng cảnh báo worker](#xử-lý-bất-đồng-bộ-và-phục-hồi). Cần đo tỷ lệ sẵn sàng của từng chức năng tìm chuyến và đặt vé, với mục tiêu 99,9% trong điều kiện thường và 99,95% vào mùa lễ. |

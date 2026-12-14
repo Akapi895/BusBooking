@@ -44,10 +44,10 @@ final class LocalSnapshot<T> {
         }).tag("cache", name).register(registry);
     }
 
-    Optional<T> current() {
+    Optional<T> current(Instant verifiedAt) {
         if (ttl.isZero() || ttl.isNegative()) return Optional.empty();
         var seen = entry;
-        if (fresh(seen)) return hit(seen);
+        if (fresh(seen, verifiedAt)) return hit(seen);
         if (seen != null && seen.generation() == generation.get()) {
             if (!reload.tryLock()) {
                 stale.increment();
@@ -58,7 +58,7 @@ final class LocalSnapshot<T> {
         }
         try {
             var latest = entry;
-            if (fresh(latest)) return hit(latest);
+            if (fresh(latest, verifiedAt)) return hit(latest);
             misses.increment();
             long version = generation.get();
             T data = duration.record(loader);
@@ -78,9 +78,11 @@ final class LocalSnapshot<T> {
         invalidations.increment();
     }
 
-    private boolean fresh(Entry<T> candidate) {
-        return candidate != null && candidate.generation() == generation.get()
-                && candidate.loadedAt().plus(ttl).isAfter(clock.instant());
+    private boolean fresh(Entry<T> candidate, Instant verifiedAt) {
+        if (candidate == null || candidate.generation() != generation.get()) return false;
+        // A successful revision check renews unchanged snapshots without reloading the full catalogue.
+        Instant confirmed = verifiedAt.isAfter(candidate.loadedAt()) ? verifiedAt : candidate.loadedAt();
+        return confirmed.plus(ttl).isAfter(clock.instant());
     }
 
     private Optional<T> hit(Entry<T> current) {

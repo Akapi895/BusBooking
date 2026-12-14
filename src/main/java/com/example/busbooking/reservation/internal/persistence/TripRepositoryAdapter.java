@@ -1,5 +1,6 @@
 package com.example.busbooking.reservation.internal.persistence;
 
+import com.example.busbooking.reservation.api.read.TripSnapshot;
 import com.example.busbooking.reservation.api.read.TripStatus;
 import com.example.busbooking.reservation.internal.inventory.SeatInventory;
 import com.example.busbooking.platform.api.PageQuery;
@@ -39,18 +40,18 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
     }
 
     @Override
-    public PageResult<Trip> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery page) {
+    public PageResult<TripSnapshot> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery page) {
         var result = springDataTripRepository.findForAdmin(routeId, status,
                 departureDate == null ? null : departureDate.atStartOfDay(),
                 departureDate == null ? null : departureDate.plusDays(1).atStartOfDay(),
                 routeId == null, status == null, departureDate == null, PageRequest.of(page.page(), page.size()));
-        return new PageResult<>(result.map(tripPersistenceMapper::toDomain).getContent(),
+        return new PageResult<>(result.getContent(),
                 page.page(), page.size(), result.getTotalElements());
     }
 
     @Override
-    public List<Trip> findAllById(Collection<Long> tripIds) {
-        return springDataTripRepository.findAllById(tripIds).stream().map(tripPersistenceMapper::toDomain).toList();
+    public List<TripSnapshot> findSnapshotsByIdIn(Collection<Long> tripIds) {
+        return tripIds.isEmpty() ? List.of() : springDataTripRepository.findSnapshotsByIdIn(tripIds);
     }
 
     @Override
@@ -74,20 +75,18 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
     }
 
     @Override
-    public List<Trip> searchBookable(Collection<Long> routeIds, LocalDate departureDate, LocalDateTime now,
+    public List<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate, LocalDateTime now,
                                      int page, int size) {
         if (routeIds != null && routeIds.isEmpty()) return List.of();
         return springDataTripRepository.searchBookable(routeIds == null ? List.of(-1L) : routeIds, routeIds == null,
                         departureDate == null ? now : departureDate.atStartOfDay(),
                         departureDate == null ? now : departureDate.plusDays(1).atStartOfDay(),
-                        departureDate == null, now, PageRequest.of(page, size)).stream()
-                .map(tripPersistenceMapper::toDomain)
-                .toList();
+                departureDate == null, now, PageRequest.of(page, size));
     }
 
     @Override
-    public Optional<Trip> findById(Long tripId) {
-        return springDataTripRepository.findById(tripId).map(tripPersistenceMapper::toDomain);
+    public Optional<TripSnapshot> findSnapshotById(Long tripId) {
+        return springDataTripRepository.findSnapshotById(tripId);
     }
 
     @Override
@@ -107,7 +106,7 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
 
     @Override
     public Optional<SeatState> readSeats(Long tripId) {
-        return findById(tripId).map(this::seatState);
+        return springDataTripRepository.findById(tripId).map(tripPersistenceMapper::toDomain).map(this::seatState);
     }
 
     @Override

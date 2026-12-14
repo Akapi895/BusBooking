@@ -1,6 +1,6 @@
 # Entity Relationship Diagram (ERD)
 
-ERD gồm 13 bảng nghiệp vụ trong `public` và `audit_log` trong schema `audit`. Xem [thiết kế database](../../04-database-design.md).
+ERD gồm 13 bảng nghiệp vụ và bảng phiên bản danh mục trong `public` và `audit_log` trong schema `audit`. Xem [thiết kế database](../../04-database-design.md).
 
 ```mermaid
 erDiagram
@@ -101,6 +101,12 @@ erDiagram
         bigint destination_id FK
         int estimated_duration_minutes
         varchar status
+    }
+
+    catalogue_revision {
+        boolean singleton PK
+        bigint trips
+        bigint locations
     }
 
     trips {
