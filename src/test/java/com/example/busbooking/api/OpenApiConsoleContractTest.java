@@ -40,7 +40,7 @@ class OpenApiConsoleContractTest {
         Files.writeString(Path.of("target/openapi.actual.json"), generated.toPrettyString());
         assertThat(generated).withFailMessage(
                 "OpenAPI drift: compare docs-improvement/openapi.json with target/openapi.actual.json "
-                        + "and refresh the published spec (docs-improvement/07-deployment-and-operations.md, section 7.6).")
+                        + "and refresh the published spec (docs-improvement/05-api-design.md, section 5.5).")
                 .isEqualTo(published);
     }
 

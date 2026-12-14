@@ -79,7 +79,7 @@ Trên DB tạm, các lệnh `grant`, `recover` và `revoke` trong `deploy/admin-
 
 Trên PostgreSQL 16 tạm với dữ liệu demo, cả `POST /api/auth/login`, `GET /api/auth/csrf`, `POST /api/auth/refresh` và `POST /api/auth/2fa/setup` trả `200` với JSON khớp schema từ `/v3/api-docs`. Login và refresh đặt cookie `HttpOnly`.
 
-[Kiểm thử đồng bộ](07-deployment-and-operations.md#đồng-bộ-openapi) báo `OpenAPI drift` khi bản trong repo thiếu danh sách `required` của ba schema và đạt sau khi xuất lại từ Springdoc. Kiểm tra bằng JSON Schema Draft 2020-12 xác nhận `LoginResponse`, `CsrfResponse` và `TotpSetupResponse` đều từ chối `{}`. Cả tám trường hợp bỏ lần lượt một trường bắt buộc đều bị từ chối.
+[Kiểm thử đồng bộ](05-api-design.md#đồng-bộ-openapi) báo `OpenAPI drift` khi bản trong repo thiếu danh sách `required` của ba schema và đạt sau khi xuất lại từ Springdoc. Kiểm tra bằng JSON Schema Draft 2020-12 xác nhận `LoginResponse`, `CsrfResponse` và `TotpSetupResponse` đều từ chối `{}`. Cả tám trường hợp bỏ lần lượt một trường bắt buộc đều bị từ chối.
 
 ### Truy vết yêu cầu đến dữ liệu
 
@@ -402,7 +402,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | Authentication throttling | Có căn cứ | `AuthRateLimitFilter` đếm riêng mỗi cặp IP và endpoint trên bảy API. Theo tài khoản, đăng nhập và đổi mật khẩu có bộ đếm riêng, hai thao tác thiết lập và xác nhận TOTP dùng chung một bộ đếm. Xem [giới hạn xác thực](05-api-design.md#531-authentication). |
 | No arbitrary password expiration | Có căn cứ | No forced periodic password rotation. |
 | Out-of-band OTP controls | Có căn cứ | 6-digit `SecureRandom` codes, 10-min TTL, max 5 attempts, HMAC-SHA256 digests with constant-time compare (`EmailVerificationRepositoryAdapter`, `PasswordResetRepositoryAdapter`). |
-| MFA (AAL2) for privileged accounts | Một phần | `ADMIN` must enroll in TOTP and sign in again to access privileged APIs. `GUEST` and `USER` cannot use these privileges. TOTP uses six digits, 30-second steps, a ±1 step window, AES-256-GCM storage and a `totp_last_step` replay guard. [Recovery requires an operator](07-deployment-and-operations.md#79-quản-trị-tài-khoản-admin). |
+| MFA (AAL2) for privileged accounts | Một phần | `ADMIN` must enroll in TOTP and sign in again to access privileged APIs. `GUEST` and `USER` cannot use these privileges. TOTP uses six digits, 30-second steps, a ±1 step window, AES-256-GCM storage and a `totp_last_step` replay guard. [Recovery requires an operator](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration). |
 | Session timeouts & TLS transport | Có căn cứ | 15-min access token + 7-day absolute refresh expiry (`V1`) with revocation on logout/reset; TLS 1.2/1.3 + HSTS (`deploy/compose.tls.yaml`). |
 
 </details>
@@ -481,14 +481,36 @@ Mỗi dòng dẫn đến tiêu chí nghiệm thu của một ASR. [Ma trận tru
 
 ### Chạy lại các kiểm tra tự động
 
-Dùng PostgreSQL kiểm thử theo [hướng dẫn chạy hệ thống](07-deployment-and-operations.md). Đặt `TEST_REDIS_PORT` để chạy các bài kiểm thử Redis. Bộ kiểm thử Python dùng các gói trong [`requirements-kaggle.txt`](../load-tests/requirements-kaggle.txt).
+Dùng JDK 21 và PostgreSQL 16 riêng cho profile `test`. [Cấu hình kiểm thử](../src/main/resources/application-test.properties) đọc `TEST_DB_URL`, `TEST_DB_USERNAME` và `TEST_DB_PASSWORD`. Không trỏ bộ kiểm thử vào cơ sở dữ liệu có dữ liệu cần giữ.
 
-```sh
-mvn -B verify
-mvn -B -Dtest=AuthLiveHttpSmokeIT,SmtpMailpitSmokeIT test
+```powershell
+$env:TEST_DB_URL = "jdbc:postgresql://localhost:55433/busbooking_test"
+$env:TEST_DB_USERNAME = "busbooking_test"
+$env:TEST_DB_PASSWORD = [guid]::NewGuid().ToString("N")
+$env:POSTGRES_PASSWORD = $env:TEST_DB_PASSWORD
+docker run -d --rm --name busbooking-test-db `
+  -e POSTGRES_DB=busbooking_test -e POSTGRES_USER=busbooking_test `
+  -e POSTGRES_PASSWORD -p 127.0.0.1:55433:5432 postgres:16-alpine
+docker exec busbooking-test-db pg_isready -h 127.0.0.1 -U busbooking_test
+```
+
+Nếu PostgreSQL đang khởi động, chạy lại lệnh `pg_isready` trong container. Khi kết quả là `accepting connections`, chạy các lệnh sau từ thư mục gốc trong cùng phiên PowerShell. Đặt `TEST_REDIS_PORT` nếu có Redis 7 trên `127.0.0.1` để chạy thêm `RedisRateLimitIntegrationTest`.
+
+```powershell
+.\mvnw.cmd -B verify
+# Chạy riêng kiểm thử migration khi cần
+.\mvnw.cmd -B "-Dtest=FlywaySchemaIntegrationTest" test
+```
+
+`FlywaySchemaIntegrationTest` cần quyền `CREATEDB` để tạo và dọn cơ sở dữ liệu tạm. Bộ kiểm thử kiểm tra bảng theo module, khả năng chạy lại migration, trigger thu hồi phiên khi thay đổi TOTP và việc từ chối lịch sử có checksum khác.
+
+Hai lớp `*SmokeIT` chạy riêng với [Mailpit cục bộ](06-code-organization.md#67-gỡ-lỗi-backend-bằng-ide) trên cổng SMTP `1025` và HTTP `8025`. Bộ kiểm thử Python dùng các gói trong [requirements-kaggle.txt](../load-tests/requirements-kaggle.txt).
+
+```powershell
+.\mvnw.cmd -B "-Dtest=AuthLiveHttpSmokeIT,SmtpMailpitSmokeIT" test
 python -B -m unittest discover -s load-tests/tests -v
 ```
 
-Xem [cấu hình môi trường và cách chạy kiểm thử](07-deployment-and-operations.md#77-kiểm-thử-và-benchmark).
+Sau khi kiểm thử, dùng `docker stop busbooking-test-db` để dừng và xóa container tạm đã tạo với `--rm`. Xem [kiểm thử frontend](../frontend/README.md#verification), [kịch bản kiểm tải và baseline Kaggle](../load-tests/README.md) và [kiểm tra kế hoạch truy vấn SQL](../load-tests/sql/README.md).
 
 **Tài liệu liên quan** · [Mục lục](README.md) · [So sánh với bản gốc](README.md#so-sánh-với-bản-gốc) · [Đối chiếu tiêu chuẩn](#85-đối-chiếu-tiêu-chuẩn) · [Tiêu chí nghiệm thu](../load-tests/ACCEPTANCE.md)

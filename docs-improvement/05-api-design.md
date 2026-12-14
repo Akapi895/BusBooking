@@ -214,7 +214,7 @@ Khi xác nhận hoặc hủy vé, hệ thống khóa chuyến trước rồi kh�
 | `POST /api/admin/trips` | `routeId`, `vehicleId`, `departureTime`, `arrivalTime`, `price` | Tạo `SCHEDULED`; sức chứa và số ghế ban đầu chép từ xe; trả `201`, header `Location: /api/trips/{tripId}` |
 | `PUT /api/admin/trips/{tripId}` | Các trường Trip tương ứng | Chỉ cập nhật chuyến `SCHEDULED`; áp dụng kiểm tra đổi xe/sức chứa |
 | `DELETE /api/admin/trips/{tripId}` | `tripId` | Hủy mềm Trip; không xóa DB record |
-| `GET /api/admin/audit-logs` | `action`, `outcome`, `actorId`, `subjectType`, `subjectId`, `requestId`, `from`, `to`, `page`, `size` | Lọc theo `from <= occurred_at < to` với từng mốc tùy chọn (ISO 8601 có múi giờ). Các trường khác so khớp chính xác. Mới nhất trước, thứ tự `occurred_at DESC, id DESC`. [Ví dụ và trường trả về](07-deployment-and-operations.md#tra-cứu-nhật-ký-kiểm-toán) |
+| `GET /api/admin/audit-logs` | `action`, `outcome`, `actorId`, `subjectType`, `subjectId`, `requestId`, `from`, `to`, `page`, `size` | Lọc theo `from <= occurred_at < to` với từng mốc tùy chọn (ISO 8601 có múi giờ). Các trường khác so khớp chính xác. Mới nhất trước, thứ tự `occurred_at DESC, id DESC`. [Ví dụ và trường trả về](#nhật-ký-kiểm-toán) |
 | `GET /api/admin/bookings` | `userId`, `tripId`, `status`, `page`, `size` (tùy chọn) | Xem danh sách booking toàn hệ thống theo trang; lọc `status=REFUND_PENDING` để xem vé chờ hoàn tiền |
 | `POST /api/admin/bookings/{id}/refund` | `id` | Đánh dấu vé `REFUND_PENDING` là `REFUNDED` sau khi đã hoàn tiền thủ công; trạng thái khác trả `400 BUSINESS_ERROR` |
 
@@ -238,6 +238,16 @@ Ví dụ tạo/cập nhật Trip:
 - **Không có** API riêng cho `ADMIN` xem booking theo ID hoặc sửa tùy ý trạng thái Booking: dùng `GET /api/bookings/{bookingId}` và `DELETE /api/bookings/{bookingId}` có sẵn, để không bypass nghiệp vụ hoàn ghế.
 - Chưa có cổng thanh toán: hệ thống chỉ ghi nhận khoản cần hoàn (`total_amount`), `ADMIN` thực hiện chuyển tiền thủ công.
 - Tạo, sửa, hủy chuyến, hủy booking do `ADMIN` thực hiện và đánh dấu hoàn tiền đều được ghi vào nhật ký kiểm toán trong cùng transaction.
+
+#### Nhật ký kiểm toán
+
+Ví dụ để xem mọi sự kiện ngày 13/12/2026 theo giờ Việt Nam, nhập từ 00:00 ngày 13/12 đến trước 00:00 ngày 14/12. API tương ứng là `GET /api/admin/audit-logs?from=2026-12-12T17:00:00Z&to=2026-12-13T17:00:00Z`. API nhận từng mốc độc lập theo ISO 8601 có múi giờ, bao gồm `from` và loại trừ `to`. Khi dùng độ lệch dương trong URL, mã hóa dấu `+` thành `%2B`. Sai định dạng hoặc `from >= to` trả về HTTP 400.
+
+`ADMIN` đã đăng nhập với 2FA có thể gọi `GET /api/admin/audit-logs?action=admin.role_granted&outcome=SUCCEEDED&page=0&size=20` bằng Bearer token. `GUEST` nhận `401`. `USER` và `ADMIN` chưa hoàn tất 2FA nhận `403`.
+
+Mỗi sự kiện trả về `eventId`, `occurredAt`, `action`, `outcome`, `actorId`, `subjectType`, `subjectId`, `requestId` và hai trường metadata được phép là `reason`, `changeRef`. Dùng `requestId` để đối chiếu HTTP hoặc cặp `subjectType` và `subjectId` để xem lịch sử đối tượng. Mặc định trang 0, 20 dòng, tối đa 100 dòng mỗi trang. API chỉ đọc và phản hồi đặt `Cache-Control: no-store`.
+
+Xem [hướng dẫn tra cứu trên giao diện và bằng SQL](07-deployment-and-operations.md#tra-cứu-nhật-ký-kiểm-toán).
 
 ### 5.3.6. Admin Location
 
@@ -326,7 +336,7 @@ Kết quả lỗi phải được chuẩn hóa bởi exception/security boundary
 
 ## 5.5. OpenAPI, Swagger
 
-Swagger UI và JSON OpenAPI phụ thuộc profile/cấu hình đang bật (mặc định bật ở `dev`/`test`, tắt ở profile khác trừ khi `API_DOCS_ENABLED=true`). Bản [`openapi.json`](openapi.json) có đủ 44 operation khớp controller, không còn `/error`. Bản xuất dùng đường dẫn tương đối, không gắn địa chỉ máy chạy kiểm thử. [OpenApiConsoleContractTest](../src/test/java/com/example/busbooking/api/OpenApiConsoleContractTest.java) [đối chiếu bản trong repo với Springdoc](07-deployment-and-operations.md#đồng-bộ-openapi), kiểm tra quyền truy cập phiên, phản hồi giới hạn tần suất và các trường bắt buộc của [phản hồi xác thực](#531-authentication).
+Swagger UI và JSON OpenAPI phụ thuộc profile/cấu hình đang bật (mặc định bật ở `dev`/`test`, tắt ở profile khác trừ khi `API_DOCS_ENABLED=true`). Bản [`openapi.json`](openapi.json) có đủ 44 operation khớp controller, không còn `/error`. Bản xuất dùng đường dẫn tương đối, không gắn địa chỉ máy chạy kiểm thử. [OpenApiConsoleContractTest](../src/test/java/com/example/busbooking/api/OpenApiConsoleContractTest.java) [đối chiếu bản trong repo với Springdoc](#đồng-bộ-openapi), kiểm tra quyền truy cập phiên, phản hồi giới hạn tần suất và các trường bắt buộc của [phản hồi xác thực](#531-authentication).
 
 Trong OpenAPI, `refreshCookie`, `csrfCookie` và `csrfHeader` nằm trong cùng một nhóm bắt buộc. `refresh` chỉ chấp nhận nhóm này. `logout` còn chấp nhận `bearerAuth` riêng khi không có refresh cookie. Bản xuất từ profile `test` dùng `busbooking-refresh` và `busbooking-csrf`. Khi bật cookie `Secure`, tên tương ứng là `__Host-busbooking-refresh` và `__Host-busbooking-csrf`. Header luôn là `X-XSRF-TOKEN`.
 
@@ -341,6 +351,31 @@ Khi chạy local với cổng `8085`, có thể mở các địa chỉ sau.
 - Swagger UI: `http://localhost:8085/swagger-ui/index.html`
 - OpenAPI JSON: `http://localhost:8085/v3/api-docs`
 
+### Đồng bộ OpenAPI
+
+[OpenApiConsoleContractTest](../src/test/java/com/example/busbooking/api/OpenApiConsoleContractTest.java) lấy đặc tả từ `/v3/api-docs` qua MockMvc với profile `test`, ghi `target/openapi.actual.json` và so sánh với [bản trong repo](openapi.json). CI chạy kiểm tra này trong `mvn verify`. Phép so sánh bỏ qua `servers` ở cấp gốc và thứ tự khóa trong object JSON, giữ nguyên thứ tự phần tử trong mảng.
+
+Để kiểm tra riêng, chuẩn bị [DB kiểm thử](08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động) rồi chạy từ thư mục gốc.
+
+```powershell
+.\mvnw.cmd -B "-Dtest=OpenApiConsoleContractTest" test
+```
+
+Nếu test báo `OpenAPI drift`, đối chiếu thay đổi với hợp đồng API. Khi thay đổi là chủ đích, dùng Python 3 để định dạng lại bản vừa sinh, kiểm tra diff rồi chạy lại test. Đưa bản JSON vào cùng commit với mã nguồn.
+
+```powershell
+@"
+import json
+from pathlib import Path
+
+spec = json.loads(Path("target/openapi.actual.json").read_text(encoding="utf-8"))
+Path("docs-improvement/openapi.json").write_text(
+    json.dumps(spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+"@ | python -
+git diff -- docs-improvement/openapi.json
+.\mvnw.cmd -B "-Dtest=OpenApiConsoleContractTest" test
+```
+
 ## 5.6. Cập nhật client
 
 Các thay đổi dưới đây dành cho client chuyển từ phiên bản cũ. [Danh sách API hiện hành](#52-danh-sách-các-api-đã-triển-khai) là nguồn đối chiếu method và path.
@@ -353,6 +388,6 @@ Các thay đổi dưới đây dành cho client chuyển từ phiên bản cũ. 
 | Giữ ghế | Khi `POST /api/bookings` trả `HELD`, hiển thị hạn `holdExpiresAt` dựa trên header `Date`. Gọi `POST /api/bookings/{bookingId}/confirm` trước hạn. |
 | Hoàn tiền | Sau khi xử lý hoàn tiền bên ngoài, `ADMIN` gọi `POST /api/admin/bookings/{id}/refund` cho vé `REFUND_PENDING`. |
 | Phân trang | Đọc [bốn header phân trang](#532-user-profile-booking-history) cho tìm chuyến, lịch sử vé, chuyến quản trị (`GET /api/admin/trips`), booking quản trị và nhật ký kiểm toán. Mặc định `page=0`, `size=20`, tối đa 100 bản ghi mỗi trang. |
-| Quyền và 2FA | Bỏ hai lời gọi đã bị gỡ là `PUT /api/admin/users/{userId}/role` và `POST /api/auth/2fa/disable`. Dùng [quy trình cấp quyền, thay hoặc khôi phục thiết bị](07-deployment-and-operations.md#79-quản-trị-tài-khoản-admin). |
+| Quyền và 2FA | Bỏ hai lời gọi đã bị gỡ là `PUT /api/admin/users/{userId}/role` và `POST /api/auth/2fa/disable`. Dùng [quy trình cấp quyền, thay hoặc khôi phục thiết bị](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration). |
 
 **Đọc tiếp** · [Mục lục](README.md) · [06 · Tổ chức mã nguồn](06-code-organization.md)

@@ -28,7 +28,7 @@ Người đặt có thể giữ chỗ và xác nhận vé cho người khác. **
 | **USER** | Tra cứu chuyến, giữ chỗ, xác nhận, xem lịch sử và hủy vé của mình. Có thể quản lý hồ sơ và phiên đăng nhập. |
 | **ADMIN** | Tra cứu công khai, quản lý hồ sơ, phiên và xác thực hai lớp (2FA). Sau khi xác thực hai lớp, được quản lý danh mục, chuyến và vé, ghi nhận hoàn tiền, xem tổng quan và tra cứu nhật ký. |
 
-`GUEST` là trạng thái chưa đăng nhập. Hệ thống lưu hai vai trò `USER` và `ADMIN`. Đăng ký công khai luôn tạo `USER`. Chỉ `USER` được tạo booking và xem lịch sử đặt vé cá nhân. Người vận hành cấp quyền `ADMIN` theo [quy trình riêng](07-deployment-and-operations.md#79-quản-trị-tài-khoản-admin).
+`GUEST` là trạng thái chưa đăng nhập. Hệ thống lưu hai vai trò `USER` và `ADMIN`. Đăng ký công khai luôn tạo `USER`. Chỉ `USER` được tạo booking và xem lịch sử đặt vé cá nhân. Người vận hành cấp quyền `ADMIN` theo [quy trình riêng](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration).
 
 **Các bên liên quan.** Nhà xe cần lịch chạy khả thi và xe đủ chỗ cho những vé đã nhận. Đơn vị vận hành quản lý dữ liệu thay cho nhà xe và chịu trách nhiệm đối chiếu khi có khiếu nại. Nhóm kỹ thuật chịu trách nhiệm kiểm thử, phát hành và khôi phục dịch vụ khi xảy ra sự cố.
 
