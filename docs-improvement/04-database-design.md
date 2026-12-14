@@ -6,7 +6,7 @@
 
 BusBooking sử dụng **PostgreSQL** để quản lý tài khoản, phân quyền, xác thực email, đặt lại mật khẩu, phiên đăng nhập, nhà xe, địa điểm, phương tiện, tuyến đường, chuyến xe, đặt vé, hàng đợi email và nhật ký kiểm toán. **Flyway** quản lý thay đổi schema thông qua các migration SQL trong source code.
 
-Một PostgreSQL có hai schema dùng chung lịch sử Flyway. [Quyền sở hữu bảng](03-system-architecture.md#33-sở-hữu-dữ-liệu) được xác định theo module. Ví dụ, LC-17 cập nhật tồn ghế và LC-18 ghi vé trong cùng giao dịch của `core`. LC-23 và LC-24 cùng dùng `notification_jobs` do `notification` quản lý. Xem [sơ đồ phân công](03-system-architecture.md#321-thành-phần-logic-logical-components).
+Một PostgreSQL có hai schema dùng chung lịch sử Flyway. [Quyền sở hữu bảng](03-system-architecture.md#335-quyền-sở-hữu-dữ-liệu-data-ownership) được xác định theo module. Ví dụ, LC-17 cập nhật tồn ghế và LC-18 ghi vé trong cùng giao dịch của `core`. LC-23 và LC-24 cùng dùng `notification_jobs` do `notification` quản lý. Xem [sơ đồ phân công](03-system-architecture.md#321-thành-phần-logic-logical-components).
 
 - `public` có 13 bảng nghiệp vụ.
 - `audit` chứa `audit_log` để truy vết các thao tác nhạy cảm.
@@ -17,7 +17,7 @@ Thiết kế tách các thực thể theo trách nhiệm để hạn chế trùn
 - ràng buộc duy nhất (UNIQUE), điều kiện kiểm tra (CHECK);
 - một exclusion constraint.
 
-Mỗi bảng thuộc đúng một module của backend, và chỉ module đó được truy vấn bảng bằng SQL (xem [03 §3.3](03-system-architecture.md#33-sở-hữu-dữ-liệu)).
+Mỗi bảng thuộc đúng một module của backend, và chỉ module đó được truy vấn bảng bằng SQL (xem [03 §3.3.5](03-system-architecture.md#335-quyền-sở-hữu-dữ-liệu-data-ownership)).
 
 | Bảng | Module | Vai trò |
 |---|---|---|
@@ -430,7 +430,7 @@ Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ kh�
 | Chuỗi không rỗng | Họ tên, mật khẩu, điện thoại của tài khoản; tên nhà xe; các trường địa điểm; biển số, loại xe; tên/điện thoại hành khách; `code_hash` của challenge |
 | CHECK cơ bản | `seat_capacity > 0`, `estimated_duration_minutes > 0`, `price >= 0`, `available_seats >= 0`, `arrival_time > departure_time`, `quantity > 0`, `unit_price >= 0`, `total_amount >= 0`, `origin_id <> destination_id`, `token_version >= 0`, `failed_attempts >= 0` và `expires_at > sent_at` của `email_verifications`/`password_resets` |
 
-Các quy tắc vượt phạm vi CHECK/FK do **tầng nghiệp vụ và transaction** xử lý (xem [03 §3.6](03-system-architecture.md#36-ranh-giới-transaction-và-thứ-tự-khóa)), gồm: không bán vượt số ghế trống; không đặt vé cho chuyến không hợp lệ; hoàn ghế khi hủy booking hợp lệ hoặc khi giữ chỗ hết hạn; giới hạn thời gian và số lần nhập sai OTP/mã đặt lại mật khẩu; chỉ chủ sở hữu hoặc người có thẩm quyền được thao tác với booking.
+Các quy tắc vượt phạm vi CHECK/FK do **tầng nghiệp vụ và transaction** xử lý (xem [03 §3.4.2](03-system-architecture.md#342-quản-lý-giao-dịch-transaction-management)), gồm: không bán vượt số ghế trống; không đặt vé cho chuyến không hợp lệ; hoàn ghế khi hủy booking hợp lệ hoặc khi giữ chỗ hết hạn; giới hạn thời gian và số lần nhập sai OTP/mã đặt lại mật khẩu; chỉ chủ sở hữu hoặc người có thẩm quyền được thao tác với booking.
 
 ## 4.5. Index và tra cứu
 

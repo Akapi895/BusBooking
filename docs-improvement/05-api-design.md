@@ -24,7 +24,7 @@ Các phản hồi của `/api/auth/**` và `PUT /api/users/me/password` có `Cac
 
 Hệ thống có **44 endpoint** REST. Danh sách method + path được cố định trong `src/test/resources/api-surface.txt` và kiểm tra bằng `ApiSurfaceTest`.
 
-Cột LC chỉ ra trách nhiệm chính trên đường xử lý HTTP. Các API quản trị chuyến dùng chung `TripViews` của `discovery` để trình bày kết quả. Xem [bảng phân công](03-system-architecture.md#323-ánh-xạ-yêu-cầu-requirements-mapping) để tra các thành phần phối hợp, kể cả gửi thư, ghi nhật ký và tác vụ nền.
+Cột LC chỉ ra trách nhiệm chính trên đường xử lý HTTP. Các API quản trị chuyến dùng chung `TripViews` của `discovery` để trình bày kết quả. Xem [bảng phân công](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) để tra các thành phần phối hợp, kể cả gửi thư, ghi nhật ký và tác vụ nền.
 
 | # | Method | Endpoint | Nhóm | Quyền truy cập | Mô tả | LC liên quan |
 |---:|---|---|---|---|---|---|

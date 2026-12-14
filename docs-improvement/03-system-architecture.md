@@ -1,206 +1,187 @@
-# 3. Kiến trúc hệ thống
+# 3. Kiến trúc hệ thống (System Architecture)
 
-[Tổng quan](#31-tổng-quan) · [Kiến trúc logic](#32-kiến-trúc-logic-logical-architecture) · [Sở hữu dữ liệu](#33-sở-hữu-dữ-liệu) · [Bên trong một module](#34-bên-trong-một-module) · [Luồng nghiệp vụ chính](#35-luồng-nghiệp-vụ-chính) · [Giao dịch và khóa](#36-ranh-giới-transaction-và-thứ-tự-khóa) · [Bảo mật và xử lý lỗi](#37-bảo-mật-và-xử-lý-lỗi) · [Kiến trúc triển khai](#38-kiến-trúc-triển-khai) · [Kiểm soát kiến trúc](#39-kiểm-soát-kiến-trúc-architecture-governance)
+- [3.1. Tổng quan kiến trúc](#31-tổng-quan-kiến-trúc-architecture-overview)
+- [3.2. Kiến trúc logic](#32-kiến-trúc-logic-logical-architecture)
+- [3.3. Kiến trúc module](#33-kiến-trúc-module-module-architecture)
+- [3.4. Kiến trúc khi thực thi](#34-kiến-trúc-khi-thực-thi-runtime-architecture)
+- [3.5. Kiến trúc vật lý](#35-kiến-trúc-vật-lý-physical-architecture)
 
-## 3.1. Tổng quan
+## 3.1. Tổng quan kiến trúc (Architecture Overview)
 
-BusBooking là backend đặt vé xe khách viết bằng **Java 21, Spring Boot 4**, cung cấp **REST/JSON** và lưu dữ liệu trên **PostgreSQL** với schema quản lý bằng **Flyway**. Hệ thống gồm:
-
-- **Một ứng dụng backend duy nhất**, tổ chức theo kiến trúc **modular monolith**: tám module do Spring Modulith kiểm tra ranh giới ([ADR-001](adr/ADR-001-adopt-modular-monolith.md)). Có thể chạy nhiều instance giống nhau sau Nginx.
-- **PostgreSQL** lưu nghiệp vụ trong `public` và nhật ký chỉ ghi thêm trong `audit`.
-- **Redis tùy chọn**, chỉ dùng cho giới hạn tần suất xác thực khi chạy nhiều instance.
-- **Giao diện web tĩnh** (`frontend/`) dùng HTML, JavaScript và CSS, không cần bước build. Khi `window.BUSBOOKING_API` trong `frontend/config.js` để trống, trình duyệt gọi `/api` cùng origin. Nginx chuyển tiếp yêu cầu khi chạy Docker Compose. Trên Render, quy tắc rewrite chuyển `/api/*` tới backend.
-
-Bộ sơ đồ nguồn (Mermaid/PlantUML) nằm ở [`diagrams/`](diagrams/).
+### 3.1.1. Bối cảnh hệ thống (System Context)
 
 ```mermaid
 flowchart LR
-    C["Trình duyệt"] -->|HTTP| NG["Nginx: UI tĩnh + proxy /api"]
-    NG --> APP
-    subgraph APP["Backend Spring Boot (1..N instance)"]
-        direction TB
-        W["workflows"] --> CO["core"] & CA["catalogue"] & DI["discovery"] & ID["identity"] & NO["notification"] & AU["audit"]
-        DI --> CO & CA
-        ID --> NO & AU
-        CO --> AU
-        CA --> AU
-        PL["platform (mọi module dùng)"]
-    end
-    APP -->|JDBC| PG[("PostgreSQL · public + audit")]
-    APP -->|SMTP| MAIL["SMTP / Mailpit"]
-    APP -.->|"rate limit khi chạy nhiều instance"| R[("Redis")]
+    G["GUEST"] -->|Tra cứu, đăng ký| B["BusBooking"]
+    U["USER"] -->|Đặt và quản lý vé| B
+    A["ADMIN"] -->|Quản trị, đối soát| B
+    B -->|OTP và thông báo| M["Dịch vụ SMTP"]
+    A -->|Hoàn tiền thủ công| R["Quy trình hoàn tiền bên ngoài"]
+    R -.->|Kết quả để ADMIN ghi nhận| A
 ```
 
-Mũi tên giữa các module là **phụ thuộc mã nguồn được phép**, không phải mọi lời gọi lúc chạy.
+[Phạm vi và luồng nghiệp vụ](01-overview-and-requirements.md#135-luồng-nghiệp-vụ-business-workflows) · [Sơ đồ use case](diagrams/use-case/)
+
+### 3.1.2. Kiểu kiến trúc (Architecture Style)
+
+BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring Boot triển khai 27 thành phần logic trong 8 module. Module `core` quản lý chuyến, ghế và vé để việc cấp ghế và tạo vé cùng thành công hoặc cùng hoàn tác.
+
+| Đặc tính | Quyết định kiến trúc | Đánh đổi |
+|---|---|---|
+| Data integrity | Cập nhật tồn ghế và tạo vé trong một giao dịch PostgreSQL | Các yêu cầu cùng chuyến có thể phải chờ khóa |
+| Responsiveness | Giới hạn số yêu cầu trước khi mở giao dịch giữ chỗ | Khi quá tải, một số yêu cầu phải thử lại |
+| Scalability | Chạy nhiều bản sao backend dùng chung PostgreSQL | Các bản sao vẫn tranh chấp khi ghi vào cùng một chuyến |
+| Modularity | Chỉ cho phép truy cập qua hợp đồng công khai của module | Thay đổi hợp đồng cần phối hợp với các module sử dụng |
+| Security | Kiểm tra vai trò tại biên HTTP và quyền sở hữu tại module nghiệp vụ | Cần duy trì nhất quán danh tính qua cả hai lớp |
+| Fault tolerance | Lưu tác vụ gửi thư cùng giao dịch nghiệp vụ, gửi sau khi commit | Email có thể đến muộn khi SMTP gián đoạn |
+| Simplicity | Đóng gói tám module trong một JAR | Mọi module cùng phát hành và mở rộng theo backend |
+
+[Thứ tự ưu tiên các đặc tính](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) · [ADR-001 — Lựa chọn Modular Monolith](adr/ADR-001-adopt-modular-monolith.md)
 
 ## 3.2. Kiến trúc logic (Logical Architecture)
 
+[27 thành phần](#321-thành-phần-logic-logical-components) · [26 FR](#26-yêu-cầu-chức-năng) · [20 BR](#20-quy-tắc-nghiệp-vụ) · [Quan hệ phụ thuộc](#323-quan-hệ-phụ-thuộc-component-dependencies)
+
 ### 3.2.1. Thành phần logic (Logical Components)
 
-BusBooking phân chia **27 Logical Components** theo trách nhiệm và hiện thực chúng trong **8 module** của cùng một backend. Tám nhóm bên dưới giúp đọc mô hình theo nghiệp vụ. Một nhóm có thể dùng nhiều module, một module có thể thực hiện nhiều thành phần và một lớp có thể phục vụ nhiều thành phần.
+- **LC** — Mã thành phần logic, đánh số liên tục theo 8 nhóm nghiệp vụ.
+- **ASR** — Số hiệu [yêu cầu kiến trúc chi phối](02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements). Mã `03` tương ứng `ASR-03`. ASR-11 áp dụng cho toàn bộ backend.
 
-[Sơ đồ 27 thành phần](diagrams/logical-components/) · [Hợp đồng module](#322-trách-nhiệm-và-hợp-đồng-của-module-responsibilities) · [Ánh xạ FR và BR](#323-ánh-xạ-yêu-cầu-requirements-mapping) · [Tra cứu lớp triển khai](06-code-organization.md#tra-cứu-theo-logical-component)
-
-Các thành phần được đánh số liên tục theo thứ tự tám nhóm dưới đây. Cột ASR ghi số của [yêu cầu kiến trúc chi phối](02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements), ví dụ 03 là ASR-03. ASR-11 áp dụng cho toàn bộ đơn vị triển khai.
-
-#### Identity & Access
-
-| Mã | Logical Component | Trách nhiệm | Module thực hiện | ASR |
+| Mã | Logical Component | Nhóm nghiệp vụ | Trách nhiệm | ASR |
 |---|---|---|---|---|
-| LC-01 | Account Registration | Chuẩn hóa email, tạo USER chưa xác minh nếu email mới và trả thông báo chung. | `identity` | 06, 08 |
-| LC-02 | Account Verification | Cấp, cấp lại và kiểm tra OTP xác minh email. Vô hiệu hóa mã cũ khi cấp lại. | `identity` | 06, 08 |
-| LC-03 | Account Profile | Cho phép chủ tài khoản xem và sửa các trường hồ sơ được phép. | `identity` | 06, 10 |
-| LC-04 | Authentication | Kiểm tra thông tin đăng nhập và TOTP, giới hạn lượt thử và xử lý đổi mật khẩu. | `identity` | 04, 05, 06 |
-| LC-05 | Authenticator Enrollment | Thiết lập, thay và khôi phục TOTP của ADMIN theo quy trình cấp quyền. | `identity` | 06, 10 |
-| LC-06 | Authorization | Kiểm tra vai trò và điều kiện 2FA. Miền sở hữu bản ghi kiểm tra quyền trên từng vé. | `identity` | 06, 09 |
-| LC-07 | Session Management | Cấp, xoay vòng và thu hồi phiên trên các instance API. | `identity` | 05, 06, 07 |
-| LC-08 | Password Recovery | Yêu cầu và kiểm tra OTP đặt lại mật khẩu, đổi mật khẩu và thu hồi phiên cũ. | `identity` | 06, 08 |
+| LC-01 | Account Registration | Identity & Access | Chuẩn hóa email, tạo USER chưa xác minh nếu email mới và trả thông báo chung. | 06, 08 |
+| LC-02 | Account Verification | Identity & Access | Cấp, cấp lại và kiểm tra OTP xác minh email. Vô hiệu hóa mã cũ khi cấp lại. | 06, 08 |
+| LC-03 | Account Profile | Identity & Access | Cho phép chủ tài khoản xem và sửa các trường hồ sơ được phép. | 06, 10 |
+| LC-04 | Authentication | Identity & Access | Kiểm tra thông tin đăng nhập và TOTP, giới hạn lượt thử và xử lý đổi mật khẩu. | 04, 05, 06 |
+| LC-05 | Authenticator Enrollment | Identity & Access | Thiết lập, thay và khôi phục TOTP của ADMIN theo quy trình cấp quyền. | 06, 10 |
+| LC-06 | Authorization | Identity & Access | Kiểm tra vai trò và điều kiện 2FA. Các thao tác trên vé kiểm tra thêm quyền sở hữu. | 06, 09 |
+| LC-07 | Session Management | Identity & Access | Cấp, xoay vòng và thu hồi phiên trên các instance API. | 05, 06, 07 |
+| LC-08 | Password Recovery | Identity & Access | Yêu cầu và kiểm tra OTP đặt lại mật khẩu, đổi mật khẩu và thu hồi phiên cũ. | 06, 08 |
+| LC-09 | Location Lookup | Search & Discovery | Tra cứu công khai điểm đi và điểm đến theo từ khóa. | 04, 05 |
+| LC-10 | Trip Discovery | Search & Discovery | Tìm, lọc, phân trang và xem chi tiết chuyến. Số ghế hiển thị chỉ để tham khảo. | 04, 05, 07 |
+| LC-11 | Fleet Administration | Catalogue | Quản lý nhà xe, xe và sức chứa. Kiểm tra các chuyến đang sử dụng xe. | 01, 06, 09 |
+| LC-12 | Route Network Administration | Catalogue | Quản lý địa điểm và tuyến. Bảo vệ hành trình đã được tham chiếu. | 06, 09 |
+| LC-13 | Trip Scheduling | Trip Operations | Lập và sửa lịch, tránh trùng xe và bảo vệ các cam kết với vé đã nhận. | 01, 06, 09 |
+| LC-14 | Trip Cancellation | Trip Operations | Hủy chuyến, hủy vé đang giữ, chuyển vé đã xác nhận sang chờ hoàn tiền, trả ghế và xếp thư. | 01, 02, 07, 08 |
+| LC-15 | Trip Lifecycle | Trip Operations | Chuyển trạng thái chuyến theo giờ khởi hành và giờ đến, cho phép chạy bù. | 01, 07 |
+| LC-16 | Booking Admission Control | Booking | Giới hạn số yêu cầu giữ chỗ đồng thời và thời gian chờ trước giao dịch. | 03, 05, 07 |
+| LC-17 | Seat Inventory | Booking | Kiểm tra sức chứa và hạn mức, bảo toàn tồn ghế khi cấp hoặc trả. | 01, 02, 03, 05, 07 |
+| LC-18 | Booking Hold Lifecycle | Booking | Giữ chỗ, chốt giá và điều kiện hủy, chống đặt trùng, xác nhận hoặc thu hồi chỗ hết hạn. | 01, 03, 04, 05, 07, 09 |
+| LC-19 | Personal Booking Inquiry | Booking | Trả lịch sử và chi tiết vé của USER đang truy cập, gồm cả vé vừa đặt. | 04, 06, 10 |
+| LC-20 | Administrative Booking Inquiry | Booking | Cho ADMIN tra cứu toàn hệ thống theo tài khoản, chuyến, trạng thái và xem chi tiết. | 06, 10 |
+| LC-21 | Booking Cancellation | Booking | Hủy từng vé theo quyền và chính sách áp dụng cho vé đó, trả ghế đúng một lần. | 01, 04, 06, 09 |
+| LC-22 | Refund Tracking | Booking | Ghi nhận kết quả hoàn tiền bên ngoài theo xác nhận của ADMIN. | 01, 02, 06, 10 |
+| LC-23 | OTP Email Delivery | Notification | Gửi mã xác minh email và đặt lại mật khẩu còn hiệu lực. Bỏ qua mã hết hạn hoặc bị thay thế. | 06, 07, 08, 09 |
+| LC-24 | Event Email Delivery | Notification | Gửi thông báo đăng ký và hủy chuyến. Thử lại và hỗ trợ gửi bù thư hủy chuyến. | 07, 08, 09 |
+| LC-25 | Audit Logging | Audit | Ghi sự kiện nhạy cảm, bảo vệ dữ liệu và áp dụng thời hạn lưu nhật ký. | 02, 06, 09, 10 |
+| LC-26 | Audit Inquiry | Audit | Cho ADMIN lọc, phân trang và tra cứu sự kiện theo khoảng thời gian. | 04, 06, 10 |
+| LC-27 | Dashboard Reporting | Reporting | Tổng hợp số liệu danh mục, chuyến và vé theo trạng thái cho ADMIN. | 04, 06, 09, 10 |
 
-#### Search & Discovery
+### 3.2.2. Ánh xạ yêu cầu (Requirements Mapping)
 
-| Mã | Logical Component | Trách nhiệm | Module thực hiện | ASR |
-|---|---|---|---|---|
-| LC-09 | Location Lookup | Tra cứu công khai điểm đi và điểm đến theo từ khóa. | `catalogue` | 04, 05 |
-| LC-10 | Trip Discovery | Tìm, lọc, phân trang và xem chi tiết chuyến. Số ghế hiển thị chỉ để tham khảo. | `discovery` | 04, 05, 07 |
+- **LC chủ trì** chịu trách nhiệm về kết quả của yêu cầu.
+- **LC phối hợp** cung cấp dữ liệu hoặc thực hiện một phần nghiệp vụ.
 
-#### Catalogue
+#### [26 yêu cầu chức năng](01-overview-and-requirements.md#132-yêu-cầu-chức-năng-functional-requirements)
 
-| Mã | Logical Component | Trách nhiệm | Module thực hiện | ASR |
-|---|---|---|---|---|
-| LC-11 | Fleet Administration | Quản lý nhà xe, xe và sức chứa. Kiểm tra các chuyến đang sử dụng xe. | `catalogue` | 01, 06, 09 |
-| LC-12 | Route Network Administration | Quản lý địa điểm và tuyến. Bảo vệ hành trình đã được tham chiếu. | `catalogue` | 06, 09 |
+| Mã | Nội dung | LC chủ trì | LC phối hợp |
+|---|---|---|---|
+| FR-01 | Đăng ký tài khoản | LC-01 | LC-02, LC-04, LC-23, LC-24 |
+| FR-02 | Xác minh email bằng OTP | LC-02 | — |
+| FR-03 | Gửi lại OTP | LC-02 | LC-23 |
+| FR-04 | Đăng nhập và duy trì phiên | LC-04, LC-07 | LC-02, LC-25 |
+| FR-05 | Đăng xuất | LC-07 | LC-25 |
+| FR-06 | Quên và đặt lại mật khẩu | LC-08 | LC-04, LC-07, LC-23, LC-25 |
+| FR-07 | Xem/cập nhật hồ sơ | LC-03 | LC-06 |
+| FR-08 | Đổi mật khẩu | LC-04 | LC-07, LC-25 |
+| FR-09 | Kiểm soát truy cập | LC-06 | LC-04, LC-07, LC-18, LC-19, LC-20, LC-21 |
+| FR-10 | Xác thực hai lớp cho ADMIN | LC-05, LC-04 | LC-06, LC-07, LC-25 |
+| FR-11 | Tra cứu địa điểm công khai | LC-09 | LC-12 |
+| FR-12 | Tìm kiếm chuyến xe | LC-10 | LC-11, LC-12, LC-13, LC-15, LC-17 |
+| FR-13 | Xem chi tiết chuyến | LC-10 | LC-11, LC-12, LC-13, LC-15, LC-17 |
+| FR-14 | Tạo booking (giữ chỗ) | LC-18 | LC-13, LC-16, LC-17 |
+| FR-15 | Kiểm tra khả năng đặt vé | LC-17 | LC-13, LC-15, LC-16, LC-18 |
+| FR-16 | Xác nhận booking | LC-18 | LC-06, LC-13, LC-15, LC-17 |
+| FR-17 | Xem booking | LC-19, LC-20 | LC-06 |
+| FR-18 | Hủy booking | LC-21 | LC-06, LC-13, LC-15, LC-17, LC-25 |
+| FR-19 | Quản lý nhà xe | LC-11 | LC-13, LC-25 |
+| FR-20 | Quản lý địa điểm | LC-12 | — |
+| FR-21 | Quản lý phương tiện | LC-11 | LC-13, LC-25 |
+| FR-22 | Quản lý tuyến đường | LC-12 | LC-13, LC-25 |
+| FR-23 | Quản lý chuyến xe | LC-13, LC-14, LC-15 | LC-11, LC-12, LC-17, LC-22, LC-24, LC-25 |
+| FR-24 | Tra cứu booking quản trị và ghi nhận hoàn tiền | LC-20, LC-22 | LC-06, LC-18, LC-21, LC-25 |
+| FR-25 | Tra cứu nhật ký kiểm toán | LC-26 | LC-06, LC-25 |
+| FR-26 | Xem tổng quan quản trị (Dashboard) | LC-27 | LC-11, LC-12, LC-13, LC-18 |
 
-#### Trip Operations
+#### [20 quy tắc nghiệp vụ](01-overview-and-requirements.md#134-quy-tắc-nghiệp-vụ-business-rules)
 
-| Mã | Logical Component | Trách nhiệm | Module thực hiện | ASR |
-|---|---|---|---|---|
-| LC-13 | Trip Scheduling | Lập và sửa lịch, tránh trùng xe và bảo vệ các cam kết với vé đã nhận. | `core`, `workflows` | 01, 06, 09 |
-| LC-14 | Trip Cancellation | Hủy chuyến, hủy vé đang giữ, chuyển vé đã xác nhận sang chờ hoàn tiền, trả ghế và xếp thư. | `workflows`, `core` | 01, 02, 07, 08 |
-| LC-15 | Trip Lifecycle | Chuyển trạng thái chuyến theo giờ khởi hành và giờ đến, cho phép chạy bù. | `core` | 01, 07 |
+| Mã | Nội dung | LC chủ trì | LC phối hợp |
+|---|---|---|---|
+| BR-01 | Email và mật khẩu | LC-01, LC-04 | LC-08 |
+| BR-02 | Điều kiện đăng nhập | LC-04 | LC-02 |
+| BR-03 | Vòng đời OTP | LC-02, LC-08 | LC-23 |
+| BR-04 | Phiên hợp lệ và quyền | LC-06, LC-07 | LC-01, LC-03, LC-04, LC-05 |
+| BR-05 | Chủ vé và quyền ADMIN | LC-06 | LC-04, LC-05, LC-18, LC-19, LC-20, LC-21, LC-22, LC-26, LC-27 |
+| BR-06 | Tham chiếu danh mục | LC-11, LC-12 | LC-13 |
+| BR-07 | Tuyến hợp lệ và duy nhất | LC-12 | — |
+| BR-08 | Sức chứa và dữ liệu chuyến | LC-11, LC-13 | LC-17 |
+| BR-09 | Điều kiện giữ ghế | LC-17 | LC-13, LC-15, LC-18 |
+| BR-10 | Toàn vẹn tồn ghế | LC-17, LC-18 | LC-13, LC-14, LC-21 |
+| BR-11 | Chốt giá | LC-18 | LC-13 |
+| BR-12 | Điều kiện hủy từng vé | LC-21 | LC-06, LC-13, LC-15, LC-17 |
+| BR-13 | Hủy chuyến và hoàn tiền | LC-14, LC-22 | LC-17, LC-24, LC-25 |
+| BR-14 | Giữ bản ghi nghiệp vụ | LC-11, LC-12, LC-13, LC-14 | — |
+| BR-15 | Ghi nhật ký nhạy cảm | LC-25 | LC-04, LC-05, LC-06, LC-07, LC-08, LC-11, LC-12, LC-13, LC-14, LC-21, LC-22 |
+| BR-16 | Chống đặt trùng | LC-18 | LC-17 |
+| BR-17 | Lịch và đổi xe | LC-13 | LC-11, LC-12, LC-14, LC-17 |
+| BR-18 | Hạn giữ chỗ | LC-18 | LC-17 |
+| BR-19 | Thu hồi phiên | LC-07 | LC-04, LC-08 |
+| BR-20 | Giờ Việt Nam | LC-13, LC-18 | LC-10, LC-14, LC-15, LC-17, LC-19, LC-20, LC-21 |
 
-#### Booking
+[Kiểm chứng trên dữ liệu](08-verification-and-validation.md#truy-vết-yêu-cầu-đến-dữ-liệu)
 
-| Mã | Logical Component | Trách nhiệm | Module thực hiện | ASR |
-|---|---|---|---|---|
-| LC-16 | Booking Admission Control | Giới hạn số yêu cầu giữ chỗ đồng thời và thời gian chờ trước giao dịch. | `core` | 03, 05, 07 |
-| LC-17 | Seat Inventory | Kiểm tra sức chứa và hạn mức, bảo toàn tồn ghế khi cấp hoặc trả. | `core` | 01, 02, 03, 05, 07 |
-| LC-18 | Booking Hold Lifecycle | Giữ chỗ, chốt giá và điều kiện hủy, chống đặt trùng, xác nhận hoặc thu hồi chỗ hết hạn. | `core` | 01, 03, 04, 05, 07, 09 |
-| LC-19 | Personal Booking Inquiry | Trả lịch sử và chi tiết vé của USER đang truy cập, gồm cả vé vừa đặt. | `core` | 04, 06, 10 |
-| LC-20 | Administrative Booking Inquiry | Cho ADMIN tra cứu toàn hệ thống theo tài khoản, chuyến, trạng thái và xem chi tiết. | `core` | 06, 10 |
-| LC-21 | Booking Cancellation | Hủy từng vé theo quyền và chính sách áp dụng cho vé đó, trả ghế đúng một lần. | `core` | 01, 04, 06, 09 |
-| LC-22 | Refund Tracking | Ghi nhận kết quả hoàn tiền bên ngoài theo xác nhận của ADMIN. | `core` | 01, 02, 06, 10 |
+### 3.2.3. Quan hệ phụ thuộc (Component Dependencies)
 
-#### Notification
-
-| Mã | Logical Component | Trách nhiệm | Module thực hiện | ASR |
-|---|---|---|---|---|
-| LC-23 | OTP Email Delivery | Gửi mã xác minh email và đặt lại mật khẩu còn hiệu lực. Bỏ qua mã hết hạn hoặc bị thay thế. | `notification` | 06, 07, 08, 09 |
-| LC-24 | Event Email Delivery | Gửi thông báo đăng ký và hủy chuyến. Thử lại và hỗ trợ gửi bù thư hủy chuyến. | `notification` | 07, 08, 09 |
-
-#### Audit
-
-| Mã | Logical Component | Trách nhiệm | Module thực hiện | ASR |
-|---|---|---|---|---|
-| LC-25 | Audit Logging | Ghi sự kiện nhạy cảm, bảo vệ dữ liệu và áp dụng thời hạn lưu nhật ký. | `audit` | 02, 06, 09, 10 |
-| LC-26 | Audit Inquiry | Cho ADMIN lọc, phân trang và tra cứu sự kiện theo khoảng thời gian. | `audit` | 04, 06, 10 |
-
-#### Reporting
-
-| Mã | Logical Component | Trách nhiệm | Module thực hiện | ASR |
-|---|---|---|---|---|
-| LC-27 | Dashboard Reporting | Tổng hợp số đếm danh mục, chuyến và vé qua hợp đồng thống kê của từng module. | `workflows` | 04, 06, 09, 10 |
-
-**Ranh giới quan trọng**
-
-- LC-10 hiển thị số ghế tham khảo. LC-16 quyết định nhận hoặc từ chối yêu cầu do tải. LC-17 kiểm tra tồn ghế và LC-18 ghi vé trong cùng giao dịch của `core`.
-- LC-13 và LC-14 đi qua `workflows` để phối hợp giữa các module. `core` quyết định thay đổi lịch, trạng thái chuyến, ghế và vé. LC-15 xử lý chuyển trạng thái theo thời gian.
-- LC-19 và LC-20 khác phạm vi dữ liệu, hiện dùng chung một phần mã truy vấn. LC-23 và LC-24 khác vòng đời thư, hiện dùng chung hàng đợi và worker. Phân bổ lượt xử lý riêng cho OTP vẫn là mục tiêu thiết kế.
-- `platform` phục vụ cả bảy module qua hợp đồng dùng chung, gồm thời gian, mã hóa, lỗi và phân trang. Module này không sở hữu riêng một LC nghiệp vụ.
-
-### 3.2.2. Trách nhiệm và hợp đồng của module (Responsibilities)
-
-Mỗi package con trực tiếp của `com.example.busbooking` là một module. Các module gọi nhau qua hợp đồng công bố dưới `api/` (named interface). Mã trong `internal/` chỉ dùng bên trong module sở hữu. [ADR-001](adr/ADR-001-adopt-modular-monolith.md#quyết-định-decision) giải thích lựa chọn này.
-
-| Module | Trách nhiệm | Hợp đồng công bố |
+| Thành phần | Phụ thuộc nghiệp vụ chính | Kết quả cần có |
 |---|---|---|
-| `core` | Quản lý chuyến, lịch xe, số ghế, vòng đời vé và hoàn tiền. Kiểm tra yêu cầu gửi lại và thu hồi chỗ hết hạn. | `core::read` (`TripReadQueries`, `TripSnapshot`, `TripStatus`). `core::commands` (`TripCommands`, `SaveTripCommand`, `AssignedVehicle`, `TripCancellation`). `core::coordination` (`TripUsageQueries`), `core::reporting` (`BookingStatistics`) |
-| `catalogue` | Quản lý địa điểm, tuyến, nhà xe, phương tiện và bản sao danh mục. Kiểm tra dữ liệu đang được sử dụng trước khi cho phép sửa. | `catalogue::read` (`CatalogueQueries`, `CatalogueStatistics`, `RouteSummary`, `VehicleSummary`). `catalogue::coordination` (`TripResources`, SPI `CatalogueUsageGuard`) |
-| `discovery` | Ghép lịch chuyến và số ghế từ `core` với thông tin từ `catalogue` để phục vụ tra cứu công khai. | `discovery::api` (`TripViews`, `TripView`) |
-| `identity` | Quản lý tài khoản, phiên, JWT, OTP, TOTP, giới hạn tần suất và quyền truy cập HTTP. | `identity::api` (`IdentityQueries`) |
-| `notification` | Lưu yêu cầu gửi thư trong `notification_jobs`, tạo nội dung, gửi qua SMTP và xử lý các lần thử lại. | `notification::api` (`NotificationCommands`, `NotificationRequest`, `NotificationKind`) |
-| `audit` | Ghi sự kiện trong giao dịch nghiệp vụ hoặc qua `recordOutcome`, hỗ trợ tra cứu và dọn nhật ký sau thời hạn lưu. | `audit::api` (`AuditRecorder`, `AuditEvent`, `AuditOutcome`) |
-| `workflows` | Điều phối tạo, sửa, hủy và liệt kê chuyến, tổng hợp số liệu cho `ADMIN` và cung cấp thông tin sử dụng danh mục. | Không công bố API cho module khác |
-| `platform` | Cung cấp xử lý lỗi HTTP, `Actor`, phân trang, thời gian, mã hóa, mã yêu cầu, OpenAPI và cấu hình lập lịch. | `platform::api` |
+| Tìm chuyến (LC-10) | LC-11, LC-12, LC-13, LC-15, LC-17 | Thông tin tuyến, xe, lịch, trạng thái và số ghế tham khảo |
+| Lập lịch (LC-13) | LC-11, LC-12 | Xe và tuyến hợp lệ |
+| Giữ chỗ (LC-18) | LC-16, LC-17 | Yêu cầu được tiếp nhận và cấp đủ số ghế |
+| Hủy vé (LC-21) | LC-18, LC-17 | Kiểm tra điều kiện hủy đã chốt và trả ghế đúng một lần |
+| Hủy chuyến (LC-14) | LC-17, LC-18, LC-22, LC-24, LC-25 | Cập nhật vé, trả ghế, theo dõi hoàn tiền, thông báo và ghi nhật ký |
+| Báo cáo (LC-27) | LC-11, LC-12, LC-13, LC-18 | Tổng số bản ghi danh mục và thống kê chuyến, vé theo trạng thái |
 
-### 3.2.3. Ánh xạ yêu cầu (Requirements Mapping)
+## 3.3. Kiến trúc module (Module Architecture)
 
-Bảng ghi rõ thành phần chịu trách nhiệm về kết quả và thành phần phối hợp. Cột module chính tổng hợp các module thực hiện LC chủ trì. Cột phối hợp ghi các module bổ sung theo vai trò trong yêu cầu, kể cả nguồn dữ liệu. Các tiện ích chung của `platform` và bộ lọc xác thực dùng chung được lược bớt khi đọc từng dòng. BR-20 nêu rõ vai trò của `platform` trong quy ước thời gian.
+### 3.3.1. Phân chia module (Module Decomposition)
 
-Ví dụ, FR-12 dùng dữ liệu lịch do LC-13 quản lý nhưng chỉ đọc qua hợp đồng của `core`. Luồng này không đi qua `workflows`. Xem [quan hệ phụ thuộc cho phép](#324-quan-hệ-phụ-thuộc-component-dependencies) và [kiểm chứng trên dữ liệu](08-verification-and-validation.md#truy-vết-yêu-cầu-đến-dữ-liệu).
+| Module | Logical Components | Cơ sở phân chia |
+|---|---|---|
+| `identity` | LC-01 – LC-08 | Xác thực, phân quyền và quản lý phiên cùng phụ thuộc vào trạng thái bảo mật của tài khoản. |
+| `catalogue` | LC-09, LC-11, LC-12 | Địa điểm, tuyến, nhà xe và phương tiện là dữ liệu dùng chung cho lập lịch và tra cứu. |
+| `discovery` | LC-10 | Tách việc tổng hợp kết quả tìm kiếm để tối ưu truy vấn đọc độc lập với thao tác đặt vé. |
+| `core` | LC-13 – LC-22 | Lịch chuyến, tồn ghế và vé cần nhất quán trong cùng giao dịch khi giữ chỗ hoặc hủy chuyến. |
+| `workflows` | LC-13, LC-14, LC-27 | Tập trung điều phối liên module để tránh phụ thuộc vòng giữa danh mục, chuyến và các dịch vụ hỗ trợ. |
+| `notification` | LC-23, LC-24 | Tách thời gian gửi và thử lại email khỏi giao dịch nghiệp vụ. |
+| `audit` | LC-25, LC-26 | Nhật ký có quy tắc ghi, quyền tra cứu và thời hạn lưu riêng. |
+| `platform` | Dùng chung | Các module dùng chung quy ước thời gian, mã hóa, phân trang và xử lý lỗi. |
 
-#### 26 yêu cầu chức năng
+- **LC-13 và LC-14** — `workflows` điều phối các bên tham gia. `core` quyết định thay đổi lịch, trạng thái chuyến, ghế và vé.
+- **BR-20** — `platform` cung cấp quy ước giờ Việt Nam cho các thành phần xử lý thời gian.
 
-[Định nghĩa FR trong chương 1](01-overview-and-requirements.md#132-yêu-cầu-chức-năng-functional-requirements)
+[Sơ đồ phân bổ 27 LC](diagrams/logical-components/) · [Tra cứu lớp triển khai](06-code-organization.md#tra-cứu-theo-logical-component)
 
-| Mã | Nội dung | LC chủ trì | LC phối hợp | Module chính | Module phối hợp |
-|---|---|---|---|---|---|
-| FR-01 | Đăng ký tài khoản | LC-01 | LC-02, LC-04, LC-23, LC-24 | `identity` | `notification` |
-| FR-02 | Xác minh email bằng OTP | LC-02 | — | `identity` | — |
-| FR-03 | Gửi lại OTP | LC-02 | LC-23 | `identity` | `notification` |
-| FR-04 | Đăng nhập và duy trì phiên | LC-04, LC-07 | LC-02, LC-25 | `identity` | `audit` |
-| FR-05 | Đăng xuất | LC-07 | LC-25 | `identity` | `audit` |
-| FR-06 | Quên và đặt lại mật khẩu | LC-08 | LC-04, LC-07, LC-23, LC-25 | `identity` | `notification`, `audit` |
-| FR-07 | Xem/cập nhật hồ sơ | LC-03 | LC-06 | `identity` | — |
-| FR-08 | Đổi mật khẩu | LC-04 | LC-07, LC-25 | `identity` | `audit` |
-| FR-09 | Kiểm soát truy cập | LC-06 | LC-04, LC-07, LC-18, LC-19, LC-20, LC-21 | `identity` | `core` |
-| FR-10 | Xác thực hai lớp cho ADMIN | LC-05, LC-04 | LC-06, LC-07, LC-25 | `identity` | `audit` |
-| FR-11 | Tra cứu địa điểm công khai | LC-09 | LC-12 | `catalogue` | — |
-| FR-12 | Tìm kiếm chuyến xe | LC-10 | LC-11, LC-12, LC-13, LC-15, LC-17 | `discovery` | `catalogue`, `core` |
-| FR-13 | Xem chi tiết chuyến | LC-10 | LC-11, LC-12, LC-13, LC-15, LC-17 | `discovery` | `catalogue`, `core` |
-| FR-14 | Tạo booking (giữ chỗ) | LC-18 | LC-13, LC-16, LC-17 | `core` | — |
-| FR-15 | Kiểm tra khả năng đặt vé | LC-17 | LC-13, LC-15, LC-16, LC-18 | `core` | — |
-| FR-16 | Xác nhận booking | LC-18 | LC-06, LC-13, LC-15, LC-17 | `core` | `identity` |
-| FR-17 | Xem booking | LC-19, LC-20 | LC-06 | `core` | `identity` |
-| FR-18 | Hủy booking | LC-21 | LC-06, LC-13, LC-15, LC-17, LC-25 | `core` | `identity`, `audit` |
-| FR-19 | Quản lý nhà xe | LC-11 | LC-13, LC-25 | `catalogue` | `core`, `workflows`, `audit` |
-| FR-20 | Quản lý địa điểm | LC-12 | — | `catalogue` | — |
-| FR-21 | Quản lý phương tiện | LC-11 | LC-13, LC-25 | `catalogue` | `core`, `workflows`, `audit` |
-| FR-22 | Quản lý tuyến đường | LC-12 | LC-13, LC-25 | `catalogue` | `core`, `workflows`, `audit` |
-| FR-23 | Quản lý chuyến xe | LC-13, LC-14, LC-15 | LC-11, LC-12, LC-17, LC-22, LC-24, LC-25 | `core`, `workflows` | `catalogue`, `notification`, `audit`, `discovery`, `identity` |
-| FR-24 | Tra cứu booking quản trị và ghi nhận hoàn tiền | LC-20, LC-22 | LC-06, LC-18, LC-21, LC-25 | `core` | `identity`, `audit` |
-| FR-25 | Tra cứu nhật ký kiểm toán | LC-26 | LC-06, LC-25 | `audit` | `identity` |
-| FR-26 | Xem tổng quan quản trị (Dashboard) | LC-27 | LC-11, LC-12, LC-13 | `workflows` | `catalogue`, `core` |
+### 3.3.2. Ranh giới module (Module Boundaries)
 
-#### 20 quy tắc nghiệp vụ
+- **Hợp đồng công khai** — Các module công bố giao diện qua `api/` (*named interfaces*).
+- **Chi tiết nội bộ** — Mỗi module giữ các lớp triển khai trong `internal/`. Chỉ mã thuộc chính module đó được truy cập.
+- **Quyền truy cập** — `identity` xác thực và kiểm tra vai trò. `core` kiểm tra quyền sở hữu vé. API quản trị yêu cầu ADMIN đã hoàn tất 2FA.
 
-[Định nghĩa BR trong chương 1](01-overview-and-requirements.md#134-quy-tắc-nghiệp-vụ-business-rules)
+[Cấu trúc mã nguồn và hợp đồng từng module](06-code-organization.md#63-từng-module) · [Ma trận phân quyền](05-api-design.md#ma-trận-quyền-tổng-quát)
 
-| Mã | Nội dung | LC chủ trì | LC phối hợp | Module chính | Module phối hợp |
-|---|---|---|---|---|---|
-| BR-01 | Email và mật khẩu | LC-01, LC-04 | LC-08 | `identity` | — |
-| BR-02 | Điều kiện đăng nhập | LC-04 | LC-02 | `identity` | — |
-| BR-03 | Vòng đời OTP | LC-02, LC-08 | LC-23 | `identity` | `notification` |
-| BR-04 | Phiên hợp lệ và quyền | LC-06, LC-07 | LC-01, LC-03, LC-04, LC-05 | `identity` | — |
-| BR-05 | Chủ vé và quyền ADMIN | LC-06 | LC-04, LC-05, LC-18, LC-19, LC-20, LC-21, LC-22, LC-26, LC-27 | `identity` | `core`, `audit`, `workflows` |
-| BR-06 | Tham chiếu danh mục | LC-11, LC-12 | LC-13 | `catalogue` | `core`, `workflows` |
-| BR-07 | Tuyến hợp lệ và duy nhất | LC-12 | — | `catalogue` | — |
-| BR-08 | Sức chứa và dữ liệu chuyến | LC-11, LC-13 | LC-17 | `catalogue`, `core`, `workflows` | — |
-| BR-09 | Điều kiện giữ ghế | LC-17 | LC-13, LC-15, LC-18 | `core` | — |
-| BR-10 | Toàn vẹn tồn ghế | LC-17, LC-18 | LC-13, LC-14, LC-21 | `core` | `workflows` |
-| BR-11 | Chốt giá | LC-18 | LC-13 | `core` | — |
-| BR-12 | Điều kiện hủy từng vé | LC-21 | LC-06, LC-13, LC-15, LC-17 | `core` | `identity` |
-| BR-13 | Hủy chuyến và hoàn tiền | LC-14, LC-22 | LC-17, LC-24, LC-25 | `workflows`, `core` | `catalogue`, `notification`, `audit`, `identity` |
-| BR-14 | Giữ bản ghi nghiệp vụ | LC-11, LC-12, LC-13, LC-14 | — | `catalogue`, `core`, `workflows` | — |
-| BR-15 | Ghi nhật ký nhạy cảm | LC-25 | LC-04, LC-05, LC-06, LC-07, LC-08, LC-11, LC-12, LC-13, LC-14, LC-21, LC-22 | `audit` | `identity`, `catalogue`, `core`, `workflows` |
-| BR-16 | Chống đặt trùng | LC-18 | LC-17 | `core` | — |
-| BR-17 | Lịch và đổi xe | LC-13 | LC-11, LC-12, LC-14, LC-17 | `core`, `workflows` | `catalogue`, `audit` |
-| BR-18 | Hạn giữ chỗ | LC-18 | LC-17 | `core` | — |
-| BR-19 | Thu hồi phiên | LC-07 | LC-04, LC-08 | `identity` | — |
-| BR-20 | Giờ Việt Nam | LC-13, LC-18 | LC-10, LC-14, LC-15, LC-17, LC-19, LC-20, LC-21 | `core`, `workflows` | `discovery`, `platform` |
+### 3.3.3. Phụ thuộc giữa các module (Module Dependencies)
 
-### 3.2.4. Quan hệ phụ thuộc (Component Dependencies)
-
-Mỗi `package-info.java` khai báo `@ApplicationModule(allowedDependencies = …)` như một danh sách đóng.
+Spring Modulith giới hạn phụ thuộc mã nguồn theo `allowedDependencies` trong từng `package-info.java`. [Sơ đồ kiến trúc](diagrams/system-architecture/) biểu diễn chiều phụ thuộc cho phép.
 
 | Module | Được phép dùng |
 |---|---|
@@ -211,275 +192,164 @@ Mỗi `package-info.java` khai báo `@ApplicationModule(allowedDependencies = �
 | `notification` | `platform::api` |
 | `audit` | `platform::api` |
 | `workflows` | `core::{commands, read, reporting, coordination}`, `catalogue::{read, coordination}`, `discovery::api`, `identity::api`, `notification::api`, `audit::api`, `platform::api` |
-| `platform` | không gì cả |
+| `platform` | — |
 
-Đồ thị phụ thuộc không có vòng. Có một chỗ phụ thuộc theo chiều ngược về mặt nghiệp vụ: Catalogue cần biết xe hay tuyến còn chuyến hay không. Chiều này đi qua SPI `CatalogueUsageGuard` do Catalogue định nghĩa và Workflows hiện thực ([ADR-003](adr/ADR-003-enforce-catalogue-usage-rules.md)).
+### 3.3.4. Giao tiếp giữa các module (Module Communication)
 
-## 3.3. Sở hữu dữ liệu
+| Cơ chế | Hợp đồng và cách sử dụng |
+|---|---|
+| Truy vấn đồng bộ | `discovery` đọc dữ liệu qua `core::read` và `catalogue::read`. [ADR-002](adr/ADR-002-compose-trip-read-models.md) |
+| Điều phối lệnh | `workflows` lấy thông tin tuyến, xe qua `catalogue::coordination` và gọi `core::commands` trong cùng giao dịch. |
+| Đảo chiều phụ thuộc | `catalogue` định nghĩa `CatalogueUsageGuard`. `workflows` hiện thực giao diện này và hỏi `core` về chuyến đang sử dụng danh mục. [ADR-003](adr/ADR-003-enforce-catalogue-usage-rules.md) |
+| Gửi thư bất đồng bộ | `identity` hoặc `workflows` gọi `notification::api` để lưu tác vụ. Tiến trình gửi thư xử lý sau khi giao dịch hoàn tất. [ADR-005](adr/ADR-005-use-transactional-email-outbox.md) |
 
-| Bảng | Module sở hữu | Ghi chú |
+### 3.3.5. Quyền sở hữu dữ liệu (Data Ownership)
+
+| Module sở hữu | Dữ liệu được quản lý |
+|---|---|
+| `core` | Chuyến, tồn ghế, vé và khóa chống đặt trùng |
+| `catalogue` | Địa điểm, nhà xe, tuyến và phương tiện |
+| `identity` | Tài khoản, vai trò, thông tin xác minh và phiên |
+| `notification` | Tác vụ gửi thư |
+| `audit` | Nhật ký kiểm toán |
+
+- Mỗi module chỉ truy vấn trực tiếp các bảng mình sở hữu. Các module khác tham chiếu bằng ID và lấy dữ liệu qua hợp đồng.
+- `discovery`, `workflows` và `platform` không sở hữu bảng riêng.
+- `core` chốt sức chứa khi gán xe cho chuyến. Thay đổi danh mục về sau không tự sửa sức chứa đã chốt. [ADR-004](adr/ADR-004-store-trip-seat-capacity.md)
+
+[Ánh xạ bảng và module](04-database-design.md#41-tổng-quan) · [ERD](diagrams/erd/)
+
+## 3.4. Kiến trúc khi thực thi (Runtime Architecture)
+
+### 3.4.1. Tương tác giữa các thành phần (Component Interactions)
+
+| Luồng | Tương tác chính | Điều kiện cần bảo đảm |
 |---|---|---|
-| `trips`, `bookings`, `booking_idempotency` | core | `trips.seat_capacity` là sức chứa của chuyến, chốt khi gán xe ([ADR-004](adr/ADR-004-store-trip-seat-capacity.md)) |
-| `locations`, `routes`, `vehicles`, `bus_operators` | catalogue | Khóa ngoại từ `trips` vẫn giữ trong DB |
-| `users`, `roles`, `email_verifications`, `password_resets`, `refresh_tokens` | identity | |
-| `notification_jobs` | notification | Người nhận và dữ liệu được mã hóa AES-GCM |
-| `audit.audit_log` | `audit` | Ghi sự kiện, tra cứu qua API quản trị và dọn lịch sử quá 90 ngày |
+| Đăng ký và khôi phục mật khẩu | `identity` tạo yêu cầu xác minh, `notification` nhận tác vụ gửi OTP | Chỉ gửi mã còn hiệu lực |
+| Đăng nhập | LC-04 kiểm tra mật khẩu trước khi khóa tài khoản. LC-07 cấp phiên sau khi kiểm tra lại trạng thái tài khoản và TOTP nếu áp dụng | Giới hạn thời gian giữ kết nối trong lúc xử lý BCrypt. [ADR-009](adr/ADR-009-use-two-phase-authentication.md) |
+| Tìm chuyến | LC-10 ghép dữ liệu chuyến với bản sao danh mục trên từng instance | Giá, trạng thái và số ghế lấy từ PostgreSQL. [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md) |
+| Lập lịch | LC-13 kiểm tra tuyến, xe và lịch đã sử dụng trước khi ghi chuyến | Bảo toàn cam kết với vé đã nhận |
+| Báo cáo | LC-27 lấy số liệu tổng hợp từ `catalogue` và `core` | Mỗi module tự đếm trên dữ liệu mình sở hữu |
 
-SQL của một module chỉ được nêu tên bảng của chính module đó. Dữ liệu của module khác được lấy qua hợp đồng và tham chiếu bằng ID. Luồng tìm chuyến ghép dữ liệu theo lô, không JOIN chéo module ([ADR-002](adr/ADR-002-compose-trip-read-models.md)).
-
-## 3.4. Bên trong một module
-
-Bên trong `internal/`, mỗi module vẫn theo **kiến trúc phân lớp kết hợp ports và adapters**:
-
-- `web`: controller, DTO request/response, mapper DTO.
-- `application` (hoặc `booking`, `trip` trong Core): use case, command, chính sách đầu vào.
-- `domain`: model, enum trạng thái, exception nghiệp vụ.
-- `port`: interface mà use case cần từ hạ tầng (repository, hasher, token provider…).
-- `persistence`: adapter hiện thực port bằng Spring Data JPA hoặc `JdbcTemplate`, entity JPA, mapper domain ↔ entity.
-- `config`, `security`, `scheduling`: cấu hình bean, bảo mật HTTP, trigger job.
-
-```mermaid
-flowchart TD
-    WEB["internal/web: Controller, DTO"] --> APP["internal/application: Use case"]
-    APP --> DOM["internal/domain: Model, Enum, Exception"]
-    APP --> PORT["internal/port: Interface"]
-    PERS["internal/persistence: Adapter, Entity, Spring Data"] -.->|implements| PORT
-    PERS --> DB[("PostgreSQL")]
-    APP -->|"chỉ qua api/ của module khác"| OTHER["Module khác"]
-```
-
-Use case không biết JPA hay JDBC. Adapter phụ thuộc vào port, không ngược lại. Chỗ cần SQL đặc thù (giữ ghế, idempotency, OTP, refresh token, hàng đợi) dùng `JdbcTemplate`.
-
-## 3.5. Luồng nghiệp vụ chính
-
-### Đặt vé: `POST /api/bookings`
+#### Giữ chỗ và xử lý yêu cầu gửi lại
 
 ```mermaid
 sequenceDiagram
-    actor Client as USER
-    participant SEC as LC-06 Security filters
-    participant API as BookingController
-    participant H as BookingHolds / LC-16
-    participant BS as LC-17, LC-18 BookingService
-    participant DB as PostgreSQL
-
-    Client->>SEC: POST /api/bookings, Bearer token, Idempotency-Key tùy chọn
-    SEC->>API: Tài khoản còn hoạt động và có quyền
-    API->>H: hold(...)
-    H->>H: BookingAdmission kiểm tra suất theo chuyến và toàn instance, trả 503 nếu hết chỗ chờ hoặc quá hạn
-    H->>BS: create(...) mở transaction
-    BS->>DB: Giữ hoặc đọc Idempotency-Key của tài khoản
-    alt Key đã có booking, cùng nội dung
-        BS-->>API: Booking hiện tại
-    else Yêu cầu mới
-        BS->>DB: UPDATE trips … available_seats - q WHERE còn bán và đủ ghế RETURNING giá, giờ đi
-        BS->>DB: Kiểm tra giới hạn 10 ghế/tài khoản, lưu booking HELD, gắn key
-        BS-->>API: Booking HELD, hold_expires_at = now + 10 phút
+actor U as USER
+    participant A as LC-16 Kiểm soát tải
+    participant B as LC-18 Giữ chỗ
+    participant S as LC-17 Tồn ghế
+    participant D as PostgreSQL
+    U->>A: Yêu cầu đã qua phân quyền
+    alt Hàng đợi đầy hoặc hết thời gian chờ
+        A-->>U: Từ chối trước giao dịch
+    else Được tiếp nhận
+        A->>B: Xử lý yêu cầu giữ chỗ
+        B->>D: Mở giao dịch, kiểm tra khóa nếu có
+        alt Khóa đã dùng, cùng tài khoản và nội dung
+            B-->>U: Trả vé đã tạo
+        else Khóa đã dùng, cùng tài khoản nhưng khác nội dung
+            B-->>U: Từ chối do xung đột khóa
+        else Khóa mới hoặc không có khóa
+            B->>S: Yêu cầu cấp đủ ghế
+            S->>D: Cập nhật chuyến nếu còn bán và đủ ghế
+            D-->>S: Kết quả cập nhật
+            S-->>B: Kết quả cấp ghế
+            alt Cấp đủ ghế, còn giờ bán và trong hạn mức
+                B->>D: Ghi vé HELD, liên kết khóa nếu có và commit
+                B-->>U: Trả vé và hạn xác nhận
+            else Không thỏa điều kiện
+                B->>D: Hoàn tác giao dịch
+                B-->>U: Từ chối yêu cầu
+            end
+        end
     end
-    API-->>Client: 201 Created
-    Client->>API: POST /api/bookings/{bookingId}/confirm trước hạn
-    API->>BS: confirm: khóa chuyến rồi booking, kiểm tra còn hạn và chuyến chưa khởi hành
-    BS-->>API: CONFIRMED, số ghế trống giữ nguyên
-    API-->>Client: 200 OK, CONFIRMED
 ```
 
-- [Giữ ghế](adr/ADR-012-implement-booking-lifecycle.md) dùng một câu `UPDATE … RETURNING` có điều kiện, nên PostgreSQL là nơi duy nhất quyết định số ghế bán được.
-  - Service kiểm tra lại giờ đi sau khi câu lệnh lấy được khóa.
-  - Khi không giữ được ghế, service đọc trạng thái chuyến để phân loại lỗi mà không yêu cầu thêm khóa ghi. Nếu ghế vừa được trả, chỉ câu UPDATE có điều kiện mới được cấp lại ghế.
-- `BookingAdmission` kiểm soát số yêu cầu trước transaction. Mỗi JVM mặc định cho phép 8 yêu cầu giữ ghế đang xử lý, tối đa 2 trên một chuyến. Tối đa 160 yêu cầu có thể chờ. Bước chờ theo chuyến và bước chờ suất chung cùng dùng một hạn 500 ms, chưa chiếm kết nối DB của giao dịch đặt vé. Khi hàng đợi đầy hoặc quá hạn, API trả `503` kèm `Retry-After`. Xem [cách phân loại và đo tải](../load-tests/README.md#3-so-một-và-hai-backend-khi-tranh-ghế).
-- Job `expireHolds` (mặc định 15 s, `booking.hold-expiry-interval-ms`) chuyển hold quá hạn sang `EXPIRED` và trả ghế trong một câu lệnh.
-  - Job bỏ qua chuyến đang bị khóa (`SKIP LOCKED`) và an toàn khi chạy song song trên mọi instance.
-  - Xác nhận một hold đã quá hạn bị từ chối (`HOLD_EXPIRED`) kể cả khi job chưa chạy.
-  - Key idempotency quá 24 giờ được dọn mỗi 60 s.
+[Sơ đồ tuần tự API](diagrams/sequence/) · [Đường đi trong mã nguồn](06-code-organization.md#64-đường-đi-của-yêu-cầu-giữ-ghế) · [Hợp đồng đặt vé](05-api-design.md#534-booking)
+
+### 3.4.2. Quản lý giao dịch (Transaction Management)
+
+Module chủ trì hoặc `workflows` mở giao dịch. Các hợp đồng ghi dùng `MANDATORY` để tham gia giao dịch hiện có.
+
+| Nghiệp vụ | Module mở giao dịch | Phạm vi ghi |
+|---|---|---|
+| Giữ chỗ | `core` | Trừ ghế, ghi vé, chốt giá và điều kiện hủy, liên kết khóa chống trùng nếu có |
+| Xác nhận | `core` | Chuyển `HELD` sang `CONFIRMED`, xóa hạn giữ và giữ nguyên số ghế trống |
+| Hủy hoặc hết hạn giữ chỗ | `core` | Chuyển trạng thái vé, trả ghế một lần, ghi nhật ký khi ADMIN hủy |
+| Ghi nhận hoàn tiền | `core` | Chuyển `REFUND_PENDING` sang `REFUNDED` và ghi nhật ký |
+| Tạo, sửa hoặc hủy chuyến | `workflows` | Cập nhật chuyến và nhật ký. Khi hủy, xử lý cả vé, ghế và yêu cầu gửi thư |
+| Thay đổi danh mục | `catalogue` | Kiểm tra dữ liệu đang được sử dụng trước khi cập nhật và ghi nhật ký |
+| Đăng ký, cấp lại OTP hoặc quên mật khẩu | `identity` | Lưu yêu cầu xác minh và tác vụ gửi thư tương ứng |
+| Đổi hoặc đặt lại mật khẩu | `identity` | Cập nhật mật khẩu, thu hồi phiên và ghi nhật ký |
+| Làm mới phiên | `identity` | Khóa tài khoản, xoay refresh token và xử lý việc dùng lại token theo [ADR-011](adr/ADR-011-secure-browser-sessions.md) |
+
+**Ngoại lệ kiểm toán** — `audit` có thể ghi riêng kết quả bị từ chối qua `recordOutcome` khi không có đồng bộ giao dịch hoặc trong `afterCompletion`. [ADR-006](adr/ADR-006-isolate-audit-schema.md#khi-nào-sự-kiện-được-lưu)
+
+### 3.4.3. Kiểm soát đồng thời (Concurrency Control)
+
+| Thao tác | Thứ tự khóa hoặc cơ chế phối hợp |
+|---|---|
+| Giữ chỗ | Khóa chống trùng theo tài khoản nếu có → cập nhật chuyến → kiểm tra lại điều kiện và lưu vé |
+| Xác nhận, hủy vé hoặc hủy chuyến | Khóa chuyến trước vé. Từ chối xác nhận quá hạn kể cả khi tác vụ thu hồi chưa chạy |
+| Thu hồi chỗ hết hạn | `SKIP LOCKED` bỏ qua chuyến đang bận để xử lý ở lượt sau |
+| Tạo hoặc sửa chuyến | Tạo theo thứ tự tuyến → xe → chuyến. Sửa theo thứ tự chuyến → tuyến → xe |
+| Xác minh OTP | Khóa tài khoản trước yêu cầu xác minh. Ghi nhận cả lần nhập sai |
+| Xử lý email | Các tiến trình nhận tác vụ bằng `SKIP LOCKED` và giữ quyền xử lý có thời hạn (*lease*) |
 
 #### Hai nhóm cùng đặt ghế cuối
 
-Trong [BF-02](01-overview-and-requirements.md#bf-02---tìm-kiếm-chuyến-xe), cả hai nhóm đều thấy 3 ghế trống. Mỗi nhóm yêu cầu 2 ghế trong [BF-03](01-overview-and-requirements.md#bf-03---tạo-và-xác-nhận-booking). Sau khi một nhóm giữ thành công, chỉ còn 1 ghế. Nếu chưa có lượt trả ghế, `core` từ chối toàn bộ yêu cầu của nhóm còn lại.
+1. Hai nhóm cùng thấy 3 ghế trống khi [tìm chuyến](01-overview-and-requirements.md#bf-02---tìm-kiếm-chuyến-xe). Mỗi nhóm yêu cầu 2 ghế.
+2. LC-16 kiểm soát số yêu cầu trên từng JVM trước khi mở giao dịch. Các bản sao backend cùng cập nhật một dòng chuyến trong PostgreSQL.
+3. LC-17 dùng `UPDATE … RETURNING` có điều kiện. Sau khi nhóm đầu giữ thành công, chỉ còn 1 ghế. Nếu chưa có ghế được trả, yêu cầu 2 ghế còn lại bị từ chối toàn bộ.
+4. Nếu mất phản hồi, nhóm đã giữ chỗ gửi lại cùng khóa và nội dung để nhận vé gốc theo BR-16. [ADR-012](adr/ADR-012-implement-booking-lifecycle.md)
 
-Tạo vé và trừ ghế phải cùng thành công. Nếu nhóm đã giữ chỗ bị mất phản hồi, gửi lại cùng khóa và nội dung theo BR-16 sẽ trả về vé gốc. Nếu sau này tách hai thao tác ghi sang hai dịch vụ, thiết kế mới vẫn phải bảo đảm điều kiện này.
-
-### Tìm và xem chuyến: `GET /api/trips`, `GET /api/trips/{tripId}`
-
-`TripDiscovery` lấy một trang chuyến từ Core (chỉ chuyến `SCHEDULED`, chưa khởi hành, còn ghế, sắp theo giờ đi), rồi bổ sung tên tuyến, địa điểm, loại xe và nhà xe từ Catalogue theo lô.
-
-- Mỗi instance giữ bản sao danh mục riêng. Khi TTL hết hạn (mặc định 30 giây), truy vấn tiếp theo kích hoạt nạp lại. Sau khi ghi danh mục và commit, chỉ instance thực hiện ghi đánh dấu bản sao của mình là cũ. Trong lúc nạp lại, các truy vấn khác có thể dùng bản trước đó. Xem [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md).
-- Ghế trống, giá và trạng thái luôn đọc từ DB. [ADR-002](adr/ADR-002-compose-trip-read-models.md#quyết-định-decision) mô tả trường hợp cần đếm thêm tổng số chuyến để trả header phân trang.
-
-### Đăng ký, xác minh email, quên mật khẩu
-
-1. **Đăng ký.** `AuthService.register` tạo tài khoản chưa xác minh. Cùng transaction đó, `EmailVerificationService` ghi challenge OTP (HMAC digest) và enqueue một job `VERIFY_EMAIL`. API luôn trả `202` với cùng thông điệp. Nếu email đã có tài khoản, chủ email nhận thư `REGISTRATION_NOTICE`.
-2. **Gửi email.** `NotificationDeliveryWorker` claim job tới hạn (`SKIP LOCKED` + lease) và gửi SMTP ngoài transaction. Thư hủy chuyến thử lại theo [ADR-005](adr/ADR-005-use-transactional-email-outbox.md) trong ít nhất 7 ngày nếu SMTP gián đoạn. Thư khác thử tối đa 8 lần. Job hết hạn thì không gửi.
-3. **Xác minh và gửi lại.**
-   - `GUEST` xác minh OTP (hạn 10 phút, tối đa 5 lần sai), rồi đăng nhập.
-   - Gửi lại mã phải cách lần trước ít nhất 60 s; mã cũ hết hiệu lực ngay.
-4. **Quên mật khẩu.**
-   - `POST /api/auth/forgot-password` ghi challenge vào `password_resets` và enqueue `PASSWORD_RESET` theo cùng mô hình bất đồng bộ.
-   - `POST /api/auth/reset-password` kiểm tra mã, ghi hash mới, tăng `users.token_version` và xóa challenge trong một transaction có khóa dòng tài khoản.
-
-### Đăng nhập: `POST /api/auth/login`
-
-Đăng nhập chia hai giai đoạn để không giữ connection trong lúc BCrypt chạy ([ADR-009](adr/ADR-009-use-two-phase-authentication.md)):
-
-1. **Không transaction:** đọc tài khoản và so mật khẩu.
-2. **Một transaction ngắn:**
-   - khóa dòng tài khoản và đối chiếu lại trạng thái bảo mật (hash, `token_version`, trạng thái, xác minh email);
-   - kiểm tra mã TOTP nếu ADMIN đã bật 2FA;
-   - cấp refresh token và ghi audit.
-
-Đổi mật khẩu dùng cùng mô hình.
-
-### Vòng đời chuyến và hủy chuyến
-
-```mermaid
-stateDiagram-v2
-    [*] --> SCHEDULED
-    SCHEDULED --> IN_PROGRESS: Đến giờ đi
-    IN_PROGRESS --> COMPLETED: Đến giờ đến
-    SCHEDULED --> COMPLETED: Job chạy sau giờ đến
-    SCHEDULED --> CANCELLED: ADMIN hủy trước giờ đi
-```
-
-Job vòng đời (mặc định 30 s, `booking.lifecycle.interval-ms`) chuyển trạng thái bằng một câu `UPDATE` so với giờ Việt Nam hiện tại.
+### 3.4.4. Xử lý lỗi khi thực thi (Failure Handling)
 
 #### Hủy chuyến khi dịch vụ email gián đoạn
 
-Trong [BF-05](01-overview-and-requirements.md#bf-05---quản-trị-chuyến-xe), khi `ADMIN` hủy chuyến, [`TripScheduling.cancel`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java) của `workflows` điều phối các bước sau trong **một giao dịch**.
+| Thời điểm | Trách nhiệm | Kết quả |
+|---|---|---|
+| Trong giao dịch | LC-14 điều phối `core` hủy chuyến và trả ghế | Vé `HELD` chuyển sang `CANCELLED`, vé `CONFIRMED` chuyển sang `REFUND_PENDING` |
+| Trong giao dịch | LC-25 ghi `trip.cancelled`. `workflows` lấy thông tin tuyến và email chủ vé chờ hoàn tiền | LC-24 lưu tác vụ `TRIP_CANCELLED` cho từng vé đủ thông tin |
+| Thiếu tuyến hoặc email | Ghi `trip.cancellation_notice` để đối soát thủ công | Vé vẫn ở trạng thái `REFUND_PENDING` |
+| Sau commit | `notification` gửi thư qua SMTP và thử lại khi lỗi | Kết quả hủy chuyến đã được lưu. Thư thất bại kéo dài được [xử lý thủ công](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến) |
+| Sau khi hoàn tiền bên ngoài | ADMIN ghi nhận kết quả qua LC-22 | Vé chuyển sang `REFUNDED` |
 
-1. LC-14 giao cho `core` hủy chuyến, chuyển vé `HELD` sang `CANCELLED`, vé `CONFIRMED` sang `REFUND_PENDING` và trả ghế.
-2. LC-25 trong `audit` ghi sự kiện `trip.cancelled`. Nếu có vé chờ hoàn tiền, `workflows` lấy thông tin tuyến từ `catalogue` và email chủ vé qua `IdentityQueries`.
-3. LC-24 trong `notification` lưu yêu cầu gửi thư `TRIP_CANCELLED` cho từng vé đủ thông tin. Nếu thiếu tuyến hoặc email, hệ thống ghi sự kiện `trip.cancellation_notice` để xử lý thủ công. Vé vẫn ở trạng thái `REFUND_PENDING`.
+#### Phạm vi ảnh hưởng của lỗi
 
-Sau khi giao dịch hoàn tất, [worker gửi email](adr/ADR-005-use-transactional-email-outbox.md) có thể thử lại khi SMTP phục hồi. Sự cố SMTP không làm mất kết quả hủy chuyến. Chỉ sau khi hoàn tiền bên ngoài, `ADMIN` mới gọi `POST /api/admin/bookings/{id}/refund` để chuyển vé sang `REFUNDED`.
+| Sự cố | Phản ứng của hệ thống | Phạm vi ảnh hưởng |
+|---|---|---|
+| Hàng đợi giữ chỗ đầy hoặc quá hạn chờ khóa | Trả HTTP `503` kèm `Retry-After` | Yêu cầu đang chờ bị từ chối. [Hợp đồng lỗi](05-api-design.md#54-phân-quyền-bảo-mật-và-xử-lý-lỗi) |
+| Redis gián đoạn khi bật bộ đếm chung | Tạm từ chối yêu cầu cần kiểm tra hạn mức | Các thao tác xác thực dùng Redis |
+| SMTP gián đoạn | Tiến trình gửi thư thử lại theo chính sách từng loại thư | LC-23 và LC-24 dùng chung hàng đợi. Bộ lập lịch gửi thư chạy riêng, vẫn dùng chung JVM và pool kết nối PostgreSQL với các tác vụ khác |
 
-```mermaid
-stateDiagram-v2
-    [*] --> HELD
-    HELD --> CONFIRMED: USER sở hữu vé hoặc ADMIN xác nhận trước hạn
-    HELD --> EXPIRED: Job hết hạn giữ chỗ
-    HELD --> CANCELLED: USER hoặc ADMIN hủy vé, hoặc chuyến bị hủy
-    CONFIRMED --> CANCELLED: USER hủy trước hạn của vé, ADMIN hủy trước giờ đi
-    CONFIRMED --> REFUND_PENDING: Chuyến bị hủy
-    REFUND_PENDING --> REFUNDED: ADMIN đánh dấu đã hoàn tiền
-```
+## 3.5. Kiến trúc vật lý (Physical Architecture)
 
-## 3.6. Ranh giới transaction và thứ tự khóa
-
-| Use case | Transaction do ai mở | Thứ tự khóa | Ghi kèm trong cùng transaction |
-|---|---|---|---|
-| Giữ chỗ | `BookingService.create` (admission ở `BookingHolds`, bên ngoài) | chuyến (`UPDATE … RETURNING`) | booking, Idempotency-Key |
-| Xác nhận vé | `BookingService.confirm` | chuyến → booking | `HELD` → `CONFIRMED`, xóa hạn giữ và giữ nguyên số ghế trống |
-| Hủy vé | `BookingService.cancel` | chuyến → booking | chuyển vé sang `CANCELLED`, trả ghế đúng một lần và ghi audit nếu ADMIN hủy |
-| Hết hạn giữ chỗ | `BookingService.expireHolds` (job) | chuyến (`SKIP LOCKED`) → booking | trả ghế |
-| Đánh dấu hoàn tiền | `BookingService.markRefunded` | booking | audit `booking.refunded` |
-| Tạo chuyến | `TripScheduling.create` (workflows); Core dùng `MANDATORY` | tuyến → xe → chuyến | audit |
-| Sửa chuyến | `TripScheduling.update` | chuyến → tuyến → xe | tính lại sức chứa khi đổi xe; audit |
-| Hủy chuyến | `TripScheduling.cancel` | chuyến → booking | `REFUND_PENDING`, job email, audit |
-| Sửa hoặc ngừng tuyến, xe, nhà xe | service của Catalogue | dòng danh mục, rồi hỏi `CatalogueUsageGuard` | audit |
-| Đăng ký, gửi lại OTP, quên mật khẩu | service của Identity | tài khoản | challenge + job email (thay thế job cũ) |
-| Xác minh email, đặt lại mật khẩu | adapter / service của Identity | tài khoản → challenge | lần sai vẫn được commit; đặt lại: hash mới, `token_version + 1`, audit |
-| Đăng nhập, đổi mật khẩu | giai đoạn 2 của `AuthService.login` / `UserService.changePassword` | tài khoản (`FOR NO KEY UPDATE`) | refresh token hoặc hash mới, audit |
-| Làm mới phiên | `AuthService.refresh` | tài khoản (`lockOwner`) | Xoay token. Chỉ khi dùng lại token đã xoay, còn hạn và khớp phiên bản của tài khoản hợp lệ, hệ thống mới thu hồi mọi phiên và ghi audit cho việc dùng lại. |
-
-Quy tắc chung:
-
-- **Thứ tự khóa:** chuyến luôn được khóa trước booking. Job bỏ qua chuyến đang bị khóa để xử lý ở lượt sau. Kết nối DB đặt `lock_timeout` (mặc định 3 s), nên chờ khóa quá lâu trả `503`.
-- Worker gửi email sau commit, dùng `SKIP LOCKED` và lease. Thay đổi nghiệp vụ và nhật ký tương ứng cùng commit hoặc cùng rollback.
-- Chỉ `JdbcAuditRecorder.recordOutcome` được dùng `REQUIRES_NEW` khi không có transaction hoặc trong `afterCompletion` theo ADR-006.
-- Worker email dùng hai luồng của `deliveryScheduler`. Job giải phóng ghế, vòng đời chuyến và dọn dữ liệu phiên dùng `taskScheduler` riêng. Hai nhóm vẫn dùng chung pool kết nối DB ứng dụng khi thao tác trên DB này.
-
-## 3.7. Bảo mật và xử lý lỗi
-
-### Xác thực và phân quyền
-
-- **Truy cập và vai trò.** `GUEST` dùng các API công khai trước khi đăng nhập. Hai vai trò tài khoản là `USER` và `ADMIN`. Tài khoản `ADMIN` được cấp ngoài hệ thống bằng SQL; không có API đổi vai trò ([ADR-007](adr/ADR-007-manage-admin-privileges-externally.md)).
-- **Quy tắc truy cập:** `SecurityConfig` khai báo quy tắc theo method và path. Quyền sở hữu booking được kiểm tra trong `BookingService`.
-- **Access token:** JWT HS256, 15 phút, mang claim `ver`. `CurrentUserLoader` từ chối token khi `ver` khác `users.token_version`. Đăng xuất, đổi mật khẩu và đặt lại mật khẩu tăng `token_version`, nên mọi token cũ bị thu hồi ngay.
-- **Refresh token** nằm trong cookie HttpOnly. DB lưu mã băm SHA-256 trong `refresh_tokens`. Các lần xoay token giữ nguyên hạn phiên tính từ lần đăng nhập, mặc định 7 ngày. [ADR-011](adr/ADR-011-secure-browser-sessions.md) mô tả điều kiện thu hồi phiên và cách dùng CSRF.
-- **TOTP (RFC 6238) cho ADMIN:** API quản trị yêu cầu 2FA đã xác nhận. Bước thiết lập (`/2fa/setup`) chỉ lưu secret chờ xác nhận; bước xác nhận (`/2fa/enable`) mới thu hồi phiên cũ khi kích hoạt hoặc thay thiết bị. Khôi phục qua script vận hành có audit. Secret mã hóa AES-GCM, mỗi bước 30 giây chỉ dùng được một lần.
-- **Mật khẩu và OTP:** `BCryptPasswordHasher` băm SHA-256 trước BCrypt (`$sha256-bcrypt$`). `HmacVerificationCodeProvider` lưu OTP dưới dạng HMAC digest.
-- **Giới hạn tần suất:**
-  - `AuthRateLimitFilter` đếm riêng theo từng cặp IP và endpoint cho `register`, `login`, `refresh`, `verify-email`, `resend-verification`, `forgot-password` và `reset-password`. Ba endpoint `verify-email`, `reset-password` và `refresh` cùng dùng cấu hình `verifyLimit`, mặc định mỗi endpoint cho phép 20 yêu cầu trong 60 giây từ một IP.
-  - Giới hạn theo tài khoản mặc định là 5 lần trong 60 giây. Đăng nhập và đổi mật khẩu có bộ đếm riêng. Thiết lập và xác nhận 2FA dùng chung một bộ đếm cho mỗi tài khoản.
-  - Bộ đếm nằm trong bộ nhớ (`local`, mặc định) hoặc Redis (`AUTH_RATE_LIMIT_BACKEND=redis`, dùng chung giữa các instance). Redis lỗi thì trả `503`.
-  - Compose chỉ tin `X-Forwarded-For` từ IP của Nginx.
-- **Nhật ký kiểm toán:** module `audit` ghi đăng nhập, đăng xuất, làm mới phiên, đổi và đặt lại mật khẩu, thay đổi 2FA, thao tác quản trị chuyến, hủy booking của ADMIN, hoàn tiền và sửa tuyến, xe, nhà xe ([ADR-006](adr/ADR-006-isolate-audit-schema.md)). Logger `security.audit` chỉ còn là log vận hành phụ.
-
-### Xử lý lỗi
-
-- Mọi lỗi nghiệp vụ kế thừa `platform.api.ApiException` và tự mang status, mã lỗi, thông điệp cho client, chi tiết và header (`ApiError`). `GlobalExceptionHandler` chỉ hiển thị chúng, không cần biết từng loại exception.
-- Lỗi khóa hay hết connection trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After`. Lỗi không lường trước trả thân lỗi chung, còn nguyên nhân chỉ ghi vào log máy chủ.
-- `JsonAuthenticationEntryPoint`, `JsonAccessDeniedHandler` và `ApiExceptionBoundaryFilter` xử lý lỗi ở ranh giới Security và filter.
-- Mọi log mang `[req=…]` lấy từ `X-Request-Id`.
-
-```mermaid
-flowchart TD
-    A(["Client"]) --> B["HTTP filters / JWT"] --> C{"Xác thực và phân quyền hợp lệ?"}
-    C -->|Không| I["401 / 403"] --> K(["Kết thúc"])
-    C -->|Có| D["Controller"] --> E["Use case"] --> F{"Đáp ứng quy tắc nghiệp vụ?"}
-    F -->|Có| G["Xử lý, commit"] --> H["HTTP response"] --> K
-    F -->|Không| J["ApiException → lỗi 4xx/409/503 tương ứng"] --> K
-```
-
-## 3.8. Kiến trúc triển khai
-
-### Database
-
-- **Truy cập:** PostgreSQL qua Spring Data JPA và `JdbcTemplate`.
-- **Migration:**
-  - Flyway quản lý cả hai schema qua `db/migration` V1–V7.
-  - `db/catalogue/R__demo_catalogue.sql` nạp dữ liệu danh mục và chuyến demo, chỉ ở profile `dev`.
-  - `db/seed/R__dev_seed_data.sql` nạp tài khoản demo, chỉ ở profile `dev`.
-- **Giờ Việt Nam:**
-  - Các cột `TIMESTAMP` không múi giờ (giờ đi/đến, `booked_at`, `hold_expires_at`…) lưu giờ Việt Nam.
-  - Bean `Clock` chạy theo UTC; `platform.api.TravelTime` quy đổi sang `Asia/Ho_Chi_Minh` cho mọi so sánh nghiệp vụ.
-  - Mỗi connection Hikari đặt múi giờ Việt Nam và `lock_timeout`.
-
-Thiết kế bảng, ràng buộc và index: [`04-database-design.md`](04-database-design.md).
-
-### Môi trường chạy
+### 3.5.1. Cấu trúc triển khai (Deployment Topology)
 
 ```mermaid
 flowchart LR
-    U["Trình duyệt"] -->|":5173"| NG["frontend: Nginx<br/>UI tĩnh + proxy /api"]
-    NG -->|"/api → backend:8085"| APP["backend: Spring Boot"]
-    APP -->|JDBC| PG[("postgres:16")]
-    APP -->|SMTP| MP["Mailpit"]
-    APP -.->|"Quota xác thực khi dùng deploy/compose.scale.yaml"| CACHE[("Redis")]
-    PROM["Prometheus<br/>(--profile metrics)"] -.->|"/actuator/prometheus :8081"| APP
-    PROM -.-> EXP["postgres-exporter"] -.-> PG
-    GRAF["Grafana<br/>(--profile dashboard)"] -.-> PROM
+    C["Trình duyệt"] --> F["Frontend tĩnh và proxy /api"]
+    F --> B["Backend Spring Boot (1..N bản sao)"]
+    B -->|JDBC| P[("PostgreSQL")]
+    B -->|SMTP| M["Dịch vụ email"]
+    B -.->|Giới hạn tần suất dùng chung| R[("Redis tùy chọn")]
 ```
 
-- **`compose.yaml`:**
-  - `postgres` (chỉ mở `127.0.0.1:5435`);
-  - `deploy/postgres/01-runtime.sh` tạo tài khoản `busbooking_app` khi khởi tạo volume lần đầu.
-  - `backend` (API `127.0.0.1:8086`, Actuator `127.0.0.1:8087`);
-  - `frontend` Nginx trên cổng `5173`;
-  - `mailpit` (hộp thư `127.0.0.1:8026`).
-- **Profile giám sát:** `--profile metrics` thêm Prometheus và postgres-exporter; `--profile dashboard` thêm Grafana. Cách bật/tắt ở [`deploy/observability/README.md`](../deploy/observability/README.md).
-- **Nginx (`deploy/nginx/`):** phục vụ UI tĩnh, proxy `/api/` tới `backend:8085` cùng origin và thêm security header.
-- **Overlay:**
-  - `deploy/compose.scale.yaml` chạy nhiều backend (`--scale backend=N`) và chuyển giới hạn tần suất sang Redis;
-  - `deploy/compose.tls.yaml` bật HTTPS tại Nginx.
-- **Actuator:** cổng quản trị riêng `8081`, mặc định chỉ nghe loopback. Mở `health`, `metrics`, `prometheus`. Riêng `GET /readyz` trên cổng API trả trạng thái sẵn sàng của ứng dụng và DB để Render kiểm tra mà không cần truy vấn danh sách chuyến.
-- **Dockerfile:** build Maven nhiều stage, chạy bằng user không phải root, `TZ=Asia/Ho_Chi_Minh`, heap bằng 75% giới hạn bộ nhớ container.
-- **Triển khai cloud (`render.yaml`):** backend Docker và frontend tĩnh, không có bước build frontend. `frontend/config.js` để trống URL API; Render rewrite `/api/*` tới backend để trình duyệt gọi API cùng origin. PostgreSQL chạy ở dịch vụ bên ngoài.
-- **Job nền** (hết hạn giữ chỗ, vòng đời chuyến, dọn key, gửi email) chạy trên mọi instance, không bầu leader. Tính an toàn dựa vào khóa dòng, `SKIP LOCKED` và lease.
+- **Đơn vị triển khai** — Frontend tĩnh và backend có thể phát hành riêng. Tám module backend được đóng gói cùng một JAR.
+- **Mở rộng** — Tăng số bản sao của toàn bộ backend. Mỗi bản sao chạy đủ tám module và kết nối cùng cơ sở dữ liệu.
+- **Định tuyến** — Nginx chuyển tiếp `/api/` trong Compose. Render Static Site dùng quy tắc viết lại đường dẫn tương ứng.
 
-## 3.9. Kiểm soát kiến trúc (Architecture Governance)
+[Sơ đồ triển khai theo môi trường](diagrams/deployment/) · [Cấu hình và vận hành](07-deployment-and-operations.md)
 
-Các test sau chạy trong `mvn verify` của CI:
+### 3.5.2. Phân bố dữ liệu (Data Topology)
 
-| Test | Kiểm tra |
-|---|---|
-| `ModularityTests` | Có đúng 8 module; `ApplicationModules.verify()`: không vòng, không truy cập `internal` của module khác, đúng danh sách phụ thuộc |
-| `ArchitectureRulesTest` | Kiểm tra hợp đồng API, package gốc, phụ thuộc của Platform, ranh giới transaction và phân tách scheduler. Đối chiếu `@Table` và tham chiếu SQL tĩnh với module sở hữu bảng. |
-| `FlywaySchemaIntegrationTest` | Kiểm tra [một lịch sử Flyway V1–V7](adr/ADR-010-use-module-owned-migrations.md) và đối chiếu danh sách bảng trên hai schema `public` và `audit` với module sở hữu. |
-| `GateRejectsViolationsTest` | Fixture cố tình vi phạm phải bị bắt: import `internal` chéo module, dùng hợp đồng ghi khi chỉ được đọc, vòng phụ thuộc, code ở package gốc, `REQUIRES_NEW`, SQL đọc bảng module khác |
-| `@ApplicationModuleTest` | Khởi động độc lập từng module trong cả 8 module và giả lập các hợp đồng bên ngoài khi cần. |
-| `ApiSurfaceTest` | Danh sách method + path của API khớp `src/test/resources/api-surface.txt` |
-| `ErrorContractTest` | Status, mã lỗi, thông điệp, chi tiết và header của mọi exception API không đổi |
-
-Sau khi đóng gói, CI chạy `load-tests/scripts/bbtest/architecture.py` trên JAR thực tế. Bộ kiểm tải dùng cùng phép kiểm tra. Khi thay đổi hợp đồng công khai, cập nhật `ALLOWED_PACKAGES` cùng với các khai báo `package-info.java`. Bộ quét SQL tĩnh không đảm bảo phát hiện mọi câu truy vấn dựng động.
+| Nơi lưu | Phạm vi | Hệ quả |
+|---|---|---|
+| PostgreSQL, schema `public` | Dữ liệu nghiệp vụ và hàng đợi email dùng chung | Mọi bản sao backend cùng kiểm tra và cấp ghế trên dữ liệu gốc |
+| PostgreSQL, schema `audit` | Nhật ký kiểm toán trong cùng cơ sở dữ liệu | Có thể ghi cùng giao dịch nghiệp vụ. Sự cố cơ sở dữ liệu ảnh hưởng cả hai schema |
+| Bộ nhớ JVM | Bản sao danh mục và bộ đếm xác thực cục bộ | Sau khi cập nhật danh mục, bản sao tại nơi ghi được đánh dấu cần làm mới. Các bản sao khác làm mới theo TTL |
+| Redis tùy chọn | Bộ đếm giới hạn tần suất xác thực dùng chung | Hạn mức được chia sẻ giữa các bản sao khi bật Redis |
 
 **Đọc tiếp** · [Mục lục](README.md) · [04 · Thiết kế cơ sở dữ liệu](04-database-design.md)
