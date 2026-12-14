@@ -271,7 +271,7 @@ def paired_summary(runs):
     return report
 
 
-def paired(args, admin, template, key, tokens, day, cpus):
+def paired(args, admin, templates, key, tokens, day, cpus):
     jars = {"A": args.jar, "B": args.candidate_jar}
     runs = {}
     for pair, order in enumerate(("AB", "BA", "AB"), 1):
@@ -279,7 +279,7 @@ def paired(args, admin, template, key, tokens, day, cpus):
             name = f"{pair}{variant}"
             output = args.output / name
             output.mkdir()
-            with scratch_database(admin, template=template) as dsn:
+            with scratch_database(admin, template=templates[variant]) as dsn:
                 runs[name] = run_one(args, jars[variant], output, dsn, key, tokens, day, cpus)
             print(name, "PASS" if passed(runs[name]) else "FAIL", flush=True)
     valid = all(r[w]["generator_valid"] for r in runs.values() for w in ("cold", "steady") if w in r)
@@ -320,7 +320,12 @@ def main():
         users, day = seed(args.output, dsn, args.vacuum)
         tokens = [(u, "Bearer " + jwt(u, key)) for u in users[:10 * (30 + args.seconds)]]
         if args.candidate_jar:
-            return paired(args, admin, dsn["dbname"], key, tokens, day, cpus)
+            # Apply forward migrations on the same seeded data before timing readiness.
+            with scratch_database(admin, template=dsn["dbname"]) as candidate:
+                with backend(args.candidate_jar, candidate, key, args.output / "candidate-migration.log", {}):
+                    pass
+                templates = {"A": dsn["dbname"], "B": candidate["dbname"]}
+                return paired(args, admin, templates, key, tokens, day, cpus)
         result = run_one(args, args.jar, args.output, dsn, key, tokens, day, cpus)
     print(result)
     return 0 if passed(result) else 1

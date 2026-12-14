@@ -39,7 +39,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 
 > **Nguồn chính xác của schema:**
 >
-> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V8) và `public.flyway_schema_history`.
+> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V9) và `public.flyway_schema_history`.
 > - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
 >   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; chỉ bật ở profile `dev`;
 >   - `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục.
@@ -451,7 +451,7 @@ Các quy tắc vượt phạm vi CHECK/FK do **tầng nghiệp vụ và transact
 
 ## 4.5. Index và tra cứu
 
-[Hướng dẫn EXPLAIN](../load-tests/sql/README.md) mô tả cách kiểm tra chỉ mục trên DB tạm dùng schema V8.
+[Hướng dẫn EXPLAIN](../load-tests/sql/README.md) mô tả cách kiểm tra chỉ mục trên DB tạm dùng schema V8 và V9.
 
 Các khóa `PRIMARY KEY`/`UNIQUE` tạo hoặc dựa trên index tương ứng trong PostgreSQL. Nhóm truy vấn đáng quan tâm khi đánh giá hiệu năng gồm:
 
@@ -467,6 +467,14 @@ Các khóa `PRIMARY KEY`/`UNIQUE` tạo hoặc dựa trên index tương ứng t
 Reservation tạo hai partial index cho chuyến `SCHEDULED` còn ghế theo `(departure_time, id)` và `(route_id, departure_time, id)`. Index `bookings(user_id, booked_at DESC, id DESC)` hỗ trợ phân trang lịch sử cá nhân.
 
 Reservation tạo index `bookings(trip_id, status)` để quản trị tra cứu và đếm ghế đã bán theo chuyến. Hai partial index theo giờ đi của chuyến `SCHEDULED` và giờ đến của chuyến `IN_PROGRESS` hỗ trợ job chuyển trạng thái, kể cả khi chuyến đã hết ghế.
+
+| Chỉ mục V9 | Mục đích |
+|---|---|
+| `idx_bookings_recent`, `idx_bookings_status_recent` | Sắp xếp theo thời điểm đặt và ID giảm dần, có hoặc không lọc trạng thái |
+| `idx_trips_route_schedule`, `idx_trips_schedule` | Phân trang theo giờ đi và ID trên mọi trạng thái, có hoặc không lọc tuyến |
+| `idx_trips_vehicle` | Kiểm tra xe đã có chuyến, kể cả chuyến đã hủy |
+
+Khi xác nhận, hủy hoặc ghi nhận hoàn tiền, Reservation dùng `UPDATE ... RETURNING` để lấy dữ liệu vừa ghi trong cùng câu SQL. Khóa và kiểm tra nghiệp vụ diễn ra trước cập nhật.
 
 Các index phục vụ job nền:
 
@@ -492,6 +500,7 @@ Các index phục vụ job nền:
 | [V6 · Reservation](../src/main/resources/db/migration/V6__booking_cancellation_policy.sql) | Chính sách hủy của từng vé |
 | [V7 · Notification](../src/main/resources/db/migration/V7__trip_notice_recovery.sql) | `failed_at` đánh dấu thư hủy chuyến chờ xử lý thủ công. Hàm `public.retry_trip_notice(bigint)` xếp lại [một thư đã đối soát](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). |
 | [V8 · Catalogue](../src/main/resources/db/migration/V8__catalogue_revision.sql) | `catalogue_revision` và bốn trigger cập nhật phiên bản trong giao dịch ghi danh mục |
+| [V9 · Reservation](../src/main/resources/db/migration/V9__reservation_search_indexes.sql) | Năm chỉ mục hỗ trợ danh sách quản trị và kiểm tra tham chiếu |
 
 ## 4.7. Migration và vận hành schema
 

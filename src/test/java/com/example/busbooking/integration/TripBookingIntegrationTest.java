@@ -4,6 +4,10 @@ import com.example.busbooking.workflows.internal.trip.TripScheduling;
 import com.example.busbooking.reservation.internal.web.BookingResponse;
 import com.example.busbooking.reservation.internal.booking.BookingAdmission;
 import com.example.busbooking.reservation.internal.booking.BookingService;
+import com.example.busbooking.reservation.internal.booking.BookingStatus;
+import com.example.busbooking.reservation.api.read.TripReadQueries;
+import com.example.busbooking.reservation.api.read.TripStatus;
+import com.example.busbooking.platform.api.PageQuery;
 import com.example.busbooking.identity.internal.security.JwtService;
 import com.example.busbooking.discovery.api.TripView;
 import tools.jackson.databind.ObjectMapper;
@@ -51,6 +55,7 @@ class TripBookingIntegrationTest {
     @Autowired JdbcTemplate jdbc;
     @Autowired JwtService jwt;
     @Autowired BookingService bookingService;
+    @Autowired TripReadQueries tripReads;
     @Autowired BookingAdmission admission;
     @org.springframework.beans.factory.annotation.Value("${booking.max-in-flight-per-trip:2}") int admissionLimit;
     @Autowired io.micrometer.core.instrument.MeterRegistry metrics;
@@ -92,6 +97,33 @@ class TripBookingIntegrationTest {
                 VALUES (?, ?, 'SLEEPER', 10, 'ACTIVE') RETURNING id
                 """, Long.class, operatorId, ("T-" + suffix.substring(0, Math.min(17, suffix.length()))).toUpperCase());
         tripId = insertTrip(day.atTime(8, 0), 4, "SCHEDULED");
+    }
+
+    @Test
+    void adminFiltersMatchCountsAndReturnedBookingState() {
+        var held = bookingService.create(userId, tripId, "First Rider", "0901234567", 1, null);
+        var other = bookingService.create(otherUserId, tripId, "Second Rider", "0901234567", 1, null);
+        var confirmed = bookingService.confirm(userId, false, held.getId());
+        assertThat(confirmed.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(confirmed.getHoldExpiresAt()).isNull();
+        assertThat(confirmed.getBookingCode()).isEqualTo(held.getBookingCode());
+        var page = bookingService.adminPage(userId, tripId, BookingStatus.CONFIRMED, 0, 1);
+        assertThat(page.totalElements()).isOne();
+        assertThat(page.items().getFirst().getId()).isEqualTo(held.getId());
+        assertThat(bookingService.adminPage(null, tripId, null, 0, 1).totalElements()).isEqualTo(2);
+        assertThat(bookingService.adminPage(null, tripId, BookingStatus.HELD, 0, 1)
+                .items().getFirst().getId()).isEqualTo(other.getId());
+        var beyond = bookingService.adminPage(otherUserId, null, BookingStatus.HELD, 1, 1);
+        assertThat(beyond.items()).isEmpty();
+        assertThat(beyond.totalElements()).isOne();
+
+        insertTrip(day.plusDays(1).atStartOfDay(), 4, "SCHEDULED");
+        var trips = tripReads.listForAdmin(routeId, TripStatus.SCHEDULED, day, new PageQuery(0, 1));
+        assertThat(trips.totalElements()).isOne();
+        assertThat(trips.items().getFirst().id()).isEqualTo(tripId);
+        assertThat(tripReads.listForAdmin(routeId, null, null, new PageQuery(1, 1)).totalElements()).isEqualTo(2);
+        assertThat(tripReads.listForAdmin(routeId, TripStatus.CANCELLED, day, new PageQuery(0, 1))
+                .items()).isEmpty();
     }
 
     @Test

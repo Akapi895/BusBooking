@@ -1,6 +1,6 @@
 Project busbooking {
   database_type: 'PostgreSQL'
-  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V8 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
+  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V9 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
 }
 
 Table roles {
@@ -145,6 +145,9 @@ Table trips {
   indexes {
     (departure_time, id) [name: 'idx_trips_bookable_departure', note: 'Partial index WHERE status = SCHEDULED AND available_seats > 0']
     (route_id, departure_time, id) [name: 'idx_trips_bookable_route_departure', note: 'Partial index WHERE status = SCHEDULED AND available_seats > 0']
+    (route_id, departure_time, id) [name: 'idx_trips_route_schedule']
+    (departure_time, id) [name: 'idx_trips_schedule']
+    vehicle_id [name: 'idx_trips_vehicle']
     departure_time [name: 'idx_trips_scheduled_departure', note: 'Partial index WHERE status = SCHEDULED']
     arrival_time [name: 'idx_trips_in_progress_arrival', note: 'Partial index WHERE status = IN_PROGRESS']
   }
@@ -171,6 +174,8 @@ Table bookings {
   refunded_at timestamptz
 
   indexes {
+    (booked_at, id) [name: 'idx_bookings_recent', note: 'Both keys descending']
+    (status, booked_at, id) [name: 'idx_bookings_status_recent', note: 'booked_at and id descending']
     (user_id, booked_at, id) [name: 'idx_bookings_user_booked_at']
     (trip_id, status) [name: 'idx_bookings_trip_status']
     hold_expires_at [name: 'idx_bookings_hold_expiry', note: 'Partial index WHERE status = HELD']

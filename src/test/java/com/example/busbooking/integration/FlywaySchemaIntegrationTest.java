@@ -37,7 +37,8 @@ class FlywaySchemaIntegrationTest {
             assertThat(sql.queryForList("""
                     SELECT description FROM flyway_schema_history WHERE success ORDER BY installed_rank
                     """, String.class)).containsExactly("identity", "catalogue", "core", "notification", "audit",
-                            "booking cancellation policy", "trip notice recovery", "catalogue revision");
+                            "booking cancellation policy", "trip notice recovery", "catalogue revision",
+                            "reservation search indexes");
             assertThat(sql.queryForList("SELECT name FROM roles", String.class)).containsExactlyInAnyOrder("USER", "ADMIN");
             assertThat(sql.queryForObject("SELECT count(*) FROM users", Long.class)).isZero();
             assertThat(sql.queryForObject("SELECT count(*) FROM trips", Long.class)).isZero();
@@ -153,12 +154,28 @@ class FlywaySchemaIntegrationTest {
     }
 
     @Test
+    void v9AddsAdminIndexesWithoutReplacingPublicSearchIndexes() throws SQLException {
+        withNewDatabase(source -> {
+            configure(source).target("8").load().migrate();
+            var latest = configure(source).load();
+            assertThat(latest.migrate().migrationsExecuted).isOne();
+            assertThat(new JdbcTemplate(source).queryForList("""
+                    SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
+                    AND tablename IN ('bookings', 'trips')
+                    """, String.class)).contains("idx_bookings_recent", "idx_bookings_status_recent",
+                    "idx_trips_route_schedule", "idx_trips_vehicle", "idx_trips_schedule",
+                    "idx_trips_bookable_departure", "idx_trips_bookable_route_departure");
+            assertThat(latest.migrate().migrationsExecuted).isZero();
+        });
+    }
+
+    @Test
     void v8SharesOnlyCommittedRevisionsWithOtherConnections() throws SQLException {
         withNewDatabase(source -> {
             configure(source).target("7").load().migrate();
             var sql = new JdbcTemplate(source);
             sql.update("INSERT INTO locations(name, province, address) VALUES ('A','B','C')");
-            assertThat(configure(source).load().migrate().migrationsExecuted).isOne();
+            assertThat(configure(source).target("8").load().migrate().migrationsExecuted).isOne();
             var other = new JdbcTemplate(new DriverManagerDataSource(
                     ((DriverManagerDataSource) source).getUrl(), username, password));
             String revision = "SELECT trips || '/' || locations FROM catalogue_revision";
@@ -205,7 +222,7 @@ class FlywaySchemaIntegrationTest {
                     RETURNING id
                     """, Long.class);
             var app = configure(source).load();
-            assertThat(app.migrate().migrationsExecuted).isEqualTo(2);
+            assertThat(app.migrate().migrationsExecuted).isEqualTo(3);
             assertThat(sql.queryForList("SELECT * FROM public.retry_trip_notice(?)", id)).isEmpty();
             assertThat(sql.queryForObject("""
                     SELECT failed_at IS NULL AND attempts = 8 AND next_attempt_at > now()

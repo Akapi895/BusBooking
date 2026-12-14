@@ -3,8 +3,6 @@ package com.example.busbooking.reservation.internal.persistence;
 
 import com.example.busbooking.reservation.api.read.TripSnapshot;
 import jakarta.persistence.LockModeType;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -30,16 +28,6 @@ public interface SpringDataTripRepository
 
     @Query(SNAPSHOT + " WHERE t.id IN :ids")
     List<TripSnapshot> findSnapshotsByIdIn(Collection<Long> ids);
-
-    @Query(SNAPSHOT + """
-        WHERE (:skipRoute = true OR t.routeId = :routeId)
-          AND (:skipStatus = true OR t.status = :status)
-          AND (:skipDate = true OR (t.departureTime >= :start AND t.departureTime < :end))
-        ORDER BY t.departureTime ASC, t.id ASC
-        """)
-    Page<TripSnapshot> findForAdmin(Long routeId, com.example.busbooking.reservation.api.read.TripStatus status,
-                                  LocalDateTime start, LocalDateTime end,
-                                  boolean skipRoute, boolean skipStatus, boolean skipDate, Pageable pageable);
 
     @Query("""
         SELECT CASE WHEN COUNT(t) > 0 THEN TRUE ELSE FALSE END FROM TripEntity t

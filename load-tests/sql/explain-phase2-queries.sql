@@ -1,21 +1,35 @@
 -- Reservation consumes route IDs supplied by Discovery. Each write is reverted to its savepoint.
 \echo '--- Q1 public trip search: origin + destination + date, first page (searchBookable)'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
-SELECT t.* FROM trips t
+SELECT t.id, t.route_id, t.vehicle_id, t.departure_time, t.arrival_time, t.price, t.available_seats, t.status FROM trips t
  WHERE t.route_id = ANY (:'route_ids'::bigint[])
    AND t.departure_time >= :'search_day'::timestamp AND t.departure_time < :'search_day'::timestamp + interval '1 day'
    AND t.departure_time > :'now_vn'::timestamp
    AND t.status = 'SCHEDULED' AND t.available_seats > 0
  ORDER BY t.departure_time, t.id
  LIMIT 20;
+\echo '--- Q1c exact count'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+SELECT count(*) FROM trips t
+ WHERE t.route_id = ANY (:'route_ids'::bigint[])
+   AND t.departure_time >= :'search_day'::timestamp AND t.departure_time < :'search_day'::timestamp + interval '1 day'
+   AND t.departure_time > :'now_vn'::timestamp
+   AND t.status = 'SCHEDULED' AND t.available_seats > 0
+;
 
 \echo '--- Q2 public trip list without filters, first page (searchBookable)'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
-SELECT t.* FROM trips t
+SELECT t.id, t.route_id, t.vehicle_id, t.departure_time, t.arrival_time, t.price, t.available_seats, t.status FROM trips t
  WHERE t.departure_time > :'now_vn'::timestamp
    AND t.status = 'SCHEDULED' AND t.available_seats > 0
  ORDER BY t.departure_time, t.id
  LIMIT 20;
+\echo '--- Q2c exact count'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+SELECT count(*) FROM trips t
+ WHERE t.departure_time > :'now_vn'::timestamp
+   AND t.status = 'SCHEDULED' AND t.available_seats > 0
+;
 
 \echo '--- Q3 my bookings, first page (findAllByUserIdOrderByBookedAtDescIdDesc)'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
