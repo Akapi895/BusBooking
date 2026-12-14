@@ -95,21 +95,21 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 | FR-07 | Xem/cập nhật hồ sơ | LC-03 | LC-06 |
 | FR-08 | Đổi mật khẩu | LC-04 | LC-07, LC-25 |
 | FR-09 | Kiểm soát truy cập | LC-06 | LC-04, LC-07, LC-18, LC-19, LC-20, LC-21 |
-| FR-10 | Xác thực hai lớp cho ADMIN | LC-05, LC-04 | LC-06, LC-07, LC-25 |
+| FR-10 | Xác thực hai yếu tố cho ADMIN | LC-05, LC-04 | LC-06, LC-07, LC-25 |
 | FR-11 | Tra cứu địa điểm công khai | LC-09 | LC-12 |
 | FR-12 | Tìm kiếm chuyến xe | LC-10 | LC-11, LC-12, LC-13, LC-15, LC-17 |
 | FR-13 | Xem chi tiết chuyến | LC-10 | LC-11, LC-12, LC-13, LC-15, LC-17 |
-| FR-14 | Tạo booking (giữ chỗ) | LC-18 | LC-13, LC-16, LC-17 |
+| FR-14 | Giữ chỗ | LC-18 | LC-13, LC-16, LC-17 |
 | FR-15 | Kiểm tra khả năng đặt vé | LC-17 | LC-13, LC-15, LC-16, LC-18 |
-| FR-16 | Xác nhận booking | LC-18 | LC-06, LC-13, LC-15, LC-17 |
-| FR-17 | Xem booking | LC-19, LC-20 | LC-06 |
-| FR-18 | Hủy booking | LC-21 | LC-06, LC-13, LC-15, LC-17, LC-25 |
+| FR-16 | Xác nhận vé | LC-18 | LC-06, LC-13, LC-15, LC-17 |
+| FR-17 | Xem vé | LC-19, LC-20 | LC-06 |
+| FR-18 | Hủy vé | LC-21 | LC-06, LC-13, LC-15, LC-17, LC-25 |
 | FR-19 | Quản lý nhà xe | LC-11 | LC-13, LC-25 |
 | FR-20 | Quản lý địa điểm | LC-12 | — |
 | FR-21 | Quản lý phương tiện | LC-11 | LC-13, LC-25 |
 | FR-22 | Quản lý tuyến đường | LC-12 | LC-13, LC-25 |
 | FR-23 | Quản lý chuyến xe | LC-13, LC-14, LC-15 | LC-11, LC-12, LC-17, LC-22, LC-24, LC-25 |
-| FR-24 | Tra cứu booking quản trị và ghi nhận hoàn tiền | LC-20, LC-22 | LC-06, LC-18, LC-21, LC-25 |
+| FR-24 | Tra cứu vé toàn hệ thống và ghi nhận hoàn tiền | LC-20, LC-22 | LC-06, LC-18, LC-21, LC-25 |
 | FR-25 | Tra cứu nhật ký kiểm toán | LC-26 | LC-06, LC-25 |
 | FR-26 | Xem tổng quan quản trị (Dashboard) | LC-27 | LC-11, LC-12, LC-13, LC-18 |
 
@@ -125,7 +125,7 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 | BR-06 | Tham chiếu danh mục | LC-11, LC-12 | LC-13 |
 | BR-07 | Tuyến hợp lệ và duy nhất | LC-12 | — |
 | BR-08 | Sức chứa và dữ liệu chuyến | LC-11, LC-13 | LC-17 |
-| BR-09 | Điều kiện giữ ghế | LC-17 | LC-13, LC-15, LC-18 |
+| BR-09 | Điều kiện giữ chỗ | LC-17 | LC-13, LC-15, LC-18 |
 | BR-10 | Toàn vẹn tồn ghế | LC-17, LC-18 | LC-13, LC-14, LC-21 |
 | BR-11 | Chốt giá | LC-18 | LC-13 |
 | BR-12 | Điều kiện hủy từng vé | LC-21 | LC-06, LC-13, LC-15, LC-17 |
@@ -299,7 +299,7 @@ Module chủ trì hoặc `workflows` mở giao dịch. Các hợp đồng ghi d�
 
 #### Hai nhóm cùng đặt ghế cuối
 
-1. Hai nhóm cùng thấy 3 ghế trống khi [tìm chuyến](01-overview-and-requirements.md#bf-02---tìm-kiếm-chuyến-xe). Mỗi nhóm yêu cầu 2 ghế.
+1. Hai nhóm cùng thấy 3 ghế trống khi [tìm chuyến](01-overview-and-requirements.md#bf-02-tìm-kiếm-chuyến-xe). Mỗi nhóm yêu cầu 2 ghế.
 2. LC-16 kiểm soát số yêu cầu trên từng JVM trước khi mở giao dịch. Các bản sao backend cùng cập nhật một dòng chuyến trong PostgreSQL.
 3. LC-17 dùng `UPDATE … RETURNING` có điều kiện. Sau khi nhóm đầu giữ thành công, chỉ còn 1 ghế. Nếu chưa có ghế được trả, yêu cầu 2 ghế còn lại bị từ chối toàn bộ.
 4. Nếu mất phản hồi, nhóm đã giữ chỗ gửi lại cùng khóa và nội dung để nhận vé gốc theo BR-16. [ADR-012](adr/ADR-012-implement-booking-lifecycle.md)

@@ -194,7 +194,7 @@ Idempotency-Key: 90cc8547268d49aa8e40df82d39157a3
 
 Tạo thành công trả `201 Created` với booking `HELD` (các trường `id`, `bookingCode`, `tripId`, `passengerName`, `passengerPhone`, `quantity`, `unitPrice`, `totalAmount`, `status`, `bookedAt`, `holdExpiresAt`). Client phải gọi `POST /api/bookings/{bookingId}/confirm` trước `holdExpiresAt`; job chạy mỗi 15 giây (`booking.hold-expiry-interval-ms`) chuyển hold quá hạn sang `EXPIRED` và trả ghế cho chuyến. Tên hành khách sau chuẩn hóa dài 1–100 ký tự, điện thoại theo định dạng Việt Nam và số vé là số nguyên dương.
 
-`Idempotency-Key` là header tùy chọn, dài 1–128 ký tự ASCII hiển thị và có hiệu lực 24 giờ theo từng tài khoản. Khi thử lại cùng nội dung đã chuẩn hóa, API trả `201` với vé đã tạo ban đầu, kèm trạng thái hiện tại của vé (ví dụ `CANCELLED` nếu vé đã bị hủy sau đó). Dùng lại cùng key với nội dung khác trả `409 IDEMPOTENCY_CONFLICT`.
+Mã chống đặt trùng theo [BR-16](01-overview-and-requirements.md#134-quy-tắc-nghiệp-vụ-business-rules) được gửi qua header tùy chọn `Idempotency-Key`, dài 1–128 ký tự ASCII hiển thị và có hiệu lực 24 giờ theo từng tài khoản. Khi thử lại cùng nội dung đã chuẩn hóa, API trả `201` với vé đã tạo ban đầu, kèm trạng thái hiện tại của vé (ví dụ `CANCELLED` nếu vé đã bị hủy sau đó). Dùng lại cùng key với nội dung khác trả `409 IDEMPOTENCY_CONFLICT`.
 
 **Giới hạn giữ ghế.** Mỗi instance mặc định xử lý tối đa 8 yêu cầu cùng lúc, trong đó tối đa 2 yêu cầu cho cùng một chuyến. Toàn instance có tối đa 160 yêu cầu chờ. Hai bước chờ theo chuyến và chờ suất chung chia sẻ hạn 500 ms trước khi mở giao dịch. Khi hết chỗ chờ, quá hạn chờ hoặc DB tạm thời không sẵn sàng, API trả `503 SERVICE_UNAVAILABLE`. Đợi theo `Retry-After` (1 giây) rồi thử lại với cùng khóa và nội dung.
 
