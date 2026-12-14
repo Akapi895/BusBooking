@@ -142,6 +142,32 @@ Kiểm tra local ngày 14/12/2026 trên Java 21, PostgreSQL 16, Redis 7 và Mail
 | HTTP và SMTP | 2/2 smoke test đạt. |
 | Frontend và bộ công cụ kiểm tải | 81/81 bài frontend và 44/44 bài kiểm thử công cụ đạt. Chưa đo lại hiệu năng. |
 
+### Xử lý bất đồng bộ và phục hồi
+
+Ngày 14/12/2026, kiểm tra local trên PostgreSQL 16 và Mailpit đạt 504/504 bài Maven, gồm 4 bài HTTP và SMTP chạy bổ sung. Kiểm tra JAR duyệt 341 lớp trong 9 module, không phát hiện vi phạm phụ thuộc.
+
+Mốc kết thúc là lúc SMTP chấp nhận thư. Phép đo qua HTTP tính từ lúc client bắt đầu đăng ký. Phép đo hàng đợi tính từ `created_at`. Cả hai đều chưa đo thời gian thư tới hộp thư thật.
+
+| Tình huống | Kết quả |
+|---|---|
+| [Đăng ký qua HTTP](../src/test/java/com/example/busbooking/api/AuthLiveHttpSmokeIT.java) | 20 yêu cầu tuần tự, bật outbox và nâng giới hạn đăng ký lên 30 trong môi trường kiểm thử. Mailpit nhận đúng một OTP mỗi địa chỉ. P95 theo thứ hạng gần nhất đạt 1,117 giây. |
+| [Mất phản hồi SMTP](../src/test/java/com/example/busbooking/notification/internal/SmtpDeliveryTest.java) | Ngắt phản hồi `250` sau khi Mailpit đã nhận thư hủy chuyến. Sau ba lần gọi worker, hộp thư có một bản. Tác vụ chờ đối soát. Phản hồi từ chối `451` vẫn cho phép thử lại. |
+| [Thay OTP khi SMTP đang kết nối](../src/test/java/com/example/busbooking/notification/internal/NotificationQueueIntegrationTest.java) | Cấp mã mới trước phản hồi `354`. Worker không truyền nội dung, ghi nhận thành công hay thử lại thư cũ. Mailpit chỉ nhận mã mới cho từng luồng, cả hai API trả `204`. Xác minh email chờ thực tế 76,2 giây sau bốn lần SMTP báo lỗi. Đặt lại mật khẩu dùng mốc `sent_at` lùi 61 giây trên DB kiểm thử. |
+| OTP sát hạn | Không truyền nội dung nếu mã chỉ còn 2 giây. Với mã còn 32 giây, trì hoãn phản hồi `354` thêm 3 giây. Worker đóng kết nối trước khi truyền nội dung. Mailpit nhận 0 thư. |
+| Dừng đột ngột JVM | Dừng sau khi nhận việc và trước lời chào SMTP. Chạy lại JAR trên cùng DB, không chỉnh lease. Mailpit nhận một OTP, ghi nhận hoàn tất sau 61,33 giây tính từ khi dừng. 10.000 lượt giữ chỗ quá hạn tạo lúc ứng dụng dừng được thu hồi sau 14,01 giây tính từ khi khởi động lại. |
+| [SMTP từ chối lô đầu](../src/test/java/com/example/busbooking/notification/SmtpMailpitSmokeIT.java) | Thử lại 10 thư lỗi và nhận đủ 20 OTP, 40 thư hủy chuyến, mỗi địa chỉ một thư. P95 hàng đợi là 7,66 giây cho OTP và 11,36 giây cho thư hủy chuyến. |
+| [Hết lượt gửi OTP](../src/test/java/com/example/busbooking/notification/internal/NotificationQueueIntegrationTest.java) | SMTP trả `421` tám lần. Rút ngắn thời gian chờ trên DB kiểm thử. Bộ đếm `notification.queue.exhausted` của `VERIFY_EMAIL` tăng từ 0 lên 1 ở lượt cuối, `notification.queue.expired` vẫn bằng 0. Đã kiểm tra cả Actuator và Prometheus. Khi worker và tác vụ dọn dẹp cùng xử lý một thư hết lượt, tổng số ghi nhận là 1. |
+| [Mất xác nhận sau khi gửi](../src/test/java/com/example/busbooking/notification/internal/NotificationQueueIntegrationTest.java) | Giả lập lỗi ghi kết quả tạm thời, chỉ ghi lại DB. Khi worker dừng hai lần ngay sau khi gửi thư hủy chuyến, bộ gửi giả nhận hai lần cùng định danh. Lượt nhận thứ ba chuyển sang đối soát. |
+| [Worker ngừng chạy](../src/test/java/com/example/busbooking/platform/internal/config/WorkerWatchdogTest.java) | Đồng hồ giả lập đạt 180 giây, log báo ngừng một lần rồi báo phục hồi. Với chuỗi mẫu cách nhau 5 giây, `promtool` xác nhận cảnh báo kích hoạt ở giây 195 và hết sau phục hồi. |
+| [Thu hồi ghế](../src/main/java/com/example/busbooking/reservation/internal/persistence/SpringDataBookingRepository.java) | Chạy trực tiếp truy vấn trên 10.000 lượt giữ quá hạn của 250 chuyến. Trả đủ 10.000 ghế trong 361 ms, chạy lại trả 0 ghế. Giao dịch kiểm thử được rollback. |
+| Một chuyến bị khóa trong 4 giây | Trên DB kiểm thử riêng, `SKIP LOCKED` bỏ qua chuyến bận, trả 9.960 ghế trên 249 chuyến. Chạy lại sau khi nhả khóa trả nốt 40 ghế. Chưa đo độ trễ API đặt vé đồng thời. |
+
+Chạy lại hai kịch bản đo P95 trên DB kiểm thử riêng với Mailpit tại `127.0.0.1:1025` và API tại cổng `8025`.
+
+```powershell
+mvn -B "-Dtest=AuthLiveHttpSmokeIT,SmtpMailpitSmokeIT" "-Dmailpit.burst=true" test
+```
+
 ### Nâng cấp cơ sở dữ liệu và quyền quản trị
 
 | Bài kiểm thử | Điều kiện được kiểm tra |
@@ -274,6 +300,30 @@ Sau một lần thử lại, cả hai cấu hình bản cuối đều có 160 l�
 **Kiểm tra tính đúng đắn.** Cả 15 đợt trên bản cuối, gồm cả các đợt khởi động, đều đối soát đúng số ghế, ID booking và liên kết idempotency. Không có `503` nào thiếu nguyên nhân trong bộ đếm. Một lượt hỗn hợp trên bản trung gian gặp một lỗi kết nối ở đợt đầu trên một JVM. Lỗi không lặp lại khi chạy lại hoặc trên bản cuối.
 
 Thử riêng với PostgreSQL giữ khóa dòng chuyến quá hạn. Mã SQLSTATE `55P03` được ghi nhận đúng một lần là `db_lock`, API trả `503` kèm `Retry-After: 1`. Sau khi nhả khóa, gửi lại cùng khóa idempotency trả `201`, tạo đúng một booking và còn 39 ghế. Các phép thử ngắn này chưa kiểm chứng tải kéo dài hoặc SLO production.
+
+### Đọc dữ liệu trên local ngày 14/12/2026
+
+- **Lịch sử vé** — [Kiểm thử giao diện](../frontend/app.test.cjs) hiển thị 20 vé thuộc 20 chuyến bằng một yêu cầu. [Kiểm thử Discovery](../src/test/java/com/example/busbooking/discovery/DiscoveryModuleTest.java) đối chiếu ID khi chuyến trả về khác thứ tự, gồm cả chuyến đã hủy và đã kết thúc.
+- **Môi trường** — Một JVM Java 21, `-Xmx1g`, PostgreSQL 16 trong Docker với 2 CPU và 2 GiB RAM. Cùng máy Windows tạo tải và chạy API. Dữ liệu gồm 101 địa điểm, 100 tuyến, 100 xe, 50.000 chuyến tương lai.
+- **Kịch bản GUEST** — 60% tìm chuyến theo điểm đi và đến, 20% xem chi tiết, 20% lấy danh sách địa điểm. Mỗi trang tìm chuyến có 20 dòng và tổng 500 kết quả. Độ trễ tính từ thời điểm dự kiến gửi đến khi client đọc và kiểm tra JSON.
+- **So sánh** — Bản trước đã có xử lý email bất đồng bộ và cache tuyến, xe. Bản sau bổ sung cache địa điểm, chỉ số và thông tin chuyến trong lịch sử vé. Mỗi bản khởi động tải 10 giây ở 150 yêu cầu/giây rồi đo 30 giây cho từng mức.
+
+| Yêu cầu/giây | Số yêu cầu mỗi bản | P95 chung trước → sau | P99 chung trước → sau | P95 địa điểm trước → sau |
+|---:|---:|---:|---:|---:|
+| 200 | 6.000 | 17,2 → 17,3 ms | 21,5 → 21,6 ms | 9,2 → 8,8 ms |
+| 500 | 15.000 | 10,0 → 13,5 ms | 15,7 → 19,3 ms | 7,8 → 6,9 ms |
+
+Đo lại theo thứ tự bản sau rồi bản trước. Mỗi bản nhận ngay 500 yêu cầu/giây khi API sẵn sàng, liên tiếp 4 lượt × 15 giây.
+
+| Chỉ số | Trước | Sau |
+|---|---:|---:|
+| P95 chung trong 15 giây đầu | 492,9 ms | 793,4 ms |
+| P99 chung trong 15 giây đầu | 701,3 ms | 922,8 ms |
+| Trung vị P95 chung của 3 lượt tiếp theo | 9,4 ms | 9,7 ms |
+| Trung vị P95 địa điểm của 3 lượt tiếp theo | 7,5 ms | 5,7 ms |
+
+- **Địa điểm** — Trong 6.000 yêu cầu ở lần đo lại, bản mới ghi nhận 5.998 hit, 2 miss, 0 lượt dùng bản cũ và 0 lỗi nạp. Không có cập nhật danh mục trong phép đo.
+- **Giới hạn** — Mỗi bản trả đúng 51.000 phản hồi qua hai kịch bản, chưa tính khởi động tải ở 150 yêu cầu/giây. Cả hai vượt ngưỡng P95 trong 15 giây đầu khi nhận tải đột ngột. Một lần khởi động mỗi bản chưa đủ để xác định nguyên nhân chênh lệch. Chưa đo tải hỗn hợp cùng giữ ghế hoặc độ mới sau thay đổi dữ liệu.
 
 ### Kế hoạch truy vấn SQL
 
@@ -460,11 +510,11 @@ Mỗi dòng dẫn đến tiêu chí nghiệm thu của một ASR. [Ma trận tru
 | [ASR-01](02-architecture-drivers.md#asr-01--tính-đúng-đắn-của-giao-dịch) | Một phần | [15 đợt tranh ghế](#đo-tranh-ghế-trên-local-ngày-13122026) đối soát đúng tồn ghế, mã vé và khóa chống trùng. Đã kiểm tra chính sách hủy 30 và 60 phút trên hai vé cùng chuyến. |
 | [ASR-02](02-architecture-drivers.md#asr-02--độ-bền-và-khôi-phục-dữ-liệu) | Chưa đo | Cần diễn tập khởi động lại và mất máy chủ DB. Kiểm tra RPO bằng 0 khi khởi động lại, ≤ 1 phút cho vé khi mất máy và RTO ≤ 1 giờ. |
 | [ASR-03](02-architecture-drivers.md#asr-03--xử-lý-chuyến-nóng) | Chưa đạt | [Đo lại P1](#tranh-ghế-sau-khi-sửa-p1), chỉ 4/21 đợt đạt ngân sách P95 chuyến thường. Hai đợt khởi động có P99 chuyến nóng vượt 2 giây. |
-| [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) | Một phần | P95 giữ ghế chuyến thường trong phép đo trên vẫn dưới 500 ms. Chưa xác nhận P95 tìm chuyến ≤ 300 ms và độ mới dữ liệu ở tải mùa lễ trên bản hiện tại. |
+| [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) | Một phần | [Tải đọc local](#đọc-dữ-liệu-trên-local-ngày-14122026) đạt ngưỡng sau khi làm nóng ở 200 và 500 yêu cầu/giây. Chưa đạt khi nhận ngay 500 yêu cầu/giây sau khởi động. Cần kiểm tra độ mới dữ liệu và thông lượng khi đồng thời giữ ghế. |
 | [ASR-05](02-architecture-drivers.md#asr-05--khả-năng-mở-rộng) | Chưa đo | Cần đo thông lượng đạt SLO khi tăng từ một lên ba instance với DB chưa bão hòa. Phép đo tranh 40 ghế trên một đến ba JVM chưa xác nhận mức tăng ≥ 2,1 lần. |
 | [ASR-06](02-architecture-drivers.md#asr-06--an-ninh-và-kiểm-soát-truy-cập) | Một phần | Có [kiểm thử thiết lập và khôi phục 2FA](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị). Giới hạn 5 phiên cho USER và 2 phiên cho ADMIN còn là đề xuất. |
-| [ASR-07](02-architecture-drivers.md#asr-07--tính-sẵn-sàng-và-chịu-lỗi) | Một phần | Có [kiểm tra trạng thái sẵn sàng](#dashboard-kiểm-tra-sẵn-sàng-và-giới-hạn-giữ-ghế). Cần đo tỷ lệ sẵn sàng của từng chức năng tìm chuyến và đặt vé, với mục tiêu 99,9% trong điều kiện thường và 99,95% vào mùa lễ. |
-| [ASR-08](02-architecture-drivers.md#asr-08--xử-lý-bất-đồng-bộ-tin-cậy) | Một phần | [Kiểm thử hàng đợi](../src/test/java/com/example/busbooking/notification/internal/NotificationQueueIntegrationTest.java) mô phỏng gián đoạn 7 ngày, lưu việc lỗi và gửi bù thủ công. Có log ERROR. Chưa đo tỷ lệ trùng, độ trễ OTP khi tồn đọng và cảnh báo đến người trực. |
+| [ASR-07](02-architecture-drivers.md#asr-07--tính-sẵn-sàng-và-chịu-lỗi) | Một phần | Có [kiểm tra trạng thái sẵn sàng](#dashboard-kiểm-tra-sẵn-sàng-và-giới-hạn-giữ-ghế). Đã [thử phục hồi khi dừng JVM và mô phỏng cảnh báo worker](#xử-lý-bất-đồng-bộ-và-phục-hồi). Cần đo tỷ lệ sẵn sàng của từng chức năng tìm chuyến và đặt vé, với mục tiêu 99,9% trong điều kiện thường và 99,95% vào mùa lễ. |
+| [ASR-08](02-architecture-drivers.md#asr-08--xử-lý-bất-đồng-bộ-tin-cậy) | Một phần | [Kiểm thử hàng đợi](../src/test/java/com/example/busbooking/notification/internal/NotificationQueueIntegrationTest.java) kiểm tra ưu tiên OTP khi tồn 1.000 thư hủy chuyến, giới hạn gửi song song, hai worker, gián đoạn 7 ngày và gửi bù. Có [chỉ số và cảnh báo trong log](07-deployment-and-operations.md#giám-sát-tác-vụ-nền). Đã [đo P95 từ yêu cầu HTTP đến Mailpit](#xử-lý-bất-đồng-bộ-và-phục-hồi). Chưa xác nhận P95 và tỷ lệ trùng trên SMTP production hoặc cảnh báo đến người trực. |
 | [ASR-09](02-architecture-drivers.md#asr-09--khả-năng-thay-đổi-và-tích-hợp) | Một phần | [BookingService](../src/main/java/com/example/busbooking/reservation/internal/booking/BookingService.java) áp dụng số phút báo trước lưu trên vé. Đã kiểm tra nâng cấp từ V5 và thay đổi chính sách trên cùng chuyến. Chưa đo thời gian phát hành thay đổi. |
 | [ASR-10](02-architecture-drivers.md#asr-10--vòng-đời-dữ-liệu-và-quyền-riêng-tư) | Một phần | [ADR-006](adr/ADR-006-isolate-audit-schema.md) quy định lưu nhật ký ít nhất 90 ngày. [Phép thử chỉ mục](#kế-hoạch-truy-vấn-sql) với dữ liệu tạo thêm chưa thay thế được benchmark 5 triệu vé. |
 | [ASR-11](02-architecture-drivers.md#asr-11--khả-năng-triển-khai) | Chưa đo | [CI trên dev](#ci-trên-nhánh-dev) ghi nhận kết quả kiểm thử. Cần đo ngân sách CI ≤ 15 phút, phát hiện lỗi và rollback mỗi bước ≤ 5 phút. Khi diễn tập quay lui, cần kiểm tra [rủi ro mất thư khi chạy đồng thời worker V5 và V7](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). |

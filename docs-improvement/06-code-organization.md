@@ -9,7 +9,7 @@ BusBooking là một ứng dụng Java 21 / Spring Boot 4 duy nhất, tổ chứ
 Quy ước chung:
 
 - **`<module>/package-info.java`:** khai báo `@ApplicationModule(allowedDependencies = …)`, là danh sách đóng các hợp đồng module được dùng.
-- **`<module>/api/...`:** hợp đồng công bố (named interface). Mỗi package con có `package-info.java` với `@NamedInterface`. Hợp đồng chỉ chứa interface, record và enum, không lộ entity, repository hay kiểu `internal`.
+- **`<module>/api/...`:** hợp đồng công bố (named interface). Mỗi package con có `package-info.java` với `@NamedInterface`. Hợp đồng nghiệp vụ dùng interface, record và enum. Riêng `platform::api` có thể công bố lớp tiện ích kỹ thuật dùng chung. Mọi API đều phải ẩn entity, repository và kiểu `internal`.
 - **`<module>/internal/...`:** chi tiết hiện thực. Module khác không được import.
 - **Lỗi nghiệp vụ:** kế thừa `platform.api.ApiException` (thường qua `BusinessException`) và tự mang status và mã lỗi HTTP.
 - **Bean cấu hình:** khai báo trong `internal/config` hoặc class `*Config` của module. Use case không mang annotation Spring tùy tiện; một số service được tạo bằng `@Bean` để test dựng trực tiếp được.
@@ -111,7 +111,7 @@ src/
 | LC-26 | Audit Inquiry | [`AdminAuditController`](../src/main/java/com/example/busbooking/audit/internal/AdminAuditController.java), [`AuditLogQuery`](../src/main/java/com/example/busbooking/audit/internal/AuditLogQuery.java) |
 | LC-27 | Dashboard Reporting | [`AdminDashboardController`](../src/main/java/com/example/busbooking/reporting/internal/web/AdminDashboardController.java), [`DashboardQuery`](../src/main/java/com/example/busbooking/reporting/internal/application/DashboardQuery.java) |
 
-`platform` cung cấp [`TravelTime`](../src/main/java/com/example/busbooking/platform/api/TravelTime.java) cho BR-20 và [`PayloadCipher`](../src/main/java/com/example/busbooking/platform/api/PayloadCipher.java) cho dữ liệu cần mã hóa. Xem [hợp đồng được phép sử dụng](03-system-architecture.md#333-phụ-thuộc-giữa-các-module-module-dependencies).
+`platform` cung cấp [`TravelTime`](../src/main/java/com/example/busbooking/platform/api/TravelTime.java) cho BR-20 và [`PayloadCipher`](../src/main/java/com/example/busbooking/platform/api/PayloadCipher.java) cho dữ liệu cần mã hóa và [`JobMonitor`](../src/main/java/com/example/busbooking/platform/api/JobMonitor.java) để theo dõi tác vụ nền. Xem [hợp đồng được phép sử dụng](03-system-architecture.md#333-phụ-thuộc-giữa-các-module-module-dependencies).
 
 ### Reservation
 
@@ -133,7 +133,7 @@ src/
 - **`application`:**
   - `LocationService`, `OperatorService`, `RouteService`, `VehicleService`: CRUD và luật "đang được dùng";
   - `CatalogueReadService`: hiện thực `CatalogueQueries` và `TripResources`;
-  - `CatalogueSnapshot`: bản sao hiển thị trong bộ nhớ;
+  - `CatalogueSnapshot` quản lý hai bản sao độc lập cho danh sách địa điểm và thông tin tuyến, xe. `LocalSnapshot` xử lý TTL, đồng bộ khi nạp lại và ghi chỉ số Micrometer.
   - các command `Save*Command`.
 - **`domain`:** `Location`, `Operator`, `Route`, `Vehicle`, enum trạng thái, exception (`Duplicate*`, `*InUseException`, `VehicleIdentityLockedException`…).
 - **`port` / `persistence` / `web`:** repository port và adapter JPA; `LocationController` công khai; các `Admin*Controller` cùng DTO.
@@ -141,7 +141,9 @@ src/
 
 ### Discovery
 
-`TripDiscovery` hiện thực `TripViews`: ghép `TripSnapshot` của Reservation với `RouteSummary`/`VehicleSummary` của Catalogue theo lô. `TripController` phục vụ `GET /api/trips` và `GET /api/trips/{tripId}`.
+- `TripDiscovery` hiện thực `TripViews` để ghép `TripSnapshot` của Reservation với `RouteSummary` và `VehicleSummary` của Catalogue theo lô.
+- `BookingTripViews` thuộc `reservation::read`. `TripDiscovery` hiện thực hợp đồng này để trả thông tin chuyến theo ID cho trang lịch sử vé.
+- `TripController` phục vụ `GET /api/trips` và `GET /api/trips/{tripId}`.
 
 ### Identity
 

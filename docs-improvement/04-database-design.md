@@ -382,11 +382,11 @@ Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ kh�
 | `kind` | VARCHAR(40) | `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED`; là dữ liệu liên kết khi mã hóa payload |
 | `supersede_key` | VARCHAR(100) | Ví dụ `verify-email:<userId>`; job mới cùng key kết thúc job cũ còn chờ |
 | `payload` | BYTEA | Người nhận và nội dung email, mã hóa AES-GCM bằng `OTP_OUTBOX_SECRET`; đặt rỗng khi job kết thúc |
-| `attempts` | INT | Số lần worker đã nhận việc. Giới hạn 8 lần cho các thư ngoài `TRIP_CANCELLED` |
+| `attempts` | INT | Số lần worker đã nhận việc. Các thư ngoài `TRIP_CANCELLED` có tối đa 8 lượt. Xem [chỉ số hết lượt thử](07-deployment-and-operations.md#giám-sát-tác-vụ-nền). |
 | `created_at`, `next_attempt_at` | TIMESTAMPTZ | Thời điểm tạo và lần thử gửi sớm nhất tiếp theo (tối đa 15 phút giữa hai lần thử thư hủy chuyến, 2 phút với thư khác) |
 | `lease_until` | TIMESTAMPTZ | Hạn giữ job của worker đang gửi (60 giây) |
 | `expires_at` | TIMESTAMPTZ | Quá hạn thì không gửi nữa (ví dụ OTP đã hết hiệu lực) |
-| `failed_at` | TIMESTAMPTZ | Thư hủy chuyến chờ xử lý thủ công sau khi gửi lỗi từ ngày thứ 7. Payload còn mã hóa. |
+| `failed_at` | TIMESTAMPTZ | Thư hủy chuyến cần [đối soát](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến) do mất xác nhận hoặc hết thời gian thử lại. Giữ payload mã hóa. |
 | `finished_at` | TIMESTAMPTZ | Thời điểm kết thúc (gửi xong, bị thay thế, hết hạn hoặc hết lượt thử); job kết thúc được xóa sau một ngày |
 
 **`audit.audit_log`** (V5) lưu sự kiện theo [ADR-006](adr/ADR-006-isolate-audit-schema.md). Thay đổi nghiệp vụ và sự kiện tương ứng cùng commit. Một số lần từ chối được ghi bằng giao dịch riêng.
