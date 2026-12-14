@@ -131,13 +131,14 @@ class ArchitectureRulesTest {
     }
 
     @Test
-    void deliveryJobsRunSeparatelyFromMaintenance() {
+    void deliveryAndWatchdogRunSeparatelyFromMaintenance() {
         for (JavaClass type : MAIN) {
             boolean delivery = type.getPackageName().startsWith(ROOT + ".notification.");
+            boolean watchdog = type.getName().equals(ROOT + ".platform.internal.config.WorkerWatchdog");
             for (var method : type.getMethods()) {
                 method.tryGetAnnotationOfType(Scheduled.class).ifPresent(timer ->
                         assertThat(timer.scheduler()).as(method.getFullName())
-                                .isEqualTo(delivery ? "deliveryScheduler" : ""));
+                                .isEqualTo(watchdog ? "watchdogScheduler" : delivery ? "deliveryScheduler" : ""));
             }
         }
     }

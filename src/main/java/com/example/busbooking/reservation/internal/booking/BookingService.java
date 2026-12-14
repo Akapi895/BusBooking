@@ -264,6 +264,12 @@ public class BookingService {
         bookingRepository.expireHolds(TravelTime.now(clock));
     }
 
+    public double holdExpiryLagSeconds() {
+        return bookingRepository.oldestHoldExpiry()
+                .map(expiry -> Math.max(0, java.time.Duration.between(expiry, TravelTime.now(clock)).toMillis() / 1000.0))
+                .orElse(0.0);
+    }
+
     public void expireIdempotencyKeys() {
         idempotency.deleteExpired(clock.instant());
     }

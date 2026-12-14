@@ -19,7 +19,7 @@ class SmtpTripCancellationSenderTest {
 
     private void send() {
         sender.send("khach@example.com", "Nguyen Van A", "Ha Noi", "Hai Phong",
-                LocalDateTime.of(2026, 1, 2, 8, 0), "BK-1", new BigDecimal("250000.00"));
+                LocalDateTime.of(2026, 1, 2, 8, 0), "BK-1", new BigDecimal("250000.00"), null);
     }
 
     @Test

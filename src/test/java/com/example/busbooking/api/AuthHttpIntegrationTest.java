@@ -64,7 +64,7 @@ class AuthHttpIntegrationTest {
     void setup() {
         cleanup();
         doAnswer(invocation -> { otp.set(invocation.getArgument(1)); return null; })
-                .when(sender).send(anyString(), anyString(), any());
+                .when(sender).send(anyString(), anyString(), any(), any());
     }
 
     @AfterEach
@@ -215,8 +215,8 @@ class AuthHttpIntegrationTest {
     void duplicateRegistrationReturnsSame202AndNotifiesOwner() throws Exception {
         register().andExpect(status().isAccepted()).andExpect(jsonPath("$.message").isString());
         register().andExpect(status().isAccepted()).andExpect(jsonPath("$.message").isString());
-        verify(sender, times(1)).send(eq(EMAIL), anyString(), any());
-        verify(sender, times(1)).sendDuplicateNotice(EMAIL);
+        verify(sender, times(1)).send(eq(EMAIL), anyString(), any(), any());
+        verify(sender, times(1)).sendDuplicateNotice(EMAIL, null);
     }
 
     @Test
@@ -234,8 +234,8 @@ class AuthHttpIntegrationTest {
                     .containsExactly(202, 202);
         } finally { executor.shutdownNow(); executor.awaitTermination(5, TimeUnit.SECONDS); }
         assertThat(jdbc.queryForObject("SELECT count(*) FROM users WHERE email = ?", Long.class, EMAIL)).isEqualTo(1L);
-        verify(sender, times(1)).send(eq(EMAIL), anyString(), any());
-        verify(sender, times(1)).sendDuplicateNotice(EMAIL);
+        verify(sender, times(1)).send(eq(EMAIL), anyString(), any(), any());
+        verify(sender, times(1)).sendDuplicateNotice(EMAIL, null);
     }
 
     @Test
@@ -259,14 +259,14 @@ class AuthHttpIntegrationTest {
 
     @Test
     void expiredOtpIsRejectedAndSmtpFailureLeavesARecoverableAccount() throws Exception {
-        doThrow(new EmailDeliveryException()).when(sender).send(anyString(), anyString(), any());
+        doThrow(new EmailDeliveryException()).when(sender).send(anyString(), anyString(), any(), any());
         register().andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error").value("EMAIL_DELIVERY_UNAVAILABLE"));
         assertThat(jdbc.queryForObject("SELECT email_verified FROM users WHERE email = ?", Boolean.class, EMAIL)).isFalse();
         postJson("/api/auth/login", loginBody()).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("EMAIL_NOT_VERIFIED"));
         doAnswer(invocation -> { otp.set(invocation.getArgument(1)); return null; })
-                .when(sender).send(anyString(), anyString(), any());
+                .when(sender).send(anyString(), anyString(), any(), any());
         jdbc.update("UPDATE email_verifications SET sent_at = sent_at - INTERVAL '11 minutes', expires_at = expires_at - INTERVAL '11 minutes' WHERE user_id = (SELECT id FROM users WHERE email = ?)", EMAIL);
         postJson("/api/auth/resend-verification", Map.of("email", EMAIL)).andExpect(status().isAccepted());
         jdbc.update("UPDATE email_verifications SET sent_at = sent_at - INTERVAL '11 minutes', expires_at = expires_at - INTERVAL '11 minutes' WHERE user_id = (SELECT id FROM users WHERE email = ?)", EMAIL);

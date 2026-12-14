@@ -20,14 +20,22 @@ public record NotificationRequest(NotificationKind kind, String recipient, Map<S
         data = Map.copyOf(data);
     }
 
+    public static String codeKey(NotificationKind kind, long userId) {
+        return switch (kind) {
+            case VERIFY_EMAIL -> "verify-email:" + userId;
+            case PASSWORD_RESET -> "password-reset:" + userId;
+            default -> throw new IllegalArgumentException("Expected an OTP kind");
+        };
+    }
+
     public static NotificationRequest verifyEmail(long userId, String email, String code, Instant expiresAt) {
         return new NotificationRequest(NotificationKind.VERIFY_EMAIL, email,
-                Map.of("code", code, "expiresAt", expiresAt.toString()), "verify-email:" + userId, expiresAt);
+                Map.of("code", code, "expiresAt", expiresAt.toString()), codeKey(NotificationKind.VERIFY_EMAIL, userId), expiresAt);
     }
 
     public static NotificationRequest passwordReset(long userId, String email, String code, Instant expiresAt) {
         return new NotificationRequest(NotificationKind.PASSWORD_RESET, email,
-                Map.of("code", code, "expiresAt", expiresAt.toString()), "password-reset:" + userId, expiresAt);
+                Map.of("code", code, "expiresAt", expiresAt.toString()), codeKey(NotificationKind.PASSWORD_RESET, userId), expiresAt);
     }
 
     public static NotificationRequest registrationNotice(String email) {

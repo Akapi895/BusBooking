@@ -47,6 +47,9 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
         """, nativeQuery = true)
     long expireHolds(@Param("now") java.time.LocalDateTime now);
 
+    @Query(value = "SELECT min(hold_expires_at) FROM bookings WHERE status = 'HELD'", nativeQuery = true)
+    Optional<java.time.LocalDateTime> oldestHoldExpiry();
+
     @Query("""
         SELECT b FROM BookingEntity b
         WHERE (:skipUser = true OR b.userId = :userId)

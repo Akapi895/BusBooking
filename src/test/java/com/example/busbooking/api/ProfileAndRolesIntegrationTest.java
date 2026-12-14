@@ -53,7 +53,7 @@ class ProfileAndRolesIntegrationTest {
     void setup() {
         cleanup();
         doAnswer(call -> { codes.put(call.getArgument(0), call.getArgument(1)); return null; })
-                .when(sender).send(anyString(), anyString(), any());
+                .when(sender).send(anyString(), anyString(), any(), any());
     }
     @AfterEach
     void cleanup() { jdbc.update("DELETE FROM users WHERE email LIKE 'phase4.%@example.com'"); }

@@ -2,6 +2,8 @@ package com.example.busbooking.identity.internal.persistence;
 
 import com.example.busbooking.identity.internal.port.EmailVerificationRepository.Reissue;
 import com.example.busbooking.identity.internal.port.PasswordResetRepository;
+import com.example.busbooking.notification.api.NotificationCommands;
+import com.example.busbooking.notification.api.NotificationKind;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,7 +18,12 @@ import java.time.Instant;
 public class PasswordResetRepositoryAdapter implements PasswordResetRepository {
     private final JdbcTemplate jdbc;
 
-    public PasswordResetRepositoryAdapter(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final NotificationCommands notifications;
+
+    public PasswordResetRepositoryAdapter(JdbcTemplate jdbc, NotificationCommands notifications) {
+        this.jdbc = jdbc;
+        this.notifications = notifications;
+    }
 
     @Override
     @Transactional
@@ -51,10 +58,14 @@ public class PasswordResetRepositoryAdapter implements PasswordResetRepository {
         if (!MessageDigest.isEqual(digest.getBytes(StandardCharsets.US_ASCII),
                 challenge.digest().getBytes(StandardCharsets.US_ASCII))) {
             jdbc.update("UPDATE password_resets SET failed_attempts = failed_attempts + 1 WHERE user_id = ?", userId);
+            if (challenge.attempts() + 1 >= maxAttempts) {
+                notifications.retireCode(NotificationKind.PASSWORD_RESET, userId);
+            }
             return false;
         }
         jdbc.update("UPDATE users SET password = ?, token_version = token_version + 1 WHERE id = ?", passwordHash, userId);
         jdbc.update("DELETE FROM password_resets WHERE user_id = ?", userId);
+        notifications.retireCode(NotificationKind.PASSWORD_RESET, userId);
         return true;
     }
 

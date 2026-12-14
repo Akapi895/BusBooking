@@ -16,10 +16,13 @@ Chạy các lệnh từ thư mục gốc repository. Monitoring không cần thi
 - **Log vận hành** do logger `security.audit` của Java ghi ra console và `/var/log/busbooking/security-audit.log` trong volume `audit_logs`. Log có thể xuất hiện trước khi giao dịch rollback. Script quản trị chạy trực tiếp bằng SQL nên không ghi file này.
 - [Logback](../../src/main/resources/logback-spring.xml) xoay file hằng ngày. Mặc định giữ tối đa 90 ngày (`SECURITY_AUDIT_RETENTION_DAYS`). Các file nén có thể bị dọn sớm hơn khi tổng dung lượng vượt 1 GiB. Thay đổi biến này không ảnh hưởng đến [thời hạn bảo vệ bản ghi trong DB](../../docs-improvement/adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu).
 - PostgreSQL ghi các lần chờ khóa dài qua `log_lock_waits`.
+- [Giám sát tác vụ nền](../../docs-improvement/07-deployment-and-operations.md#giám-sát-tác-vụ-nền) ghi log khi worker gửi thư hoặc thu hồi ghế ngừng chạy và phục hồi.
 
 ## Khi kiểm tải
 
 Prometheus ở <http://127.0.0.1:9090>, thu metrics mỗi 5 giây từ mọi backend qua DNS và từ postgres-exporter. `run_soak.py` dùng Prometheus để xuất kết quả; không cần Grafana. Không thay đổi chu kỳ thu metrics hoặc dữ liệu benchmark cũ trong lần tinh gọn này.
+
+[Quy tắc cảnh báo](alerts.yml) gồm `BackgroundWorkerStalled`, `HoldExpiryDelayed` và `TripNoticeNeedsReview`. Xem trạng thái tại <http://127.0.0.1:9090/alerts>. Cấu hình local chưa gửi cảnh báo đến người trực.
 
 Grafana chỉ bật với profile `dashboard`, ở <http://127.0.0.1:3000>, dashboard **BusBooking**, quyền xem ẩn danh trên loopback. Profile này tự bật cả hai dịch vụ metrics; không cần thêm `--profile metrics`.
 

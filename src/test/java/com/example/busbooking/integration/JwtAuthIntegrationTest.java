@@ -61,7 +61,7 @@ class JwtAuthIntegrationTest {
         doAnswer(invocation -> {
             otp.set(invocation.getArgument(1));
             return null;
-        }).when(sender).send(eq(EMAIL), anyString(), any());
+        }).when(sender).send(eq(EMAIL), anyString(), any(), any());
     }
 
     @AfterEach

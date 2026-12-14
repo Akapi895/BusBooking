@@ -279,10 +279,12 @@ class TripBookingIntegrationTest {
                 }
                 assertThat(jdbc.queryForObject("SELECT status FROM bookings WHERE id = ?", String.class, booking.getId()))
                         .isEqualTo("HELD");
+                assertThat(bookingService.holdExpiryLagSeconds()).isGreaterThan(60);
             });
         }
         bookingService.expireHolds();
         bookingService.expireHolds();
+        assertThat(bookingService.holdExpiryLagSeconds()).isZero();
         assertThat(jdbc.queryForObject("SELECT status FROM bookings WHERE id = ?", String.class, booking.getId()))
                 .isEqualTo("EXPIRED");
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId))

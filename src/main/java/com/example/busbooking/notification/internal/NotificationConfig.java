@@ -2,6 +2,7 @@ package com.example.busbooking.notification.internal;
 
 import com.example.busbooking.notification.api.NotificationCommands;
 import com.example.busbooking.platform.api.PayloadCipher;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
@@ -40,13 +41,16 @@ class NotificationConfig {
         }
 
         @Bean
-        NotificationCommands notificationCommands(Clock clock) {
-            return new OutboxNotifications(jobs, cipher, clock);
+        NotificationCommands notificationCommands(Clock clock, MeterRegistry registry) {
+            return new OutboxNotifications(jobs, cipher, clock, registry);
         }
 
         @Bean
-        NotificationDeliveryWorker notificationDeliveryWorker(NotificationDispatcher dispatcher, Clock clock) {
-            return new NotificationDeliveryWorker(jobs, cipher, dispatcher, clock);
+        NotificationDeliveryWorker notificationDeliveryWorker(NotificationDispatcher dispatcher, Clock clock,
+                MeterRegistry registry, @Value("${auth.email-outbox.concurrency}") int concurrency,
+                @Value("${auth.email-outbox.batch-size}") int batchSize,
+                @Value("${auth.email-outbox.poll-ms}") long pollMs) {
+            return new NotificationDeliveryWorker(jobs, cipher, dispatcher, clock, registry, concurrency, batchSize, pollMs);
         }
     }
 

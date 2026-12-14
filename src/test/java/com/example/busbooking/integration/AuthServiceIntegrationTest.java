@@ -60,7 +60,7 @@ class AuthServiceIntegrationTest {
     void setUp() {
         cleanFixtures();
         clock.now = Instant.parse("2026-10-22T00:00:00Z");
-        verification = verification((email, code, expiry) -> deliveries.add(new Delivery(email, code, expiry)));
+        verification = verification((email, code, expiry, attempt) -> deliveries.add(new Delivery(email, code, expiry)));
         auth = auth(users, verification);
     }
 
@@ -159,7 +159,7 @@ class AuthServiceIntegrationTest {
             public String digest(String email, String code) { return codes.digest(email, code); }
         };
         var resendService = new EmailVerificationService(verificationRepository, replacementCodes,
-                deliverNow((email, code, expiry) -> deliveries.add(new Delivery(email, code, expiry))), clock);
+                deliverNow((email, code, expiry, attempt) -> deliveries.add(new Delivery(email, code, expiry))), clock);
         resendService.resend(" AUTH.PHASE1.USER@EXAMPLE.COM ");
         assertThat(deliveries).hasSize(2);
         assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, oldCode)))
@@ -232,7 +232,7 @@ class AuthServiceIntegrationTest {
 
     @Test
     void smtpFailureKeepsRecoverablePendingAccountAndResendWorks() {
-        var failedDelivery = verification((email, code, expiry) -> { throw new EmailDeliveryException(); });
+        var failedDelivery = verification((email, code, expiry, attempt) -> { throw new EmailDeliveryException(); });
         assertThatThrownBy(() -> auth(users, failedDelivery).register(command(EMAIL)))
                 .isInstanceOf(EmailDeliveryException.class);
         assertThat(users.findByEmail(EMAIL)).isPresent();
@@ -315,8 +315,8 @@ class AuthServiceIntegrationTest {
         return request -> {
             switch (request.kind()) {
                 case VERIFY_EMAIL -> sender.send(request.recipient(), request.data().get("code"),
-                        java.time.Instant.parse(request.data().get("expiresAt")));
-                case REGISTRATION_NOTICE -> sender.sendDuplicateNotice(request.recipient());
+                        java.time.Instant.parse(request.data().get("expiresAt")), null);
+                case REGISTRATION_NOTICE -> sender.sendDuplicateNotice(request.recipient(), null);
                 default -> throw new IllegalArgumentException(request.toString());
             }
         };
