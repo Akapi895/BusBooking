@@ -1,42 +1,45 @@
 # 1. Tổng quan và yêu cầu hệ thống
 
-[Mô tả bài toán](#11-mô-tả-bài-toán-description) · [Người sử dụng](#12-người-sử-dụng-user) · [Yêu cầu](#13-yêu-cầu-requirements) · [Bối cảnh và giới hạn](#14-bối-cảnh-và-giới-hạn-additional-context)
+- [1.1. Mô tả bài toán](#11-mô-tả-bài-toán-description)
+- [1.2. Tác nhân](#12-tác-nhân-actor)
+- [1.3. Yêu cầu](#13-yêu-cầu-requirements)
+- [1.4. Bối cảnh và giới hạn](#14-bối-cảnh-và-giới-hạn-additional-context)
 
 ## 1.1. Mô tả bài toán (Description)
 
-BusBooking giúp hành khách tìm chuyến xe, giữ chỗ cho một hoặc nhiều người và xác nhận vé trực tuyến. Đơn vị vận hành lập lịch cho từng xe, quản lý số ghế mở bán và xử lý các vé bị ảnh hưởng khi lịch chạy thay đổi.
+**BusBooking** là hệ thống đặt vé xe khách trực tuyến, cho phép người dùng tìm chuyến, xem giá và đặt vé cho một hoặc nhiều hành khách. Đơn vị vận hành dùng hệ thống để lập lịch cho từng xe, quản lý số ghế mở bán và xử lý các vé bị ảnh hưởng khi lịch chạy thay đổi.
 
-**Điều gì xảy ra khi hai người cùng muốn đặt những ghế cuối?** Một chuyến còn 3 ghế. Lan và Minh cùng nhìn thấy con số này và mỗi người đều muốn giữ 2 ghế. Nếu Lan giữ thành công trước, Minh chỉ còn 1 ghế để chọn. Hệ thống phải báo không đủ chỗ cho cả nhóm của Minh. Minh có thể đổi chuyến hoặc chủ động đặt lại 1 ghế.
+Vào dịp lễ, nhiều người có thể cùng tìm và đặt vé trên một chuyến xe. Số ghế trống hiển thị khi tra cứu có thể thay đổi trong lúc người đặt cân nhắc hoặc nhập thông tin hành khách. Khi nhận yêu cầu giữ chỗ, hệ thống phải kiểm tra xem chuyến xe còn đủ ghế cho cả nhóm hay không.
 
-Ví dụ này cho thấy ba thời điểm có ý nghĩa khác nhau với người đặt vé.
+Chẳng hạn, Lan và Minh cùng thấy một chuyến xe còn **3 ghế**, mỗi người muốn đặt **2 ghế**. Nếu Lan giữ chỗ thành công trước, chuyến xe chỉ còn 1 ghế. Hệ thống báo cho Minh biết chuyến xe không còn đủ chỗ cho cả nhóm. Minh có thể chọn chuyến khác hoặc chủ động đặt lại 1 ghế.
 
-| Thời điểm | Người đặt có thể tin vào điều gì? |
+Khi [giữ chỗ](#bf-03-giữ-chỗ-và-xác-nhận-vé) thành công (`HELD`), Lan được chốt giá vé và có tối đa **10 phút** để xác nhận theo cấu hình mặc định. Nếu quá hạn, lượt giữ chỗ chuyển sang trạng thái hết hạn (`EXPIRED`) và hệ thống mở bán lại 2 ghế. Nếu xác nhận đúng hạn trước khi chuyến khởi hành (`CONFIRMED`), Lan cam kết mua vé với mức giá đã chốt. Việc thu tiền diễn ra bên ngoài BusBooking.
+
+Nếu đơn vị vận hành [hủy chuyến](#bf-05-quản-trị-chuyến-xe) sau khi Lan đã xác nhận, vé của Lan chuyển sang trạng thái chờ hoàn tiền (`REFUND_PENDING`). Đơn vị vận hành thực hiện hoàn tiền bên ngoài hệ thống và ghi nhận kết quả trên BusBooking để đối soát.
+
+## 1.2. Tác nhân (Actor)
+
+| Tác nhân | Vai trò | Tương tác chính với BusBooking | Điều kiện truy cập |
+|---|---|---|---|
+| **GUEST** | Người truy cập công khai | Tra cứu địa điểm, chuyến, giá và số ghế. Đăng ký, xác minh email, yêu cầu gửi lại OTP, đăng nhập hoặc đặt lại mật khẩu. | Chưa đăng nhập. Đăng ký công khai luôn tạo tài khoản **USER**. |
+| **USER** | Người đặt vé | Tìm chuyến, giữ chỗ, xác nhận vé, xem lịch sử và hủy vé đã đặt. Quản lý hồ sơ và phiên đăng nhập. | Đã đăng nhập với vai trò **USER**. Chỉ `USER` được đặt vé và xem lịch sử cá nhân. Quyền quản lý vé thuộc tài khoản đã đặt, kể cả khi đặt hộ. |
+| **ADMIN** | Quản trị viên | Tra cứu chuyến, quản lý hồ sơ, phiên và 2FA. Quản lý danh mục, chuyến và vé, ghi nhận hoàn tiền, xem tổng quan và tra cứu nhật ký kiểm toán. | Được [cấp quyền ADMIN](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration). Phải thiết lập xác thực hai yếu tố (2FA) và đăng nhập lại để dùng chức năng quản trị. |
+
+#### Các bên liên quan (Stakeholders)
+
+| Bên liên quan | Mối quan tâm và trách nhiệm |
 |---|---|
-| Xem chuyến | Số ghế hiển thị giúp so sánh các chuyến. Người khác vẫn có thể đặt trước. |
-| Giữ chỗ (`HELD`) | Hệ thống đã dành đủ số ghế trên vé, chốt giá và cho biết hạn xác nhận. |
-| Xác nhận (`CONFIRMED`) | Người đặt cam kết mua vé. Việc thu tiền diễn ra bên ngoài BusBooking. |
-
-Nếu Lan không xác nhận trong thời hạn giữ chỗ (mặc định 10 phút), hệ thống trả lại 2 ghế. Nếu Lan đã xác nhận và đơn vị vận hành hủy chuyến, vé của Lan chuyển sang chờ hoàn tiền. Hai tình huống này dẫn đến các nghĩa vụ khác nhau với hành khách, được mô tả ở [BF-03](#bf-03---tạo-và-xác-nhận-booking) và [BF-05](#bf-05---quản-trị-chuyến-xe).
-
-## 1.2. Người sử dụng (User)
-
-Người đặt có thể giữ chỗ và xác nhận vé cho người khác. **Quyền quản lý vé thuộc tài khoản đã đặt**, kể cả khi tên và số điện thoại hành khách trên vé là của người khác.
-
-| Người sử dụng | Nhu cầu và quyền hạn |
-|---|---|
-| **GUEST** | Tìm chuyến, xem giá và số ghế trước khi đăng nhập. Có thể đăng ký, xác minh email, xin mã mới, đăng nhập hoặc đặt lại mật khẩu. |
-| **USER** | Tra cứu chuyến, giữ chỗ, xác nhận, xem lịch sử và hủy vé của mình. Có thể quản lý hồ sơ và phiên đăng nhập. |
-| **ADMIN** | Tra cứu công khai, quản lý hồ sơ, phiên và xác thực hai lớp (2FA). Sau khi xác thực hai lớp, được quản lý danh mục, chuyến và vé, ghi nhận hoàn tiền, xem tổng quan và tra cứu nhật ký. |
-
-`GUEST` là trạng thái chưa đăng nhập. Hệ thống lưu hai vai trò `USER` và `ADMIN`. Đăng ký công khai luôn tạo `USER`. Chỉ `USER` được tạo booking và xem lịch sử đặt vé cá nhân. Người vận hành cấp quyền `ADMIN` theo [quy trình riêng](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration).
-
-**Các bên liên quan.** Nhà xe cần lịch chạy khả thi và xe đủ chỗ cho những vé đã nhận. Đơn vị vận hành quản lý dữ liệu thay cho nhà xe và chịu trách nhiệm đối chiếu khi có khiếu nại. Nhóm kỹ thuật chịu trách nhiệm kiểm thử, phát hành và khôi phục dịch vụ khi xảy ra sự cố.
-
-Xem [sơ đồ ca sử dụng](diagrams/use-case/README.md) và [ma trận phân quyền API](05-api-design.md#ma-trận-quyền-tổng-quát).
+| Nhà xe | Bảo đảm lịch chạy khả thi và đủ chỗ cho các vé đã nhận. |
+| Đơn vị vận hành | Quản lý dữ liệu thay cho nhà xe và đối chiếu thông tin khi có khiếu nại. |
+| Nhóm kỹ thuật | Kiểm thử, phát hành và khôi phục dịch vụ khi xảy ra sự cố. |
 
 ## 1.3. Yêu cầu (Requirements)
 
-[Yêu cầu nghiệp vụ](#131-yêu-cầu-nghiệp-vụ-business-requirements) · [Yêu cầu chức năng](#132-yêu-cầu-chức-năng-functional-requirements) · [Yêu cầu phi chức năng](#133-yêu-cầu-phi-chức-năng-non-functional-requirements) · [Quy tắc nghiệp vụ](#134-quy-tắc-nghiệp-vụ-business-rules) · [Luồng nghiệp vụ](#135-luồng-nghiệp-vụ-business-workflows)
+- [1.3.1. Yêu cầu nghiệp vụ](#131-yêu-cầu-nghiệp-vụ-business-requirements)
+- [1.3.2. Yêu cầu chức năng](#132-yêu-cầu-chức-năng-functional-requirements)
+- [1.3.3. Yêu cầu phi chức năng](#133-yêu-cầu-phi-chức-năng-non-functional-requirements)
+- [1.3.4. Quy tắc nghiệp vụ](#134-quy-tắc-nghiệp-vụ-business-rules)
+- [1.3.5. Luồng nghiệp vụ](#135-luồng-nghiệp-vụ-business-workflows)
 
 ### 1.3.1. Yêu cầu nghiệp vụ (Business Requirements)
 
@@ -44,15 +47,15 @@ Mỗi mã `BReq` mô tả một kết quả mà hành khách hoặc đơn vị v
 
 | Mã | Nhu cầu | Kết quả cần đạt | Chức năng | Quy tắc chính |
 |---|---|---|---|---|
-| **BReq-01** | Tìm chuyến phù hợp | Trước khi đăng nhập, hành khách so sánh được hành trình, giờ đi, giá và số ghế còn lại. | FR-11–13 | BR-07–09, BR-20 |
-| **BReq-02** | Tự quản lý vé | Người đặt biết hạn giữ chỗ, xác nhận được vé, xem lại hoặc hủy vé theo chính sách. | FR-14–18 | BR-05, BR-11–12, BR-18 |
-| **BReq-03** | Giữ đủ ghế cho cả nhóm | Hệ thống giữ đủ số ghế được yêu cầu hoặc từ chối toàn bộ. Nếu mất kết nối, người đặt có thể kiểm tra và thử lại cùng yêu cầu theo BR-16 mà không tạo vé trùng. | FR-14–16, FR-18 | BR-09–10, BR-16, BR-18 |
-| **BReq-04** | Duy trì bán vé lúc cao điểm | Người đặt phân biệt được chuyến hết chỗ với hệ thống tạm bận và biết khi nào có thể thử lại. Người đi chuyến khác vẫn tra cứu và đặt vé được. | FR-12, FR-14–15 | BR-09–10, BR-16 |
-| **BReq-05** | Điều phối xe và lịch chạy | Đơn vị vận hành tránh xếp trùng lịch xe và bảo đảm xe thay thế đủ chỗ cho các vé đang giữ hoặc đã xác nhận. | FR-19–23 | BR-06–08, BR-14, BR-17 |
-| **BReq-06** | Xử lý hủy vé và hủy chuyến | Mỗi ghế chỉ được trả một lần. Đơn vị vận hành biết vé nào cần hoàn tiền và vé nào đã hoàn xong. | FR-18, FR-23–24 | BR-12–13, BR-15 |
-| **BReq-07** | Bảo vệ tài khoản và vé | Chủ tài khoản có thể khôi phục quyền truy cập. Chỉ người đủ quyền mới được xem hoặc thay đổi thông tin được bảo vệ. | FR-01–10, FR-17–18 | BR-01–05, BR-19 |
-| **BReq-08** | Theo dõi và giải trình | Đơn vị vận hành xem được số liệu tổng hợp và tra cứu ai đã thực hiện thao tác nhạy cảm, vào lúc nào và với kết quả gì. | FR-24–26 | BR-05, BR-15 |
-| **BReq-09** | Thông báo cho đúng người | Chủ tài khoản nhận mã xác minh hoặc khôi phục qua email. Khi hủy chuyến, người có vé chờ hoàn tiền được thông báo. | FR-01–03, FR-06, FR-23 | BR-03, BR-13 |
+| **BReq&#8209;01** | Tìm chuyến phù hợp | Trước khi đăng nhập, hành khách so sánh được hành trình, giờ đi, giá và số ghế còn lại. | FR&#8209;11&#8288;–&#8288;13 | BR&#8209;07&#8288;–&#8288;09,&nbsp;BR&#8209;20 |
+| **BReq&#8209;02** | Tự quản lý vé | Người đặt biết hạn giữ chỗ, xác nhận được vé, xem lại hoặc hủy vé theo chính sách. | FR&#8209;14&#8288;–&#8288;18 | BR&#8209;05,&nbsp;BR&#8209;11&#8288;–&#8288;12,&nbsp;BR&#8209;18 |
+| **BReq&#8209;03** | Giữ đủ ghế cho cả nhóm | Hệ thống giữ đủ số ghế được yêu cầu hoặc từ chối toàn bộ. Nếu mất kết nối, người đặt có thể kiểm tra và thử lại cùng yêu cầu theo BR&#8209;16 mà không tạo vé trùng. | FR&#8209;14&#8288;–&#8288;16,&nbsp;FR&#8209;18 | BR&#8209;09&#8288;–&#8288;10,&nbsp;BR&#8209;16,&nbsp;BR&#8209;18 |
+| **BReq&#8209;04** | Duy trì bán vé lúc cao điểm | Người đặt phân biệt được chuyến hết chỗ với hệ thống tạm bận và biết khi nào có thể thử lại. Người đi chuyến khác vẫn tra cứu và đặt vé được. | FR&#8209;12,&nbsp;FR&#8209;14&#8288;–&#8288;15 | BR&#8209;09&#8288;–&#8288;10,&nbsp;BR&#8209;16 |
+| **BReq&#8209;05** | Điều phối xe và lịch chạy | Đơn vị vận hành tránh xếp trùng lịch xe và bảo đảm xe thay thế đủ chỗ cho các vé đang giữ hoặc đã xác nhận. | FR&#8209;19&#8288;–&#8288;23 | BR&#8209;06&#8288;–&#8288;08,&nbsp;BR&#8209;14,&nbsp;BR&#8209;17 |
+| **BReq&#8209;06** | Xử lý hủy vé và hủy chuyến | Mỗi ghế chỉ được trả một lần. Đơn vị vận hành biết vé nào cần hoàn tiền và vé nào đã hoàn xong. | FR&#8209;18,&nbsp;FR&#8209;23&#8288;–&#8288;24 | BR&#8209;12&#8288;–&#8288;13,&nbsp;BR&#8209;15 |
+| **BReq&#8209;07** | Bảo vệ tài khoản và vé | Chủ tài khoản có thể khôi phục quyền truy cập. Chỉ người đủ quyền mới được xem hoặc thay đổi thông tin được bảo vệ. | FR&#8209;01&#8288;–&#8288;10,&nbsp;FR&#8209;17&#8288;–&#8288;18 | BR&#8209;01&#8288;–&#8288;05,&nbsp;BR&#8209;19 |
+| **BReq&#8209;08** | Theo dõi và giải trình | Đơn vị vận hành xem được số liệu tổng hợp và tra cứu ai đã thực hiện thao tác nhạy cảm, vào lúc nào và với kết quả gì. | FR&#8209;24&#8288;–&#8288;26 | BR&#8209;05,&nbsp;BR&#8209;15 |
+| **BReq&#8209;09** | Thông báo cho đúng người | Chủ tài khoản nhận mã xác minh hoặc khôi phục qua email. Khi hủy chuyến, người có vé chờ hoàn tiền được thông báo. | FR&#8209;01&#8288;–&#8288;03,&nbsp;FR&#8209;06,&nbsp;FR&#8209;23 | BR&#8209;03,&nbsp;BR&#8209;13 |
 
 ### 1.3.2. Yêu cầu chức năng (Functional Requirements)
 
@@ -62,51 +65,51 @@ Mỗi mã `BReq` mô tả một kết quả mà hành khách hoặc đơn vị v
 
 | Mã | Chức năng | Hành vi và kết quả mong đợi |
 |---|---|---|
-| **FR-01** | Đăng ký tài khoản | `GUEST` cung cấp họ tên, email, số điện thoại và mật khẩu. Với email mới và dữ liệu hợp lệ, hệ thống tạo `USER` chưa xác minh và gửi mã xác minh. Với email đã đăng ký, hệ thống không tạo thêm tài khoản. Cả hai trường hợp đều trả thông báo chung. |
-| **FR-02** | Xác minh email bằng OTP | `GUEST` cung cấp email và mã nhận qua thư. Hệ thống chỉ đánh dấu đã xác minh khi mã đúng, còn hiệu lực và chưa dùng. Phản hồi API không chứa OTP. |
-| **FR-03** | Gửi lại OTP | `GUEST` có thể xin mã mới cho tài khoản chưa xác minh sau thời gian chờ. Khi cấp mã mới, hệ thống vô hiệu hóa mã cũ ngay và xếp thư vào hàng đợi. |
-| **FR-04** | Đăng nhập và duy trì phiên | Người đăng nhập phải đáp ứng BR-02. `ADMIN` đã bật 2FA phải nhập thêm mã TOTP. Hệ thống giới hạn số lần thử theo IP và tài khoản. Khi vượt giới hạn, người đăng nhập phải chờ trước khi thử lại. Sau khi đăng nhập thành công, người dùng có thể tiếp tục làm việc bằng cách gia hạn phiên còn hiệu lực. |
-| **FR-05** | Đăng xuất | `USER` và `ADMIN` có thể đăng xuất. Thao tác này kết thúc mọi phiên của tài khoản, kể cả phiên trên thiết bị khác. |
-| **FR-06** | Quên và đặt lại mật khẩu | `GUEST` yêu cầu mã qua email. Hệ thống trả cùng một thông báo dù tài khoản có đủ điều kiện nhận mã hay không. Mã hợp lệ cho phép đặt mật khẩu mới và kết thúc các phiên cũ. |
-| **FR-07** | Xem/cập nhật hồ sơ | `USER` và `ADMIN` xem hồ sơ, thay đổi họ tên và số điện thoại của mình. Chức năng này không cho phép thay đổi vai trò, trạng thái hoặc tình trạng xác minh email. |
-| **FR-08** | Đổi mật khẩu | `USER` và `ADMIN` cung cấp mật khẩu hiện tại và mật khẩu mới khác mật khẩu cũ. Hệ thống giới hạn số lần thử theo tài khoản như khi đăng nhập. Đổi thành công sẽ thu hồi cả phiên đang dùng. |
-| **FR-09** | Kiểm soát truy cập | Hệ thống kiểm tra phiên và vai trò khi truy cập tài nguyên được bảo vệ. Với dữ liệu cá nhân, hệ thống còn kiểm tra quyền trên từng bản ghi theo BR-05. |
-| **FR-10** | Xác thực hai lớp cho ADMIN | Trước khi sử dụng quyền quản trị, `ADMIN` phải thiết lập TOTP bằng mật khẩu hiện tại, xác nhận mã trên thiết bị và đăng nhập lại. Mỗi mã chỉ dùng một lần. Khi đổi thiết bị, `ADMIN` phải cung cấp thêm mã còn hiệu lực từ thiết bị hiện tại. Nếu mất thiết bị, người vận hành xác minh chủ tài khoản trước khi khôi phục. |
+| **FR&#8209;01** | Đăng ký tài khoản | `GUEST` cung cấp họ tên, email, số điện thoại và mật khẩu. Với email mới và dữ liệu hợp lệ, hệ thống tạo `USER` chưa xác minh và gửi mã xác minh. Với email đã đăng ký, hệ thống không tạo thêm tài khoản. Cả hai trường hợp đều trả thông báo chung. |
+| **FR&#8209;02** | Xác minh email bằng OTP | `GUEST` cung cấp email và mã nhận qua thư. Hệ thống chỉ đánh dấu đã xác minh khi mã đúng, còn hiệu lực và chưa dùng. Hệ thống không hiển thị OTP trong kết quả xác minh. |
+| **FR&#8209;03** | Gửi lại OTP | `GUEST` có thể xin mã mới cho tài khoản chưa xác minh sau thời gian chờ. Khi cấp mã mới, hệ thống vô hiệu hóa mã cũ ngay và xếp thư vào hàng đợi. |
+| **FR&#8209;04** | Đăng nhập và duy trì phiên | Người đăng nhập phải đáp ứng BR&#8209;02. `ADMIN` đã bật 2FA phải nhập thêm mã TOTP. Hệ thống giới hạn số lần thử theo IP và tài khoản. Khi vượt giới hạn, người đăng nhập phải chờ trước khi thử lại. Sau khi đăng nhập thành công, người dùng có thể tiếp tục làm việc bằng cách gia hạn phiên còn hiệu lực. |
+| **FR&#8209;05** | Đăng xuất | `USER` và `ADMIN` có thể đăng xuất. Thao tác này kết thúc mọi phiên của tài khoản, kể cả phiên trên thiết bị khác. |
+| **FR&#8209;06** | Quên và đặt lại mật khẩu | `GUEST` yêu cầu mã qua email. Hệ thống trả cùng một thông báo dù tài khoản có đủ điều kiện nhận mã hay không. Mã hợp lệ cho phép đặt mật khẩu mới và kết thúc các phiên cũ. |
+| **FR&#8209;07** | Xem/cập nhật hồ sơ | `USER` và `ADMIN` xem hồ sơ, thay đổi họ tên và số điện thoại của mình. Chức năng này không cho phép thay đổi vai trò, trạng thái hoặc tình trạng xác minh email. |
+| **FR&#8209;08** | Đổi mật khẩu | `USER` và `ADMIN` cung cấp mật khẩu hiện tại và mật khẩu mới khác mật khẩu cũ. Hệ thống giới hạn số lần thử theo tài khoản như khi đăng nhập. Đổi thành công sẽ thu hồi cả phiên đang dùng. |
+| **FR&#8209;09** | Kiểm soát truy cập | Hệ thống kiểm tra phiên và vai trò khi truy cập tài nguyên được bảo vệ. Với dữ liệu cá nhân, hệ thống còn kiểm tra quyền trên từng bản ghi theo BR&#8209;05. |
+| **FR&#8209;10** | Xác thực hai yếu tố cho ADMIN | Trước khi sử dụng quyền quản trị, `ADMIN` phải thiết lập TOTP bằng mật khẩu hiện tại, xác nhận mã trên thiết bị và đăng nhập lại. Mỗi mã chỉ dùng một lần. Khi đổi thiết bị, `ADMIN` phải cung cấp thêm mã còn hiệu lực từ thiết bị hiện tại. Nếu mất thiết bị, người vận hành xác minh chủ tài khoản trước khi khôi phục. |
 
-Hệ thống giới hạn tần suất của bảy thao tác xác thực theo IP và loại thao tác. Hệ thống cũng giới hạn theo tài khoản khi đăng nhập, đổi mật khẩu, thiết lập và xác nhận 2FA. Xem [hợp đồng xác thực](05-api-design.md#531-authentication) và [cơ chế bảo vệ phiên trình duyệt](adr/ADR-011-secure-browser-sessions.md) để kiểm tra giới hạn tần suất, cookie và CSRF.
+Hệ thống giới hạn số lần thử theo địa chỉ IP và loại thao tác. Đăng nhập, đổi mật khẩu, thiết lập và xác nhận 2FA còn chịu giới hạn theo tài khoản. Xem [quy định về xác thực và phiên đăng nhập](05-api-design.md#531-authentication).
 
 #### Địa điểm và tra cứu chuyến xe
 
 | Mã | Chức năng | Hành vi và kết quả mong đợi |
 |---|---|---|
-| **FR-11** | Tra cứu địa điểm công khai | `GUEST`, `USER` và `ADMIN` có thể tìm địa điểm theo từ khóa để chọn điểm đi và điểm đến. |
-| **FR-12** | Tìm kiếm chuyến xe | Người tra cứu có thể lọc theo điểm đi, điểm đến và ngày khởi hành. Kết quả chỉ gồm chuyến `SCHEDULED` chưa khởi hành và còn ghế, sắp theo giờ đi rồi mã định danh chuyến. Danh sách có phân trang, tổng số kết quả và số trang. |
-| **FR-13** | Xem chi tiết chuyến | Người tra cứu xem tuyến, nhà xe, loại xe, giờ đi và đến, giá vé, số ghế còn trống và trạng thái. Thông tin hiển thị chưa bảo đảm còn chỗ khi đặt. Hệ thống kiểm tra lại theo FR-15. |
+| **FR&#8209;11** | Tra cứu địa điểm công khai | `GUEST`, `USER` và `ADMIN` có thể tìm địa điểm theo từ khóa để chọn điểm đi và điểm đến. |
+| **FR&#8209;12** | Tìm kiếm chuyến xe | Người tra cứu có thể lọc theo điểm đi, điểm đến và ngày khởi hành. Kết quả chỉ gồm chuyến `SCHEDULED` chưa khởi hành và còn ghế, sắp theo giờ đi rồi mã định danh chuyến. Danh sách có phân trang, tổng số kết quả và số trang. |
+| **FR&#8209;13** | Xem chi tiết chuyến | Người tra cứu xem tuyến, nhà xe, loại xe, giờ đi và đến, giá vé, số ghế còn trống và trạng thái. Thông tin hiển thị chưa bảo đảm còn chỗ khi đặt. Hệ thống kiểm tra lại theo FR&#8209;15. |
 
-#### Đặt vé và lịch sử booking
+#### Đặt vé và quản lý vé
 
 | Mã | Chức năng | Hành vi và kết quả mong đợi |
 |---|---|---|
-| **FR-14** | Tạo booking (giữ chỗ) | `USER` chọn chuyến, nhập tên hành khách, số điện thoại và số ghế. Khi thành công, hệ thống trừ ghế, tạo booking `HELD` và trả mã vé, đơn giá, tổng tiền cùng hạn xác nhận (`holdExpiresAt`). `USER` có thể gửi khóa `Idempotency-Key` để thử lại an toàn theo BR-16. |
-| **FR-15** | Kiểm tra khả năng đặt vé | Hệ thống kiểm tra chuyến, số ghế và hạn mức tài khoản trước khi chấp nhận toàn bộ yêu cầu. Khi nhiều người cùng đặt, số ghế đã cấp không được vượt sức chứa. Khi thiếu ghế, người đặt được báo để chọn lại số lượng hoặc đổi chuyến. Khi hệ thống tạm quá tải, người đặt nhận được hướng dẫn về thời gian chờ trước khi thử lại. |
-| **FR-16** | Xác nhận booking | Chủ vé hoặc `ADMIN` đã xác thực 2FA có thể xác nhận vé `HELD` còn hạn nếu chuyến vẫn `SCHEDULED` và chưa khởi hành. Vé chuyển sang `CONFIRMED` mà không trừ ghế lần nữa. Xác nhận lặp trả lại vé đã xác nhận. Từ đúng thời điểm hết hạn, hệ thống từ chối xác nhận (`409 HOLD_EXPIRED`) và tác vụ nền thu hồi giữ chỗ theo BR-18. |
-| **FR-17** | Xem booking | `USER` xem lịch sử có phân trang và chi tiết vé của mình, bao gồm giao dịch vừa đặt. `ADMIN` có thể xem chi tiết theo quyền quản trị. |
-| **FR-18** | Hủy booking | Chủ vé hoặc `ADMIN` được hủy vé `HELD` hoặc `CONFIRMED` theo BR-12. Hệ thống chuyển vé sang `CANCELLED` và trả lại số ghế trong cùng giao dịch. |
+| **FR&#8209;14** | Giữ chỗ | `USER` chọn chuyến, nhập tên hành khách, số điện thoại và số ghế. Khi thành công, hệ thống trừ ghế, tạo vé `HELD` và trả mã vé, đơn giá, tổng tiền cùng hạn xác nhận. Nếu dùng mã chống đặt trùng, `USER` có thể gửi lại cùng yêu cầu theo BR&#8209;16 mà không tạo vé trùng. |
+| **FR&#8209;15** | Kiểm tra khả năng đặt vé | Hệ thống kiểm tra chuyến, số ghế và hạn mức tài khoản trước khi chấp nhận toàn bộ yêu cầu. Khi nhiều người cùng đặt, số ghế đã cấp không được vượt sức chứa. Khi thiếu ghế, người đặt được báo để chọn lại số lượng hoặc đổi chuyến. Khi hệ thống tạm quá tải, người đặt nhận được hướng dẫn về thời gian chờ trước khi thử lại. |
+| **FR&#8209;16** | Xác nhận vé | Chủ vé hoặc `ADMIN` đã xác thực 2FA có thể xác nhận vé `HELD` còn hạn nếu chuyến vẫn `SCHEDULED` và chưa khởi hành. Vé chuyển sang `CONFIRMED` mà không trừ ghế lần nữa. Xác nhận lặp trả lại vé đã xác nhận. Từ đúng thời điểm hết hạn, hệ thống từ chối xác nhận và tác vụ nền thu hồi giữ chỗ theo BR&#8209;18. |
+| **FR&#8209;17** | Xem vé | `USER` xem lịch sử có phân trang và chi tiết vé của mình, bao gồm giao dịch vừa đặt. `ADMIN` có thể xem chi tiết theo quyền quản trị. |
+| **FR&#8209;18** | Hủy vé | Chủ vé hoặc `ADMIN` được hủy vé `HELD` hoặc `CONFIRMED` theo BR&#8209;12. Hệ thống chuyển vé sang `CANCELLED` và trả lại số ghế trong cùng giao dịch. |
 
 #### Quản trị danh mục và vận hành
 
-Các chức năng dưới đây yêu cầu `ADMIN` đã xác thực hai lớp.
+Các chức năng dưới đây yêu cầu `ADMIN` đã xác thực hai yếu tố.
 
 | Mã | Chức năng | Hành vi và kết quả mong đợi |
 |---|---|---|
-| **FR-19** | Quản lý nhà xe | Xem, tạo và cập nhật nhà xe. Trước khi đổi trạng thái, hệ thống kiểm tra các phương tiện và chuyến liên quan. |
-| **FR-20** | Quản lý địa điểm | Xem, tạo và sửa thông tin địa điểm. Địa điểm không có thao tác đổi trạng thái. |
-| **FR-21** | Quản lý phương tiện | Xem, tạo và cập nhật nhà xe sở hữu, biển số, loại xe, sức chứa và trạng thái. Hệ thống từ chối thay đổi vi phạm ràng buộc của chuyến đang sử dụng xe. |
-| **FR-22** | Quản lý tuyến đường | Xem, tạo và cập nhật tuyến, điểm đi, điểm đến và thời gian dự kiến. Khi tuyến đã được tham chiếu, hệ thống bảo vệ thông tin hành trình theo BR-06 và BR-07. |
-| **FR-23** | Quản lý chuyến xe | Xem và lọc danh sách chuyến ở mọi trạng thái, tạo chuyến và cập nhật lịch theo BR-17. Chỉ được sửa hoặc hủy chuyến `SCHEDULED` chưa khởi hành. Hủy chuyến phải xử lý các vé liên quan theo BR-13. Với chuyến chạy theo lịch, tác vụ nền chuyển `SCHEDULED` sang `IN_PROGRESS` khi đến giờ đi và sang `COMPLETED` khi đến giờ đến. |
-| **FR-24** | Tra cứu booking quản trị và ghi nhận hoàn tiền | Lọc danh sách vé theo tài khoản, chuyến hoặc trạng thái. Sau khi hoàn tiền bên ngoài, `ADMIN` ghi nhận vé `REFUND_PENDING` thành `REFUNDED`. Việc xem, xác nhận và hủy từng vé dùng chung các chức năng FR-16–18 theo quyền quản trị. |
-| **FR-25** | Tra cứu nhật ký kiểm toán | Tìm sự kiện theo thao tác, kết quả, người thực hiện, đối tượng, mã yêu cầu hoặc khoảng thời gian. Kết quả có phân trang, mới nhất trước. Bộ lọc thời gian bao gồm mốc bắt đầu và loại trừ mốc kết thúc. |
-| **FR-26** | Xem tổng quan quản trị (Dashboard) | Xem tổng số địa điểm, nhà xe, tuyến, phương tiện và số chuyến, số booking theo từng trạng thái. Mỗi trạng thái đều có số đếm, kể cả khi bằng 0. Bảng tổng hợp không trả hồ sơ hành khách hay thông tin từng vé. |
+| **FR&#8209;19** | Quản lý nhà xe | Xem, tạo và cập nhật nhà xe. Trước khi đổi trạng thái, hệ thống kiểm tra các phương tiện và chuyến liên quan. |
+| **FR&#8209;20** | Quản lý địa điểm | Xem, tạo và sửa thông tin địa điểm. Địa điểm không có thao tác đổi trạng thái. |
+| **FR&#8209;21** | Quản lý phương tiện | Xem, tạo và cập nhật nhà xe sở hữu, biển số, loại xe, sức chứa và trạng thái. Hệ thống từ chối thay đổi vi phạm ràng buộc của chuyến đang sử dụng xe. |
+| **FR&#8209;22** | Quản lý tuyến đường | Xem, tạo và cập nhật tuyến, điểm đi, điểm đến và thời gian dự kiến. Khi tuyến đã được tham chiếu, hệ thống bảo vệ thông tin hành trình theo BR&#8209;06 và BR&#8209;07. |
+| **FR&#8209;23** | Quản lý chuyến xe | Xem và lọc danh sách chuyến ở mọi trạng thái, tạo chuyến và cập nhật lịch theo BR&#8209;17. Chỉ được sửa hoặc hủy chuyến `SCHEDULED` chưa khởi hành. Hủy chuyến phải xử lý các vé liên quan theo BR&#8209;13. Với chuyến chạy theo lịch, tác vụ nền chuyển `SCHEDULED` sang `IN_PROGRESS` khi đến giờ đi và sang `COMPLETED` khi đến giờ đến. |
+| **FR&#8209;24** | Tra cứu vé toàn hệ thống và ghi nhận hoàn tiền | Lọc danh sách vé theo tài khoản, chuyến hoặc trạng thái. Sau khi hoàn tiền bên ngoài, `ADMIN` ghi nhận vé `REFUND_PENDING` thành `REFUNDED`. Việc xem, xác nhận và hủy từng vé dùng chung các chức năng FR&#8209;16&#8288;–&#8288;18 theo quyền quản trị. |
+| **FR&#8209;25** | Tra cứu nhật ký kiểm toán | Tìm sự kiện theo thao tác, kết quả, người thực hiện, đối tượng, mã yêu cầu hoặc khoảng thời gian. Kết quả có phân trang, mới nhất trước. Bộ lọc thời gian bao gồm mốc bắt đầu và loại trừ mốc kết thúc. |
+| **FR&#8209;26** | Xem tổng quan quản trị (Dashboard) | Xem tổng số địa điểm, nhà xe, tuyến, phương tiện và số chuyến, số vé theo từng trạng thái. Mỗi trạng thái đều có số đếm, kể cả khi bằng 0. Bảng tổng hợp không trả hồ sơ hành khách hay thông tin từng vé. |
 
 Xem [API quản trị](05-api-design.md#535-admin-trip-và-booking) để đối chiếu bộ lọc, phân trang và dữ liệu trả về cho FR-23–26.
 
@@ -116,13 +119,13 @@ Bảy đặc tính dưới đây xác định mức chất lượng cần đạt
 
 | Đặc tính | Ưu tiên | Mục tiêu chính | Yêu cầu kiến trúc |
 |---|---|---|---|
-| Data integrity | Rất cao | Không bán vượt số ghế, tạo vé trùng hay ghi dở giao dịch. Booking đã ghi bền phải được bảo toàn khi một instance API gặp sự cố hoặc PostgreSQL khởi động lại. | ASR-01, ASR-02 |
-| Responsiveness | Rất cao | P95 tra cứu chuyến ≤ 300 ms, giữ ghế chuyến thường ≤ 500 ms. Khi có tranh ghế, P95 chuyến thường tăng tối đa 20% và P99 giữ ghế chuyến nóng ≤ 2 giây. | ASR-03, ASR-04 |
-| Scalability | Rất cao | Khi cơ sở dữ liệu chưa bão hòa, tăng từ 1 lên 3 instance API phải tăng thông lượng đáp ứng mục tiêu chất lượng ít nhất 2,1 lần. | ASR-05 |
-| Modularity | Rất cao | Thay đổi hạn giữ ghế qua cấu hình. Có thể thay nhà cung cấp email mà vẫn giữ nguyên mã xử lý đặt vé và controller. | ASR-09 |
-| Security | Cao | Kiểm tra quyền trên từng vé, bắt buộc 2FA cho quản trị, thu hồi phiên trên mọi instance và bảo vệ nhật ký kiểm toán tối thiểu 90 ngày. | ASR-06, ASR-10 |
-| Fault tolerance | Cao | Duy trì tra cứu và đặt vé khi SMTP gián đoạn. Giữ công việc gửi thư hủy chuyến ít nhất 7 ngày để có thể gửi bù. Tạm dừng nhận đặt vé khi không thể xác minh tồn ghế. | ASR-07, ASR-08 |
-| Simplicity | Cao | Khởi chạy cục bộ bằng một lệnh. Quy trình CI hoàn thành trong tối đa 15 phút và có thể quay lại bản trước trong tối đa 5 phút. | ASR-11 |
+| Data integrity | Rất cao | Không bán vượt số ghế, tạo vé trùng hay ghi dở giao dịch. Vé đã lưu thành công phải được bảo toàn khi một instance API gặp sự cố hoặc PostgreSQL khởi động lại. | ASR&#8209;01,&nbsp;ASR&#8209;02 |
+| Responsiveness | Rất cao | P95 tra cứu chuyến ≤ 300 ms, giữ chỗ chuyến thường ≤ 500 ms. Khi có tranh ghế, P95 chuyến thường tăng tối đa 20% và P99 giữ chỗ chuyến nóng ≤ 2 giây. | ASR&#8209;03,&nbsp;ASR&#8209;04 |
+| Scalability | Rất cao | Khi cơ sở dữ liệu chưa bão hòa, tăng từ 1 lên 3 instance API phải tăng thông lượng đáp ứng mục tiêu chất lượng ít nhất 2,1 lần. | ASR&#8209;05 |
+| Modularity | Rất cao | Thay đổi hạn giữ chỗ qua cấu hình. Có thể thay nhà cung cấp email mà vẫn giữ nguyên mã xử lý đặt vé và lớp tiếp nhận yêu cầu. | ASR&#8209;09 |
+| Security | Cao | Kiểm tra quyền trên từng vé, bắt buộc 2FA cho quản trị, thu hồi phiên trên mọi instance và bảo vệ nhật ký kiểm toán tối thiểu 90 ngày. | ASR&#8209;06,&nbsp;ASR&#8209;10 |
+| Fault tolerance | Cao | Duy trì tra cứu và đặt vé khi SMTP gián đoạn. Giữ công việc gửi thư hủy chuyến ít nhất 7 ngày để có thể gửi bù. Tạm dừng nhận đặt vé khi không thể xác minh tồn ghế. | ASR&#8209;07,&nbsp;ASR&#8209;08 |
+| Simplicity | Cao | Khởi chạy cục bộ bằng một lệnh. Quy trình CI hoàn thành trong tối đa 15 phút và có thể quay lại bản trước trong tối đa 5 phút. | ASR&#8209;11 |
 
 P95 và P99 là các ngưỡng thời gian mà lần lượt 95% và 99% số yêu cầu hoàn tất trong giới hạn đó.
 
@@ -130,38 +133,41 @@ P95 và P99 là các ngưỡng thời gian mà lần lượt 95% và 99% số y�
 
 | Mã | Quy tắc | Điều kiện phải bảo đảm |
 |---|---|---|
-| **BR-01** | Email và mật khẩu | Email đăng ký phải hợp lệ, được chuẩn hóa và duy nhất. Mật khẩu mới dài 8–128 ký tự, có ít nhất một chữ hoa A–Z và một ký tự đặc biệt. Hệ thống chỉ lưu giá trị băm của mật khẩu. |
-| **BR-02** | Điều kiện đăng nhập | Chỉ tài khoản `ACTIVE` đã xác minh email và cung cấp đủ thông tin xác thực hợp lệ mới được đăng nhập. |
-| **BR-03** | Vòng đời OTP | OTP xác minh email và mã đặt lại mật khẩu gồm 6 chữ số, dùng một lần, mặc định có hiệu lực 10 phút. Mỗi mã cho phép tối đa 5 lần nhập sai. Hai lần gửi cách nhau ít nhất 60 giây. |
-| **BR-04** | Phiên hợp lệ và quyền | API được bảo vệ kiểm tra JWT và phiên bản token của tài khoản. Người dùng không thể tự cấp quyền qua đăng ký hoặc thay đổi vai trò qua API. |
-| **BR-05** | Chủ vé và quyền ADMIN | `USER` chỉ được xem, xác nhận và hủy vé do tài khoản của mình đặt. `ADMIN` thực hiện các thao tác được cấp quyền sau khi xác thực hai lớp. |
-| **BR-06** | Tham chiếu danh mục | Nhà xe, xe, tuyến và chuyến phải tham chiếu dữ liệu hợp lệ. Hệ thống kiểm tra các chuyến liên quan trước khi cho phép đổi định danh hoặc trạng thái danh mục đang sử dụng. |
-| **BR-07** | Tuyến hợp lệ và duy nhất | Điểm đi và điểm đến phải khác nhau. Mỗi cặp điểm đi và điểm đến theo cùng chiều chỉ có một tuyến. |
-| **BR-08** | Sức chứa và dữ liệu chuyến | Xe phải có sức chứa dương. Chuyến cần tuyến, phương tiện, giờ đi, giờ đến và giá hợp lệ. |
-| **BR-09** | Điều kiện giữ ghế | Chỉ giữ ghế trên chuyến `SCHEDULED` chưa khởi hành. Số ghế yêu cầu là số nguyên dương và không vượt số còn trống. Theo cấu hình mặc định, tổng ghế `HELD` và `CONFIRMED` của một tài khoản trên một chuyến không vượt 10. |
-| **BR-10** | Toàn vẹn tồn ghế | Tạo booking và trừ ghế cùng thành công hoặc cùng hoàn tác. Kể cả khi có yêu cầu đồng thời, số ghế còn lại phải bằng sức chứa trừ số ghế thuộc các vé `HELD` và `CONFIRMED`, luôn trong khoảng từ 0 đến sức chứa. |
-| **BR-11** | Chốt giá | Vé lưu đơn giá và tổng tiền bằng VND tại thời điểm giữ chỗ. Tổng tiền bằng đơn giá nhân số ghế. Đổi giá chuyến về sau không làm thay đổi giá đã ghi trên vé. |
-| **BR-12** | Điều kiện hủy từng vé | `USER` chỉ tự hủy khi thời gian còn lại trước giờ đi lớn hơn thời hạn báo trước đã chốt trên vé (mặc định **30 phút**). `ADMIN` được bỏ qua mốc này. Cả hai chỉ hủy khi chuyến còn `SCHEDULED` và chưa khởi hành. Hủy lại vé `CANCELLED` trả kết quả cũ và không hoàn ghế lần nữa. Không hủy vé `EXPIRED`, `REFUND_PENDING` hoặc `REFUNDED`. |
-| **BR-13** | Hủy chuyến và hoàn tiền | Hủy chuyến chuyển chuyến sang `CANCELLED`, hủy các vé `HELD`, chuyển các vé `CONFIRMED` sang `REFUND_PENDING` và trả ghế trong cùng giao dịch. Hệ thống xếp email cho từng vé chờ hoàn tiền. Sau khi hoàn tiền bên ngoài, `ADMIN` ghi nhận `REFUNDED`. |
-| **BR-14** | Giữ bản ghi nghiệp vụ | Chức năng quản trị không xóa vật lý nhà xe, địa điểm, phương tiện, tuyến hoặc chuyến. |
-| **BR-15** | Ghi nhật ký nhạy cảm | Nhật ký ghi nhận thao tác nhạy cảm về đăng nhập, đăng xuất, mật khẩu, 2FA, cấp hoặc thu quyền quản trị, sửa nhà xe, phương tiện và tuyến, quản lý chuyến, hủy vé bởi `ADMIN` và ghi nhận hoàn tiền. |
-| **BR-16** | Chống đặt trùng | Trong 24 giờ, cùng tài khoản và cùng `Idempotency-Key` với nội dung đã chuẩn hóa giống nhau chỉ tạo tối đa một booking. Lần gửi lại trả trạng thái hiện tại của vé gốc. Dùng lại khóa với nội dung khác bị từ chối. |
-| **BR-17** | Lịch và đổi xe | Hai chuyến chưa hủy trên cùng một xe không được chồng giờ. Chuyến có vé `HELD` hoặc `CONFIRMED` phải giữ nguyên tuyến và giờ đã cam kết. Nếu đổi xe, sức chứa mới phải đủ cho mọi ghế đang giữ và đã xác nhận. |
-| **BR-18** | Hạn giữ chỗ | Thời gian giữ chỗ mặc định là 10 phút. Chỉ được xác nhận trước `holdExpiresAt`. Khi hết hạn, tác vụ nền chuyển vé còn `HELD` sang `EXPIRED` và trả ghế đúng một lần. |
-| **BR-19** | Thu hồi phiên | Đăng xuất, đặt lại mật khẩu hoặc đổi mật khẩu làm mất hiệu lực toàn bộ JWT và refresh token đã cấp cho tài khoản. |
-| **BR-20** | Giờ Việt Nam | Giờ đi, giờ đến, thời điểm đặt và hạn giữ chỗ được tính và hiển thị theo giờ Việt Nam (`Asia/Ho_Chi_Minh`). |
+| **BR&#8209;01** | Email và mật khẩu | Email đăng ký phải hợp lệ, được chuẩn hóa và duy nhất. Mật khẩu mới dài 8–128 ký tự, có ít nhất một chữ hoa A–Z và một ký tự đặc biệt. Hệ thống chỉ lưu giá trị băm của mật khẩu. |
+| **BR&#8209;02** | Điều kiện đăng nhập | Chỉ tài khoản `ACTIVE` đã xác minh email và cung cấp đủ thông tin xác thực hợp lệ mới được đăng nhập. |
+| **BR&#8209;03** | Vòng đời OTP | OTP xác minh email và mã đặt lại mật khẩu gồm 6 chữ số, dùng một lần, mặc định có hiệu lực 10 phút. Mỗi mã cho phép tối đa 5 lần nhập sai. Hai lần gửi cách nhau ít nhất 60 giây. |
+| **BR&#8209;04** | Phiên hợp lệ và quyền | Mỗi thao tác cần đăng nhập chỉ được thực hiện khi phiên còn hiệu lực và tài khoản có đủ quyền. Người dùng không thể tự cấp quyền khi đăng ký hoặc thay đổi vai trò qua chức năng cập nhật hồ sơ. |
+| **BR&#8209;05** | Chủ vé và quyền ADMIN | `USER` chỉ được xem, xác nhận và hủy vé do tài khoản của mình đặt. `ADMIN` thực hiện các thao tác được cấp quyền sau khi xác thực hai yếu tố. |
+| **BR&#8209;06** | Tham chiếu danh mục | Nhà xe, xe, tuyến và chuyến phải tham chiếu dữ liệu hợp lệ. Hệ thống kiểm tra các chuyến liên quan trước khi cho phép đổi định danh hoặc trạng thái danh mục đang sử dụng. |
+| **BR&#8209;07** | Tuyến hợp lệ và duy nhất | Điểm đi và điểm đến phải khác nhau. Mỗi cặp điểm đi và điểm đến theo cùng chiều chỉ có một tuyến. |
+| **BR&#8209;08** | Sức chứa và dữ liệu chuyến | Xe phải có sức chứa dương. Chuyến cần tuyến, phương tiện, giờ đi, giờ đến và giá hợp lệ. |
+| **BR&#8209;09** | Điều kiện giữ chỗ | Chỉ giữ chỗ trên chuyến `SCHEDULED` chưa khởi hành. Số ghế yêu cầu là số nguyên dương và không vượt số còn trống. Theo cấu hình mặc định, tổng ghế `HELD` và `CONFIRMED` của một tài khoản trên một chuyến không vượt 10. |
+| **BR&#8209;10** | Toàn vẹn tồn ghế | Tạo vé và trừ ghế cùng thành công hoặc cùng hoàn tác. Kể cả khi có yêu cầu đồng thời, số ghế còn lại phải bằng sức chứa trừ số ghế thuộc các vé `HELD` và `CONFIRMED`, luôn trong khoảng từ 0 đến sức chứa. |
+| **BR&#8209;11** | Chốt giá | Vé lưu đơn giá và tổng tiền bằng VND tại thời điểm giữ chỗ. Tổng tiền bằng đơn giá nhân số ghế. Đổi giá chuyến về sau không làm thay đổi giá đã ghi trên vé. |
+| **BR&#8209;12** | Điều kiện hủy từng vé | `USER` chỉ tự hủy khi thời gian còn lại trước giờ đi lớn hơn thời hạn báo trước đã chốt trên vé (mặc định **30 phút**). `ADMIN` được bỏ qua mốc này. Cả hai chỉ hủy khi chuyến còn `SCHEDULED` và chưa khởi hành. Hủy lại vé `CANCELLED` trả kết quả cũ và không hoàn ghế lần nữa. Không hủy vé `EXPIRED`, `REFUND_PENDING` hoặc `REFUNDED`. |
+| **BR&#8209;13** | Hủy chuyến và hoàn tiền | Hủy chuyến chuyển chuyến sang `CANCELLED`, hủy các vé `HELD`, chuyển các vé `CONFIRMED` sang `REFUND_PENDING` và trả ghế trong cùng giao dịch. Hệ thống xếp email cho từng vé chờ hoàn tiền. Sau khi hoàn tiền bên ngoài, `ADMIN` ghi nhận `REFUNDED`. |
+| **BR&#8209;14** | Giữ bản ghi nghiệp vụ | Chức năng quản trị không xóa vật lý nhà xe, địa điểm, phương tiện, tuyến hoặc chuyến. |
+| **BR&#8209;15** | Ghi nhật ký nhạy cảm | Nhật ký ghi nhận thao tác nhạy cảm về đăng nhập, đăng xuất, mật khẩu, 2FA, cấp hoặc thu quyền quản trị, sửa nhà xe, phương tiện và tuyến, quản lý chuyến, hủy vé bởi `ADMIN` và ghi nhận hoàn tiền. |
+| **BR&#8209;16** | Chống đặt trùng | Trong 24 giờ, nếu cùng một tài khoản gửi lại cùng nội dung sau khi chuẩn hóa với cùng mã chống đặt trùng, hệ thống trả trạng thái hiện tại của vé gốc và không tạo thêm vé. Nếu nội dung khác, hệ thống từ chối dùng lại mã đó. |
+| **BR&#8209;17** | Lịch và đổi xe | Hai chuyến chưa hủy trên cùng một xe không được chồng giờ. Chuyến có vé `HELD` hoặc `CONFIRMED` phải giữ nguyên tuyến và giờ đã cam kết. Nếu đổi xe, sức chứa mới phải đủ cho mọi ghế đang giữ và đã xác nhận. |
+| **BR&#8209;18** | Hạn giữ chỗ | Thời gian giữ chỗ mặc định là 10 phút. Chỉ được xác nhận trước hạn giữ chỗ và trước giờ khởi hành. Khi hết hạn, tác vụ nền chuyển vé còn `HELD` sang `EXPIRED` và trả ghế đúng một lần. |
+| **BR&#8209;19** | Thu hồi phiên | Đăng xuất, đổi mật khẩu hoặc đặt lại mật khẩu thành công sẽ kết thúc mọi phiên của tài khoản trên tất cả thiết bị. Các phiên cũ không thể gia hạn. |
+| **BR&#8209;20** | Giờ Việt Nam | Giờ đi, giờ đến, thời điểm đặt và hạn giữ chỗ được tính và hiển thị theo giờ Việt Nam (`Asia/Ho_Chi_Minh`). |
 
 **Ví dụ về mốc hủy vé.** Chuyến khởi hành lúc 08:00, vé áp dụng mốc báo trước 30 phút. Nếu các điều kiện khác đều hợp lệ, `USER` còn có thể hủy lúc 07:29. Từ 07:30, chỉ `ADMIN` được hủy trước giờ đi. Từ 08:00, cả hai đều không được hủy vé này.
 
 ### 1.3.5. Luồng nghiệp vụ (Business Workflows)
 
-Có thể tìm chuyến trước khi đăng nhập. Để đặt vé, người dùng cần tài khoản `USER`. Hai luồng cuối phân biệt hủy từng vé với hủy toàn bộ chuyến.
+#### BF-01. Đăng ký, xác minh email và đăng nhập
 
-#### BF-01 - Đăng ký, xác minh email và đăng nhập
-
-**Thành phần** · LC-01 và LC-02 đăng ký, xác minh email qua LC-23. LC-04 kiểm tra đăng nhập và LC-07 cấp phiên.
-
-**Liên quan** · BReq-07, BReq-09 · FR-01–04, FR-10 · BR-01–04
+| Thuộc tính | Nội dung |
+|---|---|
+| **Tác nhân** | `GUEST` |
+| **Điều kiện tiên quyết** | Người đăng ký có thể nhận OTP tại địa chỉ email đã cung cấp. |
+| **Điều kiện sau khi thực hiện** | Với email mới, hệ thống tạo tài khoản `USER`. Sau khi xác minh email và đăng nhập thành công, người dùng nhận phiên đăng nhập. |
+| **Yêu cầu nghiệp vụ** | BReq&#8209;07,&nbsp;BReq&#8209;09 |
+| **Yêu cầu chức năng** | FR&#8209;01&#8288;–&#8288;04,&nbsp;FR&#8209;10 |
+| **Quy tắc nghiệp vụ** | BR&#8209;01&#8288;–&#8288;04 |
 
 ```mermaid
 flowchart TD
@@ -183,11 +189,16 @@ flowchart TD
 
 Nếu dịch vụ email tạm ngừng, hệ thống giữ công việc gửi thư để thử lại trong thời hạn của mã. Tài khoản được cấp quyền `ADMIN` sau đó phải hoàn tất FR-10 trước khi quản trị.
 
-#### BF-02 - Tìm kiếm chuyến xe
+#### BF-02. Tìm kiếm chuyến xe
 
-**Thành phần** · LC-09 tra địa điểm, LC-10 ghép lịch và thông tin công khai.
-
-**Liên quan** · BReq-01 · FR-11–13 · BR-07–09, BR-20
+| Thuộc tính | Nội dung |
+|---|---|
+| **Tác nhân** | `GUEST`, `USER`, `ADMIN` |
+| **Điều kiện tiên quyết** | Có thể tra cứu trước khi đăng nhập. |
+| **Điều kiện sau khi thực hiện** | Hệ thống hiển thị các chuyến phù hợp để so sánh và xem chi tiết, hoặc thông báo không có kết quả. |
+| **Yêu cầu nghiệp vụ** | BReq&#8209;01 |
+| **Yêu cầu chức năng** | FR&#8209;11&#8288;–&#8288;13 |
+| **Quy tắc nghiệp vụ** | BR&#8209;07&#8288;–&#8288;09,&nbsp;BR&#8209;20 |
 
 ```mermaid
 flowchart TD
@@ -202,39 +213,53 @@ flowchart TD
     G -->|Không| I["Kết thúc tra cứu"]
 ```
 
-#### BF-03 - Tạo và xác nhận booking
+#### BF-03. Giữ chỗ và xác nhận vé
 
-**Thành phần** · LC-16 kiểm soát tải. LC-17 cấp ghế, LC-18 giữ chỗ và xác nhận vé.
-
-**Liên quan** · BReq-02–04 · FR-14–17 · BR-05, BR-09–11, BR-16, BR-18
+| Thuộc tính | Nội dung |
+|---|---|
+| **Tác nhân** | `USER` tạo và xác nhận vé. `ADMIN` đã xác thực 2FA cũng có thể xác nhận vé. |
+| **Điều kiện tiên quyết** | `USER` đã đăng nhập và chọn chuyến còn mở bán. Để xác nhận, người yêu cầu phải có quyền đối với vé theo BR&#8209;05. |
+| **Điều kiện sau khi thực hiện** | Giữ chỗ thành công tạo vé `HELD`. Vé chuyển sang `CONFIRMED` nếu được xác nhận đúng hạn khi chuyến còn `SCHEDULED` và chưa khởi hành. Nếu hết hạn, vé chuyển sang `EXPIRED` và hệ thống trả ghế đúng một lần. |
+| **Yêu cầu nghiệp vụ** | BReq&#8209;02&#8288;–&#8288;04 |
+| **Yêu cầu chức năng** | FR&#8209;14&#8288;–&#8288;17 |
+| **Quy tắc nghiệp vụ** | BR&#8209;05,&nbsp;BR&#8209;09&#8288;–&#8288;11,&nbsp;BR&#8209;16,&nbsp;BR&#8209;18 |
 
 ```mermaid
 flowchart TD
     A["USER nhập hành khách và số ghế"] --> B{"Hệ thống nhận xử lý?"}
     B -->|Tạm quá tải| C["Báo bận và thời gian chờ"]
-    C -->|Thử lại với cùng nội dung và khóa| B
-    B -->|Có| D{"Đã có booking cùng khóa?"}
-    D -->|Có, cùng nội dung| E["Trả booking gốc theo trạng thái hiện tại"]
-    D -->|Có, khác nội dung| F["Từ chối dùng lại khóa"]
-    D -->|Chưa có hoặc không gửi khóa| G{"Chuyến hợp lệ, đủ ghế và trong hạn mức?"}
+    C -->|Thử lại sau thời gian chờ| B
+    B -->|Có| D{"Tài khoản đã dùng mã chống đặt trùng này?"}
+    D -->|Có, cùng nội dung| E["Trả vé gốc theo trạng thái hiện tại"]
+    D -->|Có, khác nội dung| F["Từ chối dùng lại mã chống đặt trùng"]
+    D -->|Chưa dùng hoặc không gửi mã| G{"Chuyến hợp lệ, đủ ghế và trong hạn mức?"}
     G -->|Không| H["Từ chối toàn bộ yêu cầu"]
     G -->|Có| I["Trừ ghế và tạo vé HELD trong một giao dịch"]
     I -->|Lỗi| J["Hoàn tác toàn bộ giao dịch"]
     I -->|Thành công| K["Hiển thị mã vé, giá và hạn xác nhận"]
     K --> L{"Điều gì xảy ra tiếp theo?"}
-    L -->|Xác nhận hợp lệ trước hạn| M["CONFIRMED · Giữ nguyên số ghế đã trừ"]
+    L -->|Yêu cầu xác nhận| S{"Vé còn trong hạn giữ chỗ?"}
+    S -->|Không| T["Từ chối xác nhận vé hết hạn"]
+    S -->|Có| Q{"Chuyến SCHEDULED và chưa khởi hành?"}
+    Q -->|Có| M["CONFIRMED · Giữ nguyên số ghế đã trừ"]
+    Q -->|Không| R["Từ chối xác nhận dù vé còn hạn"]
     L -->|Hết hạn giữ| N["EXPIRED · Trả ghế đúng một lần"]
     L -->|Yêu cầu hủy vé| O["Xử lý theo BF-04"]
     L -->|ADMIN hủy chuyến| P["Xử lý theo BF-05"]
 ```
 
-Khi không nhận được phản hồi, người đặt có thể kiểm tra lịch sử hoặc gửi lại cùng nội dung và khóa đã dùng. Nếu hết ghế, người đặt có thể quay lại BF-02 để chọn chuyến khác. Xem [quyết định về vòng đời vé](adr/ADR-012-implement-booking-lifecycle.md), [hợp đồng đặt vé](05-api-design.md#534-booking) và [sơ đồ trình tự kỹ thuật](diagrams/sequence/README.md).
+Khi không nhận được phản hồi, người đặt có thể kiểm tra lịch sử hoặc gửi lại cùng nội dung và mã chống đặt trùng đã dùng. Nếu hết ghế, người đặt có thể quay lại BF-02 để chọn chuyến khác. Xem [quyết định về vòng đời vé](adr/ADR-012-implement-booking-lifecycle.md), [hợp đồng đặt vé](05-api-design.md#534-booking) và [sơ đồ trình tự kỹ thuật](diagrams/sequence/README.md).
 
-#### BF-04 - Hủy booking
+#### BF-04. Hủy vé
 
-**Thành phần** · LC-06 kiểm tra quyền truy cập. LC-21 kiểm tra quyền trên vé và điều kiện hủy, LC-17 trả ghế.
-
-**Liên quan** · BReq-02–03, BReq-06 · FR-17–18 · BR-05, BR-10, BR-12
+| Thuộc tính | Nội dung |
+|---|---|
+| **Tác nhân** | `USER` là chủ vé hoặc `ADMIN` đã xác thực 2FA. |
+| **Điều kiện tiên quyết** | Vé đã tồn tại và người yêu cầu có quyền hủy. Với vé `HELD` hoặc `CONFIRMED`, áp dụng BR&#8209;12. Với vé `CANCELLED`, cho phép gửi lại yêu cầu hủy. |
+| **Điều kiện sau khi thực hiện** | Vé chuyển sang `CANCELLED` và hệ thống trả ghế đúng một lần. Yêu cầu hủy lặp trả lại kết quả cũ. |
+| **Yêu cầu nghiệp vụ** | BReq&#8209;02&#8288;–&#8288;03,&nbsp;BReq&#8209;06 |
+| **Yêu cầu chức năng** | FR&#8209;17&#8288;–&#8288;18 |
+| **Quy tắc nghiệp vụ** | BR&#8209;05,&nbsp;BR&#8209;10,&nbsp;BR&#8209;12 |
 
 ```mermaid
 flowchart TD
@@ -251,11 +276,17 @@ flowchart TD
 
 Hủy một vé theo BF-04 không làm thay đổi lịch chạy của chuyến. Trạng thái chờ hoàn tiền trong BF-05 áp dụng khi đơn vị vận hành hủy cả chuyến có vé đã xác nhận.
 
-#### BF-05 - Quản trị chuyến xe
+#### BF-05. Quản trị chuyến xe
 
-**Thành phần** · LC-13 lập lịch, LC-14 hủy chuyến, LC-15 cập nhật trạng thái theo giờ. LC-24 gửi thư hủy chuyến và LC-22 ghi nhận hoàn tiền.
-
-**Liên quan** · BReq-05–06, BReq-08–09 · FR-19–26 · BR-06–08, BR-13–15, BR-17
+| Thuộc tính | Nội dung |
+|---|---|
+| **Tác nhân** | `ADMIN` |
+| **Điều kiện tiên quyết** | `ADMIN` đã đăng nhập và xác thực 2FA. Chỉ được sửa hoặc hủy chuyến `SCHEDULED` chưa khởi hành. |
+| **Điều kiện sau khi thực hiện** | Khi tạo hoặc sửa, hệ thống lưu lịch và sức chứa. Khi hủy chuyến, hệ thống trả ghế, hủy vé `HELD` và chuyển vé `CONFIRMED` sang `REFUND_PENDING`. `ADMIN` ghi nhận `REFUNDED` sau khi hoàn tiền. |
+| **Yêu cầu nghiệp vụ** | BReq&#8209;05&#8288;–&#8288;06,&nbsp;BReq&#8209;08&#8288;–&#8288;09 |
+| **Chức năng trực tiếp** | FR&#8209;23,&nbsp;FR&#8209;24 |
+| **Chức năng liên quan** | FR&#8209;19&#8288;–&#8288;22,&nbsp;FR&#8209;25&#8288;–&#8288;26 |
+| **Quy tắc nghiệp vụ** | BR&#8209;06&#8288;–&#8288;08,&nbsp;BR&#8209;13&#8288;–&#8288;15,&nbsp;BR&#8209;17 |
 
 ```mermaid
 flowchart TD
@@ -279,17 +310,55 @@ flowchart TD
 ```
 
 Gửi email và hoàn tiền là hai công việc riêng. Lỗi gửi thư sau khi giao dịch thành công không khôi phục chuyến đã hủy. Nếu thiếu thông tin tuyến hoặc email, hệ thống [ghi nhận để xử lý thủ công](03-system-architecture.md#hủy-chuyến-khi-dịch-vụ-email-gián-đoạn) và giữ vé ở trạng thái chờ hoàn tiền. `ADMIN` dùng FR-24 để theo dõi từng vé, FR-25 để đối chiếu thao tác và FR-26 để xem tổng số vé theo trạng thái.
+
+#### BF-06. Quản lý tài khoản, phiên đăng nhập và khôi phục mật khẩu
+
+| Thuộc tính | Nội dung |
+|---|---|
+| **Tác nhân** | `USER` và `ADMIN` quản lý tài khoản của mình. `GUEST` có thể yêu cầu đặt lại mật khẩu. |
+| **Điều kiện tiên quyết** | Quản lý hồ sơ, đổi mật khẩu và đăng xuất cần phiên hợp lệ. Để nhận mã đặt lại mật khẩu, tài khoản phải ở trạng thái `ACTIVE` và đã xác minh email. |
+| **Điều kiện sau khi thực hiện** | Cập nhật hồ sơ giữ nguyên vai trò và trạng thái tài khoản. Đăng xuất, đổi hoặc đặt lại mật khẩu thành công kết thúc mọi phiên trên tất cả thiết bị. |
+| **Yêu cầu nghiệp vụ** | BReq&#8209;07,&nbsp;BReq&#8209;09 |
+| **Yêu cầu chức năng** | FR&#8209;05&#8288;–&#8288;09 |
+| **Quy tắc nghiệp vụ** | BR&#8209;01,&nbsp;BR&#8209;03&#8288;–&#8288;04,&nbsp;BR&#8209;19 |
+
+```mermaid
+flowchart TD
+    A{"Nhu cầu của người dùng?"}
+    A -->|Quản lý tài khoản| B{"Phiên hợp lệ và đủ quyền?"}
+    B -->|Không| C["Từ chối truy cập"]
+    B -->|Có| D{"Thao tác?"}
+    D -->|Hồ sơ| E["Xem hồ sơ hoặc cập nhật họ tên, số điện thoại"]
+    D -->|Đăng xuất| F["Kết thúc mọi phiên của tài khoản"]
+    D -->|Đổi mật khẩu| G{"Mật khẩu hiện tại và mật khẩu mới đáp ứng FR-08?"}
+    G -->|Không| H["Từ chối thay đổi mật khẩu"]
+    G -->|Có| I["Lưu mật khẩu mới"]
+    A -->|Quên mật khẩu| J["Nhập email và nhận thông báo chung"]
+    J --> K{"Tài khoản đủ điều kiện nhận mã?"}
+    K -->|Không| L["Không gửi mã"]
+    K -->|Có| U["Gửi mã qua email theo BR-03"]
+    U --> M["Nhập mã và mật khẩu mới"]
+    M --> N{"Mã và mật khẩu mới hợp lệ?"}
+    N -->|Không| H
+    N -->|Có| O["Đánh dấu mã đã sử dụng"]
+    O --> I
+    I --> F
+    F --> P["Đăng nhập lại để tiếp tục sử dụng tài khoản"]
+```
+
 ## 1.4. Bối cảnh và giới hạn (Additional Context)
 
 ### 1.4.1. Điều kiện vận hành
 
-**Quy mô sử dụng.** Phase 2 chưa xác định số người dùng thực tế. Giả định ngày thường có 20–50 lượt đọc và khoảng 1 lượt giữ ghế mỗi giây. Khi mở bán dịp lễ, hàng trăm người có thể cùng đặt một chuyến. Đây là giả định để xây dựng kịch bản kiểm thử. Một người có thể thực hiện nhiều lượt tra cứu.
+BusBooking phục vụ người dùng qua giao diện web và REST API. Phase 2 chưa có số liệu sử dụng thực tế, nên các mức tải dưới đây là giả định để xây dựng kịch bản kiểm thử.
 
-**Mở bán dịp lễ.** Nhu cầu có thể tập trung vào một vài chuyến thuận giờ. Số ghế trên mỗi chuyến vẫn cố định. Các kịch bản kiểm tải cần đo cả thời gian giữ ghế trên chuyến nóng và mức ảnh hưởng đến người đặt các chuyến khác.
+| Tình huống | Điều kiện vận hành | Yêu cầu vận hành |
+|---|---|---|
+| Ngày thường | Mỗi giây, hệ thống tiếp nhận 20–50 yêu cầu đọc dữ liệu và khoảng 1 yêu cầu giữ chỗ. Một người có thể tra cứu nhiều lần. | Thời gian phản hồi P95 khi tra cứu chuyến không vượt quá 300 ms và khi giữ chỗ không vượt quá 500 ms. |
+| Mở bán dịp lễ, Tết | Hàng trăm người có thể cùng đặt vé cho một chuyến có số ghế cố định. | Tổng số ghế đang giữ và đã xác nhận không vượt quá sức chứa. Người đặt các chuyến khác vẫn có thể tra cứu và giữ chỗ trong giới hạn thời gian phản hồi ở [mục 1.3.3](#133-yêu-cầu-phi-chức-năng-non-functional-requirements). |
+| Hủy chuyến khi dịch vụ email gián đoạn | Đơn vị vận hành vẫn phải theo dõi và ghi nhận việc hoàn tiền cho từng vé. | `ADMIN` có thể phân biệt vé chờ hoàn tiền với vé đã hoàn tiền. Việc gửi bù thông báo khi dịch vụ email phục hồi diễn ra độc lập với việc hoàn tiền. |
 
-**Hủy chuyến khi email gián đoạn.** Đơn vị vận hành vẫn cần biết vé nào đang chờ hoàn tiền và vé nào đã được xử lý. Việc gửi bù thông báo và việc hoàn tiền cho hành khách diễn ra độc lập.
-
-**Môi trường sử dụng.** Hệ thống phục vụ qua web và REST API. Bản demo và các đợt kiểm tải dùng cấu hình theo [AC-03 ở mục 2.4](02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints).
+Cấu hình demo và kiểm tải tuân theo [ràng buộc hạ tầng AC&#8209;03](02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints).
 
 ### 1.4.2. Phạm vi Phase 2
 
@@ -298,7 +367,7 @@ Gửi email và hoàn tiền là hai công việc riêng. Lỗi gửi thư sau k
 | Tài khoản | Đăng ký, xác minh email, đăng nhập, quản lý phiên, khôi phục tài khoản, hồ sơ và 2FA cho `ADMIN` | Vai trò `STAFF`, tài khoản riêng cho từng nhà xe, API liệt kê mọi tài khoản, đổi vai trò hoặc bật/tắt tài khoản |
 | Đặt vé | Tra cứu, giữ chỗ, xác nhận, xem lịch sử, hủy vé và trả ghế hết hạn | Sơ đồ chọn ghế, đồng bộ ghế với quầy vé, khuyến mãi và đánh giá nhà xe |
 | Vận hành | Quản lý nhà xe, địa điểm, phương tiện, tuyến và chuyến. Tra cứu vé, xử lý hủy chuyến, xem tổng quan và nhật ký | Xóa vật lý bản ghi danh mục hoặc chuyến qua giao diện hay API quản trị |
-| Thanh toán | Chốt giá khi giữ ghế, theo dõi và ghi nhận hoàn tiền | Thu tiền trực tuyến, hoàn tiền tự động và đối soát giao dịch thanh toán |
+| Thanh toán | Chốt giá khi giữ chỗ, theo dõi và ghi nhận hoàn tiền | Thu tiền trực tuyến, hoàn tiền tự động và đối soát giao dịch thanh toán |
 | Kênh liên lạc | Web và email | Ứng dụng di động riêng, trò chuyện và thông báo thời gian thực |
 
 ---
