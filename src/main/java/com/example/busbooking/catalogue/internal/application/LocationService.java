@@ -25,11 +25,18 @@ public class LocationService {
         return locations.search(normalizedQuery);
     }
 
+    /** No transaction on cache hits. Keep PostgreSQL text matching and ordering for filtered requests. */
+    public List<Location> publicSearch(String query) {
+        String normalized = normalizeQuery(query);
+        if (!normalized.isEmpty()) return locations.search(normalized);
+        return snapshot.publicLocations().orElseGet(() -> locations.search(""));
+    }
+
     @Transactional
     public Location create(SaveLocationCommand command) {
         Location location = normalize(command, null);
         requireUnique(location, null);
-        snapshot.invalidateAfterCommit();
+        snapshot.invalidateLocationsAfterCommit();
         return locations.save(location);
     }
 
@@ -42,7 +49,7 @@ public class LocationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Location not found with id: " + locationId));
         Location location = normalize(command, locationId);
         requireUnique(location, locationId);
-        snapshot.invalidateAfterCommit();
+        snapshot.invalidateLocationsAfterCommit();
         return locations.save(location);
     }
 

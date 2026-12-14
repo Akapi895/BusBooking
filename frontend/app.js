@@ -555,7 +555,7 @@ async function openHold(id) {
   try {
     const generation = holdGeneration;
     const b = await api('/bookings/' + id);
-    const t = await tripFor(b.tripId);
+    const t = await api('/trips/' + b.tripId).catch(() => null);
     if (generation !== holdGeneration || request !== holdViewRequest || !session.token) return;
     bookingTrip = t;
     $('#book-route').textContent = t ? `${t.origin} → ${t.destination}` : `Chuyến #${b.tripId}`;
@@ -643,13 +643,6 @@ window.addEventListener?.('focus', () => { if (session.token) void refreshHolds(
 document.addEventListener?.('visibilitychange', () => { if (!document.hidden && session.token) void refreshHolds(); });
 
 // ---------- My bookings ----------
-// shortcut: booking history carries only tripId, so each trip is fetched once and cached;
-// add route and departure to BookingHistoryResponse if pages grow past ~20 distinct trips.
-const tripCache = new Map();
-const tripFor = (id) => {
-  if (!tripCache.has(id)) tripCache.set(id, api('/trips/' + id).catch(() => null));
-  return tripCache.get(id);
-};
 
 function bookingCard(b, t) {
   const actions = (b.status === 'HELD'
@@ -682,11 +675,9 @@ async function loadBookings(page = bookingPage) {
     if (request !== bookingRequest || !session.token) return;
     if (page > Math.max(0, result.totalPages - 1)) return loadBookings(Math.max(0, result.totalPages - 1));
     const list = result.items;
-    const trips = await Promise.all(list.map((b) => tripFor(b.tripId)));
-    if (request !== bookingRequest || !session.token) return;
     bookingPage = result.page;
     updatePage('booking', result);
-    listEl.innerHTML = list.map((b, i) => bookingCard(b, trips[i])).join('')
+    listEl.innerHTML = list.map((b) => bookingCard(b, b.trip)).join('')
       || '<li class="empty">Bạn chưa đặt vé nào. Vào Tìm chuyến để chọn chuyến đầu tiên.</li>';
   } catch (err) { if (request === bookingRequest && session.token) toast(err.message, true); }
   finally { if (request === bookingRequest) listEl.setAttribute?.('aria-busy', 'false'); }

@@ -140,6 +140,8 @@ Content-Type: application/json
 
 Lịch sử cá nhân và danh sách booking quản trị nhận `page` (mặc định 0), `size` (mặc định 20, tối đa 100) và trả mảng JSON, sắp xếp theo thời điểm đặt mới nhất rồi theo ID giảm dần. Lịch sử cá nhân nhận thêm bộ lọc `status` (tùy chọn).
 
+Mỗi vé trong lịch sử cá nhân giữ `tripId` và bổ sung `trip` gồm `origin`, `destination`, `departureTime` và `operatorName`. Đây là thông tin chuyến hiện tại. Giao diện hiển thị cả trang bằng một yêu cầu và dùng `tripId` khi thiếu thông tin chuyến.
+
 Năm danh sách phân trang (`GET /api/trips`, `GET /api/admin/trips`, `GET /api/users/me/bookings`, `GET /api/admin/bookings`, `GET /api/admin/audit-logs`) trả kèm header `X-Page`, `X-Page-Size`, `X-Total-Count`, `X-Total-Pages`; CORS expose các header này.
 
 ```json
@@ -153,7 +155,7 @@ Năm danh sách phân trang (`GET /api/trips`, `GET /api/admin/trips`, `GET /api
 
 | API | Bộ lọc / tham số | Ý nghĩa |
 |---|---|---|
-| `GET /api/locations` | `q` (tùy chọn) | Danh sách Location để lấy ID và tìm chuyến |
+| `GET /api/locations` | `q` (tùy chọn) | Danh sách công khai dùng bản sao trong bộ nhớ khi `q` trống. Truy vấn có từ khóa đọc trực tiếp PostgreSQL |
 | `GET /api/trips` | `originId`, `destinationId`, `departureDate`, `page`, `size` | Trả mảng chuyến `SCHEDULED` vẫn còn ghế và chưa khởi hành, sắp xếp theo giờ đi rồi ID |
 | `GET /api/trips/{tripId}` | `tripId` | Chi tiết một chuyến xe |
 

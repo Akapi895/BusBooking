@@ -21,7 +21,9 @@ Màn hình [Nhật ký kiểm toán](../docs-improvement/07-deployment-and-opera
 
 Các ô `datetime-local` dùng giờ Việt Nam. Bộ lọc nhật ký gửi `from` và `to` dưới dạng UTC. Những bảng rộng có thanh cuộn ngang riêng.
 
-Nút X và phím Escape chỉ đóng hộp thoại đặt vé. `USER` có thể mở lại vé từ thanh giữ chỗ hoặc mục **Vé của tôi**. Sau khi đăng nhập hoặc tải lại trang, giao diện gọi `GET /api/users/me/bookings?status=HELD` để khôi phục danh sách. Khi mở lại vé, giao diện gọi `GET /api/bookings/{id}`.
+**Vé của tôi** dùng một yêu cầu `GET /api/users/me/bookings` cho mỗi trang. Trường `trip` chứa thông tin tuyến, giờ khởi hành và nhà xe. Khi thiếu thông tin chuyến, giao diện hiển thị `tripId`.
+
+Nút X và phím Escape chỉ đóng hộp thoại đặt vé. `USER` có thể mở lại vé từ thanh giữ chỗ hoặc mục **Vé của tôi**. Sau khi đăng nhập hoặc tải lại trang, giao diện gọi `GET /api/users/me/bookings?status=HELD` để khôi phục danh sách. Khi mở lại một vé, giao diện tải chi tiết vé và chuyến mới nhất.
 
 Đồng hồ đếm ngược dùng `holdExpiresAt` và header HTTP `Date` để giảm ảnh hưởng của sai lệch giờ trên thiết bị. Giao diện hiểu mốc thời gian thiếu múi giờ theo giờ Việt Nam (UTC+7). Backend kiểm tra hạn xác nhận và trả ghế khi lượt giữ chỗ hết hạn.
 

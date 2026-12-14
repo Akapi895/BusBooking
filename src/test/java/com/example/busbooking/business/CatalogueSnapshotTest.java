@@ -4,6 +4,9 @@ import com.example.busbooking.catalogue.api.read.RouteSummary;
 import com.example.busbooking.catalogue.api.read.VehicleSummary;
 import com.example.busbooking.catalogue.internal.application.CatalogueReadService;
 import com.example.busbooking.catalogue.internal.application.CatalogueSnapshot;
+import com.example.busbooking.catalogue.internal.application.LocationService;
+import com.example.busbooking.catalogue.internal.port.LocationRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import com.example.busbooking.catalogue.internal.domain.Location;
 import com.example.busbooking.catalogue.internal.domain.OperatorSummary;
 import com.example.busbooking.catalogue.internal.domain.Route;
@@ -22,13 +25,19 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 class CatalogueSnapshotTest {
     private final RouteRepository routes = mock(RouteRepository.class);
+    private final LocationRepository locations = mock(LocationRepository.class);
+    private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
     private final VehicleRepository vehicles = mock(VehicleRepository.class);
     private final MutableClock clock = new MutableClock();
     private final Location hanoi = new Location(1L, "Ha Noi", "Ha Noi", "a");
@@ -44,7 +53,97 @@ class CatalogueSnapshotTest {
         when(routes.search(null, null, null)).thenReturn(List.of(route(10L, hanoi, haiphong, "Ha Noi"),
                 route(11L, hanoi, danang, "Ha Noi"), route(12L, haiphong, danang, "Hai Phong")));
         when(vehicles.search("", null, null)).thenReturn(List.of(vehicle(20L, "Operator A")));
-        return new CatalogueReadService(routes, vehicles, new CatalogueSnapshot(routes, vehicles, clock, ttl));
+        return new CatalogueReadService(routes, vehicles, new CatalogueSnapshot(routes, vehicles, locations, clock, ttl, metrics));
+    }
+
+    private LocationService locationService(Duration ttl) {
+        return new LocationService(locations, new CatalogueSnapshot(routes, vehicles, locations, clock, ttl, metrics));
+    }
+
+    @Test
+    void cachesOnlyUnfilteredPublicLocationsWithoutLoadingTrips() {
+        var service = locationService(Duration.ofSeconds(30));
+        when(locations.search("")).thenReturn(List.of(hanoi, danang));
+        when(locations.search("Ha Noi")).thenReturn(List.of(hanoi));
+        assertThat(service.publicSearch(null)).containsExactly(hanoi, danang);
+        assertThat(service.publicSearch("  ")).containsExactly(hanoi, danang);
+        verify(locations).search("");
+        assertThat(service.publicSearch("  Ha  Noi ")).containsExactly(hanoi);
+        service.search(""); // admin reads the database
+        verify(locations, times(2)).search("");
+        verifyNoInteractions(routes, vehicles);
+        assertThat(metrics.get("catalogue.cache.requests").tags("cache","locations","result","hit").counter().count()).isOne();
+        assertThat(metrics.get("catalogue.cache.requests").tags("cache","locations","result","miss").counter().count()).isOne();
+        assertThat(metrics.get("catalogue.cache.size").tag("cache","locations").gauge().value()).isEqualTo(2);
+        clock.advance(Duration.ofSeconds(30));
+        service.publicSearch(null);
+        assertThat(metrics.get("catalogue.cache.reload").tag("cache","locations").timer().count()).isEqualTo(2);
+    }
+
+    @Test
+    void committedLocationChangesInvalidateBothSnapshots() {
+        var snapshot = new CatalogueSnapshot(routes, vehicles, locations, clock, Duration.ofMinutes(1), metrics);
+        var service = new LocationService(locations, snapshot);
+        var catalogue = new CatalogueReadService(routes, vehicles, snapshot);
+        when(locations.search("")).thenReturn(List.of(hanoi), List.of(hanoi, danang));
+        service.publicSearch(null);
+        catalogue.routeIdsBetween(1L, null);
+        TransactionSynchronizationManager.initSynchronization();
+        service.create(new com.example.busbooking.catalogue.internal.application.SaveLocationCommand("Da Nang","Da Nang","c"));
+        assertThat(service.publicSearch("")).containsExactly(hanoi);
+        TransactionSynchronizationUtils.invokeAfterCommit(TransactionSynchronizationManager.getSynchronizations());
+        TransactionSynchronizationManager.clearSynchronization();
+        assertThat(service.publicSearch(null)).containsExactly(hanoi, danang);
+        catalogue.routeIdsBetween(1L, null);
+        verify(routes, times(2)).search(null,null,null);
+        for (var name : List.of("trips","locations")) {
+            assertThat(metrics.get("catalogue.cache.invalidations").tag("cache",name).counter().count()).isOne();
+        }
+    }
+
+    @Test
+    void onlyOneReaderRefreshesExpiredLocationsWhileOthersUsePreviousCopy() throws Exception {
+        var service = locationService(Duration.ofSeconds(30));
+        var loading = new CountDownLatch(1);
+        var resume = new CountDownLatch(1);
+        when(locations.search("")).thenReturn(List.of(hanoi)).thenAnswer(call -> {
+            loading.countDown();
+            if (!resume.await(5, TimeUnit.SECONDS)) throw new AssertionError("reload timed out");
+            return List.of(danang);
+        });
+        service.publicSearch(null);
+        clock.advance(Duration.ofSeconds(31));
+        try (var pool = Executors.newSingleThreadExecutor()) {
+            var refresh = pool.submit(() -> service.publicSearch(null));
+            try {
+                assertThat(loading.await(3, TimeUnit.SECONDS)).isTrue();
+                assertThat(service.publicSearch(null)).containsExactly(hanoi);
+                assertThat(metrics.get("catalogue.cache.requests").tags("cache", "locations", "result", "stale")
+                        .counter().count()).isOne();
+            } finally {
+                resume.countDown();
+            }
+            assertThat(refresh.get(3, TimeUnit.SECONDS)).containsExactly(danang);
+        }
+        verify(locations, times(2)).search("");
+    }
+
+    @Test
+    void reportsFailedLoadAndRetriesOnNextRead() {
+        var service = locationService(Duration.ofSeconds(30));
+        when(locations.search("")).thenThrow(new IllegalStateException()).thenReturn(List.of(hanoi));
+        assertThatThrownBy(() -> service.publicSearch(null)).isInstanceOf(IllegalStateException.class);
+        assertThat(service.publicSearch(null)).containsExactly(hanoi);
+        assertThat(metrics.get("catalogue.cache.failures").tag("cache","locations").counter().count()).isOne();
+    }
+
+    @Test
+    void zeroTtlBypassesLocationCache() {
+        var service = locationService(Duration.ZERO);
+        service.publicSearch(null);
+        service.publicSearch(null);
+        verify(locations, times(2)).search("");
+        assertThat(metrics.get("catalogue.cache.reload").tag("cache","locations").timer().count()).isZero();
     }
 
     @Test
@@ -95,7 +194,7 @@ class CatalogueSnapshotTest {
 
     @Test
     void aCatalogueWriteIsVisibleOnlyAfterItCommits() {
-        var snapshot = new CatalogueSnapshot(routes, vehicles, clock, Duration.ofMinutes(5));
+        var snapshot = new CatalogueSnapshot(routes, vehicles, locations, clock, Duration.ofMinutes(5), metrics);
         when(routes.search(null, null, null)).thenReturn(List.of(route(10L, hanoi, haiphong, "Ha Noi")));
         var service = new CatalogueReadService(routes, vehicles, snapshot);
         assertThat(service.routeSummaries(List.of(10L)).get(10L).origin()).isEqualTo("Ha Noi");

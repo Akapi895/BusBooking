@@ -2153,6 +2153,8 @@
         "tags": [
           "booking-controller"
         ],
+        "summary": "List my bookings with trip summaries",
+        "description": "Each booking includes the current route, departure time and operator for display.",
         "operationId": "history",
         "parameters": [
           {
@@ -3843,6 +3845,27 @@
           "holdExpiresAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "trip": {
+            "$ref": "#/components/schemas/BookingTripSummary"
+          }
+        }
+      },
+      "BookingTripSummary": {
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "departureTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "operatorName": {
+            "type": "string"
           }
         }
       },

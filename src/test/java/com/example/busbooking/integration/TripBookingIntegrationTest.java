@@ -224,7 +224,11 @@ class TripBookingIntegrationTest {
         mvc.perform(get("/api/bookings/" + booking.id()).header("Authorization", "Bearer " + jwt.issue(adminId).value()))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/users/me/bookings").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(booking.id()));
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(booking.id()))
+                .andExpect(jsonPath("$[0].trip.origin").value(org.hamcrest.Matchers.startsWith("Origin ")))
+                .andExpect(jsonPath("$[0].trip.destination").value(org.hamcrest.Matchers.startsWith("Destination ")))
+                .andExpect(jsonPath("$[0].trip.departureTime").isNotEmpty())
+                .andExpect(jsonPath("$[0].trip.operatorName").value(org.hamcrest.Matchers.startsWith("Operator ")));
         mvc.perform(delete("/api/bookings/" + booking.id()).header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId)).isEqualTo(4);

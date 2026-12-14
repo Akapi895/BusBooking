@@ -49,6 +49,11 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
     }
 
     @Override
+    public List<Trip> findAllById(Collection<Long> tripIds) {
+        return springDataTripRepository.findAllById(tripIds).stream().map(tripPersistenceMapper::toDomain).toList();
+    }
+
+    @Override
     public Trip save(Trip trip) {
         TripEntity entity = trip.getId() == null ? new TripEntity()
                 : springDataTripRepository.findById(trip.getId()).orElseThrow();

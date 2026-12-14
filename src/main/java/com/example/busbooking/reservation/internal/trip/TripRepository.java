@@ -22,6 +22,8 @@ public interface TripRepository {
 
     Optional<Trip> findById(Long tripId);
 
+    List<Trip> findAllById(Collection<Long> tripIds);
+
     Optional<Trip> findByIdForUpdate(Long tripId);
 
     boolean hasOverlappingTrip(Long excludedId, Long vehicleId, LocalDateTime departure, LocalDateTime arrival);

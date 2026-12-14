@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ReservationModuleTest {
     @TestBean(methodName = "java.time.Clock#systemUTC") Clock clock;
     @MockitoBean AuditRecorder audit;
+    @MockitoBean com.example.busbooking.reservation.api.read.BookingTripViews tripViews;
     @Autowired TripCommands trips;
 
     @Test

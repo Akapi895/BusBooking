@@ -17,12 +17,14 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 
 ## Quyết định (Decision)
 
-- `catalogue.internal.application.CatalogueSnapshot` giữ trong bộ nhớ một bản sao **chỉ gồm dữ liệu hiển thị**: điểm đầu cuối và tên của tuyến, loại xe, sức chứa, tên nhà xe. `CatalogueQueries` trả lời `routeIdsBetween`, `routeSummaries` và `vehicleSummaries` từ bản sao này.
+- `CatalogueSnapshot` quản lý hai bản sao độc lập trên mỗi instance, chỉ nạp khi có yêu cầu.
+  - `trips` lưu điểm đầu cuối, tên tuyến, loại xe, sức chứa và tên nhà xe cho `routeIdsBetween`, `routeSummaries` và `vehicleSummaries`.
+  - `locations` lưu danh sách địa điểm công khai theo thứ tự PostgreSQL trả về. Tìm theo từ khóa và tra cứu của ADMIN vẫn đọc PostgreSQL.
 - **Làm mới:**
   - Truy vấn đầu tiên sau khi hết TTL kích hoạt nạp lại bản sao. TTL do `catalogue.snapshot-ttl` quy định, mặc định 30 giây. Đặt `CATALOGUE_SNAPSHOT_TTL=0` để tắt bản sao.
-  - Trong lúc một luồng nạp lại, các luồng khác dùng bản cũ.
-  - Lần nạp đầu tiên thì mọi luồng chờ.
-- **Sau khi ghi danh mục**, `invalidateAfterCommit()` tăng số phiên bản trên instance vừa commit. Truy vấn tiếp theo phát hiện bản sao cũ và nạp lại. Các instance khác vẫn dùng bản sao riêng cho tới khi hết TTL hoặc có thay đổi cục bộ.
+  - Khi TTL hết, một luồng nạp lại và các luồng khác có thể dùng bản cũ. Khi chưa có dữ liệu hoặc bản sao đã bị vô hiệu hóa, các luồng chờ lần nạp hiện tại.
+- **Sau commit**, thay đổi địa điểm vô hiệu hóa cả hai bản sao vì tên địa điểm xuất hiện trong tuyến. Thay đổi tuyến, xe hoặc nhà xe chỉ vô hiệu hóa `trips`. Các instance khác cập nhật theo TTL hoặc khi có thay đổi cục bộ.
+- Theo dõi [chỉ số bộ nhớ đệm](../07-deployment-and-operations.md#giám-sát-bộ-nhớ-đệm) qua Micrometer.
 - **Tra cứu theo ID.** Khi ghép dữ liệu của chuyến, `routeSummaries` và `vehicleSummaries` tra thêm trong DB theo lô nếu bản sao thiếu ID. Khi lọc theo điểm đi và đến, `routeIdsBetween` vẫn có thể chưa thấy tuyến mới trên instance khác.
 - **Không đưa vào bản sao:** ghế trống, giá, trạng thái và giờ chạy luôn đọc từ Reservation. Đặt, xác nhận và hủy vé vẫn kiểm tra dưới khóa dòng chuyến.
 

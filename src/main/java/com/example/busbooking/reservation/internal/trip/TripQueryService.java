@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 
 @Service
@@ -44,6 +45,12 @@ public class TripQueryService implements TripReadQueries, TripUsageQueries {
     @Transactional(readOnly = true)
     public Optional<TripSnapshot> findTrip(long tripId) {
         return trips.findById(tripId).map(Trip::snapshot);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<TripSnapshot> findTrips(Collection<Long> tripIds) {
+        return trips.findAllById(tripIds).stream().map(Trip::snapshot).toList();
     }
 
     @Override

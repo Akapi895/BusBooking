@@ -14,7 +14,7 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
 
 ## Quyết định (Decision)
 
-- Reservation chỉ biết `route_id` và `vehicle_id` dạng số. Reservation công bố `TripReadQueries` (`searchBookable`, `findTrip`, `listForAdmin`), trả về `TripSnapshot`.
+- Reservation chỉ biết `route_id` và `vehicle_id` dạng số. Reservation công bố `TripReadQueries` (`searchBookable`, `findTrip`, `findTrips`, `listForAdmin`), trả về `TripSnapshot`.
 - Catalogue công bố `CatalogueQueries`:
   - `routeIdsBetween(origin, destination)`;
   - `routeSummaries(ids)`;
@@ -24,6 +24,7 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
   2. Lấy một trang chuyến. [TripQueryService](../../src/main/java/com/example/busbooking/reservation/internal/trip/TripQueryService.java) chạy thêm `COUNT` nếu trang đầy hoặc trang rỗng có `page > 0`. Với trang ngắn còn lại, tổng số chuyến bằng số dòng bỏ qua cộng số dòng vừa đọc.
   3. Lấy thông tin tuyến và xe cho các ID trên trang.
 - Hình dạng JSON giữ nguyên (`discovery.api.TripView`). Trang quản trị `/api/admin/trips` dùng cùng `TripViews.describe`.
+- Với `GET /api/users/me/bookings`, Reservation lấy vé của USER hiện tại và chuyển tập ID chuyến duy nhất trên trang cho [BookingTripViews](../../src/main/java/com/example/busbooking/reservation/api/read/BookingTripViews.java). Discovery đọc các chuyến theo lô qua `findTrips`, ghép danh mục và trả thông tin hiển thị theo ID. Lịch sử bao gồm cả chuyến đã kết thúc và chuyến đã hủy.
 
 ## Hệ quả (Consequences)
 
