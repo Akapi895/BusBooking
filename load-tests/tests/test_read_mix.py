@@ -7,18 +7,32 @@ from unittest.mock import AsyncMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
+from bbtest.configuration import select
+from bbtest.slo import READ_P95_MS, WRITE_P95_MS, write_p95_pass
 from run_read_mix import SEARCHES, paired_summary, search_case, summarize, valid_page
 
 
 class ReadMixTest(unittest.TestCase):
+    def test_local_budgets_match_acceptance_profile(self):
+        config = select(Path(__file__).resolve().parents[1] / "config", "acceptance")
+        self.assertEqual(READ_P95_MS, config["load"]["slo_read_p95_ms"])
+        self.assertEqual(WRITE_P95_MS, config["load"]["slo_write_p95_ms"])
+
+    def test_bookings_use_each_action_p95_and_report_the_tail_separately(self):
+        for action in ("hold", "confirm", "cancel"):
+            result = {k: {"p95": 500, "p99": 1500} for k in ("hold", "confirm", "cancel")}
+            self.assertTrue(write_p95_pass(result))
+            result[action]["p95"] = 500.01
+            self.assertFalse(write_p95_pass(result))
+
     def test_comparison_keeps_failed_trials_and_reports_median_per_build(self):
         runs = {}
         for pair, latency in enumerate((12, 1001, 17), 1):
             for jar in ("A", "B"):
                 value = latency if jar == "A" else 9
                 runs[f"{pair}{jar}"] = dict(jar=jar, ready_s=pair, reconciled=True, cold=dict(
-                    latency_pass=value <= 1000, throughput_pass=True, passed=value <= 1000,
-                    metrics={"hold": {"p95": 5, "p99": value}}))
+                    latency_pass=value <= 500, throughput_pass=True, passed=value <= 500,
+                    metrics={"hold": {"p95": value, "p99": value}}))
         report = paired_summary(runs)
         self.assertEqual(report["A"]["cold"]["median_ms"]["hold"]["p99"], 17)
         self.assertEqual(report["A"]["cold"]["latency_passes"], 2)
@@ -67,7 +81,21 @@ class ReadMixTest(unittest.TestCase):
         samples["lag"][:26] = [101] * 26
         self.assertFalse(report()["generator_valid"])
         samples["pair"][:4] = [810] * 4
+        self.assertTrue(report()["latency_pass"])
+        self.assertEqual(report()["metrics"]["pair"]["p99"], 810)
+        samples["pair"][:16] = [301] * 16
         self.assertFalse(report()["latency_pass"])
+
+    def test_profile_counts_and_p95_are_independent_of_p99(self):
+        for reads, holds in [(50, 1), (200, 10), (500, 10)]:
+            samples = dict(pair=[300] * (reads * 3 // 5), locations=[1] * (reads // 5),
+                           detail=[1] * (reads // 5), hold=[500] * holds, lag=[1] * (reads + holds))
+            def check(count):
+                return summarize(samples, {}, 1, reads, count, ("pair",), 10, reads)
+            self.assertTrue(check(holds)["passed"])
+            self.assertFalse(check(holds - 1)["throughput_pass"])
+            samples["hold"][0] = 501
+            self.assertFalse(check(holds)["latency_pass"])
 
 
 class PacingTest(unittest.IsolatedAsyncioTestCase):

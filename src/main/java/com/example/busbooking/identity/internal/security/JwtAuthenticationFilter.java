@@ -1,5 +1,6 @@
 package com.example.busbooking.identity.internal.security;
 
+import com.example.busbooking.platform.api.RequestTiming;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,8 +43,11 @@ public final class JwtAuthenticationFilter extends OncePerRequestFilter {
                 if (candidate.matches("(?is)Bearer(?:\\s.*)?")) {
                     var bearer = BEARER.matcher(header);
                     if (!bearer.matches()) { throw new JwtAuthenticationException(); }
+                    RequestTiming.phase("jwt");
                     var token = jwt.verify(bearer.group(1));
+                    RequestTiming.phase("principal");
                     var principal = users.loadById(token.userId(), token.tokenVersion());
+                    RequestTiming.phase("mvc");
                     if (SecurityContextHolder.getContext().getAuthentication() == null) {
                         var authorities = new ArrayList<SimpleGrantedAuthority>();
                         authorities.add(new SimpleGrantedAuthority("ROLE_" + principal.role().name()));

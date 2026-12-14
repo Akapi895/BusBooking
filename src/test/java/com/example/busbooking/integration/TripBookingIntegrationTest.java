@@ -437,12 +437,13 @@ class TripBookingIntegrationTest {
                                 .header("Idempotency-Key", "locked").contentType(APPLICATION_JSON).content(body))
                         .andExpect(status().isServiceUnavailable()).andExpect(header().string("Retry-After", "1"))
                         .andExpect(jsonPath("$.error").value("SERVICE_UNAVAILABLE"));
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM booking_idempotency WHERE user_id=?",
+                        Long.class, userId)).isZero();
             } finally {
                 lock.rollback();
             }
         }
         assertThat(counter.count()).isEqualTo(before + 1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM booking_idempotency WHERE user_id=?", Long.class, userId)).isZero();
         mvc.perform(post("/api/bookings").header("Authorization", token)
                         .header("Idempotency-Key", "locked").contentType(APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated());
@@ -584,6 +585,37 @@ class TripBookingIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT sum(quantity) FROM bookings WHERE trip_id=?", Long.class, tripId)).isEqualTo(10);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM booking_idempotency WHERE user_id=?", Long.class, userId)).isOne();
         assertThat(jdbc.queryForObject("SELECT count(booking_id) FROM booking_idempotency WHERE user_id=?", Long.class, userId)).isOne();
+    }
+
+    @Test
+    void soldOutRecheckPreservesReplayAndAcceptsAnotherHoldAfterCancellation() {
+        var last = bookingService.create(userId, tripId, "Final Rider", "0901234567", 4, "final-key");
+        var replay = bookingService.create(userId, tripId, "Final Rider", "0901234567", 4, "final-key");
+        assertThat(replay.getId()).isEqualTo(last.getId());
+        assertThatThrownBy(() -> bookingService.create(otherUserId, tripId, "New Rider", "0901234567", 1, "new-key"))
+                .isInstanceOf(com.example.busbooking.reservation.internal.booking.InsufficientSeatsException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM booking_idempotency WHERE user_id = ?",
+                Long.class, otherUserId)).isZero();
+        bookingService.cancel(userId, false, last.getId());
+        assertThat(bookingService.create(otherUserId, tripId, "New Rider", "0901234567", 1, "new-key")
+                .getStatus()).isEqualTo(BookingStatus.HELD);
+    }
+
+    @Test
+    void expiredKeyIsReusableAndConcurrentRenewalsOnlyCreateOneNewHold() throws Exception {
+        var old = bookingService.create(userId, tripId, "Rider", "0901234567", 1, "renew");
+        jdbc.update("UPDATE booking_idempotency SET expires_at = now() - interval '1 minute' WHERE user_id=?", userId);
+        var start = new CyclicBarrier(2);
+        Callable<Long> create = () -> {
+            start.await(5, TimeUnit.SECONDS);
+            return bookingService.create(userId, tripId, "Rider", "0901234567", 1, "renew").getId();
+        };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var one = pool.submit(create);
+            var two = pool.submit(create);
+            assertThat(one.get(10, TimeUnit.SECONDS)).isNotEqualTo(old.getId()).isEqualTo(two.get(10, TimeUnit.SECONDS));
+        }
+        assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id=?", Integer.class, tripId)).isEqualTo(2);
     }
 
     @Test

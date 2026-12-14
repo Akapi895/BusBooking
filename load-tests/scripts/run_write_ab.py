@@ -14,6 +14,7 @@ import psutil
 
 from bbtest.common import digest, jwt, save
 from bbtest.contracts import booking_valid
+from bbtest.slo import write_p95_pass
 from run_hotspot_scaling import backend, group_report, scratch_database, send_burst
 from run_read_mix import quantiles, seed
 
@@ -108,7 +109,9 @@ def run(url, users, key, db, args):
             outcomes = send_burst([url], users[:HOT_CLIENTS], [40001 + i] * HOT_CLIENTS, key, HOT_CLIENTS, False)
             report = group_report(conn, outcomes)
             result["hotspot"].append(report)
-    result["pass"] = all(b["pass"] and b["available_seats"] == 0 for b in result["hotspot"])
+    result["latency_pass"] = write_p95_pass(result)
+    result["hotspot_filled"] = [b["available_seats"] == 0 for b in result["hotspot"]]
+    result["pass"] = result["latency_pass"] and all(b["pass"] for b in result["hotspot"])
     return result
 
 

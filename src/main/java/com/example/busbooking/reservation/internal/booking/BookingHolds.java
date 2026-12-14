@@ -1,5 +1,6 @@
 package com.example.busbooking.reservation.internal.booking;
 
+import com.example.busbooking.platform.api.RequestTiming;
 import org.springframework.stereotype.Service;
 
 /**
@@ -18,7 +19,14 @@ public class BookingHolds {
 
     public Booking hold(Long userId, Long tripId, String passengerName, String passengerPhone, int quantity,
                         String idempotencyKey) {
-        return admission.run(tripId, () -> bookings.create(userId, tripId, passengerName, passengerPhone, quantity,
-                idempotencyKey));
+        RequestTiming.phase("admission");
+        try {
+            return admission.run(tripId, () -> {
+                RequestTiming.phase("tx_open");
+                return bookings.create(userId, tripId, passengerName, passengerPhone, quantity, idempotencyKey);
+            });
+        } finally {
+            RequestTiming.phase("response");
+        }
     }
 }

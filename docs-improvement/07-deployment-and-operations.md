@@ -42,7 +42,8 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 |---|---|---|
 | `JWT_EXPIRATION_MS` | `900000` (15 phút) | Thời hạn của access token. |
 | `JWT_REFRESH_EXPIRATION_MS` | `604800000` (7 ngày) | Thời hạn của refresh token. |
-| `DB_LOCK_TIMEOUT` | `3s` | Thời gian chờ lấy khóa trong PostgreSQL. |
+| `DB_CONNECTION_TIMEOUT_MS` | 500 ms | Thời gian chờ lấy kết nối từ HikariCP của DB chính, áp dụng cho cả các API khác. |
+| `DB_LOCK_TIMEOUT` | `3s` | Hạn chờ khóa mặc định. Giao dịch giữ ghế đặt riêng 200 ms cho khóa và 400 ms cho từng câu SQL sau bước kiểm tra ghế. Spring đặt timeout giao dịch 1 giây. |
 | `CATALOGUE_SNAPSHOT_TTL` | `30s` | Thời hạn dự phòng tính từ lần nạp hoặc xác minh gần nhất. Khi phiên bản không đổi, chỉ gia hạn. Đặt `0s` để tắt cả hai bản sao và kiểm tra phiên bản. |
 | `CATALOGUE_REVISION_INTERVAL` | `1s` | Khoảng thời gian giữa hai lần kiểm tra phiên bản danh mục khi có lượt đọc. Phải lớn hơn 0. |
 | `CATALOGUE_WARMUP_ENABLED` | `true` | Làm nóng các API đọc công khai trước khi báo sẵn sàng. Đặt `false` để bỏ qua bước này. |
@@ -54,8 +55,8 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 | `BOOKING_CANCELLATION_NOTICE_MINUTES` | 30 phút trong Compose | Thời gian báo trước tối thiểu khi hủy vé. Áp dụng cho lượt giữ chỗ mới. Dùng cùng giá trị trên mọi bản sao backend. |
 | `BOOKING_MAX_IN_FLIGHT_PER_TRIP` | 2 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa cho một chuyến trên mỗi JVM. |
 | `BOOKING_MAX_IN_FLIGHT_TOTAL` | 8 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa trên mỗi JVM. |
-| `BOOKING_MAX_WAITING` | 160 yêu cầu | Số yêu cầu giữ chỗ được phép chờ tối đa trên mỗi JVM. |
-| `BOOKING_ADMISSION_WAIT_MS` | 500 ms | Thời gian tối đa một yêu cầu giữ chỗ chờ được tiếp nhận. |
+| `BOOKING_MAX_WAITING` | 168 yêu cầu | Chỗ chờ tiếp nhận giao dịch trên mỗi JVM. Mặc định tối đa 160 yêu cầu được chờ ở bước lấy suất theo chuyến, tính chung tất cả chuyến. |
+| `BOOKING_ADMISSION_WAIT_MS` | 500 ms | Ngân sách chung cho bước chờ theo chuyến và bước chờ suất giao dịch. Thời gian xác thực và thực thi SQL được đo riêng. |
 
 Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc định trong [application.properties](../src/main/resources/application.properties) và [compose.yaml](../compose.yaml).
 

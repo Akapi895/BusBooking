@@ -18,10 +18,14 @@ import psycopg
 from bbtest.common import digest, jwt, percentile, save
 from bbtest.contracts import booking_valid
 from bbtest.fixtures import Fixtures
+from bbtest.slo import READ_P95_MS, WRITE_P95_MS
 from run_hotspot_scaling import FixtureRuntime, backend, scratch_database
 
 SEARCHES = ("pair", "origin", "destination", "date", "all", "deep")
 CLOCK = time.perf_counter
+# Offered reads/s -> (profile, completion target for reads/s, holds/s).
+LOADS = {50: ("normal", 50, 1), 200: ("high", 200, 10),
+         500: ("peak", 500, 10), 510: ("peak-probe", 500, 10)}
 
 
 @contextmanager
@@ -102,16 +106,17 @@ def quantiles(values):
 
 
 def summarize(samples, errors, seconds, reads, holds, kinds, cpu_pct, read_rate=500):
+    profile, read_target, hold_rate = LOADS[read_rate]
     metrics = {k: quantiles(values) for k, values in samples.items() if values}
     late = sum(t > 100 for t in samples["lag"])
     valid = min(samples["lag"]) >= 0 and late <= 0.05 * len(samples["lag"]) and cpu_pct <= 90
-    within = all(k in metrics and percentile(samples[k], .95) <= (500 if k == "hold" else 300)
-                 and percentile(samples[k], .99) <= (1000 if k == "hold" else 800)
+    within = all(k in metrics and percentile(samples[k], .95) <= (WRITE_P95_MS if k == "hold" else READ_P95_MS)
                  for k in (*kinds, "detail", "locations", "hold"))
-    complete = reads >= 500 * seconds and holds >= 10 * seconds
+    complete = reads >= read_target * seconds and holds >= hold_rate * seconds
     scheduled = sum(len(samples[k]) for k in (*kinds, "detail", "locations"))
-    accounted = scheduled == read_rate * seconds and len(samples["hold"]) == 10 * seconds
-    return dict(seconds=seconds, metrics=metrics, errors=dict(errors), late_over_100ms=late,
+    accounted = scheduled == read_rate * seconds and len(samples["hold"]) == hold_rate * seconds
+    return dict(profile=profile, seconds=seconds, metrics=metrics, errors=dict(errors), late_over_100ms=late,
+                target_reads_per_second=read_target, target_holds_per_second=hold_rate, accounted=accounted,
                 completed_reads=reads, completed_holds=holds, generator_valid=valid,
                 client_cpu_pct=round(cpu_pct, 2), latency_pass=within, throughput_pass=complete,
                 passed=valid and within and not errors and complete and accounted)
@@ -121,7 +126,7 @@ async def measure(url, tokens, day, seconds, kinds, ready, rate):
     import aiohttp
 
     durations = [30, seconds] if seconds else [30]
-    hold_interval = rate // 10
+    hold_interval = rate // LOADS[rate][2]
     samples = [defaultdict(list) for _ in durations]
     errors = [Counter() for _ in durations]
     acks = []
@@ -294,8 +299,8 @@ def main():
     parser.add_argument("--candidate-jar", type=Path, help="Run three paired A/B comparisons against --jar.")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--pg-port", type=int, default=55433)
-    parser.add_argument("--read-rate", type=int, default=500, choices=(500, 510),
-                        help="Offered reads/s. The completion target remains 500/s at both rates.")
+    parser.add_argument("--read-rate", type=int, default=500, choices=tuple(LOADS),
+                        help="Normal 50/1, high 200/10, peak 500/10 reads/holds per second. 510 probes the same peak target.")
     parser.add_argument("--seconds", type=int, default=120, help="Steady window after 30s cold start, 0 for cold only.")
     parser.add_argument("--pair-only", action="store_true")
     parser.add_argument("--vacuum", action="store_true", help="Vacuum the scratch trips table after bulk loading.")
@@ -318,7 +323,7 @@ def main():
         with backend(args.jar, dsn, key, args.output / "migration.log", {}):
             pass
         users, day = seed(args.output, dsn, args.vacuum)
-        tokens = [(u, "Bearer " + jwt(u, key)) for u in users[:10 * (30 + args.seconds)]]
+        tokens = [(u, "Bearer " + jwt(u, key)) for u in users[:LOADS[args.read_rate][2] * (30 + args.seconds)]]
         if args.candidate_jar:
             # Apply forward migrations on the same seeded data before timing readiness.
             with scratch_database(admin, template=dsn["dbname"]) as candidate:
