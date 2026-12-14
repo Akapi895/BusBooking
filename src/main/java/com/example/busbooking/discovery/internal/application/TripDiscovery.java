@@ -49,10 +49,16 @@ public class TripDiscovery implements TripViews, BookingTripViews {
     @Override
     public Map<Long, BookingTripSummary> summaries(Collection<Long> tripIds) {
         if (tripIds.isEmpty()) return Map.of();
-        var result = new HashMap<Long, BookingTripSummary>();
-        for (var trip : describe(trips.findTrips(tripIds))) {
-            result.put(trip.id(), new BookingTripSummary(trip.origin(), trip.destination(),
-                    trip.departureTime(), trip.operatorName()));
+        var found = trips.findTrips(tripIds);
+        if (found.isEmpty()) return Map.of();
+        var details = detailsFor(found);
+        var result = HashMap.<Long, BookingTripSummary>newHashMap(found.size());
+        for (var trip : found) {
+            var route = details.routes().get(trip.routeId());
+            var vehicle = details.vehicles().get(trip.vehicleId());
+            result.put(trip.id(), new BookingTripSummary(
+                    route == null ? null : route.origin(), route == null ? null : route.destination(),
+                    trip.departureTime(), vehicle == null ? null : vehicle.operatorName()));
         }
         return result;
     }
@@ -60,10 +66,17 @@ public class TripDiscovery implements TripViews, BookingTripViews {
     @Override
     public List<TripView> describe(List<TripSnapshot> snapshots) {
         if (snapshots.isEmpty()) return List.of();
-        var routes = catalogue.routeSummaries(snapshots.stream().map(TripSnapshot::routeId).toList());
-        var vehicles = catalogue.vehicleSummaries(snapshots.stream().map(TripSnapshot::vehicleId).toList());
-        return snapshots.stream().map(trip -> view(trip, routes.get(trip.routeId()), vehicles.get(trip.vehicleId())))
-                .toList();
+        var details = detailsFor(snapshots);
+        return snapshots.stream().map(trip -> view(trip, details.routes().get(trip.routeId()),
+                details.vehicles().get(trip.vehicleId()))).toList();
+    }
+
+    private record Details(Map<Long, RouteSummary> routes, Map<Long, VehicleSummary> vehicles) { }
+
+    private Details detailsFor(List<TripSnapshot> snapshots) {
+        return new Details(
+                catalogue.routeSummaries(snapshots.stream().map(TripSnapshot::routeId).toList()),
+                catalogue.vehicleSummaries(snapshots.stream().map(TripSnapshot::vehicleId).toList()));
     }
 
     private static TripView view(TripSnapshot trip, RouteSummary route, VehicleSummary vehicle) {

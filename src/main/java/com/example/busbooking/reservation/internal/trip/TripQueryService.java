@@ -28,10 +28,12 @@ public class TripQueryService implements TripReadQueries, TripUsageQueries {
     }
 
     @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate,
                                                    int page, int size) {
-        return trips.searchBookable(routeIds, departureDate, TravelTime.now(clock), new PageQuery(page, size));
+        var pagination = new PageQuery(page, size);
+        var now = TravelTime.now(clock);
+        return page == 0 ? trips.firstBookable(routeIds, departureDate, now, size)
+                : trips.searchBookable(routeIds, departureDate, now, pagination);
     }
 
     @Override
@@ -41,7 +43,6 @@ public class TripQueryService implements TripReadQueries, TripUsageQueries {
     }
 
     @Override
-    @Transactional(readOnly = true)
     public List<TripSnapshot> findTrips(Collection<Long> tripIds) {
         return trips.findSnapshotsByIdIn(tripIds);
     }

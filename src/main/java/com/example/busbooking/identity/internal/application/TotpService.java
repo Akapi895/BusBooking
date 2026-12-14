@@ -17,8 +17,10 @@ import com.example.busbooking.identity.internal.domain.TotpRequiredException;
 import com.example.busbooking.identity.internal.domain.User;
 import com.example.busbooking.identity.internal.port.UserRepository;
 import com.example.busbooking.identity.internal.domain.UserStatus;
+import org.springframework.transaction.support.TransactionOperations;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Objects;
 
 public class TotpService {
     private static final Duration SETUP_WINDOW = Duration.ofMinutes(10);
@@ -35,11 +37,14 @@ public class TotpService {
     private final TotpProvider provider;
     private final PasswordHasher passwords;
     private final Clock clock;
+    private final TransactionOperations transactions;
     private final AuditRecorder audit;
     private final RefreshTokenRepository refreshTokens;
 
     public TotpService(UserRepository users, TotpRepository repository, TotpProvider provider,
-                       PasswordHasher passwords, Clock clock, AuditRecorder audit, RefreshTokenRepository refreshTokens) {
+                       PasswordHasher passwords, Clock clock, AuditRecorder audit, RefreshTokenRepository refreshTokens,
+                       TransactionOperations transactions) {
+        this.transactions = transactions;
         this.audit = audit;
         this.refreshTokens = refreshTokens;
         this.users = users;
@@ -49,10 +54,22 @@ public class TotpService {
         this.clock = clock;
     }
 
-    @Transactional
     public SetupResult setup(Long userId, int tokenVersion, String currentPassword, String currentCode) {
-        User admin = requireAdmin(userId, tokenVersion);
-        requirePassword(admin, currentPassword);
+        if (userId == null || userId <= 0) throw new InvalidCredentialsException();
+        User checked = validateAdmin(users.findById(userId).orElseThrow(InvalidCredentialsException::new), tokenVersion);
+        requirePassword(checked, currentPassword);
+        return transactions.execute(status -> {
+            // Revalidate the account under lock after the CPU-only password check.
+            User admin = requireAdmin(userId, tokenVersion);
+            if (!Objects.equals(admin.getPasswordHash(), checked.getPasswordHash())) {
+                throw new InvalidCredentialsException();
+            }
+            return beginEnrollment(admin, currentCode);
+        });
+    }
+
+    private SetupResult beginEnrollment(User admin, String currentCode) {
+        Long userId = admin.getId();
         var state = repository.findByUserId(userId).orElseThrow(InvalidCredentialsException::new);
         byte[] active = state.activeSecret();
         Long authorizedStep = null;

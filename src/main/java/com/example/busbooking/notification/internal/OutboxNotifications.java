@@ -12,9 +12,12 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.LinkedHashMap;
+import java.util.List;
 
 /** Default delivery: the request is stored in the caller's transaction and sent later by the worker. */
 class OutboxNotifications implements NotificationCommands {
+    private static final int NOTICE_BATCH_SIZE = 128;
     private final NotificationJobs jobs;
     private final PayloadCipher cipher;
     private final Clock clock;
@@ -31,17 +34,43 @@ class OutboxNotifications implements NotificationCommands {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueue(NotificationRequest request) {
-        byte[] payload = cipher.encrypt(PayloadCodec.encode(request.recipient(), request.data()),
-                associatedData(request.kind()));
+        byte[] payload = encrypt(request);
         if (request.supersedeKey() != null) {
-            int replaced = jobs.retire(request.supersedeKey(), clock.instant());
-            if (replaced > 0) {
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override public void afterCommit() { superseded.increment(replaced); }
-                });
-            }
+            countAfterCommit(jobs.retire(request.supersedeKey(), clock.instant()));
         }
         jobs.insert(request.kind(), request.supersedeKey(), payload, request.expiresAt(), clock.instant());
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void enqueueTripCancellations(List<NotificationRequest> notices) {
+        var batch = new LinkedHashMap<String, byte[]>();
+        int replaced = 0;
+        for (var notice : notices) {
+            if (notice.kind() != NotificationKind.TRIP_CANCELLED || notice.supersedeKey() == null
+                    || notice.expiresAt() != null) {
+                throw new IllegalArgumentException("Expected a keyed trip cancellation notice");
+            }
+            batch.put(notice.supersedeKey(), encrypt(notice));
+            if (batch.size() == NOTICE_BATCH_SIZE) {
+                replaced += jobs.replaceTripNotices(batch, clock.instant());
+                batch.clear();
+            }
+        }
+        if (!batch.isEmpty()) replaced += jobs.replaceTripNotices(batch, clock.instant());
+        countAfterCommit(replaced);
+    }
+
+    private byte[] encrypt(NotificationRequest request) {
+        return cipher.encrypt(PayloadCodec.encode(request.recipient(), request.data()), associatedData(request.kind()));
+    }
+
+    private void countAfterCommit(int replaced) {
+        if (replaced > 0) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { superseded.increment(replaced); }
+            });
+        }
     }
 
     @Override

@@ -14,6 +14,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -84,16 +86,27 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
     }
 
     @Override
+    public PageResult<TripSnapshot> firstBookable(Collection<Long> routeIds, LocalDate date,
+                                                  LocalDateTime now, int size) {
+        if (routeIds != null && routeIds.isEmpty()) return new PageResult<>(List.of(), 0, size, 0);
+        var search = new BookableSearch(routeIds, date, now);
+        // An uncorrelated scalar subquery lets PostgreSQL count once and use a separate ordered index scan.
+        String from = " FROM TripEntity t" + search.filter;
+        var rows = search.bind(entityManager.createQuery(SpringDataTripRepository.PROJECTION
+                + ", (SELECT COUNT(t)" + from + ")" + from + " ORDER BY t.departureTime, t.id", Object[].class))
+                .setMaxResults(size).getResultList();
+        long total = rows.isEmpty() ? 0 : (Long) rows.getFirst()[1];
+        return new PageResult<>(rows.stream().map(row -> (TripSnapshot) row[0]).toList(), 0, size, total);
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate date,
                                                    LocalDateTime now, PageQuery page) {
         int number = page.page();
         int size = page.size();
         if (routeIds != null && routeIds.isEmpty()) return new PageResult<>(List.of(), number, size, 0);
         var search = new BookableSearch(routeIds, date, now);
-        if (number == 0) {
-            var first = search.fetch(0, size, false);
-            return new PageResult<>(first, number, size, first.size() < size ? first.size() : search.count());
-        }
 
         // REPEATABLE_READ fixes the count and the page to one snapshot. Skip from the
         // nearer end of the index, including when the last page is only partially full.

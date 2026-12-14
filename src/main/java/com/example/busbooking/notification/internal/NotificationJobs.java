@@ -8,6 +8,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,34 @@ class NotificationJobs {
                 VALUES (?, ?, ?, ?, ?, ?)
                 """, kind.name(), supersedeKey, payload, timestamp(now), timestamp(now),
                 expiresAt == null ? null : timestamp(expiresAt));
+    }
+
+    // The caller holds the trip lock. All values are bound, only placeholder counts vary.
+    int replaceTripNotices(Map<String, byte[]> batch, Instant now) {
+        var time = timestamp(now);
+        String keys = String.join(",", Collections.nCopies(batch.size(), "?"));
+        int replaced = jdbc.update("""
+                UPDATE notification_jobs SET finished_at = ?, payload = ''::bytea, lease_until = NULL, failed_at = NULL
+                 WHERE finished_at IS NULL AND supersede_key IN (%s)
+                """.formatted(keys), ps -> {
+            ps.setTimestamp(1, time);
+            int index = 2;
+            for (String key : batch.keySet()) ps.setString(index++, key);
+        });
+        String rows = String.join(",", Collections.nCopies(batch.size(), "('TRIP_CANCELLED', ?, ?, ?, ?)"));
+        jdbc.update("""
+                INSERT INTO notification_jobs (kind, supersede_key, payload, created_at, next_attempt_at)
+                VALUES %s
+                """.formatted(rows), ps -> {
+            int index = 1;
+            for (var entry : batch.entrySet()) {
+                ps.setString(index++, entry.getKey());
+                ps.setBytes(index++, entry.getValue());
+                ps.setTimestamp(index++, time);
+                ps.setTimestamp(index++, time);
+            }
+        });
+        return replaced;
     }
 
     // Prefer one class, but use the other immediately if all preferred jobs are locked or not due.

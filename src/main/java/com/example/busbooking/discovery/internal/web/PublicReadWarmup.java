@@ -36,7 +36,7 @@ class PublicReadWarmup implements ApplicationRunner {
         int port = environment.getRequiredProperty("local.server.port", Integer.class);
         URI api = URI.create("http://127.0.0.1:" + port + "/api/");
         get(api.resolve("locations"));
-        var page = json.readTree(get(api.resolve("trips?size=20")));
+        var page = json.readTree(get(api.resolve("trips?size=20&compact=true")));
         if (page.isEmpty()) {
             // No trips to compose yet. Prime the route/vehicle snapshot separately.
             catalogue.routeIdsBetween(null, null);

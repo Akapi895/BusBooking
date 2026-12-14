@@ -12,6 +12,7 @@ Gửi email đồng bộ kéo dài giao dịch. Nếu worker tự ghép dữ li�
 
 - **Hợp đồng enqueue:**
   - `notification.api.NotificationCommands.enqueue(NotificationRequest)` dùng `MANDATORY`: yêu cầu gửi được ghi trong transaction của bên gọi, nên rollback thì không có email nào được gửi.
+  - Khi hủy chuyến, Reservation lấy danh sách vé vừa chuyển sang `REFUND_PENDING` bằng `UPDATE ... RETURNING`. `enqueueTripCancellations` ghi tối đa 128 thông báo mỗi lô trong cùng giao dịch. Mỗi booking có một payload mã hóa riêng.
   - Mỗi loại có factory riêng: `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED`.
   - `supersedeKey` (ví dụ `verify-email:<userId>`) kết thúc các job cùng key còn chờ.
 - **Lưu trữ:** bảng `notification_jobs` (V4) lưu loại thư và thông tin điều phối ở dạng rõ. Người nhận và nội dung được mã hóa AES-256-GCM bằng `OTP_OUTBOX_SECRET`, với dữ liệu liên kết là `kind`.

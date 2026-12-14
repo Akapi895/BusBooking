@@ -8,5 +8,6 @@ import java.util.List;
 public interface SeatCommitments {
     long countTakenSeats(Long tripId);
     int cancelTripHolds(Long tripId);
+    /** Only newly transitioned bookings, ordered by booking ID. */
     List<RefundOwed> markTripRefundPending(Long tripId);
 }

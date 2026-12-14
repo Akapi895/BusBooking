@@ -53,11 +53,12 @@ class TotpServiceTest {
         var repo = mock(TotpRepository.class);
         var passwords = mock(PasswordHasher.class);
         var provider = new Rfc6238TotpProvider(new PayloadCipher(TEST_AES_KEY), "busbooking");
-        var service = new TotpService(users, repo, provider, passwords, Clock.fixed(Instant.ofEpochSecond(1_800_000_000L), ZoneOffset.UTC), mock(com.example.busbooking.audit.api.AuditRecorder.class), mock(RefreshTokenRepository.class));
+        var service = new TotpService(users, repo, provider, passwords, Clock.fixed(Instant.ofEpochSecond(1_800_000_000L), ZoneOffset.UTC), mock(com.example.busbooking.audit.api.AuditRecorder.class), mock(RefreshTokenRepository.class),
+                TransactionOperations.withoutTransaction());
 
         User regularUser = new User(5L, "Regular", "user@example.com", "hash", "0901234567",
                 new Role(1L, RoleName.USER), UserStatus.ACTIVE, true, null, null);
-        when(users.lockForUpdate(5L)).thenReturn(Optional.of(regularUser));
+        when(users.findById(5L)).thenReturn(Optional.of(regularUser));
 
         assertThatThrownBy(() -> service.setup(5L, 0, null, null)).isInstanceOf(ForbiddenOperationException.class);
         verifyNoInteractions(repo);
@@ -74,7 +75,8 @@ class TotpServiceTest {
         Instant now = Instant.ofEpochSecond(1_800_000_000L);
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
         var provider = new Rfc6238TotpProvider(new PayloadCipher(TEST_AES_KEY), "busbooking");
-        var totpService = new TotpService(users, repo, provider, passwords, clock, mock(com.example.busbooking.audit.api.AuditRecorder.class), mock(RefreshTokenRepository.class));
+        var totpService = new TotpService(users, repo, provider, passwords, clock, mock(com.example.busbooking.audit.api.AuditRecorder.class), mock(RefreshTokenRepository.class),
+                TransactionOperations.withoutTransaction());
         var authService = new AuthService(users, roles, passwords, tokens, verification,
                 mock(RefreshTokenRepository.class), totpService, clock, 604_800L,
                 mock(com.example.busbooking.audit.api.AuditRecorder.class), TransactionOperations.withoutTransaction());

@@ -143,13 +143,9 @@ public class BookingService {
         return bookingRepository.findByUserId(userId, page, size);
     }
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<Booking> historyPage(
             Long userId, BookingStatus status, int page, int size) {
-        new PageQuery(page, size);
-        return new PageResult<>(
-                bookingRepository.findByUserId(userId, status, page, size), page, size,
-                bookingRepository.countByUserId(userId, status));
+        return bookingRepository.historyPage(userId, status, new PageQuery(page, size));
     }
 
     @Transactional(readOnly = true)

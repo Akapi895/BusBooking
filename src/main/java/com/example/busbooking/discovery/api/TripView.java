@@ -5,7 +5,7 @@ import com.example.busbooking.reservation.api.read.TripStatus;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-/** A trip with its route and vehicle details; the JSON shape of every trip the API returns. */
+/** Full trip representation, including route and vehicle details. */
 public record TripView(
         Long id,
         Long routeId,

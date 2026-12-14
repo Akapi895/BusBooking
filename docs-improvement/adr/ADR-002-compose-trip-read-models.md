@@ -21,11 +21,11 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
   - `vehicleSummaries(ids)`.
 - `discovery.internal.application.TripDiscovery` ghép kết quả theo lô. Số truy vấn không tăng theo số chuyến:
   1. Lấy ID các tuyến khớp, chỉ khi có lọc theo điểm đi/đến. Nếu không tuyến nào khớp, trả rỗng mà không đọc bảng `trips`.
-  2. [TripQueryService](../../src/main/java/com/example/busbooking/reservation/internal/trip/TripQueryService.java) đọc trang và tổng số chuyến trong cùng một giao dịch `REPEATABLE READ`, dùng cùng mốc thời gian.
+  2. [TripQueryService](../../src/main/java/com/example/busbooking/reservation/internal/trip/TripQueryService.java) dùng cùng mốc thời gian và cùng ảnh chụp dữ liệu cho trang kết quả và tổng số chuyến.
   3. Lấy thông tin tuyến và xe cho các ID trên trang.
 - [SpringDataTripRepository](../../src/main/java/com/example/busbooking/reservation/internal/persistence/SpringDataTripRepository.java) dùng phép chiếu JPQL để tạo `TripSnapshot` từ tám trường cho tìm kiếm, chi tiết, lịch sử vé và danh sách chuyến của ADMIN. Truy vấn này bỏ qua `created_at` và `seat_capacity`. Luồng ghi và khóa ghế vẫn dùng dữ liệu nghiệp vụ đầy đủ.
-- Hình dạng JSON giữ nguyên (`discovery.api.TripView`). Trang quản trị `/api/admin/trips` dùng cùng `TripViews.describe`.
-- Với `GET /api/users/me/bookings`, Reservation lấy vé của USER hiện tại và chuyển tập ID chuyến duy nhất trên trang cho [BookingTripViews](../../src/main/java/com/example/busbooking/reservation/api/read/BookingTripViews.java). Discovery đọc các chuyến theo lô qua `findTrips`, ghép danh mục và trả thông tin hiển thị theo ID. Lịch sử bao gồm cả chuyến đã kết thúc và chuyến đã hủy.
+- Mặc định trả về `discovery.api.TripView`. Giao diện tìm chuyến yêu cầu `compact=true` để chỉ nhận các trường cần cho danh sách và biểu mẫu đặt vé. Trang quản trị `/api/admin/trips` dùng cùng `TripViews.describe`.
+- Với `GET /api/users/me/bookings`, Reservation lấy trang vé và tổng số vé của USER hiện tại trong một câu SQL. Phép `LEFT JOIN` từ kết quả đếm sang trang vé giữ đúng tổng khi trang rỗng. Reservation chuyển tập ID chuyến duy nhất trên trang cho [BookingTripViews](../../src/main/java/com/example/busbooking/reservation/api/read/BookingTripViews.java). Discovery đọc các chuyến theo lô qua `findTrips`, ghép danh mục và tạo trực tiếp `BookingTripSummary` theo ID. Lịch sử bao gồm cả chuyến đã kết thúc và chuyến đã hủy.
 
 ### Phân trang tìm chuyến
 
@@ -33,8 +33,8 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
 
 | Trường hợp | Cách đọc |
 |---|---|
-| Trang đầu | Đọc trang trước. Chỉ đếm khi trang đầy. |
-| Các trang tiếp theo | Đếm trước. Nếu trang vượt phạm vi, trả danh sách rỗng với tổng chính xác. |
+| Trang đầu | Một câu SQL lấy trang và tổng số chuyến bằng truy vấn con `COUNT`. Trang rỗng có tổng bằng 0. |
+| Các trang tiếp theo | Đếm trước rồi đọc trang trong cùng giao dịch `REPEATABLE READ`. Nếu trang vượt phạm vi, trả danh sách rỗng với tổng chính xác. |
 | Trang gần cuối | Đọc giảm dần cả hai khóa từ cuối tập kết quả, giới hạn đúng số dòng còn lại rồi đảo thứ tự trong bộ nhớ. |
 
 ### Gộp yêu cầu đồng thời (Request Coalescing)
@@ -47,7 +47,7 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
 ## Hệ quả (Consequences)
 
 - Không còn quan hệ JPA hay SQL chéo module trên đường đọc công khai.
-- [Bản sao danh mục](ADR-008-cache-catalogue-snapshots.md) giảm các lần đọc thông tin tuyến và xe. Chi phí đếm tổng còn phụ thuộc số chuyến khớp và kế hoạch thực thi của PostgreSQL.
+- [Bản sao danh mục](ADR-008-cache-catalogue-snapshots.md) giảm các lần đọc thông tin tuyến và xe. Trang đầu có kết quả luôn tính tổng, kể cả khi chưa đầy trang. Chi phí đếm tổng phụ thuộc số chuyến khớp và kế hoạch thực thi của PostgreSQL.
 - Các yêu cầu đồng thời có thể thấy cùng ảnh chụp dữ liệu tại thời điểm giao dịch đọc. Controller không lưu trang đã hoàn tất. Reservation kiểm tra lại trạng thái chuyến và số ghế khi ghi.
 
 ## Kiểm chứng (Compliance)

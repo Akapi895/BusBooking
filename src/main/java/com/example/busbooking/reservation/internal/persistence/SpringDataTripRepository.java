@@ -17,11 +17,11 @@ import java.util.Optional;
 public interface SpringDataTripRepository
         extends JpaRepository<TripEntity, Long> {
 
-    String SNAPSHOT = """
+    String PROJECTION = """
         SELECT new com.example.busbooking.reservation.api.read.TripSnapshot(
             t.id, t.routeId, t.vehicleId, t.departureTime, t.arrivalTime, t.price, t.availableSeats, t.status)
-        FROM TripEntity t
         """;
+    String SNAPSHOT = PROJECTION + " FROM TripEntity t ";
 
     @Query(SNAPSHOT + " WHERE t.id = :id")
     Optional<TripSnapshot> findSnapshotById(Long id);
