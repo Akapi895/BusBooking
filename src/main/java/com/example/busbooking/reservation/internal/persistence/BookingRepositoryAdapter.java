@@ -4,6 +4,8 @@ import com.example.busbooking.reservation.api.commands.TripCancellation;
 import com.example.busbooking.reservation.internal.booking.Booking;
 import com.example.busbooking.reservation.internal.booking.BookingRepository;
 import com.example.busbooking.reservation.internal.booking.BookingStatus;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -14,6 +16,9 @@ import java.util.Optional;
 
 @Component
 public class BookingRepositoryAdapter implements BookingRepository {
+    @PersistenceContext
+    private EntityManager entityManager;
+
     private final SpringDataBookingRepository repository;
     private final BookingPersistenceMapper mapper;
     private final NamedParameterJdbcTemplate jdbc;
@@ -66,8 +71,8 @@ public class BookingRepositoryAdapter implements BookingRepository {
         return repository.countSeats(tripId, List.of(BookingStatus.CONFIRMED, BookingStatus.HELD));
     }
     public Booking confirm(Long id) {
-        repository.confirm(id);
-        return repository.findById(id).map(mapper::toDomain).orElseThrow();
+        return transition(id, "status = 'CONFIRMED', hold_expires_at = NULL",
+                "status = 'HELD'", new MapSqlParameterSource());
     }
     public int cancelTripHolds(Long tripId) {
         return repository.cancelTripHolds(tripId);
@@ -85,11 +90,22 @@ public class BookingRepositoryAdapter implements BookingRepository {
         return findForAdmin(userId, tripId, status, PageRequest.of(page, size));
     }
     public long countForAdmin(Long userId, Long tripId, BookingStatus status) {
-        return repository.countForAdmin(userId, tripId, status, userId == null, tripId == null, status == null);
+        return adminFilter(userId, tripId, status)
+                .query(entityManager, "SELECT COUNT(b) FROM BookingEntity b", "", Long.class).getSingleResult();
     }
     private List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status, Pageable page) {
-        return repository.findForAdmin(userId, tripId, status, userId == null, tripId == null, status == null, page)
-                .stream().map(mapper::toDomain).toList();
+        var query = adminFilter(userId, tripId, status).query(entityManager, "SELECT b FROM BookingEntity b",
+                " ORDER BY b.bookedAt DESC, b.id DESC", BookingEntity.class);
+        if (page.isPaged()) query.setFirstResult(Math.toIntExact(page.getOffset())).setMaxResults(page.getPageSize());
+        return query.getResultList().stream().map(mapper::toDomain).toList();
+    }
+
+    private AdminFilter adminFilter(Long userId, Long tripId, BookingStatus status) {
+        var filter = new AdminFilter();
+        if (userId != null) filter.add("b.userId = :userId", "userId", userId);
+        if (tripId != null) filter.add("b.tripId = :tripId", "tripId", tripId);
+        if (status != null) filter.add("b.status = :status", "status", status);
+        return filter;
     }
     public Optional<Booking> findById(Long id) {
         return repository.findById(id).map(mapper::toDomain);
@@ -110,8 +126,9 @@ public class BookingRepositoryAdapter implements BookingRepository {
                 .stream().map(mapper::toDomain).toList();
     }
     public Booking updateStatus(Long id, BookingStatus status) {
-        repository.updateStatus(id, status);
-        return repository.findById(id).map(mapper::toDomain).orElseThrow();
+        if (status != BookingStatus.CANCELLED) throw new IllegalArgumentException("Expected cancellation");
+        return transition(id, "status = 'CANCELLED', hold_expires_at = NULL",
+                "status IN ('HELD', 'CONFIRMED')", new MapSqlParameterSource());
     }
     public List<Booking> findByUserId(Long userId, BookingStatus status, int page, int size) {
         if (status == null) return findByUserId(userId, page, size);
@@ -131,7 +148,25 @@ public class BookingRepositoryAdapter implements BookingRepository {
                 .toList();
     }
     public Booking markRefunded(Long id, java.time.Instant refundedAt) {
-        repository.markRefunded(id, refundedAt);
-        return repository.findById(id).map(mapper::toDomain).orElseThrow();
+        return transition(id, "status = 'REFUNDED', refunded_at = :refundedAt",
+                "status = 'REFUND_PENDING'", new MapSqlParameterSource("refundedAt", java.sql.Timestamp.from(refundedAt)));
+    }
+
+    // The service holds the row lock. Flush before JDBC and discard stale managed entities
+    // just as the previous @Modifying(clearAutomatically = true) statements did.
+    private Booking transition(Long id, String changes, String expected, MapSqlParameterSource params) {
+        entityManager.flush();
+        String sql = "UPDATE bookings SET " + changes + " WHERE id = :id AND " + expected + """
+                 RETURNING id, booking_code, user_id, trip_id, passenger_name, passenger_phone,
+                    quantity, unit_price, total_amount, status, booked_at, hold_expires_at, cancellation_notice_minutes
+                """;
+        Booking result = jdbc.queryForObject(sql, params.addValue("id", id), (row, index) ->
+                new Booking(row.getLong("id"), row.getString("booking_code"), row.getLong("user_id"),
+                        row.getLong("trip_id"), row.getString("passenger_name"), row.getString("passenger_phone"),
+                        row.getInt("quantity"), row.getBigDecimal("unit_price"), row.getBigDecimal("total_amount"),
+                        BookingStatus.valueOf(row.getString("status")), row.getObject("booked_at", java.time.LocalDateTime.class),
+                        row.getObject("hold_expires_at", java.time.LocalDateTime.class), row.getInt("cancellation_notice_minutes")));
+        entityManager.clear();
+        return result;
     }
 }

@@ -1,11 +1,9 @@
--- Plans of the admin screens and catalogue dependency checks, which no Phase 2 index was built for.
--- Each query is PREPAREd and run twice: with a custom plan (parameters known, what psql shows for
--- literals) and with the generic plan PostgreSQL switches prepared statements to after a few runs.
--- The `(:skip = true OR column = :value)` filters of the JPQL queries only fold away in a custom plan.
--- Read-only: run on a scratch database that has the demo data and scale-explain-data.sql loaded.
---
---   psql -X -v ON_ERROR_STOP=1 -d <scratch-db> -f load-tests/sql/explain-admin-and-fk-queries.sql
-
+-- Use -v legacy=1 for optional OR predicates on the V8 reference database.
+-- Compare identical projections, filters and page sizes under both plan modes.
+\if :{?legacy}
+\else
+\set legacy 0
+\endif
 \set ON_ERROR_STOP on
 \set QUIET on
 SET TIME ZONE 'Asia/Ho_Chi_Minh';
@@ -21,16 +19,47 @@ SELECT coalesce(max(id), 0) + 1000000 AS missing_id FROM trips \gset
 \echo 'trip=' :busy_trip ' route=' :busy_route ' vehicle=' :busy_vehicle ' operator=' :busy_operator ' day=' :busy_day
 
 -- Hibernate binds booleans and enums as parameters; mirror that with PREPARE.
+\if :legacy
 PREPARE a1(boolean, bigint, boolean, bigint, boolean, varchar) AS
 SELECT b.* FROM bookings b
  WHERE ($1 = true OR b.user_id = $2) AND ($3 = true OR b.trip_id = $4) AND ($5 = true OR b.status = $6)
  ORDER BY b.booked_at DESC, b.id DESC LIMIT 20;
 
 PREPARE a2(boolean, bigint, boolean, varchar, boolean, timestamp, timestamp) AS
-SELECT t.* FROM trips t
+SELECT t.id, t.route_id, t.vehicle_id, t.departure_time, t.arrival_time, t.price, t.available_seats, t.status FROM trips t
  WHERE ($1 = true OR t.route_id = $2) AND ($3 = true OR t.status = $4)
    AND ($5 = true OR (t.departure_time >= $6 AND t.departure_time < $7))
- ORDER BY t.departure_time, t.id;
+ ORDER BY t.departure_time, t.id LIMIT 20;
+
+PREPARE count_booking(boolean, bigint, boolean, bigint, boolean, varchar) AS
+SELECT count(*) FROM bookings b
+ WHERE ($1 = true OR b.user_id = $2) AND ($3 = true OR b.trip_id = $4) AND ($5 = true OR b.status = $6);
+PREPARE count_trip(boolean, bigint, boolean, varchar, boolean, timestamp, timestamp) AS
+SELECT count(*) FROM trips t
+ WHERE ($1 = true OR t.route_id = $2) AND ($3 = true OR t.status = $4)
+   AND ($5 = true OR (t.departure_time >= $6 AND t.departure_time < $7));
+\else
+PREPARE page_all AS SELECT * FROM bookings ORDER BY booked_at DESC, id DESC LIMIT 20;
+PREPARE page_status(varchar) AS SELECT * FROM bookings WHERE status = $1 ORDER BY booked_at DESC, id DESC LIMIT 20;
+PREPARE page_trip(bigint) AS SELECT * FROM bookings WHERE trip_id = $1 ORDER BY booked_at DESC, id DESC LIMIT 20;
+PREPARE page_user(bigint) AS SELECT * FROM bookings WHERE user_id = $1 ORDER BY booked_at DESC, id DESC LIMIT 20;
+PREPARE route_trips(bigint) AS
+SELECT t.id, t.route_id, t.vehicle_id, t.departure_time, t.arrival_time, t.price, t.available_seats, t.status
+  FROM trips t WHERE route_id = $1 ORDER BY departure_time, id LIMIT 20;
+PREPARE day_trips(timestamp,timestamp) AS
+SELECT t.id, t.route_id, t.vehicle_id, t.departure_time, t.arrival_time, t.price, t.available_seats, t.status
+  FROM trips t WHERE departure_time >= $1 AND departure_time < $2 ORDER BY departure_time, id LIMIT 20;
+PREPARE status_trips(varchar) AS
+SELECT t.id, t.route_id, t.vehicle_id, t.departure_time, t.arrival_time, t.price, t.available_seats, t.status
+  FROM trips t WHERE status = $1 ORDER BY departure_time, id LIMIT 20;
+PREPARE count_all AS SELECT count(*) FROM bookings;
+PREPARE count_status(varchar) AS SELECT count(*) FROM bookings WHERE status = $1;
+PREPARE count_by_trip(bigint) AS SELECT count(*) FROM bookings WHERE trip_id = $1;
+PREPARE count_user(bigint) AS SELECT count(*) FROM bookings WHERE user_id = $1;
+PREPARE count_by_route(bigint) AS SELECT count(*) FROM trips WHERE route_id = $1;
+PREPARE count_by_day(timestamp,timestamp) AS SELECT count(*) FROM trips WHERE departure_time >= $1 AND departure_time < $2;
+PREPARE count_trip_status(varchar) AS SELECT count(*) FROM trips WHERE status = $1;
+\endif
 
 PREPARE f1(bigint) AS SELECT EXISTS (SELECT 1 FROM trips WHERE route_id = $1);
 PREPARE f2(bigint) AS SELECT EXISTS (SELECT 1 FROM trips WHERE route_id = $1 AND status IN ('SCHEDULED', 'IN_PROGRESS'));
@@ -47,9 +76,7 @@ SELECT count(t.id) > 0 FROM trips t
 
 -- Warm the cache once, unrecorded.
 \o /dev/null
-EXECUTE a1(true, 0, true, 0, true, '');
-EXECUTE a2(true, 0, true, '', true, now()::timestamp, now()::timestamp);
-EXECUTE f1(:missing_id); EXECUTE f3(:missing_id); EXECUTE f5(:missing_id);
+\ir explain-admin-and-fk-queries-body.sql
 \o
 
 SET plan_cache_mode = force_custom_plan;

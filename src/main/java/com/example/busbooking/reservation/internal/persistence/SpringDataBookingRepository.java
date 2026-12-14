@@ -13,11 +13,6 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
     long countSeats(@Param("tripId") Long tripId, @Param("statuses") List<BookingStatus> statuses);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = "UPDATE bookings SET status = 'CONFIRMED', hold_expires_at = NULL WHERE id = :id AND status = 'HELD'",
-            nativeQuery = true)
-    int confirm(@Param("id") Long id);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = "UPDATE bookings SET status = 'CANCELLED', hold_expires_at = NULL WHERE trip_id = :tripId AND status = 'HELD'",
             nativeQuery = true)
     int cancelTripHolds(@Param("tripId") Long tripId);
@@ -50,23 +45,6 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
     @Query(value = "SELECT min(hold_expires_at) FROM bookings WHERE status = 'HELD'", nativeQuery = true)
     Optional<java.time.LocalDateTime> oldestHoldExpiry();
 
-    @Query("""
-        SELECT b FROM BookingEntity b
-        WHERE (:skipUser = true OR b.userId = :userId)
-          AND (:skipTrip = true OR b.tripId = :tripId)
-          AND (:skipStatus = true OR b.status = :status)
-        ORDER BY b.bookedAt DESC, b.id DESC
-        """)
-    List<BookingEntity> findForAdmin(Long userId, Long tripId, BookingStatus status,
-                                     boolean skipUser, boolean skipTrip, boolean skipStatus, Pageable page);
-    @Query("""
-        SELECT count(b) FROM BookingEntity b
-        WHERE (:skipUser = true OR b.userId = :userId)
-          AND (:skipTrip = true OR b.tripId = :tripId)
-          AND (:skipStatus = true OR b.status = :status)
-        """)
-    long countForAdmin(Long userId, Long tripId, BookingStatus status,
-                       boolean skipUser, boolean skipTrip, boolean skipStatus);
     List<BookingEntity> findAllByUserIdOrderByBookedAtDescIdDesc(Long userId, Pageable page);
     List<BookingEntity> findAllByUserIdAndStatusOrderByBookedAtDescIdDesc(
             Long userId, BookingStatus status, Pageable page);
@@ -86,10 +64,6 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
     Optional<BookingEntity> findByIdForUpdate(@Param("id") Long id);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE BookingEntity b SET b.status = :status, b.holdExpiresAt = NULL WHERE b.id = :id")
-    int updateStatus(@Param("id") Long id, @Param("status") BookingStatus status);
-
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
         UPDATE bookings SET status = 'REFUND_PENDING'
          WHERE trip_id = :tripId AND status = 'CONFIRMED'
@@ -98,10 +72,4 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
 
     List<BookingEntity> findByTripIdAndStatusOrderById(Long tripId, BookingStatus status);
 
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query(value = """
-        UPDATE bookings SET status = 'REFUNDED', refunded_at = :at
-         WHERE id = :id AND status = 'REFUND_PENDING'
-        """, nativeQuery = true)
-    int markRefunded(@Param("id") Long id, @Param("at") java.time.Instant at);
 }

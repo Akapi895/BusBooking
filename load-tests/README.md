@@ -115,7 +115,7 @@ foreach ($run in 1..3) {
 
 ### So sánh A/B
 
-Dùng hai JAR riêng biệt có cùng schema Flyway và cùng hợp đồng API. Ví dụ trên máy có 16 CPU logic, với PostgreSQL 16 giới hạn 2 CPU, 2 GiB RAM.
+Dùng hai JAR riêng biệt với cùng hợp đồng API. B phải đọc được dữ liệu của A qua migration tiến tới phiên bản mới. Ví dụ trên máy có 16 CPU logic, với PostgreSQL 16 giới hạn 2 CPU, 2 GiB RAM.
 
 ```powershell
 uv run --isolated --no-project --python 3.12 --with-requirements load-tests/requirements-kaggle.txt --with aiohttp==3.14.3 python -B load-tests/scripts/run_read_mix.py --jar target/read-ab/A.jar --candidate-jar target/read-ab/B.jar --pg-port 55438 --client-cpus 4 --vacuum --read-rate 500 --seconds 60 --output target/read-ab/paired
@@ -124,11 +124,31 @@ uv run --isolated --no-project --python 3.12 --with-requirements load-tests/requ
 | Điều kiện | Quy ước |
 |---|---|
 | Thứ tự | Ba cặp `AB`, `BA`, `AB`. Mỗi lượt khởi động một JVM mới, `-Xmx512m`, múi giờ `Asia/Ho_Chi_Minh`. |
-| Dữ liệu | A tạo schema ban đầu. Nạp fixture một lần rồi tạo một bản sao PostgreSQL riêng cho mỗi lượt. Dùng cùng người dùng, chuyến, khóa idempotency, lịch gửi và cấu hình CPU. |
+| Dữ liệu | A tạo schema và nạp fixture một lần. B chạy Flyway trên bản sao trước khi bấm giờ. Mỗi lượt dùng DB riêng sao từ mẫu tương ứng. Dùng cùng người dùng, chuyến, khóa idempotency, lịch gửi và cấu hình CPU. |
 | Đo lường | Tách 30 giây đầu sau readiness và 60 giây tiếp theo. Ghi thêm thời gian đến readiness và độ trễ 10 lượt giữ ghế đầu theo thứ tự gửi. |
 | Báo cáo | Mỗi lượt có `summary.json`. `comparison.json` chứa mã SHA-256, dữ liệu từng lượt và trung vị của các P95/P99 theo từng bản. Không gộp mẫu của các JVM. Kiểm tra `generator_valid`, `latency_pass`, `throughput_pass` và `reconciled` trước khi kết luận. |
 | Đối chứng | Giữ nguyên mục tiêu hoàn tất 500 lượt đọc/s và 10 lượt giữ ghế/s. Đo riêng ở 510 lượt đọc/s nếu cần kiểm tra dư địa tại ranh giới cửa sổ. |
 
+### A/B cho ghi dữ liệu và tranh ghế
+
+Chạy sau khi kết thúc phép đo đọc. Dùng cùng PostgreSQL local và biến `PGPASSWORD` như trên.
+
+```powershell
+uv run --isolated --no-project --python 3.12 --with-requirements load-tests/requirements-kaggle.txt --with aiohttp==3.14.3 python -B -u load-tests/scripts/run_write_ab.py --jar target/db-ab/A.jar --candidate-jar target/db-ab/B.jar --pg-port 55438 --output target/db-ab/write
+```
+
+| Bước | Điều kiện |
+|---|---|
+| Chuẩn bị | Ba cặp AB, BA, AB. Mỗi lượt dùng JVM mới, 50.000 chuyến và 10.000 USER trên bản sao PostgreSQL riêng. |
+| Ghi | 12 client chạy liên tục. Làm nóng 120 chu kỳ rồi đo 1.200 chu kỳ giữ → xác nhận → hủy, mỗi chu kỳ dùng một chuyến riêng. Báo cáo chu kỳ/s và P95, P99 từng thao tác. |
+| Đối soát | So ID, USER, chuyến, số tiền, trạng thái hủy, khóa idempotency và ghế hoàn lại trên DB trước khi đo tranh ghế. |
+| Tranh ghế | Trên cùng JVM đã làm nóng, chạy ba đợt, mỗi đợt 160 USER tranh 40 ghế trên một chuyến mới. Gửi một lần, ghi riêng HTTP 201, 409 và 503. Đối soát vé, khóa và tồn ghế từng chuyến. |
+| Kết quả | Mỗi lượt có JSON riêng. `comparison.json` lưu SHA-256, số liệu từng lượt và trung vị theo bản. P95 tranh ghế tính trên tất cả phản hồi mỗi đợt, sau đó lấy trung vị trong từng JVM rồi giữa các JVM. |
+
+Để chạy vòng dài trên máy 16 CPU logic, thêm `--warmup 1200 --cycles 4800 --client-cpus 4` và đổi thư mục đầu ra. JVM dùng 12 CPU logic, bộ tạo tải dùng 4 CPU logic. Giới hạn tổng số chu kỳ ở 40.000 để dành các chuyến riêng cho kiểm thử tranh ghế.
+
+Nếu PostgreSQL đã nạp `pg_stat_statements`, script bật extension trên DB tạm và ghi số câu `SELECT` trực tiếp từ `bookings` và `UPDATE bookings` trong toàn bộ chu kỳ, gồm cả phần làm nóng. Bộ đếm theo mẫu SQL không bao gồm câu lệnh bắt đầu với `WITH`.
+
 ## Hợp đồng hiện tại
 
-Bộ kiểm tải dùng DB trống với Flyway V1–V8. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/05-api-design.md) có 44 thao tác. Bộ kiểm thử đo độ bao phủ của cả 44 thao tác, bao gồm `GET /api/auth/csrf`, `GET /api/admin/dashboard/summary` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.
+Bộ kiểm tải dùng DB trống với Flyway V1–V9. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/05-api-design.md) có 44 thao tác. Bộ kiểm thử đo độ bao phủ của cả 44 thao tác, bao gồm `GET /api/auth/csrf`, `GET /api/admin/dashboard/summary` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.

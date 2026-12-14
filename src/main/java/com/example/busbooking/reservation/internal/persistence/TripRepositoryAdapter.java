@@ -42,12 +42,20 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
 
     @Override
     public PageResult<TripSnapshot> findForAdmin(Long routeId, TripStatus status, LocalDate departureDate, PageQuery page) {
-        var result = springDataTripRepository.findForAdmin(routeId, status,
-                departureDate == null ? null : departureDate.atStartOfDay(),
-                departureDate == null ? null : departureDate.plusDays(1).atStartOfDay(),
-                routeId == null, status == null, departureDate == null, PageRequest.of(page.page(), page.size()));
-        return new PageResult<>(result.getContent(),
-                page.page(), page.size(), result.getTotalElements());
+        var filter = new AdminFilter();
+        if (routeId != null) filter.add("t.routeId = :route", "route", routeId);
+        if (status != null) filter.add("t.status = :status", "status", status);
+        if (departureDate != null) {
+            filter.add("t.departureTime >= :start", "start", departureDate.atStartOfDay());
+            filter.add("t.departureTime < :end", "end", departureDate.plusDays(1).atStartOfDay());
+        }
+        var pageable = PageRequest.of(page.page(), page.size());
+        var rows = filter.query(entityManager, SpringDataTripRepository.SNAPSHOT,
+                        " ORDER BY t.departureTime, t.id", TripSnapshot.class)
+                .setFirstResult(Math.toIntExact(pageable.getOffset())).setMaxResults(page.size()).getResultList();
+        var result = org.springframework.data.support.PageableExecutionUtils.getPage(rows, pageable, () ->
+                filter.query(entityManager, "SELECT COUNT(t) FROM TripEntity t", "", Long.class).getSingleResult());
+        return new PageResult<>(rows, page.page(), page.size(), result.getTotalElements());
     }
 
     @Override

@@ -10,14 +10,14 @@
 |---|---|---|
 | 9 module ngày 14/12/2026 | [Kiểm tra ranh giới 9 module](#kiểm-tra-ranh-giới-9-module) | Tách Dashboard, giữ chung chuyến, tồn ghế và vé |
 | OpenAPI ngày 14/12/2026 | [Hợp đồng xác thực và giới hạn tần suất](#hợp-đồng-openapi-của-luồng-xác-thực) | Đối chiếu đặc tả do Springdoc sinh với bản trong repo và kiểm tra phản hồi của API |
-| Flyway V1–V8 theo module | [Kiểm tra P1](#kiểm-tra-p1-ngày-14122026) và [truy vết yêu cầu](#truy-vết-yêu-cầu-đến-dữ-liệu) | Khởi tạo từ DB trống, seed, ràng buộc dữ liệu, quyền và tra cứu nhật ký |
+| Flyway V1–V9 theo module | [Kiểm tra P1](#kiểm-tra-p1-ngày-14122026) và [truy vết yêu cầu](#truy-vết-yêu-cầu-đến-dữ-liệu) | Khởi tạo từ DB trống, seed, ràng buộc dữ liệu, quyền và tra cứu nhật ký |
 | `dev` tại `48477a5`, schema `V35` | [GitHub Actions](https://github.com/Akapi895/BusBooking/actions/runs/49057546197) | Kiểm tra tự động, đóng gói và cấu hình triển khai |
 | Sau khi tách 8 module, schema `V34` | [Đối chiếu hai phiên bản và chạy JAR](#83-kiến-trúc-và-kiểm-toán) | Hợp đồng API, ranh giới module và ghi nhận sự kiện audit |
 | Đợt 24–25/11/2026 và các kiểm thử tích hợp | [Kịch bản nghiệp vụ](#82-nghiệp-vụ-và-tính-nhất-quán) | Đặt vé đồng thời, hoàn ghế, gửi email và giới hạn tần suất |
 | `919bcef` | [Dữ liệu baseline](../load-tests/results/phase2-before-after.json) | Độ trễ và thông lượng API trong môi trường đo cũ |
 | Chỉ mục `V22` | [Phép đo SQL độc lập](#kế-hoạch-truy-vấn-sql) | Thời gian thực thi hai truy vấn trên bộ dữ liệu riêng |
 
-Các mốc V22, V34 và V35 thuộc lịch sử Flyway trước khi gộp. [Bộ migration hiện hành](adr/ADR-010-use-module-owned-migrations.md) bắt đầu lại từ V1 và kết thúc ở V8.
+Các mốc V22, V34 và V35 thuộc lịch sử Flyway trước khi gộp. [Bộ migration hiện hành](adr/ADR-010-use-module-owned-migrations.md) bắt đầu lại từ V1 và kết thúc ở V9.
 
 ## 8.2. Nghiệp vụ và tính nhất quán
 
@@ -489,7 +489,78 @@ So sánh bản V8 đã có kiểm tra phiên bản và làm nóng với bản b�
 - **Đo riêng ở 510 lượt đọc/s** — B hoàn tất 15.297 lượt đọc và 300 lượt giữ ghế trong 30 giây đầu, 30.598 lượt đọc và 600 lượt giữ ghế trong 60 giây tiếp theo. P99 giữ ghế lần lượt là 72,28 và 29,66 ms. Cả hai cửa sổ đạt ngưỡng thông lượng và độ trễ, với kết quả đối soát đúng.
 - **Giới hạn chờ truy vấn dùng chung** — Trên DB tạm, giữ khóa bảng `trips` để chặn truy vấn đầu tiên. Yêu cầu trùng trả `503` với `Retry-After: 1` sau 532 ms, trong khi PostgreSQL chỉ có một truy vấn đang đợi khóa. Sau khi nhả khóa, yêu cầu đầu tiên và yêu cầu kế tiếp đều trả `200`.
 
+### Đối chiếu truy cập dữ liệu V8 và V9 ngày 14/12/2026
+
+- **A** — Commit `7fa4373`, Flyway V8.
+- **B** — Thêm năm chỉ mục V9, tạo điều kiện truy vấn ADMIN theo bộ lọc và dùng `UPDATE ... RETURNING` cho xác nhận, hủy, hoàn tiền.
+- **Môi trường** — PostgreSQL 16 local trong Docker, 2 CPU và 2 GiB RAM. Mỗi cặp AB, BA, AB dùng hai JVM riêng với heap tối đa 512 MiB. Mỗi lượt dùng DB riêng sao từ cùng dữ liệu gốc, B áp dụng V9 trước khi đo.
+- **Phân vị** — Trung vị của ba kết quả từng bản. Với tìm chuyến, lấy phân vị cao nhất trong sáu kiểu ở mỗi lượt trước khi tính trung vị.
+
+#### Đọc và giữ ghế
+
+[Kiểm tải hỗn hợp](../load-tests/README.md#so-sánh-ab) với 50.000 chuyến và 10.000 USER. Gửi 500 lượt đọc/s và 10 lượt giữ ghế/s. JVM dùng 12 CPU logic, bộ tạo tải dùng 4 CPU logic.
+
+| Thao tác | A · P95 / P99 (ms) | B · P95 / P99 (ms) |
+|---|---:|---:|
+| Tìm chuyến, 30 giây đầu | 25,71 / 66,03 | 26,05 / 58,05 |
+| Giữ ghế, 30 giây đầu | 29,98 / 183,42 | 29,35 / 172,89 |
+| Tìm chuyến, 30 giây tiếp theo | 17,36 / 23,13 | 18,05 / 23,26 |
+| Xem chuyến, 30 giây tiếp theo | 6,87 / 10,66 | 7,24 / 12,42 |
+| Địa điểm, 30 giây tiếp theo | 6,81 / 10,14 | 7,14 / 10,65 |
+| Giữ ghế, 30 giây tiếp theo | 12,75 / 17,00 | 13,51 / 18,28 |
+
+Cả sáu lượt đạt ngưỡng độ trễ, bộ tạo tải hợp lệ, 180.000 phản hồi đọc và 3.600 lượt giữ ghế đúng kỳ vọng, dữ liệu đối soát khớp. Mỗi lượt hoàn tất 14.998/15.000 lượt đọc trong 30 giây đầu và 15.000 lượt đọc ở cửa sổ sau. Bài đo trả mã thoát 1 do cửa sổ đầu thiếu hai lượt đọc. P99 giữ ghế khi ổn định tăng ở cả ba cặp.
+
+#### Ghi dữ liệu và tranh ghế
+
+[Đo vòng đời booking](../load-tests/README.md#ab-cho-ghi-dữ-liệu-và-tranh-ghế) với 12 client chạy liên tục. Mỗi chu kỳ giữ, xác nhận rồi hủy một vé. Sau đó 160 USER cùng tranh 40 ghế trên một chuyến mới, ba đợt mỗi JVM, không thử lại. Phân vị của đợt tranh ghế tính trên mọi phản hồi, lấy trung vị trong JVM rồi giữa ba JVM.
+
+**Vòng ngắn** — 120 chu kỳ làm nóng, 1.200 chu kỳ đo mỗi JVM, dùng chung CPU. Thông lượng theo ba cặp là 207,54 / 149,96 / 137,25 chu kỳ/s ở A và 123,65 / 155,99 / 161,85 ở B. Mỗi bản giữ đủ 360 ghế qua chín đợt. A có một lỗi kết nối, B có 29 phản hồi 503. P95 tranh ghế lần lượt là 440,86 và 516,96 ms.
+
+**Vòng dài** — Tách 12 CPU logic cho JVM và 4 CPU logic cho client. Làm nóng 1.200 chu kỳ rồi đo 4.800 chu kỳ mỗi JVM. Cả sáu lượt đối soát đúng số vé, trạng thái, số tiền, khóa idempotency và tồn ghế.
+
+| Chỉ số | A · V8 | B · V9 |
+|---|---:|---:|
+| Chu kỳ/s theo cặp 1, 2, 3 | 249,29 / 178,47 / 240,68 | 271,69 / 288,74 / 238,38 |
+| Chu kỳ/s trung vị | 240,68 | 271,69 |
+| P95 / P99 giữ ghế (ms) | 33,72 / 42,13 | 26,99 / 34,52 |
+| P95 / P99 xác nhận (ms) | 35,48 / 45,46 | 27,52 / 33,39 |
+| P95 / P99 hủy (ms) | 37,47 / 45,87 | 29,50 / 37,70 |
+| P95 / P99 tranh ghế, mọi phản hồi (ms) | 369,94 / 398,81 | 397,96 / 425,63 |
+| P95 tranh ghế, chỉ HTTP 201 (ms) | 223,19 | 199,43 |
+| Thời gian giữ đủ 40 ghế (ms) | 248,58 | 236,39 |
+| Tổng HTTP 201 / 409 / 503 qua 9 đợt | 360 / 1.012 / 68 | 360 / 1.080 / 0 |
+
+- **Truy cập dữ liệu** — Trong 6.000 chu kỳ gồm cả làm nóng, `pg_stat_statements` ghi nhận 36.001–36.002 câu SELECT trực tiếp từ bảng booking ở A và 24.001 ở B. Hai bản đều có 12.000 câu UPDATE trực tiếp. B tiết kiệm khoảng hai lượt đọc mỗi chu kỳ. Bộ đếm có thể gồm truy vấn nền.
+- **Ghi** — Trung vị tăng 12,9%, B nhanh hơn ở hai trong ba cặp. Chưa đo thông lượng hoàn tiền. Kiểm thử tích hợp bao phủ nghiệp vụ này.
+- **Tranh ghế** — Cả 18 đợt giữ đúng 40 ghế. B giảm thời gian giữ đủ ghế, P95 của yêu cầu thành công giảm 10,6% nhưng P95 mọi phản hồi tăng 7,6%. Số 503 thay đổi giữa vòng ngắn và vòng dài. Kết quả áp dụng cho một JVM local, chưa đánh giá tải nhiều instance hoặc mức ảnh hưởng lên chuyến thường.
+- **Giới hạn** — Dữ liệu SQL quản trị có sẵn lịch sử booking. Các lượt HTTP bắt đầu với 50.000 chuyến và bảng booking trống. Phép đo HTTP so sánh cả nhóm thay đổi, không xác định riêng chi phí từng chỉ mục.
+
 ### Kế hoạch truy vấn SQL
+
+#### V8 và V9 · Truy vấn ADMIN
+
+[Phép đo SQL](../load-tests/sql/README.md) dùng 49.542 chuyến và 202.291 booking. So sánh V8 ban đầu, V8 chỉ đổi truy vấn, V9 thêm năm chỉ mục trên dữ liệu sao từ V8. Đảo thứ tự ở vòng chẵn, chạy năm vòng, mỗi cấu hình gồm 21 câu với cả `force_custom_plan` và `force_generic_plan`. Bảng ghi trung vị thời gian thực thi SQL theo kế hoạch chung, đơn vị ms. Mỗi trang có tối đa 20 dòng.
+
+| Phép đo | V8 ban đầu | V8 đổi truy vấn | V9 |
+|---|---:|---:|---:|
+| Trang booking mới nhất | 30,251 | 26,886 | 0,049 |
+| Đếm toàn bộ booking | 16,725 | 12,561 | 12,294 |
+| Trang booking chờ hoàn tiền | 11,373 | 11,493 | 0,053 |
+| Trang booking theo chuyến | 17,641 | 0,036 | 0,036 |
+| Trang booking theo USER | 10,492 | 0,041 | 0,035 |
+| Đếm booking theo USER | 10,113 | 0,164 | 0,571 |
+| Trang chuyến theo tuyến | 3,222 | 2,403 | 0,033 |
+| Trang chuyến theo ngày | 3,512 | 2,601 | 0,026 |
+| Kiểm tra tuyến chưa có chuyến | 2,000 | 2,148 | 0,030 |
+| Kiểm tra xe chưa có chuyến | 2,085 | 2,349 | 0,029 |
+| Kiểm tra tuyến chưa có chuyến đang hoạt động | 3,788 | 3,845 | 4,092 |
+
+- PostgreSQL báo tổng dung lượng năm chỉ mục mới là 20 MB trước vòng đo lặp và 22 MB sau khi chạy lại bộ Q1–Q8. Kế hoạch riêng cho truy vấn kiểm tra tuyến chưa có chuyến đang hoạt động giảm từ 3,645 xuống 0,012 ms, trong khi kế hoạch chung chậm hơn. Hai chế độ ép kế hoạch giúp đánh giá độ nhạy của truy vấn. Tần suất từng chế độ khi ứng dụng chạy thực tế còn phụ thuộc PostgreSQL.
+- Câu đếm tổng vẫn chiếm phần lớn thời gian SQL của trang booking không lọc. Phép đo không bao gồm chi phí HTTP và ánh xạ dữ liệu.
+- Bộ Q1–Q8 bổ sung hai câu đếm tổng tìm chuyến. Mỗi schema chạy 20 kế hoạch có ghi kết quả, gồm 10 câu trước và sau khi tạm bỏ chín chỉ mục trong giao dịch.
+
+#### Các mốc trước
 
 **Kịch bản tại mốc V5.** [Hướng dẫn chạy trên DB tạm](../load-tests/sql/README.md) thêm 200.000 booking vào dữ liệu mẫu rồi so sánh Q1–Q8 có và không có chín chỉ mục. Các truy vấn quản trị và kiểm tra tham chiếu chạy riêng. Trên PostgreSQL 16 tạm, ba lệnh trong hướng dẫn hoàn tất 44 lượt `EXPLAIN` có ghi kết quả, gồm 8 truy vấn × 2 cấu hình chỉ mục và 14 truy vấn × 2 chế độ lập kế hoạch. Sau `ROLLBACK`, cả 40 chỉ mục vẫn còn. Lần kiểm tra này xác nhận quy trình chạy, chưa thiết lập baseline thời gian cho V5.
 
@@ -543,7 +614,7 @@ Mỗi lượt dùng một chuyến mới có 40 ghế. Mỗi client gửi một 
 
 ## 8.5. Đối chiếu tiêu chuẩn
 
-Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, triển khai và bộ kiểm tải với Flyway V1–V8. Mỗi dòng là một tiêu chí trong phạm vi dự án. **Có căn cứ** nghĩa là nhóm đã chỉ ra cơ chế hoặc phép kiểm tra liên quan. **Một phần** cho biết còn thiếu điều kiện. **Không áp dụng** dành cho tình huống ngoài phạm vi. Kết quả tự đánh giá chỉ áp dụng cho các tiêu chí liệt kê dưới đây. Dự án chưa có kết luận chứng nhận độc lập trong báo cáo này.
+Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, triển khai và bộ kiểm tải với Flyway V1–V9. Mỗi dòng là một tiêu chí trong phạm vi dự án. **Có căn cứ** nghĩa là nhóm đã chỉ ra cơ chế hoặc phép kiểm tra liên quan. **Một phần** cho biết còn thiếu điều kiện. **Không áp dụng** dành cho tình huống ngoài phạm vi. Kết quả tự đánh giá chỉ áp dụng cho các tiêu chí liệt kê dưới đây. Dự án chưa có kết luận chứng nhận độc lập trong báo cáo này.
 
 | Nhóm tiêu chí | Có căn cứ | Một phần | Không áp dụng |
 |---|---:|---:|---:|
@@ -569,7 +640,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | Interaction Capability | Có căn cứ | Static UI (`frontend/`) covering search, seat holds (HTTP `Date` countdown sync), booking history/cancel, auth + TOTP 2FA, profile update, password change; WCAG 2.1 AA semantics (skip-link, landmarks, `aria-current`, modal ARIA + `role="alert"`, `aria-busy`, `aria-pressed`, `prefers-reduced-motion`, AA contrast); frontend tests in `frontend/app.test.cjs` and browser suites. |
 | Reliability | Có căn cứ | `Idempotency-Key` (`V3`), PostgreSQL GiST schedule exclusion (`V3`), durable email queue `notification_jobs` written in the business transaction and claimed with `FOR UPDATE SKIP LOCKED` + lease (`V4`), cancellation refund workflow (`V3`), seat holds `HELD -> CONFIRMED/EXPIRED` (`V3`); zero seat/revenue drift in oracle check. |
 | Security | Có căn cứ | `202` anti-enumeration registration, 15-min JWTs + 7-day refresh token rotation/reuse revocation (`V1`), per-user seat cap, 128-char Unicode password hashing, transactional audit trail in `audit.audit_log` (`V5`), mandatory TOTP for privileged `ADMIN` operations (`V1`), TLS/header hardening. |
-| Maintainability | Có căn cứ | Modular monolith of 9 Spring Modulith modules with published `api` packages and private `internal` packages; boundaries checked in CI (`ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`); Ports & Adapters inside each module; 8 versioned Flyway migrations (V1–V8); decisions recorded in [`adr/`](adr/); diagrams in [`diagrams/`](diagrams/). |
+| Maintainability | Có căn cứ | Modular monolith of 9 Spring Modulith modules with published `api` packages and private `internal` packages; boundaries checked in CI (`ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`); Ports & Adapters inside each module; 9 versioned Flyway migrations (V1–V9); decisions recorded in [`adr/`](adr/); diagrams in [`diagrams/`](diagrams/). |
 | Flexibility | Có căn cứ | Env-driven config (`.env.example`, `.env.docker.example`), pluggable `local`/`redis` rate-limit backend, Compose overlays (`deploy/compose.scale.yaml`, `deploy/compose.tls.yaml`), `render.yaml`, loopback Actuator port. |
 | Safety | Không áp dụng | Web ticket reservation software; no physical or safety-critical actuation. |
 

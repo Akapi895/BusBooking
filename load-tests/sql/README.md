@@ -1,4 +1,4 @@
-# Kiểm tra kế hoạch truy vấn PostgreSQL trên schema V8
+# Kiểm tra kế hoạch truy vấn PostgreSQL trên schema V8 và V9
 
 Chỉ chạy trên DB tạm có thể bỏ sau kiểm thử. Script tạo dữ liệu ghi thêm chuyến và vé. Script so sánh chỉ mục dùng `DROP INDEX` trong giao dịch và giữ khóa đến khi `ROLLBACK`. Không chạy trên DB dùng chung.
 
@@ -18,20 +18,36 @@ psql -X -v ON_ERROR_STOP=1 -d busbooking_explain -f load-tests/sql/explain-admin
 
 Chạy [script tạo dữ liệu](../../load-tests/sql/scale-explain-data.sql) một lần trên mỗi DB mới, với `-1` để giữ bảng tạm trong cùng giao dịch. Script sinh thêm 75 chuyến cho mỗi xe đã có chuyến, gắn 200.000 vé vào các chuyến mới và trừ số ghế của vé `HELD` hoặc `CONFIRMED`. Đối soát cả vé mẫu và nhóm chuyến mới.
 
+## So sánh V8 và V9
+
+Tạo bản sao từ DB tạm V8 đã nạp dữ liệu và chạy `VACUUM ANALYZE`. Áp dụng [V9](../../src/main/resources/db/migration/V9__reservation_search_indexes.sql) lên bản sao. Với phép đo SQL độc lập, có thể áp dụng DDL bằng `psql -1` trên bản sao dùng một lần. Khi chạy ứng dụng, luôn nâng cấp qua Flyway.
+
+```sh
+psql -X -v ON_ERROR_STOP=1 -v legacy=1 -d busbooking_explain -f load-tests/sql/explain-admin-and-fk-queries.sql
+psql -X -v ON_ERROR_STOP=1 -d busbooking_explain -f load-tests/sql/explain-admin-and-fk-queries.sql
+psql -X -v ON_ERROR_STOP=1 -d busbooking_explain_v9 -f load-tests/sql/explain-admin-and-fk-queries.sql
+```
+
+1. V8 với `legacy=1` dùng điều kiện tùy chọn `OR` làm đối chứng.
+2. V8 mặc định chỉ thêm điều kiện cho bộ lọc đang dùng.
+3. V9 dùng cùng truy vấn ở bước 2 với năm index mới.
+
+Lặp năm vòng, đảo thứ tự ở vòng chẵn. Lấy trung vị thời gian thực thi từng truy vấn trong từng chế độ lập kế hoạch. Cả ba cấu hình dùng cùng phép chiếu và trang 20 dòng.
+
 ## Đọc kết quả
 
-[So sánh chỉ mục](../../load-tests/sql/explain-phase2-indexes.sql) chạy [Q1–Q8](../../load-tests/sql/explain-phase2-queries.sql) hai lần có ghi kết quả sau các lượt làm nóng bộ nhớ đệm. Hai lượt dùng cùng schema V8. Lượt sau tạm bỏ chín chỉ mục trong giao dịch. Các lệnh cập nhật ở Q5–Q6 dùng savepoint để trả lại dữ liệu.
+[So sánh chỉ mục](../../load-tests/sql/explain-phase2-indexes.sql) chạy [Q1–Q8](../../load-tests/sql/explain-phase2-queries.sql) hai lần có ghi kết quả sau các lượt làm nóng bộ nhớ đệm. Hai lượt dùng cùng schema. Trên V9, năm chỉ mục mới vẫn tồn tại trong cả hai lượt. Lượt sau tạm bỏ chín chỉ mục trong giao dịch. Các lệnh cập nhật ở Q5–Q6 dùng savepoint để trả lại dữ liệu.
 
 | Nhóm | Nội dung | Chỉ mục liên quan |
 |---|---|---|
-| Q1–Q2 | Tìm chuyến có và không lọc. `reservation` nhận ID tuyến từ `discovery`. | `idx_trips_bookable_route_departure`, `idx_trips_bookable_departure` |
+| Q1–Q2, Q1c–Q2c | Tìm chuyến có và không lọc, đo riêng trang và tổng. `reservation` nhận ID tuyến từ `discovery`. | `idx_trips_bookable_route_departure`, `idx_trips_bookable_departure` |
 | Q3–Q4 | Lịch sử vé của `USER` và số ghế đang được giữ hoặc đã xác nhận. | `idx_bookings_user_booked_at`, `idx_bookings_trip_status` |
 | Q5 | Đổi trạng thái chuyến đã tới giờ đi hoặc giờ đến. | `idx_trips_scheduled_departure`, `idx_trips_in_progress_arrival` |
 | Q6 | Khóa chuyến theo ID, bỏ qua dòng đã khóa, hết hạn giữ chỗ và hoàn ghế. | `idx_bookings_hold_expiry` |
 | Q7–Q8 | Chọn job email đến hạn và xem lịch sử audit của một đối tượng. | `idx_notification_jobs_due`, `idx_audit_log_subject` |
 
-[Truy vấn quản trị](../../load-tests/sql/explain-admin-and-fk-queries.sql) chạy [14 tình huống](../../load-tests/sql/explain-admin-and-fk-queries-body.sql) với `force_custom_plan` và `force_generic_plan`. So sánh trang booking, bộ lọc chuyến của `ADMIN`, kiểm tra phụ thuộc danh mục và kiểm tra trùng lịch xe. F5 và F5b tách truy vấn ở hai module.
+[Truy vấn quản trị](../../load-tests/sql/explain-admin-and-fk-queries.sql) chạy [21 phép đo](../../load-tests/sql/explain-admin-and-fk-queries-body.sql) với `force_custom_plan` và `force_generic_plan`. Đo riêng bảy trang và bảy câu đếm chính xác, cùng bảy phép kiểm tra tham chiếu. So sánh trang booking, bộ lọc chuyến của `ADMIN`, kiểm tra phụ thuộc danh mục và kiểm tra trùng lịch xe. F5 và F5b tách truy vấn ở hai module.
 
 ## Cách diễn giải
 
-Đọc `Execution Time`, số dòng, `Buffers` và loại scan. Chú ý số dòng thực tế ở cả hai lượt, nhất là khi hàng đợi trống. Đo riêng chi phí lọc, cập nhật và duy trì chỉ mục. Q1–Q2 đo câu lấy trang chuyến. [Truy vấn đếm tổng số chuyến](../../docs-improvement/adr/ADR-002-compose-trip-read-models.md#quyết-định-decision), thời gian gọi HTTP và ghép dữ liệu danh mục nằm ngoài phép đo này. Để kiểm tra SLO của ứng dụng, dùng [bộ nghiệm thu](../ACCEPTANCE.md).
+Đọc `Execution Time`, số dòng, `Buffers` và loại scan. Chú ý số dòng thực tế ở cả hai lượt, nhất là khi hàng đợi trống. Đo riêng chi phí lọc, cập nhật và duy trì chỉ mục. Q1–Q2 đo câu lấy trang chuyến. Q1c và Q2c đo [truy vấn đếm tổng](../../docs-improvement/adr/ADR-002-compose-trip-read-models.md#quyết-định-decision). Thời gian gọi HTTP và ghép dữ liệu danh mục nằm ngoài phép đo này. Để kiểm tra SLO của ứng dụng, dùng [bộ nghiệm thu](../ACCEPTANCE.md).
