@@ -56,7 +56,7 @@ Mỗi mã `BReq` mô tả một kết quả mà hành khách hoặc đơn vị v
 
 ### 1.3.2. Yêu cầu chức năng (Functional Requirements)
 
-[Bảng truy vết](03-system-architecture.md#323-ánh-xạ-yêu-cầu-requirements-mapping) nối 26 FR và 20 BR với 27 Logical Components trong 8 module. Các mã FR mô tả kết quả người dùng hoặc người vận hành có thể kiểm tra. Một chức năng có thể cần nhiều API. Xem [danh sách API](05-api-design.md#52-danh-sách-các-api-đã-triển-khai) để đối chiếu phương thức, đường dẫn và quyền truy cập.
+[Bảng truy vết](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) nối 26 FR và 20 BR với 27 Logical Components. Xem [cách phân chia 8 module](03-system-architecture.md#331-phân-chia-module-module-decomposition). Các mã FR mô tả kết quả người dùng hoặc người vận hành có thể kiểm tra. Một chức năng có thể cần nhiều API. Xem [danh sách API](05-api-design.md#52-danh-sách-các-api-đã-triển-khai) để đối chiếu phương thức, đường dẫn và quyền truy cập.
 
 #### Tài khoản, xác thực và phân quyền
 
@@ -303,4 +303,4 @@ Gửi email và hoàn tiền là hai công việc riêng. Lỗi gửi thư sau k
 
 ---
 
-**Đọc tiếp** · [Mục lục kiến trúc](README.md#từ-bài-toán-đến-quyết-định-kiến-trúc) · [Đặc tính kiến trúc và tiêu chí nghiệm thu](02-architecture-drivers.md) · [Trách nhiệm của từng thành phần](03-system-architecture.md#323-ánh-xạ-yêu-cầu-requirements-mapping) · [Kiểm chứng các yêu cầu](08-verification-and-validation.md#truy-vết-yêu-cầu-đến-dữ-liệu)
+**Đọc tiếp** · [Mục lục kiến trúc](README.md#từ-bài-toán-đến-quyết-định-kiến-trúc) · [Đặc tính kiến trúc và tiêu chí nghiệm thu](02-architecture-drivers.md) · [Trách nhiệm của từng thành phần](03-system-architecture.md#321-thành-phần-logic-logical-components) · [Kiểm chứng các yêu cầu](08-verification-and-validation.md#truy-vết-yêu-cầu-đến-dữ-liệu)

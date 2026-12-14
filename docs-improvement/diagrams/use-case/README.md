@@ -2,7 +2,7 @@
 
 Ba tác nhân `GUEST`, `USER` và `ADMIN` sử dụng 44 endpoint REST theo [ma trận phân quyền](../../05-api-design.md#ma-trận-quyền-tổng-quát). `GUEST` là trạng thái chưa đăng nhập. Chỉ `USER` và `ADMIN` được lưu trong DB. `ADMIN` phải bật 2FA và đăng nhập lại trước khi thực hiện các thao tác quản trị.
 
-Các mã LC chỉ ra thành phần trực tiếp phục vụ mỗi ca sử dụng. LC-06 kiểm soát quyền trên các chức năng được bảo vệ. Xem [ma trận FR và BR](../../03-system-architecture.md#323-ánh-xạ-yêu-cầu-requirements-mapping) để tra các tác vụ phối hợp, gửi thư và ghi nhật ký.
+Các mã LC chỉ ra thành phần trực tiếp phục vụ mỗi ca sử dụng. LC-06 kiểm soát quyền trên các chức năng được bảo vệ. Xem [ma trận FR và BR](../../03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) để tra các tác vụ phối hợp, gửi thư và ghi nhật ký.
 
 ```mermaid
 flowchart LR

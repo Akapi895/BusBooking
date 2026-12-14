@@ -8,7 +8,7 @@
 |---|---|
 | [01 · Tổng quan và yêu cầu](01-overview-and-requirements.md) | Ai sử dụng hệ thống và những quy tắc nào phải được bảo đảm? |
 | [02 · Các yếu tố chi phối kiến trúc](02-architecture-drivers.md) | Vì sao chọn [7 đặc tính](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) và [11 ASR](02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability) liên quan đến quyết định nào? |
-| [03 · Kiến trúc hệ thống](03-system-architecture.md) | [27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components) phân bổ trong 8 module ra sao? [Ánh xạ 26 FR và 20 BR](03-system-architecture.md#323-ánh-xạ-yêu-cầu-requirements-mapping) |
+| [03 · Kiến trúc hệ thống](03-system-architecture.md) | [27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components) được [phân bổ vào 8 module](03-system-architecture.md#331-phân-chia-module-module-decomposition) ra sao? [Ánh xạ 26 FR và 20 BR](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) |
 | [04 · Thiết kế cơ sở dữ liệu](04-database-design.md) | Bảng, ràng buộc, chỉ mục và migration nằm ở đâu? |
 | [05 · Thiết kế API](05-api-design.md) | Client gọi API nào và cần quyền gì? |
 | [06 · Tổ chức mã nguồn](06-code-organization.md) | Từ một yêu cầu HTTP, cần tìm đến lớp và kiểm thử nào? |

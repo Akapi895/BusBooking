@@ -4,7 +4,7 @@
 
 ## 6.1. Tổng quan
 
-BusBooking là một ứng dụng Java 21 / Spring Boot 4 duy nhất, tổ chức thành **tám module** theo nghiệp vụ. Spring Modulith kiểm tra ranh giới giữa các module (xem [03 §3.2.2](03-system-architecture.md#322-trách-nhiệm-và-hợp-đồng-của-module-responsibilities) và [ADR-001](adr/ADR-001-adopt-modular-monolith.md#kiểm-soát-ranh-giới)). Bên trong mỗi module, mã nguồn vẫn theo phân lớp kết hợp ports và adapters.
+BusBooking là một ứng dụng Java 21 / Spring Boot 4 duy nhất, tổ chức thành **tám module** theo nghiệp vụ. Spring Modulith kiểm tra ranh giới giữa các module (xem [03 §3.3.2](03-system-architecture.md#332-ranh-giới-module-module-boundaries) và [ADR-001](adr/ADR-001-adopt-modular-monolith.md#kiểm-soát-ranh-giới)). Bên trong mỗi module, mã nguồn vẫn theo phân lớp kết hợp ports và adapters.
 
 Quy ước chung:
 
@@ -108,7 +108,7 @@ src/
 | LC-26 | Audit Inquiry | [`AdminAuditController`](../src/main/java/com/example/busbooking/audit/internal/AdminAuditController.java), [`AuditLogQuery`](../src/main/java/com/example/busbooking/audit/internal/AuditLogQuery.java) |
 | LC-27 | Dashboard Reporting | [`AdminDashboardController`](../src/main/java/com/example/busbooking/workflows/internal/web/AdminDashboardController.java) |
 
-`platform` cung cấp [`TravelTime`](../src/main/java/com/example/busbooking/platform/api/TravelTime.java) cho BR-20 và [`PayloadCipher`](../src/main/java/com/example/busbooking/platform/api/PayloadCipher.java) cho dữ liệu cần mã hóa. Xem [hợp đồng của tám module](03-system-architecture.md#322-trách-nhiệm-và-hợp-đồng-của-module-responsibilities).
+`platform` cung cấp [`TravelTime`](../src/main/java/com/example/busbooking/platform/api/TravelTime.java) cho BR-20 và [`PayloadCipher`](../src/main/java/com/example/busbooking/platform/api/PayloadCipher.java) cho dữ liệu cần mã hóa. Xem [hợp đồng được phép sử dụng](03-system-architecture.md#333-phụ-thuộc-giữa-các-module-module-dependencies).
 
 ### Core
 
@@ -200,7 +200,7 @@ flowchart TD
 
 `BookingController` nhận `POST /api/bookings` và chuyển yêu cầu cho `BookingHolds`. Lớp này xin chỗ qua `BookingAdmission` trước khi mở giao dịch. Khi chưa có suất, yêu cầu có thể chờ trong [giới hạn của instance](05-api-design.md#534-booking). Nếu hàng đợi đầy hoặc hết hạn chờ, API trả `503` kèm `Retry-After`.
 
-Trong giao dịch, `BookingService.create` kiểm tra yêu cầu, giữ khóa chống trùng nếu có, cập nhật tồn ghế và lưu vé qua các repository. Đối chiếu [thứ tự khóa](03-system-architecture.md#36-ranh-giới-transaction-và-thứ-tự-khóa) với [hợp đồng HTTP](05-api-design.md#534-booking) khi sửa luồng này.
+Trong giao dịch, `BookingService.create` kiểm tra yêu cầu, giữ khóa chống trùng nếu có, cập nhật tồn ghế và lưu vé qua các repository. Đối chiếu [thứ tự khóa](03-system-architecture.md#343-kiểm-soát-đồng-thời-concurrency-control) với [hợp đồng HTTP](05-api-design.md#534-booking) khi sửa luồng này.
 
 ## 6.5. Ánh xạ từ cấu trúc phân lớp trước đây
 
