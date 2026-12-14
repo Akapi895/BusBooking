@@ -331,7 +331,7 @@ Mỗi dòng nối [nhu cầu nghiệp vụ](01-overview-and-requirements.md#131-
 | BReq-07, BReq-08 | Security, Data integrity | [ASR-10](#asr-10--vòng-đời-dữ-liệu-và-quyền-riêng-tư) | [ADR-006](adr/ADR-006-isolate-audit-schema.md), [ADR-010](adr/ADR-010-use-module-owned-migrations.md) |
 | BReq-04 | Simplicity, Fault tolerance | [ASR-11](#asr-11--khả-năng-triển-khai) | [ADR-010](adr/ADR-010-use-module-owned-migrations.md) |
 
-**Ví dụ truy vết.** BReq-04 yêu cầu duy trì bán vé lúc cao điểm. [ASR-03](#asr-03--xử-lý-chuyến-nóng) quy định mức tăng P95 cho chuyến thường. LC-26 kiểm soát tải, LC-15 cấp ghế và LC-16 quản lý giữ chỗ. [Phép đo trên chuyến nóng](08-verification-and-validation.md#tranh-ghế-sau-khi-sửa-p1) kiểm tra cả tính đúng đắn lẫn độ trễ.
+**Ví dụ truy vết.** BReq-04 yêu cầu duy trì bán vé lúc cao điểm. [ASR-03](#asr-03--xử-lý-chuyến-nóng) quy định mức tăng P95 cho chuyến thường. LC-16 kiểm soát tải, LC-17 cấp ghế và LC-18 quản lý giữ chỗ. [Phép đo trên chuyến nóng](08-verification-and-validation.md#tranh-ghế-sau-khi-sửa-p1) kiểm tra cả tính đúng đắn lẫn độ trễ.
 
 [Danh sách 27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components) ghi các ASR chi phối từng thành phần. ASR-11 áp dụng chung cho cả 8 module vì chúng được đóng gói và phát hành cùng nhau. [Ma trận kiểm chứng](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) ghi nhận kết quả và giới hạn của từng phép đo.
 

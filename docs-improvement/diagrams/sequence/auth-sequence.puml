@@ -3,7 +3,7 @@ actor GUEST
 actor USER
 actor ADMIN
 participant "Shared login and account UI" as UI
-participant "LC-04a, LC-06 / AuthService" as Auth
+participant "LC-04, LC-07 / AuthService" as Auth
 database "PostgreSQL roles / users / refresh_tokens" as DB
 GUEST -> UI : Email / password, TOTP if enabled
 UI -> Auth : POST /api/auth/login
@@ -18,14 +18,14 @@ else Valid credentials and factor
   Auth -> DB : Current role / status / verified / token_version
   Auth --> UI : Current principal
   alt ADMIN without 2FA
-    UI --> ADMIN : LC-04b Set up TOTP, confirm and sign in again
+    UI --> ADMIN : LC-05 Set up TOTP, confirm and sign in again
   else ADMIN with 2FA
     UI --> ADMIN : Open dashboard
   else USER
     UI --> USER : Search and booking
   end
 end
-note over UI,DB : LC-05 checks ADMIN privileges and 2FA on every administrative request
+note over UI,DB : LC-06 checks ADMIN privileges and 2FA on every administrative request
 note over UI,Auth : The following session operations apply to USER and ADMIN
 UI -> Auth : GET /api/auth/csrf, then POST /api/auth/refresh (refresh cookie + CSRF cookie + X-XSRF-TOKEN)
 Auth -> DB : Consume token, check version, save successor

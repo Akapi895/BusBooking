@@ -2,9 +2,9 @@ sequenceDiagram
     autonumber
     actor USER
     participant FE as Frontend
-    participant Sec as LC-05 / JWT Filter
+    participant Sec as LC-06 / JWT Filter
     participant API as BookingController & BookingHolds
-    participant Service as LC-15, LC-16 / BookingService
+    participant Service as LC-17, LC-18 / BookingService
     participant Repo as Repository Adapters (JPA / JDBC)
     participant DB as PostgreSQL
 
@@ -16,7 +16,7 @@ sequenceDiagram
     Repo-->>Sec: Authenticated USER (token_version matches)
     Sec-->>API: Forward request
 
-    API->>API: LC-26 BookingAdmission check outside any transaction (per-trip & total in-flight)
+    API->>API: LC-16 BookingAdmission check outside any transaction (per-trip & total in-flight)
     alt Overloaded
         API-->>FE: 503 Service Unavailable + Retry-After
         FE->>FE: Retry once if still active, reusing Idempotency-Key

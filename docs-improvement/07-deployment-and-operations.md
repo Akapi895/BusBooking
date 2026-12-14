@@ -4,7 +4,7 @@
 
 ## 7.1. Các thành phần cần chạy
 
-Mỗi instance backend chạy đủ [8 module và 27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components). LC-26 giới hạn tải theo từng JVM. LC-22a và LC-22b dùng chung hàng đợi PostgreSQL giữa các instance.
+Mỗi instance backend chạy đủ [8 module và 27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components). LC-16 giới hạn tải theo từng JVM. LC-23 và LC-24 dùng chung hàng đợi PostgreSQL giữa các instance.
 
 - **Spring Boot backend:** REST API, mặc định ở `http://localhost:8085` khi chạy local với cấu hình hiện dùng.
 - **PostgreSQL 16** lưu nghiệp vụ trong schema `public` và nhật ký kiểm toán trong `audit`. Flyway quản lý cả hai.

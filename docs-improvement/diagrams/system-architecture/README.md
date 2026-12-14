@@ -2,7 +2,7 @@
 
 Kiến trúc tổng thể: static frontend, Nginx reverse proxy, backend Java 21 / Spring Boot 4.0.8 tổ chức thành modular monolith 8 module (mũi tên giữa các module là phụ thuộc được phép), PostgreSQL 16 (public và audit), Redis 7 (optional shared rate limit) và SMTP / Mailpit. Chi tiết xem [System Architecture](../../03-system-architecture.md).
 
-[Sơ đồ logic](../logical-components/) mô tả 27 thành phần. LC-12 và LC-13 xuất hiện ở hai module vì `workflows` điều phối và `core` quyết định thay đổi dữ liệu. Bộ lọc HTTP nằm trong `identity`. Để dễ đọc, sơ đồ lược bỏ các cạnh tới `platform`.
+[Sơ đồ logic](../logical-components/) mô tả 27 thành phần. LC-13 và LC-14 xuất hiện ở hai module vì `workflows` điều phối và `core` quyết định thay đổi dữ liệu. Bộ lọc HTTP nằm trong `identity`. Để dễ đọc, sơ đồ lược bỏ các cạnh tới `platform`.
 
 ```mermaid
 flowchart LR
@@ -10,13 +10,13 @@ flowchart LR
     frontend["Static Frontend<br/>HTML / JS / CSS"]
     nginx["Frontend Nginx<br/>Local / TLS / Scale proxy"]
     security["identity: Spring Security & HTTP Filters<br/>CORS, Rate Limit, JWT, CSRF"]
-    workflows["workflows<br/>LC-12, LC-13, LC-25<br/>ADMIN trip management and dashboard summary"]
-    discovery["discovery<br/>LC-09<br/>Public trip search & detail"]
-    core["core<br/>LC-12, LC-13, LC-14, LC-15, LC-16, LC-26<br/>LC-18a, LC-18b, LC-19, LC-21<br/>Trips, seat counter, bookings,<br/>idempotency, hold-expiry & lifecycle jobs"]
-    catalogue["catalogue<br/>LC-08, LC-11a, LC-11b<br/>Locations, routes, operators, vehicles,<br/>in-memory catalogue snapshot"]
-    identity["identity<br/>LC-01, LC-02, LC-03, LC-04a, LC-04b<br/>LC-05, LC-06, LC-07<br/>Accounts, sessions, OTP, TOTP"]
-    notification["notification<br/>LC-22a, LC-22b<br/>notification_jobs queue + SMTP worker"]
-    audit["audit<br/>LC-23, LC-24<br/>audit.audit_log"]
+    workflows["workflows<br/>LC-13, LC-14, LC-27<br/>ADMIN trip management and dashboard summary"]
+    discovery["discovery<br/>LC-10<br/>Public trip search & detail"]
+    core["core<br/>LC-13, LC-14, LC-15, LC-16, LC-17, LC-18<br/>LC-19, LC-20, LC-21, LC-22<br/>Trips, seat counter, bookings,<br/>idempotency, hold-expiry & lifecycle jobs"]
+    catalogue["catalogue<br/>LC-09, LC-11, LC-12<br/>Locations, routes, operators, vehicles,<br/>in-memory catalogue snapshot"]
+    identity["identity<br/>LC-01, LC-02, LC-03, LC-04, LC-05<br/>LC-06, LC-07, LC-08<br/>Accounts, sessions, OTP, TOTP"]
+    notification["notification<br/>LC-23, LC-24<br/>notification_jobs queue + SMTP worker"]
+    audit["audit<br/>LC-25, LC-26<br/>audit.audit_log"]
     platform["platform<br/>Errors, time, paging, cipher, request id"]
     swagger["OpenAPI / Swagger<br/>:8085 /v3/api-docs (dev)"]
     actuator["Spring Boot Actuator<br/>:8081 loopback /actuator"]
