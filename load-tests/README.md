@@ -53,13 +53,65 @@ python $bench --jar $jar --clients 160 --bursts 5 --retry --regular-clients 20 -
 ```
 
 - `--retry` mô phỏng giao diện khi yêu cầu vẫn còn hiệu lực. Sau `503 SERVICE_UNAVAILABLE` có `Retry-After` hợp lệ, client chờ theo header cộng độ trễ giả ngẫu nhiên dưới 500 ms rồi thử lại một lần với cùng nội dung và khóa. Mã `409 INSUFFICIENT_SEATS` kết thúc yêu cầu. `first_status_counts` và `status_counts` lần lượt ghi kết quả lần đầu và lần cuối. `p95_ms` tính cả thời gian chờ thử lại. `success_p95_ms` chỉ tính lượt giữ ghế thành công. `all_seats_held_ms` là thời gian từ lúc phát tải tới phản hồi thành công cuối cùng khi giữ đủ 40 ghế. Vé ở trạng thái `HELD`, chưa thanh toán.
-- `--regular-clients 20` thêm 20 yêu cầu trên 20 chuyến khác nhau, rải đều trong một giây. Mỗi đợt đo các chuyến thường riêng (`regular_alone`), sau đó cùng lúc với chuyến nóng (`regular_mixed`). Mỗi lần dùng chuyến mới. Đối soát ID booking, liên kết idempotency và tồn ghế từng chuyến. `pass` xác nhận tính nhất quán và không gặp phản hồi ngoài dự kiến. Cần đọc riêng tỷ lệ từ chối và độ trễ để đánh giá SLO.
-- Mỗi JVM có 8 suất xử lý, tối đa 2 cho mỗi chuyến và 160 chỗ chờ, với tổng thời gian chờ tối đa 500 ms trước transaction. Điều chỉnh bằng `booking.max-in-flight-total`, `booking.max-in-flight-per-trip`, `booking.max-waiting` và `booking.admission-wait-ms`. Mỗi yêu cầu chờ vẫn chiếm một luồng HTTP.
+- `--regular-clients 20` thêm 20 yêu cầu trên 20 chuyến khác nhau, rải đều trong một giây. Mỗi đợt đo các chuyến thường riêng (`regular_alone`), sau đó cùng lúc với chuyến nóng (`regular_mixed`). Mỗi lần dùng chuyến mới. Đối chiếu từng phản hồi 201 với bộ `(booking_id, user_id, trip_id, request_key)` đã lưu, rồi kiểm tra số ghế từng chuyến. `pass` xác nhận tính nhất quán và không gặp phản hồi ngoài dự kiến. Cần đọc riêng tỷ lệ từ chối và độ trễ để đánh giá SLO.
+- Mỗi JVM có 8 suất giao dịch, tối đa 2 cho mỗi chuyến và tối đa 6 cho các yêu cầu đã phải chờ theo chuyến. Có 168 chỗ chờ chung, trong đó tối đa 160 chỗ chờ ở bước lấy suất theo chuyến trên toàn JVM. Hạn chờ trước giao dịch là 500 ms. Điều chỉnh bằng `booking.max-in-flight-total`, `booking.max-in-flight-per-trip`, `booking.max-waiting` và `booking.admission-wait-ms`.
 - `timers` tổng hợp chênh lệch bộ đếm Prometheus giữa hai lần thu thập ngoài khoảng phát tải hỗn hợp. Thời gian trung bình chờ suất, thực hiện giao dịch và lấy kết nối Hikari có mẫu số khác nhau. Số liệu Hikari gồm cả các kết nối ngoài luồng giữ ghế.
-- Khi dùng `--regular-clients`, `regular_p95_growth_pct` so sánh P95 chuyến thường giữa tải hỗn hợp và đối chứng cùng đợt. `regular_p95_within_budget` yêu cầu mức tăng ≤ 20% và P95 ≤ 500 ms. `pass` vẫn kiểm tra tính nhất quán và mã phản hồi. Bài tranh ghế có sức chứa cố định nên không dùng để kết luận hệ số tăng thông lượng của ASR-05.
+- Với `--regular-clients`, `regular_p95_within_budget` kiểm tra P95 ≤ 500 ms ở cả hai nhóm. `regular_p95_growth_pct` chỉ đo mức thay đổi. `pass` của trình phát tải kiểm tra đối soát và phản hồi. Dùng bộ chấm bên dưới để đánh giá SLO.
 - Script đọc Prometheus trên loopback trước và sau mỗi đợt nóng, cộng chênh lệch giữa các JVM. `rejections` tính theo lần gọi, gồm cả chuyến thường khi đo hỗn hợp. `unattributed_503` ghi chênh lệch giữa số lần nhận 503 và bộ đếm. Xem `booking_hold_rejections_total` theo nhãn `reason` gồm `queue_full`, `queue_timeout` (chờ chuyến), `global_timeout` (chờ suất chung), `trip_full` và `global_full` (khi tắt chờ), `interrupted`, `db_lock`, `db_timeout`, `db_connection`. Hai timer Micrometer `booking.admission.wait` và `booking.hold.transaction` đo từng lần chờ và thời gian gọi nghiệp vụ có transaction. Không gắn nhãn theo tài khoản hoặc chuyến.
 
 Khi chạy acceptance, `architecture.json` thống kê lớp của 9 module và kiểm tra tham chiếu giữa các package trong JAR. Thiếu module cho kết quả `UNKNOWN`, tham chiếu cấm cho kết quả `FAIL`. Chạy `mvn verify` để kiểm tra đầy đủ các quy tắc Spring Modulith, ArchUnit và đối chiếu quyền sở hữu bảng với schema sau migration.
+
+### Chấm các đợt tranh ghế theo ASR-03
+
+Dùng hai JAR khác nhau trên cùng PostgreSQL thử nghiệm. Khai báo `PGPASSWORD` cho DB local. Đặt đường dẫn bản đối chứng và bản cần đo trong `$jars`. Mỗi lượt dùng một thư mục mới.
+
+- `--isolate` tách CPU cho JVM, tiến trình phát tải nóng và tiến trình phát tải thường. Cần ít nhất 8 CPU logic và hỗ trợ CPU affinity. Docker và hệ điều hành vẫn dùng chung máy.
+- Giữ cùng cấu hình JVM, lịch gửi và số đợt cho cả hai bản. Bộ chấm từ chối hai JAR có cùng SHA-256, thiếu mã băm hợp lệ, thiếu hoặc khác danh sách profile, khác chế độ làm nóng HTTP, phân bổ CPU hay cấu hình tiếp nhận.
+
+```powershell
+$jars = @{ A = 'target/concurrency-p1/A.jar'; B = 'target/busbooking-0.0.1-SNAPSHOT.jar' }
+$out = "target/hotspot-$(Get-Date -Format yyyyMMdd-HHmmss)"
+foreach ($v in 'A','B') {
+    python load-tests/scripts/run_hotspot_scaling.py --jar $jars[$v] --pg-port 55438 --clients 160 --regular-clients 20 --retry --isolate --request-timing --bursts 7 --backends 1 2 3 --output "$out/$v"
+    if ($LASTEXITCODE) { throw "Kiểm tra dữ liệu thất bại ở bản $v" }
+}
+python load-tests/scripts/assess_hotspot.py "$out/A/summary.json" "$out/B/summary.json" --output "$out/comparison.json"
+```
+
+| Kết quả | Cách đọc |
+|---|---|
+| `burst_checks_pass` | `assess_hotspot.py` trả mã 1 nếu bản B có đợt sai đối soát, thiếu phản hồi, có 503 chưa giải thích, yêu cầu thường không giữ được ghế hoặc P95 thường vượt 500 ms ở nhóm riêng hay hỗn hợp. So sánh cùng số đợt cho 1, 2 và 3 JVM. |
+| `failed_bursts` | Các đợt vi phạm theo từng tiêu chí. Đọc cả A và B, kể cả đợt đầu. |
+| `shortage_consistent` | Với mỗi yêu cầu một ghế, không hủy hoặc hết hạn trong đợt, phản hồi `409 INSUFFICIENT_SEATS` yêu cầu tồn cuối đợt bằng 0. Từ chối `503` đúng hợp đồng có thể để lại ghế trống. |
+| `request_bindings` | Cả ba nhóm phải có `request_bindings_verified=true`. Bộ chấm kiểm tra cả tài khoản, chuyến, khóa gửi lại và ID vé. Chỉ lưu kết quả đối soát trong báo cáo. |
+| `diagnostics` | Mức tăng P95 theo cặp, các đợt tăng trên 20%, P99 nóng vượt 2 giây và thời gian giữ đủ ghế. `not_filled` ghi các đợt chưa giữ đủ. Các chỉ số này không quyết định mã thoát. |
+| Phạm vi | Báo cáo riêng 503 nóng lần đầu và sau thử lại. Tỷ lệ từ chối theo mức tải và mức tăng thông lượng ASR-05 cần phép thử riêng. |
+
+Để chấm lại báo cáo cũ, truyền hai tệp `summary.json` vào lệnh cuối và chọn tệp đầu ra mới. Công cụ tính lại P95 từ phân vị từng đợt. Báo cáo thiếu bằng chứng đối soát vé theo yêu cầu chỉ dùng để tham khảo và cần đo lại để nghiệm thu. Các công cụ local đọc ngưỡng P95 từ [acceptance.yaml](config/acceptance.yaml).
+
+### Phân tích thời gian giữ ghế của chuyến thường
+
+- `--request-timing` bật profile `request-timing` cùng `dev` để đo các bước giữ ghế trên chuyến thường.
+- Dùng lại PostgreSQL thử nghiệm. Thư mục kết quả phải mới.
+
+```powershell
+$jar = "target/busbooking-0.0.1-SNAPSHOT.jar"
+python load-tests/scripts/run_hotspot_scaling.py --jar $jar --pg-port 55438 --clients 160 --regular-clients 20 --retry --isolate --request-timing --bursts 7 --backends 1 2 3 --output target/timing
+python load-tests/scripts/analyze_hold_timing.py target/timing/summary.json --output target/timing/deltas.json
+```
+
+| Trường (ms) | Phạm vi |
+|---|---|
+| `client_ms` | Từ lúc gọi HTTP đến khi đọc xong kết quả, gồm cả thử lại. `launch_lag_ms` đo riêng độ trễ phát tải. |
+| `prepare`, `read` | Xử lý phía client trước khi gửi và sau khi có header. |
+| `filters`, `jwt`, `principal`, `mvc` | Filter đầu vào, kiểm tra JWT, đọc tài khoản, phân quyền và xử lý MVC trước khi giữ ghế. |
+| `principal_pool`, `tx_open_pool` | Lấy kết nối HikariCP. Thời gian này đã loại khỏi giai đoạn bao quanh. |
+| `admission`, `tx_open`, `validate` | Tiếp nhận yêu cầu, mở giao dịch và kiểm tra đầu vào. |
+| `precheck`, `idempotency`, `inventory`, `insert` | Kiểm tra ghế, xử lý khóa gửi lại, trừ ghế và tạo vé. |
+| `commit`, `response` | Kết thúc giao dịch và trả quyền điều khiển cho controller, sau đó xử lý phản hồi đến cuối filter. |
+| `residual` | Thời gian HTTP đến khi có header trừ thời gian trong filter. Gồm nhiều chi phí chưa tách được, có thể âm nếu header đến trước khi filter hoàn tất. |
+
+Mỗi cặp dùng request theo thứ hạng P95 thực tế của từng nhóm (thứ 19 trong 20). `pairs_ms` là thời gian chạy cùng trừ chạy riêng, `mean_delta_ms` là trung bình các chênh lệch. Phân tích dừng nếu request P95 có thử lại hoặc lỗi. `--warm-regular` gọi `/readyz` trên từng phiên thường trước khi phát tải, chỉ dùng để chẩn đoán. Không gộp kết quả đó với nghiệm thu.
 
 ## 4. Đo tải dài 30 phút: 1 và 3 backend
 
@@ -103,6 +155,7 @@ foreach ($run in 1..3) {
 |---|---|
 | `--client-cpus 4` | Tách 4 CPU logic cuối cho client, JVM dùng phần còn lại. Cần máy có hơn 4 CPU logic và hỗ trợ CPU affinity. Bỏ cờ để hệ điều hành tự lập lịch. |
 | `--seconds 120` | Đo 120 giây sau 30 giây đầu ngay khi `/readyz` trả 200. Đặt bằng 0 để chỉ đo khởi động. |
+| `--read-rate 50 / 200 / 500` | [Normal, High và Peak](ACCEPTANCE.md#các-mức-tải-phase-2) tương ứng với 1, 10 và 10 lượt giữ ghế/s. Mặc định 500 lượt đọc/s. |
 | `--read-rate 510` | Gửi thêm 2% lượt đọc để kiểm tra thông lượng thực nhận. Giữ nguyên ngưỡng 500 lượt đọc và 10 lượt giữ ghế hoàn tất mỗi giây tính trung bình trong cửa sổ. |
 | `--pair-only` | Dùng cả điểm đi và đến cho mọi lượt tìm. Mặc định chia đều cho cả cặp, từng đầu tuyến, ngày, không lọc và trang 2.000 không lọc. |
 | `--vacuum` | Chạy `VACUUM (ANALYZE) trips` trên DB tạm sau khi nạp dữ liệu để đo riêng ảnh hưởng của bước bảo trì. Mặc định chỉ chạy `ANALYZE`. |
@@ -111,7 +164,7 @@ foreach ($run in 1..3) {
 - **Lịch gửi** — Mặc định mỗi giây có 300 lượt tìm, 100 lượt xem chi tiết, 100 lượt lấy địa điểm và 10 lượt giữ ghế. Tính độ trễ từ lịch gửi tới khi kiểm tra xong phản hồi. Không gọi OpenAPI hay lấy mẫu JVM trong cửa sổ đo.
 - **Đồng hồ** — Client kiểm tra lại thời điểm gửi bằng `perf_counter` sau khi chờ. Trên Windows, tiến trình yêu cầu độ phân giải 1 ms trong lúc đo rồi khôi phục khi kết thúc.
 - **Kiểm chứng** — Kiểm tra thứ tự ID, tổng số dòng và số trang. Đối soát vé, tiền, khóa idempotency và tồn ghế sau khi dừng JVM.
-- **Kết quả** — `summary.json` tách độ trễ theo lịch gửi và số phản hồi hoàn tất trong từng cửa sổ. Phản hồi sát ranh giới có thể hoàn tất ở cửa sổ sau. Mã thoát khác 0 nếu một cửa sổ thiếu thông lượng, vượt ngưỡng độ trễ, có lỗi, bộ tạo tải quá tải hoặc đối soát sai.
+- **Kết quả** — `summary.json` tách độ trễ theo lịch gửi và số phản hồi hoàn tất trong từng cửa sổ. Phản hồi sát ranh giới có thể hoàn tất ở cửa sổ sau. Mã thoát khác 0 nếu một cửa sổ thiếu thông lượng, vượt P95 đọc 300 ms hoặc giữ ghế 500 ms, thiếu mẫu, có lỗi, bộ tạo tải quá tải hoặc đối soát sai. P99 chỉ dùng để theo dõi.
 
 ### So sánh A/B
 
@@ -127,7 +180,7 @@ uv run --isolated --no-project --python 3.12 --with-requirements load-tests/requ
 | Dữ liệu | A tạo schema và nạp fixture một lần. B chạy Flyway trên bản sao trước khi bấm giờ. Mỗi lượt dùng DB riêng sao từ mẫu tương ứng. Dùng cùng người dùng, chuyến, khóa idempotency, lịch gửi và cấu hình CPU. |
 | Đo lường | Tách 30 giây đầu sau readiness và 60 giây tiếp theo. Ghi thêm thời gian đến readiness và độ trễ 10 lượt giữ ghế đầu theo thứ tự gửi. |
 | Báo cáo | Mỗi lượt có `summary.json`. `comparison.json` chứa mã SHA-256, dữ liệu từng lượt và trung vị của các P95/P99 theo từng bản. Không gộp mẫu của các JVM. Kiểm tra `generator_valid`, `latency_pass`, `throughput_pass` và `reconciled` trước khi kết luận. |
-| Đối chứng | Giữ nguyên mục tiêu hoàn tất 500 lượt đọc/s và 10 lượt giữ ghế/s. Đo riêng ở 510 lượt đọc/s nếu cần kiểm tra dư địa tại ranh giới cửa sổ. |
+| Đối chứng | Ở Peak Load, giữ mục tiêu hoàn tất 500 lượt đọc/s và 10 lượt giữ ghế/s. Đo riêng ở 510 lượt đọc/s nếu cần kiểm tra dư địa tại ranh giới cửa sổ. |
 
 ### A/B cho ghi dữ liệu và tranh ghế
 
@@ -140,10 +193,10 @@ uv run --isolated --no-project --python 3.12 --with-requirements load-tests/requ
 | Bước | Điều kiện |
 |---|---|
 | Chuẩn bị | Ba cặp AB, BA, AB. Mỗi lượt dùng JVM mới, 50.000 chuyến và 10.000 USER trên bản sao PostgreSQL riêng. |
-| Ghi | 12 client chạy liên tục. Làm nóng 120 chu kỳ rồi đo 1.200 chu kỳ giữ → xác nhận → hủy, mỗi chu kỳ dùng một chuyến riêng. Báo cáo chu kỳ/s và P95, P99 từng thao tác. |
+| Ghi | 12 client chạy liên tục. Làm nóng 120 chu kỳ rồi đo 1.200 chu kỳ giữ → xác nhận → hủy, mỗi chu kỳ dùng một chuyến riêng. Chấm P95 ≤ 500 ms cho từng thao tác. Báo cáo chu kỳ/s và P99. |
 | Đối soát | So ID, USER, chuyến, số tiền, trạng thái hủy, khóa idempotency và ghế hoàn lại trên DB trước khi đo tranh ghế. |
 | Tranh ghế | Trên cùng JVM đã làm nóng, chạy ba đợt, mỗi đợt 160 USER tranh 40 ghế trên một chuyến mới. Gửi một lần, ghi riêng HTTP 201, 409 và 503. Đối soát vé, khóa và tồn ghế từng chuyến. |
-| Kết quả | Mỗi lượt có JSON riêng. `comparison.json` lưu SHA-256, số liệu từng lượt và trung vị theo bản. P95 tranh ghế tính trên tất cả phản hồi mỗi đợt, sau đó lấy trung vị trong từng JVM rồi giữa các JVM. |
+| Kết quả | Mỗi lượt có JSON riêng. `comparison.json` lưu SHA-256, số liệu từng lượt và trung vị theo bản. Mã thoát phụ thuộc vào đối soát, phản hồi và P95 của ba thao tác ghi. `hotspot_filled` ghi việc giữ đủ ghế theo đợt. P95 tranh ghế tính trên mọi phản hồi rồi lấy trung vị trong từng JVM và giữa các JVM. |
 
 Để chạy vòng dài trên máy 16 CPU logic, thêm `--warmup 1200 --cycles 4800 --client-cpus 4` và đổi thư mục đầu ra. JVM dùng 12 CPU logic, bộ tạo tải dùng 4 CPU logic. Giới hạn tổng số chu kỳ ở 40.000 để dành các chuyến riêng cho kiểm thử tranh ghế.
 

@@ -31,6 +31,23 @@ public class BookingRepositoryAdapter implements BookingRepository {
     }
 
     @Override
+    public boolean hasInsufficientSeatsForNewHold(long tripId, int quantity, long userId, String key,
+                                                  java.time.LocalDateTime now) {
+        // An existing key takes precedence even on a sold-out trip.
+        var params = new MapSqlParameterSource("trip", tripId).addValue("quantity", quantity)
+                .addValue("user", userId).addValue("key", key).addValue("now", now);
+        return jdbc.queryForObject("""
+                SELECT set_config('lock_timeout', '200ms', true),
+                       set_config('statement_timeout', '400ms', true),
+                       EXISTS (SELECT 1 FROM trips
+                               WHERE id = :trip AND status = 'SCHEDULED'
+                                 AND departure_time > :now AND available_seats < :quantity)
+                       AND NOT EXISTS (SELECT 1 FROM booking_idempotency
+                                        WHERE user_id = :user AND request_key = :key) AS insufficient
+                """, params, (row, index) -> row.getBoolean("insufficient"));
+    }
+
+    @Override
     public Optional<Booking> insertHold(Booking hold, int seatLimit, String reservedKey) {
         // Keep this statement AFTER the trip UPDATE: READ COMMITTED must see the previous
         // lock holder's committed bookings when checking the per-account limit.

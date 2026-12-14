@@ -201,7 +201,11 @@ Tạo thành công trả `201 Created` với booking `HELD` (các trường `id`
 
 Mã chống đặt trùng theo [BR-16](01-overview-and-requirements.md#134-quy-tắc-nghiệp-vụ-business-rules) được gửi qua header tùy chọn `Idempotency-Key`, dài 1–128 ký tự ASCII hiển thị và có hiệu lực 24 giờ theo từng tài khoản. Khi thử lại cùng nội dung đã chuẩn hóa, API trả `201` với vé đã tạo ban đầu, kèm trạng thái hiện tại của vé (ví dụ `CANCELLED` nếu vé đã bị hủy sau đó). Dùng lại cùng key với nội dung khác trả `409 IDEMPOTENCY_CONFLICT`.
 
-**Giới hạn giữ ghế.** Mỗi instance mặc định xử lý tối đa 8 yêu cầu cùng lúc, trong đó tối đa 2 yêu cầu cho cùng một chuyến. Toàn instance có tối đa 160 yêu cầu chờ. Hai bước chờ theo chuyến và chờ suất chung chia sẻ hạn 500 ms trước khi mở giao dịch. Khi hết chỗ chờ, quá hạn chờ hoặc DB tạm thời không sẵn sàng, API trả `503 SERVICE_UNAVAILABLE`. Đợi theo `Retry-After` (1 giây) rồi thử lại với cùng khóa và nội dung.
+**Giới hạn giữ ghế trên mỗi JVM**
+
+- Tối đa 8 giao dịch giữ ghế, trong đó tối đa 2 giao dịch trên cùng chuyến. Nhóm đã phải chờ lấy suất theo chuyến sử dụng tối đa 6 suất giao dịch.
+- Trong 168 chỗ chờ chung, tối đa 160 yêu cầu được chờ ở bước lấy suất theo chuyến, tính trên tất cả các chuyến. Các bước chờ trước giao dịch dùng chung ngân sách 500 ms.
+- Khi quá tải hoặc DB tạm thời không sẵn sàng, API trả `503 SERVICE_UNAVAILABLE`. Đợi theo `Retry-After` (1 giây) rồi thử lại với cùng khóa và nội dung.
 
 **Tác động đến số ghế.** Khi giữ chỗ, PostgreSQL trừ ghế và trả giá bằng `UPDATE … RETURNING` trong cùng giao dịch tạo vé. Không đủ ghế trả `409 INSUFFICIENT_SEATS`. Chuyến không nhận đặt trả `400 BUSINESS_ERROR`.
 

@@ -6,6 +6,10 @@ import java.util.List;
 import java.util.Optional;
 
 public interface BookingRepository extends SeatCommitments {
+    /** Applies transaction-local DB timeouts and checks for a shortage without blocking potential replays. */
+    boolean hasInsufficientSeatsForNewHold(long tripId, int quantity, long userId, String key,
+                                           java.time.LocalDateTime now);
+
     record Ownership(Long tripId, Long userId) { }
 
     List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status);
