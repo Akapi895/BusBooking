@@ -4,7 +4,7 @@
 
 ## 6.1. Tổng quan
 
-BusBooking là một ứng dụng Java 21 / Spring Boot 4 duy nhất, tổ chức thành **tám module** theo nghiệp vụ. Spring Modulith kiểm tra ranh giới giữa các module (xem [03 §3.3.2](03-system-architecture.md#332-ranh-giới-module-module-boundaries) và [ADR-001](adr/ADR-001-adopt-modular-monolith.md#kiểm-soát-ranh-giới)). Bên trong mỗi module, mã nguồn vẫn theo phân lớp kết hợp ports và adapters.
+BusBooking là một ứng dụng Java 21 / Spring Boot 4 duy nhất, tổ chức thành **chín module** theo nghiệp vụ. Spring Modulith kiểm tra ranh giới giữa các module (xem [03 §3.3.2](03-system-architecture.md#332-ranh-giới-module-module-boundaries) và [ADR-001](adr/ADR-001-adopt-modular-monolith.md#kiểm-soát-ranh-giới)). Bên trong mỗi module, mã nguồn vẫn theo phân lớp kết hợp ports và adapters.
 
 Quy ước chung:
 
@@ -21,13 +21,14 @@ src/
 ├── main/
 │   ├── java/com/example/busbooking/
 │   │   ├── BusBookingApplication.java      # chỉ class khởi động ở package gốc
-│   │   ├── core/
+│   │   ├── reservation/
 │   │   │   ├── api/{read, commands, coordination, reporting}
 │   │   │   └── internal/
 │   │   │       ├── booking/                # Booking, BookingService, BookingHolds, BookingAdmission, port, exception
 │   │   │       ├── trip/                   # Trip, TripService, TripQueryService, TripRepository
 │   │   │       ├── persistence/            # entity, Spring Data, adapter (giữ ghế bằng JdbcTemplate)
-│   │   │       ├── scheduling/             # CoreJobs: trigger các job nền
+│   │   │       ├── inventory/              # SeatInventory, SeatCommitments
+│   │   │       ├── scheduling/             # ReservationJobs
 │   │   │       └── web/                    # BookingController, AdminBookingController, DTO
 │   │   ├── catalogue/
 │   │   │   ├── api/{read, coordination}
@@ -44,8 +45,10 @@ src/
 │   │   ├── audit/
 │   │   │   ├── api/                        # AuditRecorder, AuditEvent, AuditOutcome
 │   │   │   └── internal/                   # JdbcAuditRecorder, MigrationPreflight, AdminAuditController, AuditLogQuery, AuditRetentionJob
+│   │   ├── reporting/
+│   │   │   └── internal/{application, web} # DashboardQuery, AdminDashboardController
 │   │   ├── workflows/
-│   │   │   └── internal/{trip, catalogue, web} # TripScheduling, TripBackedUsageGuard, AdminTripController, AdminDashboardController
+│   │   │   └── internal/{trip, catalogue, web} # TripScheduling, TripBackedUsageGuard, AdminTripController
 │   │   └── platform/
 │   │       ├── api/                        # ApiException, ApiError, Actor, PageQuery, TravelTime, PayloadCipher, filter
 │   │       └── internal/{config, http}     # OpenAPI, Clock, scheduling, GlobalExceptionHandler
@@ -70,7 +73,7 @@ src/
 
 **Lưu ý về tên:**
 - Port `OperatorRepository` của Catalogue do `BusOperatorRepositoryAdapter` hiện thực, kèm interface Spring Data `SpringDataBusOperatorRepository`.
-- Các controller quản trị được chia theo tài nguyên. `workflows` chứa `AdminTripController` và `AdminDashboardController` vì quản lý chuyến và tổng hợp Dashboard cần phối hợp nhiều module.
+- `workflows` quản lý chuyến qua `AdminTripController`. `reporting` cung cấp Dashboard qua `AdminDashboardController`.
 
 ## 6.3. Từng module
 
@@ -92,25 +95,25 @@ src/
 | LC-10 | Trip Discovery | [`TripDiscovery`](../src/main/java/com/example/busbooking/discovery/internal/application/TripDiscovery.java) |
 | LC-11 | Fleet Administration | [`OperatorService`](../src/main/java/com/example/busbooking/catalogue/internal/application/OperatorService.java), [`VehicleService`](../src/main/java/com/example/busbooking/catalogue/internal/application/VehicleService.java) |
 | LC-12 | Route Network Administration | [`LocationService`](../src/main/java/com/example/busbooking/catalogue/internal/application/LocationService.java), [`RouteService`](../src/main/java/com/example/busbooking/catalogue/internal/application/RouteService.java) |
-| LC-13 | Trip Scheduling | [`TripScheduling`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java), [`TripService`](../src/main/java/com/example/busbooking/core/internal/trip/TripService.java) |
-| LC-14 | Trip Cancellation | [`TripScheduling`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java), [`TripService`](../src/main/java/com/example/busbooking/core/internal/trip/TripService.java) |
-| LC-15 | Trip Lifecycle | [`CoreJobs`](../src/main/java/com/example/busbooking/core/internal/scheduling/CoreJobs.java), [`TripService`](../src/main/java/com/example/busbooking/core/internal/trip/TripService.java) |
-| LC-16 | Booking Admission Control | [`BookingAdmission`](../src/main/java/com/example/busbooking/core/internal/booking/BookingAdmission.java), [`BookingHolds`](../src/main/java/com/example/busbooking/core/internal/booking/BookingHolds.java) |
-| LC-17 | Seat Inventory | [`TripRepositoryAdapter`](../src/main/java/com/example/busbooking/core/internal/persistence/TripRepositoryAdapter.java), [`BookingRepositoryAdapter`](../src/main/java/com/example/busbooking/core/internal/persistence/BookingRepositoryAdapter.java) |
-| LC-18 | Booking Hold Lifecycle | [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java), [`CoreJobs`](../src/main/java/com/example/busbooking/core/internal/scheduling/CoreJobs.java) |
-| LC-19 | Personal Booking Inquiry | [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java), [`BookingController`](../src/main/java/com/example/busbooking/core/internal/web/BookingController.java) |
-| LC-20 | Administrative Booking Inquiry | [`AdminBookingController`](../src/main/java/com/example/busbooking/core/internal/web/AdminBookingController.java), [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java) |
-| LC-21 | Booking Cancellation | [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java) |
-| LC-22 | Refund Tracking | [`BookingService`](../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java), [`AdminBookingController`](../src/main/java/com/example/busbooking/core/internal/web/AdminBookingController.java) |
+| LC-13 | Trip Scheduling | [`TripScheduling`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java), [`TripService`](../src/main/java/com/example/busbooking/reservation/internal/trip/TripService.java) |
+| LC-14 | Trip Cancellation | [`TripScheduling`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java), [`TripService`](../src/main/java/com/example/busbooking/reservation/internal/trip/TripService.java) |
+| LC-15 | Trip Lifecycle | [`ReservationJobs`](../src/main/java/com/example/busbooking/reservation/internal/scheduling/ReservationJobs.java), [`TripService`](../src/main/java/com/example/busbooking/reservation/internal/trip/TripService.java) |
+| LC-16 | Booking Admission Control | [`BookingAdmission`](../src/main/java/com/example/busbooking/reservation/internal/booking/BookingAdmission.java), [`BookingHolds`](../src/main/java/com/example/busbooking/reservation/internal/booking/BookingHolds.java) |
+| LC-17 | Seat Inventory | [`SeatInventory`](../src/main/java/com/example/busbooking/reservation/internal/inventory/SeatInventory.java), [`SeatCommitments`](../src/main/java/com/example/busbooking/reservation/internal/inventory/SeatCommitments.java), [`TripRepositoryAdapter`](../src/main/java/com/example/busbooking/reservation/internal/persistence/TripRepositoryAdapter.java), [`BookingRepositoryAdapter`](../src/main/java/com/example/busbooking/reservation/internal/persistence/BookingRepositoryAdapter.java) |
+| LC-18 | Booking Hold Lifecycle | [`BookingService`](../src/main/java/com/example/busbooking/reservation/internal/booking/BookingService.java), [`ReservationJobs`](../src/main/java/com/example/busbooking/reservation/internal/scheduling/ReservationJobs.java) |
+| LC-19 | Personal Booking Inquiry | [`BookingService`](../src/main/java/com/example/busbooking/reservation/internal/booking/BookingService.java), [`BookingController`](../src/main/java/com/example/busbooking/reservation/internal/web/BookingController.java) |
+| LC-20 | Administrative Booking Inquiry | [`AdminBookingController`](../src/main/java/com/example/busbooking/reservation/internal/web/AdminBookingController.java), [`BookingService`](../src/main/java/com/example/busbooking/reservation/internal/booking/BookingService.java) |
+| LC-21 | Booking Cancellation | [`BookingService`](../src/main/java/com/example/busbooking/reservation/internal/booking/BookingService.java) |
+| LC-22 | Refund Tracking | [`BookingService`](../src/main/java/com/example/busbooking/reservation/internal/booking/BookingService.java), [`AdminBookingController`](../src/main/java/com/example/busbooking/reservation/internal/web/AdminBookingController.java) |
 | LC-23 | OTP Email Delivery | [`NotificationJobs`](../src/main/java/com/example/busbooking/notification/internal/NotificationJobs.java), [`SmtpEmailVerificationSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpEmailVerificationSender.java), [`SmtpPasswordResetSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpPasswordResetSender.java) |
 | LC-24 | Event Email Delivery | [`NotificationDeliveryWorker`](../src/main/java/com/example/busbooking/notification/internal/NotificationDeliveryWorker.java), [`SmtpTripCancellationSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpTripCancellationSender.java) |
 | LC-25 | Audit Logging | [`JdbcAuditRecorder`](../src/main/java/com/example/busbooking/audit/internal/JdbcAuditRecorder.java), [`AuditRetentionJob`](../src/main/java/com/example/busbooking/audit/internal/AuditRetentionJob.java) |
 | LC-26 | Audit Inquiry | [`AdminAuditController`](../src/main/java/com/example/busbooking/audit/internal/AdminAuditController.java), [`AuditLogQuery`](../src/main/java/com/example/busbooking/audit/internal/AuditLogQuery.java) |
-| LC-27 | Dashboard Reporting | [`AdminDashboardController`](../src/main/java/com/example/busbooking/workflows/internal/web/AdminDashboardController.java) |
+| LC-27 | Dashboard Reporting | [`AdminDashboardController`](../src/main/java/com/example/busbooking/reporting/internal/web/AdminDashboardController.java), [`DashboardQuery`](../src/main/java/com/example/busbooking/reporting/internal/application/DashboardQuery.java) |
 
 `platform` cung cấp [`TravelTime`](../src/main/java/com/example/busbooking/platform/api/TravelTime.java) cho BR-20 và [`PayloadCipher`](../src/main/java/com/example/busbooking/platform/api/PayloadCipher.java) cho dữ liệu cần mã hóa. Xem [hợp đồng được phép sử dụng](03-system-architecture.md#333-phụ-thuộc-giữa-các-module-module-dependencies).
 
-### Core
+### Reservation
 
 | Package | Nội dung chính |
 |---|---|
@@ -120,8 +123,9 @@ src/
 | `api.reporting` | `BookingStatistics` cung cấp số chuyến và vé theo trạng thái cho Dashboard. `JdbcBookingStatistics` trong `internal.persistence` thực hiện truy vấn. |
 | `internal.booking` | `BookingService` (giữ, xác nhận, hủy, hoàn tiền, hết hạn, idempotency), `BookingHolds` + `BookingAdmission` (hàng đợi đầy hoặc hết hạn chờ gây `BookingBusyException` → 503), `PassengerDetailsPolicy`, port `BookingRepository`, `BookingIdempotencyRepository` |
 | `internal.trip` | `TripService` (hiện thực `TripCommands`, job vòng đời), `TripQueryService` (hiện thực hai hợp đồng đọc), port `TripRepository` |
+| `internal.inventory` | `SeatInventory` cho phép giữ, khóa và trả ghế. `SeatCommitments` cung cấp số ghế đã cam kết và xử lý vé khi hủy chuyến. ArchUnit chặn phụ thuộc trực tiếp giữa `internal.trip` và `internal.booking`. |
 | `internal.persistence` | `TripRepositoryAdapter` (giữ ghế bằng `UPDATE … RETURNING` qua `JdbcTemplate`), `BookingRepositoryAdapter`, `BookingIdempotencyRepositoryAdapter`, entity và mapper |
-| `internal.scheduling` | `CoreJobs`: chỉ là trigger, mọi quyết định nằm ở use case |
+| `internal.scheduling` | `ReservationJobs`: chỉ là trigger, mọi quyết định nằm ở use case |
 | `internal.web` | `BookingController`, `AdminBookingController`, DTO booking |
 
 ### Catalogue
@@ -137,7 +141,7 @@ src/
 
 ### Discovery
 
-`TripDiscovery` hiện thực `TripViews`: ghép `TripSnapshot` của Core với `RouteSummary`/`VehicleSummary` của Catalogue theo lô. `TripController` phục vụ `GET /api/trips` và `GET /api/trips/{tripId}`.
+`TripDiscovery` hiện thực `TripViews`: ghép `TripSnapshot` của Reservation với `RouteSummary`/`VehicleSummary` của Catalogue theo lô. `TripController` phục vụ `GET /api/trips` và `GET /api/trips/{tripId}`.
 
 ### Identity
 
@@ -169,10 +173,19 @@ src/
 
 ### Workflows
 
-- `TripScheduling`: tạo, sửa, hủy chuyến trong một transaction, khóa tài nguyên Catalogue qua `TripResources`, enqueue email hủy chuyến.
-- `TripBackedUsageGuard`: hiện thực SPI `CatalogueUsageGuard` bằng `TripUsageQueries`.
-- `AdminDashboardController` ghép kết quả từ `catalogue::read` (`CatalogueStatistics`) và `core::reporting` (`BookingStatistics`) tại `GET /api/admin/dashboard/summary`. Mỗi module chỉ đếm trên các bảng mình quản lý.
-- `AdminTripController` phân trang `GET /api/admin/trips` tại DB trước khi bổ sung thông tin tuyến và phương tiện.
+| Lớp | Trách nhiệm |
+|---|---|
+| [`AdminTripController`](../src/main/java/com/example/busbooking/workflows/internal/web/AdminTripController.java) | Nhận yêu cầu tại `/api/admin/trips`. Đọc danh sách qua `TripReadQueries`, chuyển lệnh ghi cho `TripScheduling` và dùng `TripViews` để bổ sung thông tin tuyến, xe cho phản hồi. |
+| [`TripRequest`](../src/main/java/com/example/busbooking/workflows/internal/web/TripRequest.java) | Chuyển dữ liệu tạo hoặc sửa chuyến thành `SaveTripCommand`. |
+| [`TripScheduling`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java) | Mở giao dịch cho từng lệnh tạo, sửa hoặc hủy chuyến. Phối hợp khóa tài nguyên, gọi `TripCommands`, ghi nhật ký và xếp thư khi hủy chuyến. |
+| [`TripBackedUsageGuard`](../src/main/java/com/example/busbooking/workflows/internal/catalogue/TripBackedUsageGuard.java) | Hiện thực `CatalogueUsageGuard` bằng cách gọi `TripUsageQueries`. `catalogue` quyết định có cho phép sửa danh mục hay không. |
+
+Xem [thứ tự khóa và ranh giới điều phối](adr/ADR-003-enforce-catalogue-usage-rules.md#quyết-định-decision).
+
+### Reporting
+
+- `AdminDashboardController` nhận `GET /api/admin/dashboard/summary` và gọi `DashboardQuery.summary()`.
+- `DashboardQuery` gọi `CatalogueStatistics.totals()` và `BookingStatistics.byStatus()` trong giao dịch chỉ đọc `REPEATABLE_READ`. Mỗi module tự đếm trên các bảng mình quản lý.
 
 ### Platform
 
@@ -186,13 +199,13 @@ src/
 
 ```mermaid
 flowchart TD
-    A["core.internal.web.BookingController"] --> B["core.internal.booking.BookingHolds"]
+    A["reservation.internal.web.BookingController"] --> B["reservation.internal.booking.BookingHolds"]
     B --> AD["LC-16 · BookingAdmission"]
     B -->|Đã nhận yêu cầu| C["LC-17, LC-18 · BookingService"]
-    C -->|"gọi interface"| D["core.internal.booking.BookingRepository"]
-    C -->|"gọi interface"| T["core.internal.trip.TripRepository"]
-    E["core.internal.persistence.BookingRepositoryAdapter"] -.->|implements| D
-    F["core.internal.persistence.TripRepositoryAdapter"] -.->|implements| T
+    C -->|"gọi interface"| D["reservation.internal.booking.BookingRepository"]
+    C -->|"gọi interface"| T["reservation.internal.inventory.SeatInventory"]
+    E["reservation.internal.persistence.BookingRepositoryAdapter"] -.->|implements| D
+    F["reservation.internal.persistence.TripRepositoryAdapter"] -.->|implements| T
     E --> G["SpringDataBookingRepository + BookingPersistenceMapper"]
     F -->|"JdbcTemplate: UPDATE … RETURNING"| DB[("PostgreSQL")]
     G --> DB
@@ -209,8 +222,8 @@ Trước khi tách module, code được chia theo lớp kỹ thuật. Bảng sa
 | Trước đây | Nay |
 |---|---|
 | `api/controller`, `api/dto`, `api/mapper` | `<module>/internal/web` của module sở hữu tài nguyên (chuyến quản trị ở `workflows/internal/web`) |
-| `business/service`, `business/command`, `business/result` | `<module>/internal/application` (Core: `internal/booking`, `internal/trip`) |
-| `business/port/*` | `<module>/internal/port` (Core: cùng package với use case) |
+| `business/service`, `business/command`, `business/result` | `<module>/internal/application` (Reservation: `internal/booking`, `internal/trip`) |
+| `business/port/*` | `<module>/internal/port` hoặc các hợp đồng nội bộ trong `reservation/internal/{booking,trip,inventory}` |
 | `domain/model`, `domain/enums`, `domain/exception` | `<module>/internal/domain`; kiểu dùng chung giữa module nằm trong `api/` |
 | `data/adapter`, `data/entity`, `data/mapper`, `data/repository` | `<module>/internal/persistence` |
 | `security`, `security/ratelimit` | `identity/internal/security` |
@@ -223,11 +236,11 @@ Sơ đồ module (PlantUML và module canvas) được sinh lại vào `target/s
 
 | Nhóm | Ví dụ class |
 |---|---|
-| Kiến trúc | `ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`, `CatalogueModuleTest`, `DiscoveryModuleTest` |
+| Kiến trúc | `ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`, `ReservationModuleTest`, `ReportingModuleTest`, `CatalogueModuleTest`, `DiscoveryModuleTest` |
 | Hợp đồng HTTP | `ApiSurfaceTest`, `OpenApiConsoleContractTest`, `ErrorContractTest`, `AuthHttpIntegrationTest`, `BookingControllerTest`, `BookingAdmissionTest`, `AuthRateLimitHttpTest`, `ProfileAndRolesIntegrationTest`, `ActuatorIntegrationTest` |
 | Use case (unit) | `BookingServiceTest`, `AdminBookingServiceTest`, `TripServiceTest`, `AdminTripServiceTest`, `AuthServiceTest`, `TotpServiceTest`, `UserServiceTest`, các `*ServiceTest` của Catalogue, `CatalogueSnapshotTest` |
 | Persistence | `AuthPersistenceIntegrationTest`, `TripRepositoryAdapterTest` |
-| Tích hợp và đồng thời | `TripBookingIntegrationTest` (tranh ghế cuối, hủy song song, hết hạn chạy trên nhiều instance cùng lúc xác nhận), `LoginConcurrencyIntegrationTest`, `CoreCatalogWorkflowIntegrationTest`, `AdminManagementIntegrationTest`, `PasswordResetIntegrationTest`, `AuthServiceIntegrationTest`, `JwtAuthIntegrationTest`, `FlywaySchemaIntegrationTest` |
+| Tích hợp và đồng thời | `TripBookingIntegrationTest` (tranh ghế cuối, hủy song song, hết hạn chạy trên nhiều instance cùng lúc xác nhận), `LoginConcurrencyIntegrationTest`, `ReservationCatalogWorkflowIntegrationTest`, `AdminManagementIntegrationTest`, `PasswordResetIntegrationTest`, `AuthServiceIntegrationTest`, `JwtAuthIntegrationTest`, `FlywaySchemaIntegrationTest` |
 | Audit và Notification | `AuditTrailIntegrationTest`, `AuditFailureRollsBackChangeIntegrationTest`, `NotificationQueueIntegrationTest`, `SmtpTripCancellationSenderTest`, `SmtpEmailVerificationSenderTest` |
 | Security | `JwtServiceTest`, `JwtAuthenticationFilterTest`, `CurrentUserLoaderTest`, `BCryptPasswordHasherTest`, `HmacVerificationCodeProviderTest`, `AuthRequestRateLimiterTest`, `RedisRateLimitIntegrationTest` |
 

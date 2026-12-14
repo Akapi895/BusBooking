@@ -59,7 +59,7 @@ Mỗi mã `BReq` mô tả một kết quả mà hành khách hoặc đơn vị v
 
 ### 1.3.2. Yêu cầu chức năng (Functional Requirements)
 
-[Bảng truy vết](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) nối 26 FR và 20 BR với 27 Logical Components. Xem [cách phân chia 8 module](03-system-architecture.md#331-phân-chia-module-module-decomposition). Các mã FR mô tả kết quả người dùng hoặc người vận hành có thể kiểm tra. Một chức năng có thể cần nhiều API. Xem [danh sách API](05-api-design.md#52-danh-sách-các-api-đã-triển-khai) để đối chiếu phương thức, đường dẫn và quyền truy cập.
+[Bảng truy vết](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) nối 26 FR và 20 BR với 27 Logical Components. Xem [cách phân chia 9 module](03-system-architecture.md#331-phân-chia-module-module-decomposition). Các mã FR mô tả kết quả người dùng hoặc người vận hành có thể kiểm tra. Một chức năng có thể cần nhiều API. Xem [danh sách API](05-api-design.md#52-danh-sách-các-api-đã-triển-khai) để đối chiếu phương thức, đường dẫn và quyền truy cập.
 
 #### Tài khoản, xác thực và phân quyền
 

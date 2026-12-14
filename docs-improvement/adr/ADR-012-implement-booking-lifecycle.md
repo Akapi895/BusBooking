@@ -10,7 +10,7 @@ Booking của bản gốc chỉ có `CONFIRMED` và `CANCELLED`. Khi nhiều `US
 
 ## Quyết định (Decision)
 
-[Core](../../src/main/java/com/example/busbooking/core/internal/booking/BookingService.java) ghi booking và thay đổi tồn ghế trong cùng giao dịch. [V3](../../src/main/resources/db/migration/V3__core.sql) kiểm tra sức chứa, tổng tiền bằng đơn giá nhân số lượng, hạn giữ ghế và thời điểm hoàn tiền.
+[Reservation](../../src/main/java/com/example/busbooking/reservation/internal/booking/BookingService.java) ghi booking và thay đổi tồn ghế trong cùng giao dịch. [V3](../../src/main/resources/db/migration/V3__core.sql) kiểm tra sức chứa, tổng tiền bằng đơn giá nhân số lượng, hạn giữ ghế và thời điểm hoàn tiền.
 
 | Thao tác | Trạng thái và tác động |
 |---|---|
@@ -21,7 +21,7 @@ Booking của bản gốc chỉ có `CONFIRMED` và `CANCELLED`. Khi nhiều `US
 | Hủy chuyến (FR-23) | Vé `HELD` chuyển sang `CANCELLED`, vé `CONFIRMED` sang `REFUND_PENDING`. Workflows xếp [email hủy chuyến](ADR-005-use-transactional-email-outbox.md) vào hàng đợi. |
 | Ghi nhận hoàn tiền (FR-24) | Sau khi hoàn tiền bên ngoài, `ADMIN` chuyển vé sang `REFUNDED`. Thời điểm hoàn tiền phải sau thời điểm đặt. |
 
-Sau khi giữ được khóa dòng chuyến bằng `UPDATE … RETURNING`, Core dùng một câu SQL để kiểm tra hạn mức tài khoản, tạo vé `HELD` và gắn mã vé vào khóa idempotency nếu có. Bước này tách khỏi lệnh trừ ghế để PostgreSQL ở mức `READ COMMITTED` thấy vé mà giao dịch giữ khóa trước đó vừa commit. Quá hạn mức hoặc không gắn được khóa thì giao dịch rollback cả vé, ghế và khóa mới.
+Sau khi giữ được khóa dòng chuyến bằng `UPDATE … RETURNING`, Reservation dùng một câu SQL để kiểm tra hạn mức tài khoản, tạo vé `HELD` và gắn mã vé vào khóa idempotency nếu có. Bước này tách khỏi lệnh trừ ghế để PostgreSQL ở mức `READ COMMITTED` thấy vé mà giao dịch giữ khóa trước đó vừa commit. Quá hạn mức hoặc không gắn được khóa thì giao dịch rollback cả vé, ghế và khóa mới.
 
 ## Hệ quả (Consequences)
 

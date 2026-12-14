@@ -32,7 +32,7 @@ class GateRejectsViolationsTest {
 
     @Test
     void modulithRejectsAReadOnlyModuleUsingCommands() {
-        // Mirrors discovery -> core::commands: search may only use inventory::read.
+        // Mirrors discovery -> reservation::commands: search may only use inventory::read.
         var modules = ApplicationModules.of(CommandsApplication.class, location -> true);
         assertThatThrownBy(modules::verify)
                 .hasMessageContaining("Module 'search' depends on")

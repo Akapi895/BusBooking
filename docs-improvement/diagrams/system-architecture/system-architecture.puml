@@ -11,9 +11,10 @@ package "Client / Presentation Layer" {
 
 package "Backend: modular monolith (Java 21 + Spring Boot 4)" {
     component "Spring Security & HTTP Filters\n(identity: CORS, Rate Limit, JWT, CSRF)" as security
-    component "workflows\nLC-13, LC-14, LC-27\n(ADMIN trip management and dashboard summary)" as workflows
+    component "workflows\nLC-13, LC-14\n(ADMIN trip coordination)" as workflows
+    component "reporting\nLC-27\n(ADMIN dashboard summary)" as reporting
     component "discovery\nLC-10\n(public trip search & detail)" as discovery
-    component "core\nLC-13, LC-14, LC-15, LC-16, LC-17, LC-18\nLC-19, LC-20, LC-21, LC-22\n(trips, seat counter, bookings,\nidempotency, scheduled jobs)" as core
+    component "reservation\nLC-13, LC-14, LC-15, LC-16, LC-17, LC-18\nLC-19, LC-20, LC-21, LC-22\n(trips, seat counter, bookings,\nidempotency, scheduled jobs)" as reservation
     component "catalogue\nLC-09, LC-11, LC-12\n(locations, routes, operators, vehicles,\nin-memory snapshot)" as catalogue
     component "identity\nLC-01, LC-02, LC-03, LC-04, LC-05\nLC-06, LC-07, LC-08\n(accounts, sessions, OTP, TOTP)" as identity
     component "notification\nLC-23, LC-24\n(notification_jobs + SMTP worker)" as notification
@@ -34,27 +35,30 @@ frontend --> security : same-origin /api (Render rewrite)
 browser --> security : direct API (local)
 
 security --> workflows
+security --> reporting
 security --> discovery
-security --> core
+security --> reservation
 security --> catalogue
 security --> identity
 security ..> redis : AUTH_RATE_LIMIT_BACKEND=redis
-workflows --> core : Trip commands, reads and BookingStatistics
-workflows --> catalogue : Trip resources and CatalogueStatistics
+workflows --> reservation : Trip commands, reads and usage
+workflows --> catalogue : Trip resources, routes and usage SPI
+reporting --> reservation : BookingStatistics
+reporting --> catalogue : CatalogueStatistics
 workflows --> discovery : TripViews
 workflows --> identity
 workflows --> notification
 workflows --> audit
-discovery --> core
+discovery --> reservation
 discovery --> catalogue
 identity --> notification
 identity --> audit
-core --> audit
+reservation --> audit
 catalogue --> audit
 swagger ..> security
-actuator ..> core : health, metrics, Prometheus
+actuator ..> reservation : health, metrics, Prometheus
 
-core --> postgres
+reservation --> postgres
 catalogue --> postgres
 identity --> postgres
 notification --> postgres : SKIP LOCKED + lease

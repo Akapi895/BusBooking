@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Boots Catalogue alone: only its own beans, with the contracts it depends on mocked. Usage facts come
- * through the CatalogueUsageGuard SPI, so the rule "an in-use vehicle keeps its capacity" is testable without Core.
+ * through the CatalogueUsageGuard SPI, so the rule "an in-use vehicle keeps its capacity" is testable without Reservation.
  */
 @ApplicationModuleTest
 @ActiveProfiles("test")

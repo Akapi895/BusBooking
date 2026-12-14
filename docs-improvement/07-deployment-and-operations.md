@@ -18,7 +18,7 @@
 | PostgreSQL | PostgreSQL 16, volume `busbooking_data` | Neon, kết nối trực tiếp qua TLS | PostgreSQL 16, volume riêng trên máy chủ |
 | Email | Mailpit | Resend SMTP qua STARTTLS | SMTP có xác thực |
 
-- **Backend** — Mỗi tiến trình chạy đủ [8 module và 27 thành phần logic](03-system-architecture.md#321-thành-phần-logic-logical-components).
+- **Backend** — Mỗi tiến trình chạy đủ [9 module và 27 thành phần logic](03-system-architecture.md#321-thành-phần-logic-logical-components).
 - **Định tuyến** — Frontend chuyển tiếp `/api/*` đến backend. Xem [sơ đồ triển khai](diagrams/deployment/README.md).
 
 ## 7.2. Cấu hình hệ thống (System Configuration)

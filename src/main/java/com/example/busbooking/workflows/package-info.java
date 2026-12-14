@@ -3,7 +3,7 @@
  * notices, catalogue changes guarded by trip usage). Workflows call module APIs; no module calls Workflows.
  */
 @ApplicationModule(displayName = "Workflows", allowedDependencies = {
-        "core::commands", "core::read", "core::reporting", "core::coordination",
+        "reservation::commands", "reservation::read", "reservation::coordination",
         "catalogue::read", "catalogue::coordination",
         "discovery::api", "identity::api", "notification::api", "audit::api", "platform::api"})
 package com.example.busbooking.workflows;

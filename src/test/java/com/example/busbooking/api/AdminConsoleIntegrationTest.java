@@ -1,6 +1,6 @@
 package com.example.busbooking.api;
 
-import com.example.busbooking.core.internal.booking.BookingService;
+import com.example.busbooking.reservation.internal.booking.BookingService;
 import com.example.busbooking.identity.internal.port.PasswordHasher;
 import com.example.busbooking.identity.internal.port.TokenProvider;
 import com.example.busbooking.identity.internal.port.TotpRepository;
@@ -94,11 +94,11 @@ class AdminConsoleIntegrationTest {
                 .andReturn().getResponse();
         var dashboard = json.readTree(result.getContentAsByteArray());
         assertThat(dashboard.propertyNames()).containsExactlyInAnyOrder("catalogue", "trips", "bookings");
-        for (var status : com.example.busbooking.core.api.read.TripStatus.values()) {
+        for (var status : com.example.busbooking.reservation.api.read.TripStatus.values()) {
             assertThat(dashboard.get("trips").get(status.name()).asLong())
                     .isEqualTo(sql.queryForObject("SELECT count(*) FROM trips WHERE status=?", Long.class, status.name()));
         }
-        for (var status : com.example.busbooking.core.internal.booking.BookingStatus.values()) {
+        for (var status : com.example.busbooking.reservation.internal.booking.BookingStatus.values()) {
             assertThat(dashboard.get("bookings").get(status.name()).asLong())
                     .isEqualTo(sql.queryForObject("SELECT count(*) FROM bookings WHERE status=?", Long.class, status.name()));
         }

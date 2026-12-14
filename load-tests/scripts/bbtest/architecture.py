@@ -38,11 +38,12 @@ ALLOWED_PACKAGES = {
     "audit": {"platform/api"},
     "notification": {"platform/api"},
     "catalogue": {"platform/api", "audit/api"},
-    "core": {"platform/api", "audit/api"},
+    "reservation": {"platform/api", "audit/api"},
     "identity": {"platform/api", "audit/api", "notification/api"},
-    "discovery": {"platform/api", "core/api/read", "catalogue/api/read"},
+    "discovery": {"platform/api", "reservation/api/read", "catalogue/api/read"},
+    "reporting": {"reservation/api/reporting", "catalogue/api/read"},
     "workflows": {"platform/api", "audit/api", "notification/api", "identity/api", "discovery/api",
-                  "core/api/commands", "core/api/read", "core/api/reporting", "core/api/coordination",
+                  "reservation/api/commands", "reservation/api/read", "reservation/api/coordination",
                   "catalogue/api/read", "catalogue/api/coordination"},
 }
 APP_REFERENCE = re.compile(r"com/example/busbooking/([\w$/]+)")

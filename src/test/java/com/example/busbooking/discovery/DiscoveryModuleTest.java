@@ -1,7 +1,7 @@
 package com.example.busbooking.discovery;
 
 import com.example.busbooking.catalogue.api.read.CatalogueQueries;
-import com.example.busbooking.core.api.read.TripReadQueries;
+import com.example.busbooking.reservation.api.read.TripReadQueries;
 import com.example.busbooking.discovery.internal.application.TripDiscovery;
 import com.example.busbooking.platform.api.ResourceNotFoundException;
 import org.junit.jupiter.api.Test;
@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** Boots Discovery alone: it runs on nothing but the core::read and catalogue::read contracts. */
+/** Boots Discovery alone: it runs on nothing but the reservation::read and catalogue::read contracts. */
 @ApplicationModuleTest
 @ActiveProfiles("test")
 class DiscoveryModuleTest {

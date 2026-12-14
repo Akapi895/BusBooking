@@ -3,15 +3,15 @@ package com.example.busbooking.business;
 import com.example.busbooking.catalogue.api.coordination.TripResources;
 import com.example.busbooking.catalogue.api.coordination.TripResources.LockedRoute;
 import com.example.busbooking.catalogue.api.coordination.TripResources.LockedVehicle;
-import com.example.busbooking.core.api.commands.SaveTripCommand;
-import com.example.busbooking.core.api.commands.TripCancellation;
-import com.example.busbooking.core.api.read.TripSnapshot;
-import com.example.busbooking.core.api.read.TripStatus;
-import com.example.busbooking.core.internal.booking.BookingRepository;
-import com.example.busbooking.core.internal.trip.Trip;
-import com.example.busbooking.core.internal.trip.TripConflictException;
-import com.example.busbooking.core.internal.trip.TripRepository;
-import com.example.busbooking.core.internal.trip.TripService;
+import com.example.busbooking.reservation.api.commands.SaveTripCommand;
+import com.example.busbooking.reservation.api.commands.TripCancellation;
+import com.example.busbooking.reservation.api.read.TripSnapshot;
+import com.example.busbooking.reservation.api.read.TripStatus;
+import com.example.busbooking.reservation.internal.booking.BookingRepository;
+import com.example.busbooking.reservation.internal.trip.Trip;
+import com.example.busbooking.reservation.internal.trip.TripConflictException;
+import com.example.busbooking.reservation.internal.trip.TripRepository;
+import com.example.busbooking.reservation.internal.trip.TripService;
 import com.example.busbooking.platform.api.BusinessException;
 import com.example.busbooking.platform.api.ResourceNotFoundException;
 import com.example.busbooking.workflows.internal.trip.TripScheduling;
@@ -27,7 +27,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-/** Trip scheduling as Workflows run it: catalogue locks through TripResources, then Core's TripService. */
+/** Trip scheduling as Workflows run it: catalogue locks through TripResources, then Reservation's TripService. */
 @ExtendWith(MockitoExtension.class)
 class AdminTripServiceTest {
     @Mock TripRepository trips;
@@ -38,12 +38,12 @@ class AdminTripServiceTest {
     @Mock com.example.busbooking.notification.api.NotificationCommands notifications;
     @Mock com.example.busbooking.audit.api.AuditRecorder audit;
     final java.time.Clock clock = java.time.Clock.fixed(java.time.Instant.parse("2026-01-01T00:00:00Z"), java.time.ZoneOffset.UTC);
-    TripService core;
+    TripService reservation;
     TripScheduling service;
 
     @BeforeEach void wire() {
-        core = new TripService(trips, bookings, clock);
-        service = new TripScheduling(core, catalogue, catalogueReads, identity, notifications, audit);
+        reservation = new TripService(trips, bookings, clock);
+        service = new TripScheduling(reservation, catalogue, catalogueReads, identity, notifications, audit);
     }
     final LocalDateTime departure = LocalDateTime.of(2026, 11, 10, 8, 0);
 

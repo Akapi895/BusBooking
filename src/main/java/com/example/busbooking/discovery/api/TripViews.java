@@ -1,10 +1,10 @@
 package com.example.busbooking.discovery.api;
 
-import com.example.busbooking.core.api.read.TripSnapshot;
+import com.example.busbooking.reservation.api.read.TripSnapshot;
 
 import java.util.List;
 
-/** Adds catalogue details to Core trip snapshots with one batch lookup per kind, never one per trip. */
+/** Adds catalogue details to Reservation trip snapshots with one batch lookup per kind, never one per trip. */
 public interface TripViews {
     List<TripView> describe(List<TripSnapshot> trips);
 

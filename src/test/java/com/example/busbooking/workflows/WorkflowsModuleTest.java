@@ -4,15 +4,13 @@ import com.example.busbooking.audit.api.AuditEvent;
 import com.example.busbooking.audit.api.AuditRecorder;
 import com.example.busbooking.catalogue.api.coordination.TripResources;
 import com.example.busbooking.catalogue.api.read.CatalogueQueries;
-import com.example.busbooking.catalogue.api.read.CatalogueStatistics;
 import com.example.busbooking.catalogue.api.read.RouteSummary;
-import com.example.busbooking.core.api.commands.TripCancellation;
-import com.example.busbooking.core.api.commands.TripCommands;
-import com.example.busbooking.core.api.coordination.TripUsageQueries;
-import com.example.busbooking.core.api.read.TripReadQueries;
-import com.example.busbooking.core.api.read.TripSnapshot;
-import com.example.busbooking.core.api.read.TripStatus;
-import com.example.busbooking.core.api.reporting.BookingStatistics;
+import com.example.busbooking.reservation.api.commands.TripCancellation;
+import com.example.busbooking.reservation.api.commands.TripCommands;
+import com.example.busbooking.reservation.api.coordination.TripUsageQueries;
+import com.example.busbooking.reservation.api.read.TripReadQueries;
+import com.example.busbooking.reservation.api.read.TripSnapshot;
+import com.example.busbooking.reservation.api.read.TripStatus;
 import com.example.busbooking.discovery.api.TripViews;
 import com.example.busbooking.identity.api.IdentityQueries;
 import com.example.busbooking.notification.api.NotificationCommands;
@@ -33,8 +31,7 @@ import static org.mockito.Mockito.*;
 
 @ApplicationModuleTest
 @ActiveProfiles("test")
-@MockitoBean(types = {TripResources.class, TripUsageQueries.class, TripReadQueries.class, TripViews.class,
-        CatalogueStatistics.class, BookingStatistics.class})
+@MockitoBean(types = {TripResources.class, TripUsageQueries.class, TripReadQueries.class, TripViews.class})
 class WorkflowsModuleTest {
     @MockitoBean TripCommands trips;
     @MockitoBean CatalogueQueries catalogue;

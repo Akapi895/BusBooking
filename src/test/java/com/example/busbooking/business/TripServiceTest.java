@@ -2,10 +2,10 @@ package com.example.busbooking.business;
 
 import com.example.busbooking.platform.api.PageQuery;
 import com.example.busbooking.platform.api.PageResult;
-import com.example.busbooking.core.api.read.TripStatus;
-import com.example.busbooking.core.internal.trip.Trip;
-import com.example.busbooking.core.internal.trip.TripQueryService;
-import com.example.busbooking.core.internal.trip.TripRepository;
+import com.example.busbooking.reservation.api.read.TripStatus;
+import com.example.busbooking.reservation.internal.trip.Trip;
+import com.example.busbooking.reservation.internal.trip.TripQueryService;
+import com.example.busbooking.reservation.internal.trip.TripRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,7 +24,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
-/** Core's published trip reads: the bookable-trip search Discovery composes, and single-trip lookup. */
+/** Reservation's published trip reads: the bookable-trip search Discovery composes, and single-trip lookup. */
 @ExtendWith(MockitoExtension.class)
 class TripServiceTest {
     @Mock TripRepository tripRepository;

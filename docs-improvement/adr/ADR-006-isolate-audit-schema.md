@@ -31,7 +31,7 @@ Hai trường hợp `DENIED` vẫn dùng `record`. Khi phát hiện [dùng lại
 | identity | `auth.login` | `SUCCEEDED` hoặc `DENIED`. Lý do từ chối gồm `invalid_credentials`, `email_unverified`, `totp_required`, `security_state_changed` và `throttled`. `throttled` áp dụng cho giới hạn theo tài khoản. Bộ lọc theo IP chưa ghi sự kiện này. |
 | identity | `auth.token_refreshed`, `auth.password_reset` | `SUCCEEDED` hoặc `DENIED`. Refresh phân biệt `invalid` và `reuse_detected`. Đặt lại mật khẩu ghi `invalid_code` khi mã sai. |
 | identity | `auth.logout`, `auth.password_changed`, `auth.totp_setup`, `auth.totp_enabled` | `SUCCEEDED` |
-| core | `booking.cancelled_by_admin`, `booking.refunded` | `SUCCEEDED` |
+| reservation | `booking.cancelled_by_admin`, `booking.refunded` | `SUCCEEDED` |
 | workflows | `trip.created`, `trip.updated`, `trip.cancelled` | `SUCCEEDED` |
 | workflows | `trip.cancellation_notice` | `FAILED` khi [thiếu tuyến hoặc email](../../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java) lúc chuẩn bị thông báo. Vé vẫn chờ hoàn tiền. Tra theo `subject_id` của booking và `metadata.trip_id`. Lỗi gửi SMTP được xử lý qua `notification_jobs`. |
 | catalogue | `route.updated`, `vehicle.updated`, `operator.updated` | `SUCCEEDED` |

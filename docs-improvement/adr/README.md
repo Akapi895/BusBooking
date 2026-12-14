@@ -8,7 +8,7 @@ Mỗi bản ghi nêu trạng thái, bối cảnh, quyết định, hệ quả v�
 |---|---|---|
 | [ADR-001](ADR-001-adopt-modular-monolith.md) | Chọn Modular Monolith cho backend | [ASR-03](../02-architecture-drivers.md#asr-03--xử-lý-chuyến-nóng), [ASR-05](../02-architecture-drivers.md#asr-05--khả-năng-mở-rộng), [ASR-07](../02-architecture-drivers.md#asr-07--tính-sẵn-sàng-và-chịu-lỗi), [ASR-09](../02-architecture-drivers.md#asr-09--khả-năng-thay-đổi-và-tích-hợp) |
 | [ADR-002](ADR-002-compose-trip-read-models.md) | Ghép dữ liệu tìm chuyến qua hợp đồng module | [ASR-04](../02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) |
-| [ADR-003](ADR-003-enforce-catalogue-usage-rules.md) | Kiểm tra việc sử dụng danh mục qua SPI | [ASR-09](../02-architecture-drivers.md#asr-09--khả-năng-thay-đổi-và-tích-hợp) |
+| [ADR-003](ADR-003-enforce-catalogue-usage-rules.md) | Điều phối quản trị chuyến qua Workflows và kiểm tra sử dụng danh mục qua SPI | [ASR-09](../02-architecture-drivers.md#asr-09--khả-năng-thay-đổi-và-tích-hợp) |
 | [ADR-004](ADR-004-store-trip-seat-capacity.md) | Lưu sức chứa trên từng chuyến | [ASR-01](../02-architecture-drivers.md#asr-01--tính-đúng-đắn-của-giao-dịch), [ASR-09](../02-architecture-drivers.md#asr-09--khả-năng-thay-đổi-và-tích-hợp) |
 | [ADR-005](ADR-005-use-transactional-email-outbox.md) | Ghi công việc gửi email cùng giao dịch | [ASR-07](../02-architecture-drivers.md#asr-07--tính-sẵn-sàng-và-chịu-lỗi), [ASR-08](../02-architecture-drivers.md#asr-08--xử-lý-bất-đồng-bộ-tin-cậy) |
 | [ADR-006](ADR-006-isolate-audit-schema.md) | Tách nhật ký kiểm toán vào schema audit | [ASR-10](../02-architecture-drivers.md#asr-10--vòng-đời-dữ-liệu-và-quyền-riêng-tư) |

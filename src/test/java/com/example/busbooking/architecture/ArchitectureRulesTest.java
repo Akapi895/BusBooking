@@ -64,9 +64,20 @@ class ArchitectureRulesTest {
     void platformDependsOnNoBusinessModule() {
         noClasses().that().resideInAPackage(ROOT + ".platform..")
                 .should().dependOnClassesThat().resideInAnyPackage(
-                        ROOT + ".core..", ROOT + ".catalogue..", ROOT + ".discovery..", ROOT + ".identity..",
+                        ROOT + ".reservation..", ROOT + ".reporting..", ROOT + ".catalogue..", ROOT + ".discovery..", ROOT + ".identity..",
                         ROOT + ".notification..", ROOT + ".audit..", ROOT + ".workflows..")
                 .check(MAIN);
+    }
+
+    @Test
+    void reservationUsesInventoryContractsBetweenTripAndBooking() {
+        String domain = ROOT + ".reservation.internal.";
+        for (String side : java.util.List.of("trip", "booking", "inventory")) {
+            var others = java.util.stream.Stream.of("trip", "booking", "persistence", "web", "scheduling")
+                    .filter(name -> !name.equals(side)).map(name -> domain + name + "..").toArray(String[]::new);
+            noClasses().that().resideInAPackage(domain + side + "..")
+                    .should().dependOnClassesThat().resideInAnyPackage(others).check(MAIN);
+        }
     }
 
     @Test
