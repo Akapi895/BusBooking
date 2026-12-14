@@ -1,422 +1,317 @@
-# 7. Triển khai và vận hành
+# 7. Triển khai và vận hành (Deployment and Operations)
 
-[Các thành phần cần chạy](#71-các-thành-phần-cần-chạy) · [Yêu cầu môi trường](#72-yêu-cầu-môi-trường) · [Chuẩn bị cấu hình](#73-chuẩn-bị-cấu-hình) · [Docker Compose](#74-cách-1-chạy-bằng-docker-compose-khuyến-nghị) · [Render và Neon](#deploy-lên-render-và-neon) · [Windows](#75-cách-2-chạy-spring-boot-trực-tiếp-trên-windows) · [Kiểm tra sau khi khởi chạy](#76-kiểm-tra-sau-khi-khởi-chạy) · [Kiểm thử và benchmark](#77-kiểm-thử-và-benchmark) · [Xử lý lỗi thường gặp](#78-xử-lý-lỗi-thường-gặp) · [Quản trị tài khoản ADMIN](#79-quản-trị-tài-khoản-admin)
+- [7.1. Tổng quan](#71-tổng-quan-triển-khai-deployment-overview)
+- [7.2. Cấu hình](#72-cấu-hình-hệ-thống-system-configuration)
+- [7.3. Local Deployment](#73-local-deployment)
+- [7.4. Cloud Deployment](#74-cloud-deployment)
+- [7.5. Giám sát và xác minh](#75-giám-sát-và-xác-minh-monitoring-and-verification)
+- [7.6. Quản trị](#76-quản-trị-hệ-thống-system-administration)
+- [7.7. Khôi phục](#77-xử-lý-sự-cố-và-khôi-phục-troubleshooting-and-recovery)
 
-## 7.1. Các thành phần cần chạy
+## 7.1. Tổng quan triển khai (Deployment Overview)
 
-Mỗi instance backend chạy đủ [8 module và 27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components). LC-16 giới hạn tải theo từng JVM. LC-23 và LC-24 dùng chung hàng đợi PostgreSQL giữa các instance.
+| Thành phần | [Local Deployment](#73-local-deployment) | [Cloud Deployment](#74-cloud-deployment) | [Self-hosted Deployment](#self-hosted-deployment) |
+|---|---|---|---|
+| Điều kiện | Docker với Linux containers và Compose | Quyền cấu hình GitHub Actions, Render, Neon và SMTP | Máy chủ riêng, Docker Compose, tên miền và chứng chỉ TLS |
+| Frontend | Nginx trên cổng `5173` | Render Static Site | Nginx trên cổng `80` và `443` |
+| Backend | Spring Boot, `dev` | Render Web Service, `prod` | Spring Boot, `prod` |
+| PostgreSQL | PostgreSQL 16, volume `busbooking_data` | Neon, kết nối trực tiếp qua TLS | PostgreSQL 16, volume riêng trên máy chủ |
+| Email | Mailpit | Resend SMTP qua STARTTLS | SMTP có xác thực |
 
-- **Spring Boot backend:** REST API, mặc định ở `http://localhost:8085` khi chạy local với cấu hình hiện dùng.
-- **PostgreSQL 16** lưu nghiệp vụ trong schema `public` và nhật ký kiểm toán trong `audit`. Flyway quản lý cả hai.
-- **SMTP:** gửi OTP, thông báo đăng ký và thư hủy chuyến. Có thể dùng **Mailpit** để kiểm tra email trong môi trường phát triển.
-- **Frontend Nginx:** phục vụ giao diện tĩnh trong `frontend/` và chuyển `/api/` sang backend; Compose publish ở `http://localhost:5173`.
-- **Swagger/OpenAPI:** thử các endpoint; hệ thống hiện có **44 endpoint REST** (xem [Thiết kế API](05-api-design.md)).
+- **Backend** — Mỗi tiến trình chạy đủ [8 module và 27 thành phần logic](03-system-architecture.md#321-thành-phần-logic-logical-components).
+- **Định tuyến** — Frontend chuyển tiếp `/api/*` đến backend. Xem [sơ đồ triển khai](diagrams/deployment/README.md).
 
-## 7.2. Yêu cầu môi trường
+## 7.2. Cấu hình hệ thống (System Configuration)
 
-| Công cụ | Yêu cầu / ghi chú |
+### Biến môi trường
+
+| Nhóm | Biến môi trường | Quy tắc |
+|---|---|---|
+| Kết nối ứng dụng | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Tài khoản chỉ có quyền cần thiết để chạy ứng dụng |
+| Flyway | `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` | Tài khoản sở hữu đối tượng trong cùng cơ sở dữ liệu |
+| Ký JWT | `JWT_SECRET` | Khóa Base64, tối thiểu 32 byte sau giải mã |
+| Xác minh OTP qua email | `EMAIL_OTP_SECRET` | Khóa Base64 độc lập, tối thiểu 32 byte sau giải mã |
+| Mã hóa dữ liệu | `OTP_OUTBOX_SECRET` | Khóa Base64 độc lập, đúng 32 byte sau giải mã |
+| Gửi thư | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_AUTH`, `SMTP_STARTTLS` | Cấu hình theo máy chủ SMTP của môi trường |
+
+Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [render.yaml](../render.yaml) cho dịch vụ API.
+
+### Tham số vận hành
+
+| Biến môi trường | Mặc định | Ý nghĩa |
+|---|---|---|
+| `JWT_EXPIRATION_MS` | `900000` (15 phút) | Thời hạn của access token. |
+| `JWT_REFRESH_EXPIRATION_MS` | `604800000` (7 ngày) | Thời hạn của refresh token. |
+| `DB_LOCK_TIMEOUT` | `3s` | Thời gian chờ lấy khóa trong PostgreSQL. |
+| `CATALOGUE_SNAPSHOT_TTL` | `30s` | Thời gian lưu bản sao danh mục trong bộ nhớ. Đặt `0s` để tắt. |
+| `BOOKING_CANCELLATION_NOTICE_MINUTES` | 30 phút trong Compose | Thời gian báo trước tối thiểu khi hủy vé. Áp dụng cho lượt giữ chỗ mới. Dùng cùng giá trị trên mọi bản sao backend. |
+| `BOOKING_MAX_IN_FLIGHT_PER_TRIP` | 2 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa cho một chuyến trên mỗi JVM. |
+| `BOOKING_MAX_IN_FLIGHT_TOTAL` | 8 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa trên mỗi JVM. |
+| `BOOKING_MAX_WAITING` | 160 yêu cầu | Số yêu cầu giữ chỗ được phép chờ tối đa trên mỗi JVM. |
+| `BOOKING_ADMISSION_WAIT_MS` | 500 ms | Thời gian tối đa một yêu cầu giữ chỗ chờ được tiếp nhận. |
+
+Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc định trong [application.properties](../src/main/resources/application.properties) và [compose.yaml](../compose.yaml).
+
+### Quản lý khóa bí mật
+
+- **Tạo khóa** — Chạy `openssl rand -base64 32` ba lần trong phiên riêng tư cho mỗi môi trường.
+- **Lưu trữ** — Lưu khóa trong kho bí mật, dùng chung giữa các bản sao backend. Loại mật khẩu, khóa và `.env` khỏi Git.
+- **Triển khai lại và khôi phục** — Giữ nguyên `OTP_OUTBOX_SECRET` kể cả khi hàng đợi trống. Theo cấu hình mặc định, [khóa mã hóa hàng đợi email cũng bảo vệ khóa TOTP](../src/main/java/com/example/busbooking/identity/internal/config/AuthConfig.java).
+
+### Khởi tạo và phân quyền PostgreSQL
+
+- **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống.
+- **Schema** — [Flyway V1–V7](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+
+| Vai trò PostgreSQL | Docker Compose | Yêu cầu trên môi trường production |
+|---|---|---|
+| Chủ sở hữu chạy Flyway | `busbooking_user` | Có quyền tạo schema, bảng, hàm, trigger và extension `btree_gist` |
+| Tài khoản ứng dụng | `busbooking_app` | Có thuộc tính `LOGIN`, không sở hữu cơ sở dữ liệu và không thuộc vai trò chạy Flyway |
+
+- Dùng hai mật khẩu riêng. Tên tài khoản ứng dụng phải khớp `[a-zA-Z_][a-zA-Z0-9_]*`.
+- [Script khởi tạo](../deploy/postgres/01-runtime.sh) chỉ tạo tài khoản trên volume trống. Với tài khoản đã tồn tại, đổi mật khẩu trong PostgreSQL và cập nhật `.env`.
+
+| Giai đoạn | Kiểm tra và cấp quyền |
 |---|---|
-| Git | Clone source từ GitHub |
-| Docker Desktop + Docker Compose | Cách chạy ưu tiên; bật Linux containers |
-| JDK 21 | Cần khi build/chạy backend trực tiếp trên Windows |
-| Maven | **Không cần cài riêng** nếu dùng Maven Wrapper (`mvnw.cmd`) |
-| PostgreSQL | Có thể chạy bằng Docker; không cần cài trên Windows nếu Compose đã cung cấp database |
+| Trước migration | [MigrationPreflight](../src/main/java/com/example/busbooking/audit/internal/MigrationPreflight.java) kiểm tra kết nối và quyền của cả hai tài khoản. |
+| Migration V5 | Flyway cấp quyền cho `app_role` lấy từ `spring.datasource.username`. |
+| Trước khi phục vụ API | Backend kiểm tra [quyền truy cập nhật ký](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu). |
 
-Kiểm tra nhanh:
+### Spring Profiles
 
-```powershell
-java -version
-.\mvnw.cmd -v
-docker version
-docker compose version
-```
+| Profile | Dữ liệu khởi tạo | Swagger UI và OpenAPI mặc định |
+|---|---|---|
+| `dev` | Chạy thêm [danh mục và chuyến](../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [tài khoản và vé](../src/main/resources/db/seed/R__dev_seed_data.sql) | Bật |
+| `prod` | Chỉ chạy `classpath:db/migration`. Có hai vai trò `USER` và `ADMIN`, chưa có tài khoản demo trên cơ sở dữ liệu mới | Tắt |
+| `test` | [Cơ sở dữ liệu kiểm thử riêng](08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động), không nạp dữ liệu demo mặc định | Bật |
 
-## 7.3. Chuẩn bị cấu hình
+- Chọn profile bằng `SPRING_PROFILES_ACTIVE`.
+- Flyway chạy lại *repeatable migrations* khi checksum thay đổi.
+- Dữ liệu demo vẫn tồn tại sau khi chuyển từ `dev` sang `prod`.
 
-1. Clone repository, mở PowerShell ở thư mục gốc repository (nơi có `compose.yaml`, `pom.xml`).
-2. Kiểm tra `compose.yaml`, `.env.docker.example` (cho Compose), `.env.example` (danh sách biến khi chạy Maven trực tiếp) và `src/main/resources/application*.properties` trước khi chạy.
-3. Compose tự đọc `.env` ở thư mục gốc. Sao chép mẫu dành cho Compose và **tự điền các giá trị còn thiếu** (`DB_PASSWORD`, `DB_MIGRATION_PASSWORD`, `JWT_SECRET`, `EMAIL_OTP_SECRET`, `OTP_OUTBOX_SECRET`), không đưa mật khẩu/secret thật lên GitHub:
+## 7.3. Local Deployment
+
+### Docker Compose
+
+1. Sao chép [.env.docker.example](../.env.docker.example) nếu chưa có `.env`. Trong `.env`, thay các giá trị mẫu bằng hai mật khẩu và ba khóa ở mục 7.2.
 
    ```powershell
    if (-not (Test-Path .env)) { Copy-Item .env.docker.example .env }
    ```
 
-   `.env` là cấu hình cá nhân và đã được `.gitignore` loại trừ.
-4. Tạo ba secret độc lập. `JWT_SECRET` và `EMAIL_OTP_SECRET` phải là Base64 giải mã ra ít nhất 32 byte. `OTP_OUTBOX_SECRET` phải giải mã ra đúng 32 byte. Dùng cùng giá trị outbox trên mọi instance chung DB và giữ giá trị ổn định qua các lần khởi động khi vẫn còn email chờ gửi.
+2. Kiểm tra cấu hình. Khi lệnh kiểm tra thành công, khởi động bốn dịch vụ `postgres`, `mailpit`, `backend` và `frontend`.
 
-   | Nhóm | Biến tiêu biểu |
-   |---|---|
-   | Database | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_LOCK_TIMEOUT` |
-   | Flyway | `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` cho tài khoản sở hữu schema |
-   | JWT | `JWT_SECRET`, `JWT_EXPIRATION_MS` (mặc định 15 phút), `JWT_REFRESH_EXPIRATION_MS` (mặc định 7 ngày), `JWT_ISSUER` |
-   | OTP | `EMAIL_OTP_SECRET`, `OTP_OUTBOX_SECRET` |
-   | SMTP | `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_AUTH`, `SMTP_STARTTLS` |
-   | Docs / môi trường | `SPRING_PROFILES_ACTIVE`, `API_DOCS_ENABLED` |
-   | Chính sách hủy | `BOOKING_CANCELLATION_NOTICE_MINUTES` (mặc định 30, số nguyên không âm). Áp dụng cho lần giữ mới. Cấu hình đồng nhất trên các instance. |
-   | Hiệu năng | `CATALOGUE_SNAPSHOT_TTL` (thời gian sống của bản sao danh mục trong bộ nhớ, mặc định `30s`, `0s` là tắt), `BOOKING_MAX_IN_FLIGHT_PER_TRIP` (2), `BOOKING_MAX_IN_FLIGHT_TOTAL` (8), `BOOKING_MAX_WAITING` (160), `BOOKING_ADMISSION_WAIT_MS` (500) |
+   ```powershell
+   docker compose config --quiet
+   docker compose up -d --build
+   docker compose ps
+   docker compose logs --tail 100 backend
+   ```
 
-   `.env.example` mặc định dùng `localhost:5435/busbooking_dev_fresh`. Docker Compose đọc `.env`. Khi chạy Maven hoặc IDE, đặt biến môi trường trực tiếp cho tiến trình Java.
+3. Mở [giao diện](http://localhost:5173), [Mailpit](http://localhost:8026) và thực hiện [kiểm tra sau triển khai](#75-giám-sát-và-xác-minh-monitoring-and-verification).
 
-### Khởi tạo và phân quyền PostgreSQL
+| Vai trò (`dev`) | Email đã xác minh | Mật khẩu mẫu | Điều kiện truy cập |
+|---|---|---|---|
+| USER | `demo@busbooking.local` | `matkhau123` | Đăng nhập |
+| ADMIN | `admin@busbooking.local` | `matkhau123` | [thiết lập 2FA](#76-quản-trị-hệ-thống-system-administration) và đăng nhập lại |
 
-Lần cài đầu dùng **DB trống**. [Flyway V1–V7](04-database-design.md#46-migration-theo-module) quản lý `public` và `audit` trong cùng database. Nếu lịch sử hoặc checksum không khớp, kiểm tra phiên bản ứng dụng và DB đích. Với lịch sử cũ, chuẩn bị DB mới hoặc chỉ tạo lại DB phát triển khi dữ liệu có thể xóa. Backend không tự reset. Không dùng `repair` để bỏ qua sai lệch.
+> Cổng `5173` lắng nghe trên mọi giao diện mạng. Chỉ dùng tài khoản demo trong môi trường cô lập.
 
-| Kết nối | Docker Compose | PostgreSQL tự quản lý hoặc trên cloud |
-|---|---|---|
-| Flyway | `busbooking_user` | Đặt `DB_MIGRATION_USERNAME` và `DB_MIGRATION_PASSWORD` cho chủ DB. Cần quyền tạo schema, bảng, hàm, trigger và extension `btree_gist`. |
-| Ứng dụng | [Script khởi tạo](../deploy/postgres/01-runtime.sh) tạo `busbooking_app` trên volume trống | Đặt `DB_USERNAME` và `DB_PASSWORD` cho role `LOGIN` riêng, không sở hữu DB và không là thành viên của role chạy Flyway. |
+- **Dừng hệ thống** — `docker compose down` giữ dữ liệu. Tùy chọn `-v` xóa volume.
+- **Phạm vi** — Các bản sao kho mã nguồn cùng dùng tên dự án Compose `busbooking` theo mặc định.
 
-Dùng chung `DB_URL` và hai mật khẩu khác nhau. Tên role ứng dụng phải khớp `[a-zA-Z_][a-zA-Z0-9_]*`. [MigrationPreflight](../src/main/java/com/example/busbooking/audit/internal/MigrationPreflight.java) kiểm tra cả hai kết nối và quyền trước khi migrate. V5 cấp quyền cho `app_role` lấy từ `spring.datasource.username`. Sau đó backend kiểm tra quyền đọc và ghi nhật ký. Với `dev` hoặc `test` cô lập, có thể dùng chung một role, nhưng cách này chỉ kiểm tra được trigger bảo vệ audit, không kiểm chứng được việc phân quyền giữa hai role.
+### Mở rộng theo chiều ngang (Horizontal Scaling)
 
-### Dữ liệu theo profile
-
-- `prod` chỉ chạy `classpath:db/migration`. DB mới có hai vai trò `USER` và `ADMIN`. `GUEST` là trạng thái chưa đăng nhập. Để cấp quyền cho tài khoản đã xác minh email, xem [mục 7.9](#79-quản-trị-tài-khoản-admin).
-- `dev` chạy thêm [danh mục và chuyến](../src/main/resources/db/catalogue/R__demo_catalogue.sql) rồi [tài khoản và vé](../src/main/resources/db/seed/R__dev_seed_data.sql). Flyway chỉ chạy lại từng script khi checksum thay đổi. Mã chuyến mẫu dựa trên ngày Việt Nam, hướng tuyến và khung giờ. Giữ nguyên ID hành lang khi sửa danh mục. Script tạo vé sau tài khoản và chuyến, tính thời điểm hoàn tiền sau khi đặt và chỉ trừ ghế của vé `CONFIRMED` vừa thêm.
-- `test` mặc định không nạp hai script mẫu. [Kiểm tra Flyway theo module](#kiểm-tra-flyway-theo-module) dùng DB kiểm thử riêng.
-
-## 7.4. Cách 1: Chạy bằng Docker Compose (khuyến nghị)
-
-**Bước 1.** Kiểm tra Compose hợp lệ và xem tên service thực tế: `compose.yaml` (tên project cố định `busbooking`, nên volume/network luôn là `busbooking_*`) có `postgres`, `backend`, `frontend`, `mailpit`; PostgreSQL publish `127.0.0.1:5435:5432`, backend `127.0.0.1:8086:8085` và Actuator `127.0.0.1:8087:8081`, Mailpit UI `127.0.0.1:8026:8025` (chỉ máy host truy cập được); riêng frontend Nginx publish `5173:80` trên mọi interface, máy khác vào qua cổng này. SMTP 1025 chỉ dùng trong Docker network. `--profile metrics` bật `prometheus` và `postgres-exporter` khi kiểm tải; `--profile dashboard` bật thêm `grafana` (mục 7.6). Mặc định chạy profile `dev` (dữ liệu demo, Swagger); trên máy người khác truy cập được, đặt `SPRING_PROFILES_ACTIVE=prod` trong `.env`.
+1. Đặt số bản sao backend thủ công theo [Cấu hình nhiều bản sao](../deploy/compose.scale.yaml).
+2. Khởi động lại Nginx để cập nhật danh sách backend.
 
 ```powershell
-docker compose config --quiet
-docker compose config --services
+docker compose -f compose.yaml -f deploy/compose.scale.yaml up -d --scale backend=3
+docker compose -f compose.yaml -f deploy/compose.scale.yaml restart frontend
 ```
 
-Nếu repository chưa có `compose.yaml` hoặc lệnh kiểm tra báo lỗi, **không tiếp tục với lệnh khởi chạy**; kiểm tra lại bản bàn giao và cấu hình cần thiết.
+| Thành phần | Khi chạy nhiều bản sao |
+|---|---|
+| Nginx | Cân bằng tải qua `http://localhost:5173/api`. Compose bỏ ánh xạ cổng `8086` và `8087`. |
+| Redis 7 | Dùng chung bộ đếm giới hạn tần suất xác thực. |
+| PostgreSQL | Dùng chung hàng đợi giữa các bản sao. |
+| Booking Admission Control (LC-16) | Giới hạn yêu cầu đặt vé theo từng JVM. |
 
-**Bước 2.** Khởi động Compose sau khi kiểm tra [DB và quyền của hai tài khoản](#khởi-tạo-và-phân-quyền-postgresql).
+## 7.4. Cloud Deployment
 
-```powershell
-docker compose up -d --build
-docker compose ps
+### Render và Neon
+
+#### Cấu hình dịch vụ
+
+1. **Neon** — Chọn dự án, nhánh dữ liệu và cơ sở dữ liệu. Chuẩn bị [hai tài khoản PostgreSQL](#khởi-tạo-và-phân-quyền-postgresql).
+2. **HikariCP** — Dùng *direct endpoint* để giữ cấu hình múi giờ và `lock_timeout` cho từng kết nối.
+3. **Render** — Áp dụng [render.yaml](../render.yaml). Chọn nhánh `dev` cho cả `busbooking-api` và `busbooking-web` trong Render.
+4. **Biến môi trường** — Nhập bảy biến `sync: false` trong bảng dưới.
+5. **Khóa bí mật** — Blueprint tạo ba khóa cho dịch vụ mới. Với cơ sở dữ liệu hiện có, khôi phục khóa tương ứng trước khi chạy.
+6. **Định tuyến** — Để trống [URL gốc của API](../frontend/config.js) cho các yêu cầu cùng nguồn. Chuyển tiếp `/api/*` đến URL HTTPS của backend.
+7. **CORS** — Đặt `CORS_ALLOWED_ORIGINS` khớp với nguồn của frontend. Xem [cookie phiên và CSRF](adr/ADR-011-secure-browser-sessions.md).
+
+| Biến cần nhập | Giá trị |
+|---|---|
+| `DB_URL` | `jdbc:postgresql://<direct-host>/<database>?sslmode=require` |
+| `DB_USERNAME`, `DB_PASSWORD` | Thông tin đăng nhập của ứng dụng |
+| `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` | Thông tin đăng nhập của Flyway |
+| `SMTP_PASSWORD`, `SMTP_FROM` | Khóa API Resend và địa chỉ gửi đã xác minh. Blueprint dùng `smtp.resend.com:2587` với STARTTLS |
+
+#### Tích hợp và triển khai liên tục (CI/CD)
+
+- **CI** — [GitHub Actions](../.github/workflows/ci.yml) chạy ba công việc song song khi có thay đổi trên `dev`.
+- **CD** — Hai dịch vụ Render tự triển khai khi CI thành công (`autoDeployTrigger: checksPass`).
+
+```mermaid
+flowchart LR
+    D["Push lên dev"] --> V["verify"]
+    D --> I["docker-image"]
+    D --> L["load-harness"]
+    V --> G{"CI thành công?"}
+    I --> G
+    L --> G
+    G -->|Có| A["Render Web Service"]
+    G -->|Có| W["Render Static Site"]
+    G -->|Không| S["Dừng tự động triển khai"]
 ```
 
-**Bước 3.** Xem log khởi động để kiểm tra kết nối database và Flyway:
+| Công việc | Phạm vi kiểm tra |
+|---|---|
+| `verify` | Maven, ranh giới module trong JAR, HTTP, SMTP và frontend trên Chromium |
+| `docker-image` | Tạo Docker image và kiểm tra cấu hình Compose với các tùy chọn mở rộng, TLS và giám sát |
+| `load-harness` | Kiểm thử bộ công cụ tạo tải. [Kiểm tải hệ thống](../load-tests/README.md) được chạy riêng |
 
-Log `Database migration preflight passed` xác nhận các kiểm tra trước migration đã đạt. Khi khởi tạo DB mới, Flyway cần quyền tạo schema và extension `btree_gist`. Sau V5, backend kiểm tra riêng [quyền của tài khoản ứng dụng](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu) trên schema `audit` và bảng `audit.audit_log` trước khi phục vụ API.
+#### Kiểm tra bản phát hành và khả năng mở rộng
 
-```powershell
-docker compose logs --tail=100
-docker compose logs -f
-```
+| Thời điểm | Việc cần kiểm tra |
+|---|---|
+| Trước phát hành | Lịch sử Flyway, khả năng tương thích của phiên bản cũ với schema mới và phương án khôi phục ở mục 7.7. |
+| Sau khi CI thành công | Đối chiếu commit, xác nhận cả hai dịch vụ ở trạng thái `Live` và thực hiện [kiểm tra sau triển khai](#75-giám-sát-và-xác-minh-monitoring-and-verification). |
+| Khi tăng số bản sao | Kiểm tra tổng số kết nối tối đa của các pool PostgreSQL và cấu hình Redis dùng chung cho giới hạn tần suất xác thực. |
 
-Thoát chế độ xem log bằng `Ctrl+C` (không dừng container).
+- **Redis** — Dùng `AUTH_RATE_LIMIT_BACKEND=redis`, `SPRING_DATA_REDIS_*` và cùng `AUTH_RATE_REDIS_PREFIX`.
+- **Blueprint hiện tại** — Chưa cấu hình Redis hoặc tự động điều chỉnh số bản sao (*autoscaling*).
 
-**Bước 4.** Mở giao diện tại `http://localhost:5173`, Swagger tại `http://localhost:8086/swagger-ui/index.html` và Mailpit UI tại `http://localhost:8026`. Gửi yêu cầu đăng ký, đợi email xuất hiện trong Mailpit rồi dùng OTP để xác minh.
+### Self-hosted Deployment
 
-[Dữ liệu demo của `dev`](#dữ-liệu-theo-profile) gồm tài khoản `demo@busbooking.local` (USER, có sẵn booking) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`, đã xác minh email; kèm danh mục, chuyến xe và các tài khoản `khach001`…`khach150@busbooking.local`.
+**HTTPS trên máy chủ ảo (VM) tự quản lý**
 
-**Dừng hệ thống** (không xóa database volume):
-
-```powershell
-docker compose down
-```
-
-**Dùng chung quota xác thực qua Redis.** `deploy/compose.scale.yaml` (xem mục 7.6) thêm Redis trên mạng riêng của Compose và bật `AUTH_RATE_LIMIT_BACKEND=redis`; backend chạy một mình dùng bộ đếm local. Khi triển khai nhiều backend, dùng chung Redis, `AUTH_RATE_REDIS_PREFIX` và các giá trị quota. Có thể cấu hình kết nối Redis ngoài Compose bằng các biến `SPRING_DATA_REDIS_*`.
-
-Nginx ghi `X-Forwarded-For` từ kết nối trực tiếp. Cấu hình Compose tin địa chỉ proxy `172.31.241.2`. Khi triển khai ở mạng khác, dùng địa chỉ chính xác của proxy tin cậy và cấu hình proxy ghi đè header do client gửi.
-
-**Triển khai trên máy người khác truy cập được.** Trong `.env` đặt thêm:
-
-- `SPRING_PROFILES_ACTIVE=prod` tắt Swagger theo mặc định. Giữ `SPRING_FLYWAY_LOCATIONS=classpath:db/migration` để chỉ nạp schema và hai vai trò.
-- `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_AUTH=true`, `SMTP_STARTTLS=true`, `SMTP_FROM`: nhà cung cấp email thật; mặc định gửi vào Mailpit.
-
-Bật HTTPS bằng cách đặt chứng chỉ của tên miền vào `deploy/certs/fullchain.pem` và `deploy/certs/privkey.pem` (ví dụ từ Let's Encrypt; thư mục `deploy/certs/` không được commit), rồi chạy:
+- **Khởi tạo** — Dùng máy chủ riêng với volume trống cho lần cài đầu. Tạo `.env` từ [.env.docker.example](../.env.docker.example) và điền [mật khẩu, khóa bí mật](#biến-môi-trường).
+- **Backend** — Đặt `SPRING_PROFILES_ACTIVE=prod`.
+- **Email** — Cấu hình `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_AUTH=true` và `SMTP_STARTTLS=true`.
+- **Chứng chỉ** — `deploy/certs/fullchain.pem`
+- **Khóa riêng** — `deploy/certs/privkey.pem`
 
 ```powershell
 docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d --build
 ```
 
-[Nginx TLS](../deploy/nginx/nginx-tls.conf) phục vụ HTTPS trên cổng 443 với TLS 1.2/1.3 và HSTS `includeSubDomains`. Cổng 80 chuyển hướng sang HTTPS trừ đường dẫn xác minh ACME. [Overlay TLS](../deploy/compose.tls.yaml) có profile `acme` để gia hạn qua Certbot. [Cấu hình chung](../deploy/nginx/nginx-app.conf) giới hạn body ở `1m` và gửi CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` và `Permissions-Policy`.
+- [Cấu hình TLS](../deploy/compose.tls.yaml) thay cổng `5173` bằng `80` và `443`.
+- [Nginx](../deploy/nginx/nginx-tls.conf) chuyển HTTP sang HTTPS, trừ đường dẫn xác minh ACME. Kiểm tra phạm vi HSTS `includeSubDomains`.
+- [Proxy của Compose](../deploy/nginx/nginx-app.conf) ghi đè `X-Forwarded-For` bằng địa chỉ kết nối trực tiếp. Chỉ tin cậy địa chỉ reverse proxy đã cấu hình.
 
-> **Không dùng `docker compose down -v`** khi muốn giữ dữ liệu. Compose hiện có backend service; khi dùng cách 2 để chạy Java local, dừng backend Compose nếu đang chạy (`docker compose stop backend`), chỉ khởi động `postgres` và dùng SMTP truy cập được từ host theo mục 7.5.
+## 7.5. Giám sát và xác minh (Monitoring and Verification)
 
-### Deploy lên Render và Neon
+### Kiểm tra trạng thái và khả năng phục vụ
 
-Render kiểm tra `GET /readyz` trên cổng ứng dụng. Endpoint chỉ công bố trạng thái tổng hợp của Spring Boot và kết nối DB. Khi sẵn sàng, ứng dụng trả HTTP 200 với `{"status":"UP"}`. Khi chưa sẵn sàng hoặc DB lỗi, ứng dụng trả HTTP 503. Các đường dẫn `/actuator/*` vẫn thuộc cổng quản trị.
+| Điểm truy cập | Docker Compose mặc định | Render |
+|---|---|---|
+| Giao diện | `http://localhost:5173` | URL HTTPS của `busbooking-web` |
+| API | `http://localhost:5173/api` qua Nginx | `/api` trên cùng nguồn với giao diện |
+| Trạng thái sẵn sàng | `http://localhost:8086/readyz` | `/readyz` trên `busbooking-api` |
+| Actuator | `127.0.0.1:8087` | Nội bộ |
+| Hộp thư thử nghiệm | `http://localhost:8026` | Hộp thư của người nhận |
 
-[Blueprint Render](../render.yaml) đặt `autoDeployTrigger: checksPass` cho API và web. Khi dùng nhánh `dev`, cả hai dịch vụ chờ [CI](../.github/workflows/ci.yml) thành công trước khi tự triển khai. Blueprint mô tả backend (Docker, profile `prod`) và frontend (static site, không có bước build). `frontend/config.js` để trống URL API, trình duyệt gọi `/api` cùng origin và Render rewrite `/api/*` tới backend. Backend kết nối tới PostgreSQL quản trị bên ngoài và gửi email qua SMTP.
+`GET /readyz` kiểm tra Spring Boot và kết nối PostgreSQL.
 
-1. **PostgreSQL:** tạo database và lấy chuỗi kết nối của endpoint **direct**, không phải *pooled*, vì pooler bỏ các lệnh `SET lock_timeout`/`SET TIME ZONE` mà Hikari chạy cho mỗi kết nối. Đổi sang dạng JDBC: `jdbc:postgresql://<host>/<db>?sslmode=require`.
-2. **SMTP:** chuẩn bị nhà cung cấp SMTP hỗ trợ cổng thay thế STARTTLS (`2587` trong `render.yaml`, vì nhiều nền tảng cloud miễn phí chặn cổng 25/465/587) và tạo SMTP credential / API key. Tùy cấu hình `SMTP_FROM`:
-   - **Có domain riêng:** xác minh domain (SPF, DKIM) và đặt `SMTP_FROM` là địa chỉ thuộc domain đó (ví dụ `no-reply@tenmien.vn`) để gửi được cho mọi người.
-   - **Không có domain (chế độ thử):** dùng địa chỉ sandbox của nhà cung cấp SMTP (thường chỉ giao thư tới email chủ tài khoản để tự xác minh tài khoản quản trị).
-3. **Triển khai từ Blueprint (`render.yaml`):** trỏ vào repo và nhánh, rồi nhập các biến môi trường `sync: false` (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD`, `SMTP_PASSWORD`, `SMTP_FROM` và các biến SMTP tương ứng). Ba secret JWT/OTP được tự sinh.
-4. Frontend gọi `/api` trên cùng origin để trình duyệt giữ refresh cookie `Secure`. Trong `render.yaml`, đặt `CORS_ALLOWED_ORIGINS` của backend thành origin của frontend và trỏ rule rewrite `/api/*` về đúng URL backend. Triển khai frontend và backend từ cùng bản phát hành. Tài khoản có phiên cũ trong `sessionStorage` cần đăng nhập lại một lần.
-5. **Dữ liệu và quyền.** Trước khi bật tự triển khai, xác minh DB đích, lịch sử migration và hai tài khoản theo [hướng dẫn Flyway](#khởi-tạo-và-phân-quyền-postgresql).
-6. **Tài khoản quản trị:** profile `prod` không nạp tài khoản demo. Dùng quy trình [cấp quyền và khôi phục 2FA](#79-quản-trị-tài-khoản-admin) sau khi backend đã áp dụng migration V1–V7.
-
-Giới hạn trên gói tài nguyên miễn phí:
-
-- Backend có thể ngủ sau khoảng 15 phút không có request. Đo local với `--cpus 0.1 --memory 512m`: khởi động mất khoảng 6–7 phút (lần đầu kèm migration khoảng 7 phút), RAM khoảng 375 MB. Nên mở trang trước buổi demo vài phút; email trong hàng đợi chỉ được gửi khi backend đang thức.
-- Rate limit theo IP đọc `X-Forwarded-For` (`SERVER_FORWARD_HEADERS_STRATEGY=native`) và chỉ tin proxy trong dải địa chỉ nội bộ. Sau khi deploy, thử đăng nhập sai từ hai mạng khác nhau: nếu mạng thứ hai cũng bị `429` ngay thì proxy của nền tảng nằm ngoài dải đó.
-
-## 7.5. Cách 2: Chạy Spring Boot trực tiếp trên Windows
-
-Dùng cách này khi cần debug backend bằng VS Code/IntelliJ hoặc khi Compose chỉ chạy các dịch vụ phụ trợ.
-
-**Bước 1.** Khởi động PostgreSQL (có thể dùng `docker compose up -d postgres`) và SMTP thử nghiệm trước; kiểm tra host/port đang publish:
+- HTTP `200` với `{"status":"UP"}` — Sẵn sàng phục vụ.
+- HTTP `503` — Chưa sẵn sàng phục vụ.
+- Kiểm tra SMTP riêng bằng cách gửi thư thử nghiệm.
 
 ```powershell
-docker ps
+# Docker Compose mặc định
+Invoke-RestMethod http://localhost:8086/readyz
+Invoke-RestMethod http://127.0.0.1:8087/actuator/health
+Invoke-RestMethod http://localhost:5173/api/locations
 ```
 
-Mailpit trong Compose không publish SMTP 1025 ra host, nên backend local không dùng được cổng đó của service này. Có thể chạy **một container Mailpit riêng** cho backend local, miễn là cổng 1025/8025 chưa bị chiếm:
+### Kiểm tra chức năng tối thiểu (Smoke Test)
 
-```powershell
-docker run -d --name busbooking-auth-mailpit `
-  -p 127.0.0.1:1025:1025 `
-  -p 127.0.0.1:8025:8025 `
-  axllent/mailpit:v1.21
-```
+| Vai trò | Thao tác | Kết quả mong đợi |
+|---|---|---|
+| GUEST | Mở giao diện, tra cứu địa điểm và chuyến | `GET /api/locations` và `GET /api/trips` trả `200`, kể cả khi danh sách trống |
+| USER | Đăng nhập, mở hồ sơ và lịch sử đặt vé, đăng xuất | Xem được dữ liệu của mình, phiên đã đăng xuất không thể làm mới |
+| ADMIN | Đăng nhập với 2FA, mở trang quản trị và nhật ký kiểm toán | Xem được dữ liệu quản trị. USER hoặc ADMIN chưa hoàn tất 2FA nhận `403` khi gọi API quản trị |
 
-Mailpit UI: `http://localhost:8025`. Nếu container đã tồn tại, dùng `docker start busbooking-auth-mailpit` thay vì `docker run` lần nữa.
+- **Thử nghiệm** — Đăng ký, xác minh OTP qua Mailpit và [giữ chỗ, xác nhận, hủy vé](05-api-design.md#534-booking).
+- **Production** — Ưu tiên thao tác chỉ đọc với tài khoản đã cấp.
+- **Tham khảo** — [kiểm thử tự động](08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động) và [đồng bộ OpenAPI](05-api-design.md#đồng-bộ-openapi).
 
-**Bước 2.** Khai báo biến môi trường cho tiến trình PowerShell. Ví dụ dưới dùng PostgreSQL của `compose.yaml` tại `5435/busbooking_dev_fresh`; nếu tự tạo database khác, thay cả cổng và tên DB theo môi trường thực tế. Cung cấp mật khẩu/secret **của môi trường phát triển**, không đưa chúng vào source code:
+### Nhật ký và chỉ số vận hành
 
-```powershell
-$env:SPRING_PROFILES_ACTIVE = "dev"
-$env:DB_URL = "jdbc:postgresql://localhost:5435/busbooking_dev_fresh"
-$env:DB_USERNAME = "busbooking_app"
-$env:DB_PASSWORD = Read-Host "Mật khẩu ứng dụng"
-$env:DB_MIGRATION_USERNAME = "busbooking_user"
-$env:DB_MIGRATION_PASSWORD = Read-Host "Mật khẩu Flyway"
+| Phạm vi | Công cụ | Cách sử dụng |
+|---|---|---|
+| Vận hành thường ngày | Nhật ký ứng dụng, Spring Boot Actuator | Theo dõi lỗi khởi động, `/actuator/health` và `/actuator/metrics/hikaricp.connections.pending` trên cổng quản trị |
+| Kiểm toán | PostgreSQL | [Tra cứu sự kiện](#tra-cứu-nhật-ký-kiểm-toán) trong `audit.audit_log`. Tệp `security-audit.log` hỗ trợ chẩn đoán và có thể chứa giao dịch đã hoàn tác |
+| Kiểm tải | Prometheus, PostgreSQL Exporter | Profile `metrics` thu thập chỉ số của từng backend và PostgreSQL |
+| Phân tích kiểm tải | Grafana | Profile `dashboard` bật thêm Grafana cùng các dịch vụ của `metrics` |
 
-# Tạo ba secret độc lập dùng trong phiên demo.
-# Giữ giá trị ổn định qua các lần khởi động.
-$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-$jwtBytes = New-Object byte[] 32
-$otpBytes = New-Object byte[] 32
-$outboxBytes = New-Object byte[] 32
-$rng.GetBytes($jwtBytes)
-$rng.GetBytes($otpBytes)
-$rng.GetBytes($outboxBytes)
-$env:JWT_SECRET = [Convert]::ToBase64String($jwtBytes)
-$env:EMAIL_OTP_SECRET = [Convert]::ToBase64String($otpBytes)
-$env:OTP_OUTBOX_SECRET = [Convert]::ToBase64String($outboxBytes)
-$rng.Dispose()
-$env:JWT_ISSUER = "busbooking"
+- **Actuator** — Chỉ mở `health`, `metrics` và `prometheus` trong mạng nội bộ.
+- **Redis** — Đặt `MANAGEMENT_HEALTH_REDIS=true` để đưa Redis vào trạng thái sức khỏe tổng thể.
 
-$env:SMTP_HOST = "127.0.0.1"
-$env:SMTP_PORT = "1025"
-$env:SMTP_AUTH = "false"
-$env:SMTP_STARTTLS = "false"
-$env:SMTP_FROM = "noreply@example.com"
-$env:API_DOCS_ENABLED = "true"
-```
+#### Giám sát khi kiểm tải
 
-**Bước 3.** Build và chạy. Profile `dev` nạp sẵn tài khoản `admin@busbooking.local` (ADMIN). Với DB không có dữ liệu demo, cấp quyền ADMIN cho tài khoản `USER` đang ở trạng thái `ACTIVE` và đã xác minh email bằng script [`deploy/admin-account.sql`](../deploy/admin-account.sql) theo hướng dẫn tại mục 7.9.
+| Docker Compose | Thu thập chỉ số | Thu thập chỉ số và mở Grafana |
+|---|---|---|
+| Một backend | `docker compose --profile metrics up -d` | `docker compose --profile dashboard up -d` |
+| Ba backend | `docker compose -f compose.yaml -f deploy/compose.scale.yaml --profile metrics up -d --scale backend=3` | `docker compose -f compose.yaml -f deploy/compose.scale.yaml --profile dashboard up -d --scale backend=3` |
 
-```powershell
-.\mvnw.cmd -DskipTests clean package
-.\mvnw.cmd spring-boot:run '-Dspring-boot.run.jvmArguments=-Duser.timezone=Asia/Ho_Chi_Minh'
-```
+- Thay `3` bằng số bản sao cần chạy. Sau khi đổi số bản sao, chạy `docker compose -f compose.yaml -f deploy/compose.scale.yaml restart frontend`.
+- Khi dùng HTTPS, thêm `-f deploy/compose.tls.yaml` sau các tệp Compose khác trong mọi lệnh.
+- [Dừng giám sát sau kiểm tải](../deploy/observability/README.md#tắt-monitoring-sau-khi-đo) với cùng bộ tệp Compose.
 
-Ứng dụng sử dụng cấu hình `dev` trong phiên PowerShell trên. Khi chạy bằng IDE, cần khai báo **cùng các biến môi trường** trong Run Configuration. Nếu PostgreSQL/SMTP chạy **trong container** và backend cũng chạy **trong container**, không dùng `localhost` để kết nối container khác; thay bằng hostname/service tương ứng của Docker network.
+## 7.6. Quản trị hệ thống (System Administration)
 
-## 7.6. Kiểm tra sau khi khởi chạy
+### Cấp và thu hồi quyền ADMIN
 
-Với backend local cổng 8085 hoặc Compose publish 8086, khi tài liệu API được bật:
-
-| Thành phần | URL |
+| Chuẩn bị | Yêu cầu |
 |---|---|
-| Giao diện web | http://localhost:5173 (Compose, qua Nginx; API cùng origin tại http://localhost:5173/api) |
-| Swagger UI | http://localhost:8085/swagger-ui/index.html (local); http://localhost:8086/swagger-ui/index.html (Compose) |
-| OpenAPI JSON | http://localhost:8085/v3/api-docs (local); http://localhost:8086/v3/api-docs (Compose) |
-| Base API | http://localhost:8085/api (local); http://localhost:8086/api (Compose) |
-| Mailpit (nếu có) | http://localhost:8025 (container riêng cho local); http://localhost:8026 (Compose) |
-| Actuator health | http://127.0.0.1:8081/actuator/health (local); http://127.0.0.1:8087/actuator/health (Compose) |
-| Metric pool DB | http://127.0.0.1:8081/actuator/metrics/hikaricp.connections.active (local); cổng 8087 với Compose. Xem thêm `hikaricp.connections.pending`, `.max`, `.idle`, `.acquire` |
-
-Actuator chạy trên cổng riêng (`MANAGEMENT_PORT`, mặc định 8081). Khi chạy Java trực tiếp, `MANAGEMENT_ADDRESS` mặc định là `127.0.0.1`. Trong Compose, backend lắng nghe trên `0.0.0.0` bên trong container để Prometheus thu thập số liệu. Compose mặc định chỉ mở cổng này trên host tại `127.0.0.1:8087`. Cổng API 8085/8086 không phục vụ `/actuator`. Chỉ mở `health`, `metrics` và `prometheus` (bản scrape cho Prometheus); health không hiện chi tiết và không tính SMTP. Khi dùng Redis cho rate limit, đặt `MANAGEMENT_HEALTH_REDIS=true` để health phản ánh Redis.
-
-**Monitoring tùy chọn cho kiểm tải.** Mặc định có Actuator health/metrics, console log và file `security-audit.log` xoay vòng hằng ngày. [Chính sách lưu file](../deploy/observability/README.md) mặc định giới hạn 90 ngày và 1 GiB cho các file nén. Collector và dashboard chỉ chạy khi bật profile tương ứng. Bật profile `metrics` khi cần thu metric của mọi backend (tìm theo DNS tên dịch vụ `backend`) và PostgreSQL qua `postgres_exporter` (gồm số lock đang chờ). PostgreSQL luôn bật `log_lock_waits`:
-
-```powershell
-docker compose --profile metrics up -d
-```
-
-Prometheus ở http://127.0.0.1:9090, thu mỗi 5 giây. `run_soak.py` chỉ cần profile `metrics`. Muốn xem biểu đồ, bật profile `dashboard` (tự khởi động cả Prometheus và postgres-exporter):
-
-```powershell
-docker compose --profile dashboard up -d
-```
-
-Grafana ở http://127.0.0.1:3000 (dashboard `BusBooking`, xem không cần đăng nhập, chỉ nghe loopback): request/s và mã phản hồi, p95/p99 theo endpoint, request/s theo instance, kết nối Hikari đang chờ/đang dùng, lock PostgreSQL đang chờ, heap JVM. Volume `audit_logs` chứa file log vận hành. PostgreSQL lưu [nhật ký kiểm toán](#tra-cứu-nhật-ký-kiểm-toán) độc lập với các profile monitoring.
-
-Sau khi đo, dừng riêng monitoring; lệnh `up` mặc định không tự tắt các dịch vụ tùy chọn đã chạy:
-
-```powershell
-docker compose --profile dashboard stop grafana prometheus postgres-exporter
-```
-
-Xem cấu hình, log và cách dùng cùng overlay tại [`deploy/observability/README.md`](../deploy/observability/README.md). Stack có rule cảnh báo trong Prometheus nhưng chưa cấu hình gửi thông báo.
-
-**Chạy nhiều backend sau Nginx.** `deploy/compose.scale.yaml` bỏ tên container và cổng publish của backend để chạy nhiều replica, thêm Redis để rate limit auth dùng chung; frontend Nginx chia request cho mọi replica:
-
-```powershell
-docker compose -f compose.yaml -f deploy/compose.scale.yaml --profile metrics up -d --scale backend=3
-```
-
-Nginx chỉ phân giải tên `backend` lúc khởi động, nên đổi số replica xong phải restart service `frontend`. Truy cập API qua http://localhost:5173/api.
-
-### Đồng bộ OpenAPI
-
-[OpenApiConsoleContractTest](../src/test/java/com/example/busbooking/api/OpenApiConsoleContractTest.java) lấy đặc tả từ `/v3/api-docs` qua MockMvc với profile `test`, ghi `target/openapi.actual.json` và so sánh với [bản trong repo](openapi.json). CI chạy kiểm tra này trong `mvn verify`. Phép so sánh bỏ qua `servers` ở cấp gốc và thứ tự khóa trong object JSON, giữ nguyên thứ tự phần tử trong mảng.
-
-Khi so sánh với môi trường bật cookie `Secure`, kiểm tra cả tên cookie trong `components.securitySchemes`. Springdoc lấy tên từ cấu hình phiên đang chạy. Bản trong repo dùng tên cookie của profile `test`. Xem [hợp đồng phiên](05-api-design.md#55-openapi-swagger) để đối chiếu với môi trường triển khai.
-
-Để kiểm tra riêng, chuẩn bị [DB kiểm thử](#77-kiểm-thử-và-benchmark) rồi chạy từ thư mục gốc.
-
-```powershell
-.\mvnw.cmd -B "-Dtest=OpenApiConsoleContractTest" test
-```
-
-Nếu test báo `OpenAPI drift`, đối chiếu thay đổi với hợp đồng API. Khi thay đổi là chủ đích, dùng Python 3 để định dạng lại bản vừa sinh, kiểm tra diff rồi chạy lại test. Đưa bản JSON vào cùng commit với mã nguồn.
-
-```powershell
-@"
-import json
-from pathlib import Path
-
-spec = json.loads(Path("target/openapi.actual.json").read_text(encoding="utf-8"))
-Path("docs-improvement/openapi.json").write_text(
-    json.dumps(spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-"@ | python -
-git diff -- docs-improvement/openapi.json
-.\mvnw.cmd -B "-Dtest=OpenApiConsoleContractTest" test
-```
-
-Swagger có thể bị tắt ngoài profile `dev`/`test` nếu chưa bật `API_DOCS_ENABLED`; **404 từ Swagger không đồng nghĩa backend bị lỗi**.
-
-### Kiểm tra chức năng tối thiểu
-
-1. `POST /api/auth/register` — đăng ký một email thử nghiệm; chưa nhận JWT.
-2. Mở Mailpit hoặc hộp thư đã cấu hình để lấy OTP; gọi `POST /api/auth/verify-email`.
-3. `POST /api/auth/login` — nhận JWT, dùng Swagger **Authorize** với Bearer token.
-4. `GET /api/auth/me`, `GET /api/locations`, `GET /api/trips` — kiểm tra xác thực và dữ liệu công khai.
-5. `POST /api/bookings` — giữ ghế cho chuyến còn chỗ (vé `HELD`, giữ 10 phút theo `BOOKING_HOLD_MINUTES`); `POST /api/bookings/{bookingId}/confirm` để xác nhận trước hạn, quá hạn thì vé thành `EXPIRED` và ghế được trả lại; kiểm tra xem/hủy booking theo quyền.
-6. Dùng tài khoản có quyền phù hợp để thử API quản trị; `USER` không được truy cập endpoint chỉ dành cho `ADMIN`.
-
-Xem [hợp đồng 44 endpoint](05-api-design.md#52-danh-sách-các-api-đã-triển-khai), [đặc tả OpenAPI và phản hồi xác thực](05-api-design.md#55-openapi-swagger) và [cách cập nhật client](05-api-design.md#56-cập-nhật-client).
-
-## 7.7. Kiểm thử và benchmark
-
-Test dùng profile `test` với database riêng. `application-test.properties` đọc `TEST_DB_URL` (mặc định `jdbc:postgresql://localhost:55433/busbooking_test`), `TEST_DB_USERNAME` (mặc định `busbooking_test`) và `TEST_DB_PASSWORD`. Khởi động PostgreSQL test (tự chọn mật khẩu):
-
-```powershell
-docker run -d --rm --name busbooking-test-db -e POSTGRES_DB=busbooking_test -e POSTGRES_USER=busbooking_test -e POSTGRES_PASSWORD=<mật-khẩu-test> -p 127.0.0.1:55433:5432 postgres:16-alpine
-```
-
-Đặt mật khẩu tương ứng cho phiên PowerShell (URL và user đã khớp giá trị mặc định):
-
-```powershell
-$env:TEST_DB_PASSWORD = "<mật-khẩu-test>"
-```
-
-```powershell
-# Chạy các bài kiểm thử Maven
-.\mvnw.cmd test
-```
-
-```powershell
-# Build JAR để đóng gói/bàn giao
-.\mvnw.cmd -DskipTests clean package
-```
-
-Test Redis rate limit (`RedisRateLimitIntegrationTest`) chỉ chạy khi có biến `TEST_REDIS_PORT` trỏ tới một Redis trên `127.0.0.1`, như CI (`.github/workflows/ci.yml` chạy `mvn -B verify` với service PostgreSQL 16 và Redis 7, rồi build Docker image và kiểm tra `docker compose ... config` với cả hai overlay).
-
-**Không trỏ integration test vào database development có dữ liệu cần giữ.** Kiểm tra `application-test.properties`, `TEST_DB_URL` và các biến liên quan trước khi chạy test. Lệnh `test` mặc định chưa bao gồm các class `*SmokeIT`; có thể chạy riêng bằng `.\mvnw.cmd "-Dtest=AuthLiveHttpSmokeIT,SmtpMailpitSmokeIT" test` khi database test và Mailpit sẵn sàng.
-
-Baseline hiệu năng GET Trip / POST Booking Pha 1 trên Kaggle CPU, script Locust, dữ liệu giả lập và kết quả nằm ở [`../load-tests/`](../load-tests/). Bài benchmark Kaggle chạy Java + PostgreSQL + Locust trong notebook, **không yêu cầu Docker bên trong Kaggle**.
-
-Để kiểm tra kế hoạch truy vấn trên PostgreSQL, dùng [bộ script SQL trên DB tạm riêng](../load-tests/sql/README.md).
-
-## 7.8. Xử lý lỗi thường gặp
-
-| Hiện tượng | Kiểm tra / xử lý |
-|---|---|
-| `Connection refused` PostgreSQL | `docker compose ps` hoặc `docker ps`; kiểm tra đúng **cổng host**, database, user, password và network |
-| Flyway checksum mismatch | Đối chiếu `public.flyway_schema_history` với `db/migration`. Chỉ khởi tạo mới trên DB trống. |
-| Lỗi quyền audit | Kiểm tra `USAGE` trên `audit` cùng `INSERT` và `SELECT` trên `audit.audit_log`. Tài khoản ứng dụng phải khác tài khoản Flyway ở production. |
-| PostgreSQL từ chối múi giờ `Asia/Saigon` | Đặt JVM option `-Duser.timezone=Asia/Ho_Chi_Minh` khi chạy từ IDE hoặc JAR trực tiếp. |
-| Backend không lên vì JWT/OTP secret | Kiểm tra ba secret Base64 độc lập. JWT và HMAC OTP cần ít nhất 32 byte, còn khóa mã hóa hàng đợi email (`OTP_OUTBOX_SECRET`) cần đúng 32 byte sau giải mã. |
-| Không nhận OTP | Kiểm tra SMTP, Mailpit và log worker. Khi chạy backend trên host, dùng cổng SMTP publish ra host. Worker thử lại với giãn cách tăng dần (5 giây đến 2 phút), tối đa 8 lần trong thời hạn OTP. |
-| Swagger trả 404 | Kiểm tra profile `dev`, `API_DOCS_ENABLED` và cổng publish backend |
-| HTTP `401` / `403` | Kiểm tra JWT, trạng thái xác minh email, role và ownership; đây có thể là phản hồi phân quyền đúng |
-| HTTP `429` khi thử auth | Rate limit đăng ký/đăng nhập/OTP; chờ hết cửa sổ giới hạn thay vì gọi liên tục |
-| HTTP `503` ở endpoint auth khi bật Redis | Kiểm tra kết nối Redis. Auth trả `Retry-After` trong khi chưa xác định được quota. |
-| Port 5173/8085/8086/8087/5435/55433/1025/8025/8026 bị chiếm | Dùng `docker ps`, `Get-NetTCPConnection -State Listen`; điều chỉnh cổng phù hợp trong cấu hình |
-| Chạy Java trong container không kết nối được DB | JDBC URL không được dùng `localhost` để chỉ container PostgreSQL khác; dùng tên service/network thực tế |
-
-
-### Khôi phục thư hủy chuyến
-
-Khi SMTP gián đoạn, worker thử lại thư hủy chuyến với khoảng cách tối đa 15 phút. Nếu lần gửi thất bại sau ít nhất 7 ngày kể từ khi tạo việc, log ERROR có mã `TRIP_NOTICE_DELIVERY_FAILED` và mã công việc. Dùng mã này làm điều kiện cảnh báo trong hệ thống thu thập log. Truy vấn các công việc chờ đối soát mà không xuất nội dung thư.
-
-```sql
-SELECT id, attempts, created_at, failed_at
-FROM notification_jobs
-WHERE kind = 'TRIP_CANCELLED' AND failed_at IS NOT NULL
-ORDER BY failed_at, id;
-```
-
-Sau khi khôi phục SMTP và xác nhận nhà cung cấp chưa nhận thư, gọi [hàm gửi bù của V7](../src/main/resources/db/migration/V7__trip_notice_recovery.sql) trên đúng DB. Thay `123` bằng mã công việc đã xác minh. Flyway chỉ tạo hàm. Dùng tài khoản sở hữu hàm hoặc tài khoản vận hành được cấp quyền `EXECUTE` trên hàm và quyền đọc, cập nhật cần thiết trên `public.notification_jobs`.
-
-```sql
-SELECT * FROM public.retry_trip_notice(123);
-```
-
-Một dòng trả về nghĩa là đã xếp lại việc. Không có dòng nghĩa là chưa xếp lại, cần kiểm tra trạng thái trước khi thao tác tiếp. Khi gửi thành công, worker đặt `finished_at` và xóa payload. Nếu vẫn lỗi, công việc quay lại trạng thái chờ xử lý thủ công. Giữ nguyên khóa `OTP_OUTBOX_SECRET` để giải mã thư tồn đọng. Không chạy worker phiên bản V5 đồng thời với V7 vì quy tắc dọn sau 8 lượt ở bản cũ có thể làm mất thư.
-
-### Kiểm tra Flyway theo module
-
-Chạy riêng bằng lệnh dưới đây, hoặc chạy `.\mvnw.cmd -B verify` như CI:
-
-```powershell
-.\mvnw.cmd -B "-Dtest=FlywaySchemaIntegrationTest" test
-```
-
-Dùng PostgreSQL 16 dành riêng cho kiểm thử (container `busbooking-test-db` ở mục 7.7 là đủ). Tài khoản `TEST_DB_USERNAME` cần quyền CREATEDB để suite tạo và dọn các DB kiểm thử riêng trong cùng cụm.
-Suite kiểm tra các bảng theo module, khả năng chạy lại, trigger thu hồi phiên khi thay đổi TOTP và việc từ chối lịch sử có checksum khác.
-
-## 7.9. Quản trị tài khoản ADMIN
-
-Người vận hành chạy [deploy/admin-account.sql](../deploy/admin-account.sql) trên **DB ứng dụng** bằng tài khoản DB có quyền cập nhật tài khoản, thu hồi refresh token và ghi sự kiện audit. Các ví dụ dùng cấu hình kết nối PostgreSQL tên `busbooking-prod`. Dùng kết nối trực tiếp và cơ chế lưu thông tin đăng nhập của PostgreSQL.
-
-### Cấp và thu quyền
-
-1. Kiểm tra tài khoản `USER` của người nhận quyền đang ở trạng thái `ACTIVE` và đã xác minh email. Xác minh người nhận quyền và ghi một mã yêu cầu trong hệ thống vận hành.
-2. Chạy lệnh dưới đây từ thư mục gốc của dự án. Dùng `revoke` thay cho `grant` khi cần thu quyền.
-3. `ADMIN` đăng nhập lại, vào **Quản trị → Tài khoản & bảo mật** và nhập mật khẩu hiện tại. Thêm khóa vào ứng dụng xác thực, xác nhận bằng mã 6 số, rồi đăng nhập lại bằng mật khẩu và mã mới. API quản trị trả `403` trước khi xác nhận 2FA.
+| Công cụ | `psql` và [deploy/admin-account.sql](../deploy/admin-account.sql) |
+| Kết nối | Xác minh cơ sở dữ liệu đích. Ví dụ dùng dịch vụ PostgreSQL `busbooking-prod`. |
+| Quyền | Cập nhật tài khoản, thu hồi phiên và ghi nhật ký kiểm toán |
+| Tham số | Thay `action`, `account_email` và `change_ref` theo yêu cầu đã xác minh |
 
 ```powershell
 psql -X "service=busbooking-prod" --set=action=grant --set=account_email=operator@example.com --set=change_ref=OPS-123 --file=deploy/admin-account.sql
 ```
 
-### Thay hoặc khôi phục thiết bị xác thực
+| `action` | Điều kiện | Kết quả |
+|---|---|---|
+| `grant` | USER đang `ACTIVE`, đã xác minh email | Cấp quyền ADMIN, yêu cầu thiết lập 2FA |
+| `revoke` | ADMIN | Chuyển về USER |
+| `recover` | ADMIN đang `ACTIVE`, đã xác minh email và đã bật 2FA | Giữ quyền ADMIN, yêu cầu thiết lập lại 2FA |
 
-- **Còn thiết bị cũ:** đăng nhập rồi chọn **Thay thiết bị xác thực**. Cung cấp mật khẩu và mã chưa dùng từ thiết bị cũ. Thiết bị cũ vẫn hoạt động cho đến khi xác nhận mã trên thiết bị mới. Xác nhận thay thiết bị sẽ thu hồi phiên cũ.
-- **Mất thiết bị:** người vận hành xác minh danh tính qua kênh đã biết, xác nhận tài khoản đã nằm trong quyền kiểm soát của chủ sở hữu và thực hiện đổi mật khẩu nếu nghi ngờ lộ thông tin đăng nhập. Sau đó chạy lệnh `recover` và thông báo cho chủ tài khoản qua kênh đã xác minh. Chủ tài khoản đăng nhập lại và thiết lập 2FA trên thiết bị mới. Khôi phục giữ vai trò `ADMIN`, xóa yếu tố cũ và thu hồi phiên. API quản trị tiếp tục bị khóa đến khi hoàn tất thiết lập và đăng nhập lại.
+Cả ba thao tác đều thu hồi phiên, xóa cấu hình TOTP cũ và ghi nhật ký kiểm toán.
 
-```powershell
-psql -X "service=busbooking-prod" --set=action=recover --set=account_email=operator@example.com --set=change_ref=OPS-124 --file=deploy/admin-account.sql
-```
+### Xác thực hai yếu tố (2FA)
 
-Mỗi thao tác cập nhật tài khoản và ghi sự kiện trong cùng giao dịch. Script chạy trực tiếp trên PostgreSQL nên `actor_id` và `request_id` là `NULL`. Trường `subject_id` chứa ID tài khoản được thay đổi.
+| Tình huống | Thao tác | Xác minh |
+|---|---|---|
+| Thiết lập lần đầu | Mở **Quản trị → Tài khoản & bảo mật**, nhập mật khẩu và thêm khóa vào ứng dụng xác thực. | Xác nhận mã TOTP sáu chữ số rồi đăng nhập lại bằng mã mới. |
+| Thay thiết bị | Chọn **Thay thiết bị xác thực**, nhập mật khẩu và mã chưa dùng từ thiết bị cũ. | Thiết bị cũ còn hiệu lực đến khi xác nhận mã trên thiết bị mới. Sau đó hệ thống thu hồi phiên. |
+| Mất thiết bị | Xác minh chủ tài khoản qua kênh đã biết. Nếu nghi lộ mật khẩu, yêu cầu đổi mật khẩu trước khi chạy `recover` với mã yêu cầu mới. | Thông báo qua kênh đã xác minh, yêu cầu thiết lập lại 2FA và đăng nhập lại. |
 
 ### Tra cứu nhật ký kiểm toán
 
-Mở **Quản trị → Nhật ký kiểm toán** (`/admin.html#audit-logs`). Chọn **Từ lúc** và **Đến trước** theo giờ Việt Nam, nhập hành động hoặc chọn kết quả rồi bấm **Áp dụng**. Trong **Bộ lọc nâng cao**, có thể tìm theo ID người thực hiện, loại và ID đối tượng hoặc mã yêu cầu. Chọn **Chi tiết** để xem từng sự kiện. **Làm mới** tải lại trang đầu với bộ lọc đã áp dụng.
+1. Mở **Quản trị → Nhật ký kiểm toán** (`/admin.html#audit-logs`).
+2. Chọn **Từ lúc** và **Đến trước** theo giờ Việt Nam, hành động hoặc kết quả.
+3. Dùng **Bộ lọc nâng cao** để tìm theo người thực hiện, đối tượng hoặc mã yêu cầu. Chọn **Áp dụng**.
+4. Với HTTP, đối chiếu `requestId` với `X-Request-Id` theo [hợp đồng API nhật ký](05-api-design.md#nhật-ký-kiểm-toán).
 
-Ví dụ để xem mọi sự kiện ngày 13/12/2026 theo giờ Việt Nam, nhập từ 00:00 ngày 13/12 đến trước 00:00 ngày 14/12. API tương ứng là `GET /api/admin/audit-logs?from=2026-12-12T17:00:00Z&to=2026-12-13T17:00:00Z`. API nhận từng mốc độc lập theo ISO 8601 có múi giờ, bao gồm `from` và loại trừ `to`. Khi dùng độ lệch dương trong URL, mã hóa dấu `+` thành `%2B`. Sai định dạng hoặc `from >= to` trả về HTTP 400.
-
-`ADMIN` đã đăng nhập với 2FA có thể gọi `GET /api/admin/audit-logs?action=admin.role_granted&outcome=SUCCEEDED&page=0&size=20` bằng Bearer token. `GUEST` nhận `401`. `USER` và `ADMIN` chưa hoàn tất 2FA nhận `403`.
-
-Mỗi sự kiện trả về `eventId`, `occurredAt`, `action`, `outcome`, `actorId`, `subjectType`, `subjectId`, `requestId` và hai trường metadata được phép là `reason`, `changeRef`. Dùng `requestId` để đối chiếu HTTP hoặc cặp `subjectType` và `subjectId` để xem lịch sử đối tượng. Mặc định trang 0, 20 dòng, tối đa 100 dòng mỗi trang. API chỉ đọc và phản hồi đặt `Cache-Control: no-store`.
-
-Nếu cần xem role PostgreSQL đã thực hiện thao tác ngoài HTTP, dùng kết nối tới DB ứng dụng có `USAGE` trên schema `audit` và `SELECT` trên bảng `audit.audit_log`. Ví dụ sau đối chiếu hai mã yêu cầu ở trên. Thay chúng bằng mã thực tế khi kiểm tra.
+- **Giao dịch SQL** — Script quản trị cập nhật tài khoản và ghi sự kiện trong cùng giao dịch.
+- **Đối chiếu** — Dùng `subject_id` và `change_ref` vì `actor_id` và `request_id` là `NULL`.
+- **Quyền tra cứu** — `USAGE` trên schema `audit` và `SELECT` trên `audit.audit_log`.
 
 ```sql
 SELECT occurred_at, event_id, action, outcome, subject_id,
@@ -429,6 +324,68 @@ ORDER BY occurred_at DESC, id DESC
 LIMIT 20;
 ```
 
-Với thao tác qua HTTP, dùng `request_id` để đối chiếu với header `X-Request-Id`. Một request có thể tạo nhiều sự kiện. [ADR-006](adr/ADR-006-isolate-audit-schema.md) liệt kê các thao tác được ghi. File `security-audit.log` có thể chứa giao dịch đã rollback và không chứa các thao tác chạy trực tiếp qua SQL.
+## 7.7. Xử lý sự cố và khôi phục (Troubleshooting and Recovery)
+
+### Chẩn đoán sự cố
+
+| Hiện tượng | Kiểm tra và xử lý | Xác minh |
+|---|---|---|
+| PostgreSQL từ chối kết nối | Kiểm tra `DB_URL`. Dùng `postgres:5432` trong Compose, `localhost:5435` từ máy chủ. Nếu lỗi múi giờ, đặt `-Duser.timezone=Asia/Ho_Chi_Minh` | Nhật ký có `Database migration preflight passed` |
+| Flyway báo sai checksum | Đối chiếu `public.flyway_schema_history`, phiên bản ứng dụng và cơ sở dữ liệu đích. Không tự động xóa dữ liệu hoặc chạy `repair` để bỏ qua khác biệt | Flyway xác thực thành công |
+| Thiếu quyền kiểm toán | Kiểm tra hai tài khoản, quyền `USAGE` trên `audit`, `INSERT` và `SELECT` trên `audit.audit_log` | Backend hoàn tất kiểm tra quyền |
+| Backend báo lỗi khóa | Đối chiếu tên biến, định dạng Base64 và độ dài sau giải mã với mục 7.2 | `/readyz` trả `200`, đăng nhập 2FA thành công |
+| Cổng đã được sử dụng | Dùng `docker ps` và `Get-NetTCPConnection -State Listen` để xác định tiến trình | Truy cập đúng địa chỉ ở mục 7.5 |
+| Không nhận OTP | Kiểm tra SMTP, hộp thư và nhật ký tiến trình gửi thư. Có tối đa 8 lần thử trong thời hạn OTP | Nhận và xác minh được mã mới |
+| Swagger UI trả `404` | Kiểm tra `API_DOCS_ENABLED`, profile và cổng API | Trên `dev`, mở `/swagger-ui/index.html` hoặc `/v3/api-docs` |
+| `/readyz` trả `401` trong khi Actuator báo `UP` | Kiểm tra phiên bản JAR trong container. Với Compose cục bộ, chạy lại `docker compose up -d --build` nếu image đã cũ | Gọi `GET /readyz` trên cổng API mà không gửi token |
+| HTTP `401` hoặc `403` | Kiểm tra phiên, CSRF, quyền sở hữu, vai trò và 2FA theo [ma trận quyền](05-api-design.md#ma-trận-quyền-tổng-quát) | Gọi lại bằng phiên có quyền phù hợp |
+| HTTP `429` khi xác thực | Kiểm tra cửa sổ giới hạn và địa chỉ IP qua proxy tin cậy | Thử lại sau thời gian chờ |
+| HTTP `503` khi xác thực với Redis | Kiểm tra kết nối Redis và thời gian chờ trong `Retry-After` | Kiểm tra lại API xác thực sau khi Redis phục hồi |
+
+### Khôi phục thư hủy chuyến
+
+- **Thử lại** — Khoảng cách giữa hai lần gửi tối đa 15 phút.
+- **Dừng thử lại** — Nếu gửi thất bại khi tác vụ đã tồn tại ít nhất 7 ngày, tiến trình ghi `TRIP_NOTICE_DELIVERY_FAILED` kèm mã tác vụ.
+- **Đối soát** — Tìm các thư cần xử lý bằng truy vấn sau.
+
+```sql
+SELECT id, attempts, created_at, failed_at
+FROM public.notification_jobs
+WHERE kind = 'TRIP_CANCELLED' AND failed_at IS NOT NULL
+ORDER BY failed_at, id;
+```
+
+1. Khôi phục SMTP và xác nhận nhà cung cấp chưa nhận thư.
+2. Dùng tài khoản sở hữu hàm hoặc tài khoản có quyền `EXECUTE` trên hàm và quyền đọc, cập nhật `public.notification_jobs`.
+3. Gọi [hàm gửi bù của V7](../src/main/resources/db/migration/V7__trip_notice_recovery.sql) trên đúng cơ sở dữ liệu. Thay `123` bằng mã tác vụ đã xác minh.
+
+```sql
+SELECT * FROM public.retry_trip_notice(123);
+```
+
+| Kết quả | Trạng thái hoặc thao tác tiếp theo |
+|---|---|
+| Hàm trả về một dòng | Tác vụ đã vào lại hàng đợi. |
+| Hàm trả về 0 dòng | Kiểm tra trạng thái trước khi thao tác tiếp. |
+| Gửi thành công | Tiến trình đặt `finished_at` và xóa nội dung thư. |
+| Gửi thất bại | Tác vụ quay lại trạng thái chờ xử lý thủ công. |
+
+- Giữ nguyên `OTP_OUTBOX_SECRET` để giải mã thư tồn đọng.
+- Tránh chạy đồng thời tiến trình gửi thư V5 và V7. V5 có thể xóa thư sau 8 lần thử.
+
+### Sao lưu và khôi phục dữ liệu (Backup and Restore)
+
+1. Xác nhận bản sao lưu hoặc điểm khôi phục trước khi thay đổi schema.
+2. Khi diễn tập, khôi phục `public` và `audit` về cùng thời điểm trên cơ sở dữ liệu cô lập.
+3. Cô lập tiến trình gửi thư khỏi SMTP thật trong lúc đối soát.
+4. Kiểm tra vai trò, quyền, lịch sử Flyway, số ghế, trạng thái vé và nhật ký.
+
+### Quay lui phiên bản (Rollback)
+
+1. Xác định commit đang chạy của từng dịch vụ và phiên bản Flyway đã áp dụng. Việc quay lui ứng dụng không hoàn tác migration.
+2. Chỉ triển khai lại phiên bản tương thích với schema, dữ liệu và hàng đợi hiện tại. Nếu không có phiên bản tương thích, ưu tiên phát hành bản sửa lỗi. Tránh chạy tiến trình gửi thư V5 với dữ liệu V7.
+3. Kiểm tra lại trạng thái sẵn sàng, giao diện, đăng nhập và hàng đợi. Ghi nhận thời gian phục hồi và dữ liệu bị ảnh hưởng.
+
+[ASR-02 và ASR-11](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) chưa có kết quả đo phục hồi dữ liệu và quay lui phiên bản. Các bước trên là hướng dẫn diễn tập.
 
 **Đọc tiếp** · [Mục lục](README.md) · [08 · Kiểm chứng và đánh giá](08-verification-and-validation.md)

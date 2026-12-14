@@ -1,6 +1,6 @@
 # 6. Tổ chức mã nguồn
 
-[Tổng quan](#61-tổng-quan) · [Cấu trúc thư mục](#62-cấu-trúc-thư-mục) · [Từng module](#63-từng-module) · [Đường đi của yêu cầu giữ ghế](#64-đường-đi-của-yêu-cầu-giữ-ghế) · [Đối chiếu Phase 1](#65-ánh-xạ-từ-cấu-trúc-phân-lớp-trước-đây) · [Kiểm thử](#66-kiểm-thử)
+[Tổng quan](#61-tổng-quan) · [Cấu trúc thư mục](#62-cấu-trúc-thư-mục) · [Từng module](#63-từng-module) · [Đường đi của yêu cầu giữ ghế](#64-đường-đi-của-yêu-cầu-giữ-ghế) · [Đối chiếu Phase 1](#65-ánh-xạ-từ-cấu-trúc-phân-lớp-trước-đây) · [Kiểm thử](#66-kiểm-thử) · [Gỡ lỗi bằng IDE](#67-gỡ-lỗi-backend-bằng-ide)
 
 ## 6.1. Tổng quan
 
@@ -232,9 +232,54 @@ Sơ đồ module (PlantUML và module canvas) được sinh lại vào `target/s
 | Security | `JwtServiceTest`, `JwtAuthenticationFilterTest`, `CurrentUserLoaderTest`, `BCryptPasswordHasherTest`, `HmacVerificationCodeProviderTest`, `AuthRequestRateLimiterTest`, `RedisRateLimitIntegrationTest` |
 
 - **Điều kiện chạy:**
-  - Test tích hợp cần một PostgreSQL 16 riêng cho test (xem [chương 07](07-deployment-and-operations.md)).
+  - Test tích hợp cần một PostgreSQL 16 riêng cho test (xem [mục 8.7](08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động)).
   - `RedisRateLimitIntegrationTest` chỉ chạy khi có Redis loopback (`TEST_REDIS_PORT`).
   - Các `*SmokeIT` không nằm trong lần chạy mặc định.
 - Xem [đối chiếu Java với schema và các lỗi PostgreSQL](08-verification-and-validation.md#đối-chiếu-java-với-schema). Bộ công cụ [kiểm tải](../load-tests/README.md) chạy riêng ngoài Maven.
+
+## 6.7. Gỡ lỗi backend bằng IDE
+
+Mở dự án Maven trong IDE và chọn JDK 21. Để chạy đầy đủ giao diện qua Nginx, xem [Local Deployment](07-deployment-and-operations.md#73-local-deployment).
+
+1. Chuẩn bị PostgreSQL và Mailpit trên Windows.
+
+   - Cấu hình `.env` theo [hướng dẫn Docker Compose](07-deployment-and-operations.md#docker-compose).
+   - Dừng backend trong Compose để tránh chạy hai tiến trình xử lý tác vụ.
+   - Chạy Mailpit riêng để IDE truy cập SMTP trên cổng `1025`.
+
+   ```powershell
+   docker compose stop backend
+   docker compose up -d postgres
+   docker run -d --name busbooking-auth-mailpit `
+     -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit:v1.21
+   ```
+
+   Nếu container Mailpit riêng đã tồn tại, dùng `docker start busbooking-auth-mailpit`.
+
+2. Khai báo biến môi trường trong cấu hình chạy của IDE theo [.env.example](../.env.example).
+
+   - **Mật khẩu PostgreSQL** — `DB_PASSWORD`, `DB_MIGRATION_PASSWORD`.
+   - **Khóa bí mật** — Dùng lại `JWT_SECRET`, `EMAIL_OTP_SECRET`, `OTP_OUTBOX_SECRET` của môi trường tương ứng.
+
+   ```dotenv
+   SPRING_PROFILES_ACTIVE=dev
+   DB_URL=jdbc:postgresql://localhost:5435/busbooking_dev_fresh
+   DB_USERNAME=busbooking_app
+   DB_MIGRATION_USERNAME=busbooking_user
+   SMTP_HOST=127.0.0.1
+   SMTP_PORT=1025
+   SMTP_AUTH=false
+   SMTP_STARTTLS=false
+   ```
+
+3. Cấu hình trình gỡ lỗi.
+
+   | Thuộc tính | Giá trị |
+   |---|---|
+   | Main class | `com.example.busbooking.BusBookingApplication` |
+   | VM options | `-Duser.timezone=Asia/Ho_Chi_Minh` |
+
+4. Đặt breakpoint trong phương thức cần kiểm tra và chọn **Debug**.
+5. Gọi API tương ứng, ví dụ `GET http://localhost:8085/api/locations` để kiểm tra luồng tra cứu địa điểm.
 
 **Đọc tiếp** · [Mục lục](README.md) · [07 · Triển khai và vận hành](07-deployment-and-operations.md)

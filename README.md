@@ -73,30 +73,21 @@ src/main/java/com/example/busbooking/
 
 > **Khởi tạo trên PostgreSQL trống.** Xem [quyền chạy Flyway và dữ liệu demo](docs-improvement/07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql) trước khi dùng DB có lịch sử khác.
 
-## 4. Cấu hình và chạy nhanh (có thể xem chi tiết tại [Running Guide](docs-improvement/07-deployment-and-operations.md))
+## 4. Cấu hình và chạy nhanh (có thể xem chi tiết tại [Triển khai cục bộ](docs-improvement/07-deployment-and-operations.md#73-local-deployment))
 
-**Cần có:** JDK 21, PostgreSQL, SMTP (có thể dùng Mailpit) và source code chứa `pom.xml`, `mvnw.cmd`.
-
-1. Chuẩn bị database PostgreSQL và SMTP; xác nhận địa chỉ/cổng đang sử dụng.
-2. Cấu hình `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD`, ba secret độc lập `JWT_SECRET`, `EMAIL_OTP_SECRET`, `OTP_OUTBOX_SECRET` và các biến `SMTP_*`. Với Maven hoặc IDE, khai báo các biến trực tiếp trong phiên shell hoặc cấu hình chạy. [Running Guide](docs-improvement/07-deployment-and-operations.md)
-3. Từ thư mục gốc repository, chạy:
-
-   ```powershell
-   $env:SPRING_PROFILES_ACTIVE = "dev"
-   .\mvnw.cmd spring-boot:run '-Dspring-boot.run.jvmArguments=-Duser.timezone=Asia/Ho_Chi_Minh'
-   ```
-
-Khi kết nối database thành công, **Flyway kiểm tra/áp dụng các migration** khi ứng dụng khởi động. Với cấu hình local cổng `8085`, mở [Swagger UI](http://localhost:8085/swagger-ui/index.html) để thử API. Repository có `compose.yaml` (project `busbooking`) cho PostgreSQL, backend, frontend Nginx và Mailpit: sao chép `.env.docker.example` thành `.env`, điền secret, rồi chạy:
+Cài Docker và Docker Compose, sao chép `.env.docker.example` thành `.env` và điền các giá trị theo [hướng dẫn cấu hình](docs-improvement/07-deployment-and-operations.md#72-cấu-hình-hệ-thống-system-configuration). Khởi động PostgreSQL, backend, frontend và Mailpit bằng lệnh sau.
 
 ```powershell
 docker compose up -d --build
 ```
 
-Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailpit `127.0.0.1:8026`. Profile `dev` có sẵn tài khoản demo `demo@busbooking.local` (USER) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`. Giao diện quản trị ở `http://localhost:5173/admin.html`. ADMIN phải thiết lập 2FA và đăng nhập lại với mã xác thực mới có thể sử dụng các API quản trị. Xem cổng và hạn chế SMTP của profile `dev` tại [Running Guide](docs-improvement/07-deployment-and-operations.md).
+Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailpit `127.0.0.1:8026`. Profile `dev` có sẵn tài khoản demo `demo@busbooking.local` (USER) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`. Giao diện quản trị ở `http://localhost:5173/admin.html`. ADMIN phải thiết lập 2FA và đăng nhập lại với mã xác thực mới có thể sử dụng các API quản trị. Xem hướng dẫn cấu hình Mailpit tại mục [Triển khai cục bộ](docs-improvement/07-deployment-and-operations.md#73-local-deployment).
+
+Xem [hướng dẫn gỡ lỗi backend bằng IDE](docs-improvement/06-code-organization.md#67-gỡ-lỗi-backend-bằng-ide).
 
 ## 5. API và kiểm thử
 
-- Tài liệu api đầy đủ: [thiết kế API](docs-improvement/05-api-design.md); Swagger cung cấp đặc tả tại `http://localhost:8085/v3/api-docs` khi backend chạy và docs được bật.
+- Tài liệu api đầy đủ: [thiết kế API](docs-improvement/05-api-design.md); Swagger cung cấp đặc tả tại `http://localhost:8086/v3/api-docs` khi backend chạy và docs được bật.
 - **File api json:** [api json file](docs-improvement/openapi.json)
 
 - **Kiểm thử tự động:** JUnit/Mockito và integration test; chạy `.\mvnw.cmd test` sau khi khởi động **database test riêng** (`busbooking_test` trên `127.0.0.1:55433`, biến `TEST_DB_*`) như Running Guide mục 6.7.
@@ -114,7 +105,7 @@ Xem [mục lục tài liệu](docs-improvement/README.md) hoặc đọc theo [tr
 | [04 · Thiết kế cơ sở dữ liệu](docs-improvement/04-database-design.md) | Bảng, ràng buộc, chỉ mục và migration nằm ở đâu? |
 | [05 · Thiết kế API](docs-improvement/05-api-design.md) | Client gọi API nào và cần quyền gì? |
 | [06 · Tổ chức mã nguồn](docs-improvement/06-code-organization.md) | Từ một yêu cầu HTTP, cần tìm đến lớp và kiểm thử nào? |
-| [07 · Triển khai và vận hành](docs-improvement/07-deployment-and-operations.md) | Cấu hình, khởi chạy, triển khai và xử lý lỗi như thế nào? |
+| [07 · Triển khai và vận hành](docs-improvement/07-deployment-and-operations.md) | Hướng dẫn Local Deployment, Cloud Deployment, giám sát và khôi phục hệ thống |
 | [08 · Kiểm chứng và đánh giá](docs-improvement/08-verification-and-validation.md) | Bằng chứng nào hỗ trợ từng yêu cầu và còn thiếu phép đo nào? |
 | [Đối chiếu database](docs-improvement/adr/ADR-010-use-module-owned-migrations.md) | [Ánh xạ Java và schema](docs-improvement/08-verification-and-validation.md#đối-chiếu-java-với-schema), [truy vết yêu cầu](docs-improvement/08-verification-and-validation.md#truy-vết-yêu-cầu-đến-dữ-liệu), [kiểm tra chỉ mục](load-tests/sql/README.md) |
 | [ADR-001 · Lựa chọn kiểu kiến trúc](docs-improvement/adr/ADR-001-adopt-modular-monolith.md) | [Đặc tính kiến trúc](docs-improvement/02-architecture-drivers.md), [kiến trúc logic](docs-improvement/03-system-architecture.md#32-kiến-trúc-logic-logical-architecture), [các quyết định kiến trúc](docs-improvement/adr/README.md) |

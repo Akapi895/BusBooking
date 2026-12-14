@@ -15,7 +15,7 @@ Một Nginx phục vụ GUEST và USER (`/`) cùng ADMIN (`/admin.html`, alias `
 
 Dashboard ADMIN lấy catalogue/trips và paginated booking totals từ backend, không fake statistics. Catalogue/trip APIs chưa có server pagination nên UI chỉ có filters/list counts; bookings dùng X-Page/X-Page-Size/X-Total-Count/X-Total-Pages. Booking lookup/details/cancel và manual refund có confirmation/error feedback. Không có monetary payment/refund integration hoặc UI cấp ADMIN.
 
-USER và ADMIN dùng chung API hồ sơ và mật khẩu. ADMIN chưa xác nhận 2FA chỉ thấy phần tài khoản. Thiết lập và thay thiết bị cần mật khẩu hiện tại, riêng thay thiết bị cần mã từ thiết bị cũ. Mã xác nhận có hạn 10 phút. Sau khi xác nhận, đăng nhập lại bằng mã mới. Khi mất thiết bị, sử dụng quy trình khôi phục của người vận hành trong Running Guide. Native password selection/show-hide được giữ.
+USER và ADMIN dùng chung API hồ sơ và mật khẩu. ADMIN chưa xác nhận 2FA chỉ thấy phần tài khoản. Thiết lập và thay thiết bị cần mật khẩu hiện tại, riêng thay thiết bị cần mã từ thiết bị cũ. Mã xác nhận có hạn 10 phút. Sau khi xác nhận, đăng nhập lại bằng mã mới. Khi mất thiết bị, liên hệ người vận hành để [khôi phục 2FA](../docs-improvement/07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration). Native password selection/show-hide được giữ.
 
 Màn hình [Nhật ký kiểm toán](../docs-improvement/07-deployment-and-operations.md#tra-cứu-nhật-ký-kiểm-toán) ở `/admin.html#audit-logs` chỉ cho phép đọc. ADMIN có thể lọc và phân trang trên máy chủ, xem chi tiết từ dữ liệu của từng dòng. Trên điện thoại mỗi sự kiện hiển thị thành một thẻ.
 
@@ -27,7 +27,7 @@ Nút X và phím Escape chỉ đóng hộp thoại đặt vé. `USER` có thể 
 
 ## Local
 
-Chạy root `docker compose up -d --build`, mở http://127.0.0.1:5173/. Người vận hành cấp quyền ADMIN bằng [script quản trị](../docs-improvement/07-deployment-and-operations.md#79-quản-trị-tài-khoản-admin); riêng profile `dev` có sẵn `admin@busbooking.local` trong dữ liệu seed. Xem [Running Guide](../docs-improvement/07-deployment-and-operations.md). Backend thay code cần rebuild/recreate image; static files bind mount hiện có được tái sử dụng.
+Chạy root `docker compose up -d --build`, mở http://127.0.0.1:5173/. Người vận hành cấp quyền ADMIN bằng [script quản trị](../docs-improvement/07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration); riêng profile `dev` có sẵn `admin@busbooking.local` trong dữ liệu seed. Xem [Triển khai cục bộ](../docs-improvement/07-deployment-and-operations.md#73-local-deployment). Backend thay code cần rebuild/recreate image; static files bind mount hiện có được tái sử dụng.
 
 ## Verification
 

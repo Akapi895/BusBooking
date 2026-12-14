@@ -12,7 +12,7 @@
 | [04 · Thiết kế cơ sở dữ liệu](04-database-design.md) | Bảng, ràng buộc, chỉ mục và migration nằm ở đâu? |
 | [05 · Thiết kế API](05-api-design.md) | Client gọi API nào và cần quyền gì? |
 | [06 · Tổ chức mã nguồn](06-code-organization.md) | Từ một yêu cầu HTTP, cần tìm đến lớp và kiểm thử nào? |
-| [07 · Triển khai và vận hành](07-deployment-and-operations.md) | Cấu hình, khởi chạy, triển khai và xử lý lỗi như thế nào? |
+| [07 · Triển khai và vận hành](07-deployment-and-operations.md) | Hướng dẫn Local Deployment, Cloud Deployment, giám sát và khôi phục hệ thống |
 | [08 · Kiểm chứng và đánh giá](08-verification-and-validation.md) | Bằng chứng nào hỗ trợ từng yêu cầu và còn thiếu phép đo nào? |
 
 ## Quyết định kiến trúc
@@ -22,7 +22,7 @@
 ## Tài liệu kỹ thuật
 
 - [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture) · [Sơ đồ 27 thành phần](diagrams/logical-components/) · [Các sơ đồ hệ thống](diagrams/README.md)
-- [Đặc tả OpenAPI](openapi.json) và [hướng dẫn đồng bộ](07-deployment-and-operations.md#đồng-bộ-openapi)
+- [Đặc tả OpenAPI](openapi.json) và [hướng dẫn đồng bộ](05-api-design.md#đồng-bộ-openapi)
 - [Đối chiếu tiêu chuẩn](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn) và [việc còn mở](08-verification-and-validation.md#87-giới-hạn-và-việc-còn-mở)
 
 ## So sánh với bản gốc

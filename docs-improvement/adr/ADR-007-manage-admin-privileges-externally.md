@@ -16,7 +16,7 @@
 
 ## Hệ quả (Consequences)
 
-Thay đổi vai trò cần quyền vận hành DB. Kiểm thử tích hợp kiểm tra ràng buộc vai trò, bề mặt API và điều kiện 2FA. Xem [quy trình cấp quyền và khôi phục](../07-deployment-and-operations.md#79-quản-trị-tài-khoản-admin).
+Thay đổi vai trò cần quyền vận hành DB. Kiểm thử tích hợp kiểm tra ràng buộc vai trò, bề mặt API và điều kiện 2FA. Xem [quy trình cấp quyền và khôi phục](../07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration).
 
 ## Kiểm chứng (Compliance)
 
