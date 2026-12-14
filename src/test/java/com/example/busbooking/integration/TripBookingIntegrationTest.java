@@ -1,9 +1,9 @@
 package com.example.busbooking.integration;
 
 import com.example.busbooking.workflows.internal.trip.TripScheduling;
-import com.example.busbooking.core.internal.web.BookingResponse;
-import com.example.busbooking.core.internal.booking.BookingAdmission;
-import com.example.busbooking.core.internal.booking.BookingService;
+import com.example.busbooking.reservation.internal.web.BookingResponse;
+import com.example.busbooking.reservation.internal.booking.BookingAdmission;
+import com.example.busbooking.reservation.internal.booking.BookingService;
 import com.example.busbooking.identity.internal.security.JwtService;
 import com.example.busbooking.discovery.api.TripView;
 import tools.jackson.databind.ObjectMapper;
@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import com.example.busbooking.core.internal.booking.HoldExpiredException;
+import com.example.busbooking.reservation.internal.booking.HoldExpiredException;
 import com.example.busbooking.platform.api.TravelTime;
 
 import java.math.BigDecimal;
@@ -483,7 +483,7 @@ class TripBookingIntegrationTest {
     void invalidPassengerIsRejectedBeforeReservingSeats() {
         assertThatThrownBy(() -> bookingService.create(
                 userId, tripId, " ", "0901234567", 1))
-                .isInstanceOf(com.example.busbooking.core.internal.booking.InvalidBookingInputException.class)
+                .isInstanceOf(com.example.busbooking.reservation.internal.booking.InvalidBookingInputException.class)
                 .hasMessage("Full name must contain 1 to 100 characters");
 
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId))

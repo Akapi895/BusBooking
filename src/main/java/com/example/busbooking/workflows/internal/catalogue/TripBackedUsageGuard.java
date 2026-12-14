@@ -1,7 +1,7 @@
 package com.example.busbooking.workflows.internal.catalogue;
 
 import com.example.busbooking.catalogue.api.coordination.CatalogueUsageGuard;
-import com.example.busbooking.core.api.coordination.TripUsageQueries;
+import com.example.busbooking.reservation.api.coordination.TripUsageQueries;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;

@@ -163,7 +163,7 @@ Ví dụ:
 GET /api/trips?originId=1&destinationId=2&departureDate=2026-11-10
 ```
 
-Ngày có dạng `YYYY-MM-DD` theo giờ Việt Nam. Phân trang mặc định `page=0&size=20`, với `size` từ 1 đến 100. Khi trang đầy hoặc trang rỗng có `page > 0`, Core chạy thêm [truy vấn đếm tổng](adr/ADR-002-compose-trip-read-models.md#quyết-định-decision). Tên trường và cấu trúc phản hồi theo `TripView` trong [OpenAPI](openapi.json).
+Ngày có dạng `YYYY-MM-DD` theo giờ Việt Nam. Phân trang mặc định `page=0&size=20`, với `size` từ 1 đến 100. Khi trang đầy hoặc trang rỗng có `page > 0`, Reservation chạy thêm [truy vấn đếm tổng](adr/ADR-002-compose-trip-read-models.md#quyết-định-decision). Tên trường và cấu trúc phản hồi theo `TripView` trong [OpenAPI](openapi.json).
 
 ### 5.3.4. Booking
 

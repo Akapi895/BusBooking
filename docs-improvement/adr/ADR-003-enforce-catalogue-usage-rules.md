@@ -1,48 +1,55 @@
-# ADR-003 — Catalogue hỏi Core qua SPI, use case chuyến quản trị nằm ở Workflows
+# ADR-003 — Điều phối quản trị chuyến qua Workflows và kiểm tra sử dụng danh mục qua SPI
 
 ## Trạng thái (Status)
 
-**Accepted** · Đã áp dụng.
+**Accepted** · Đã áp dụng trong [kiến trúc 9 module](../03-system-architecture.md#331-phân-chia-module-module-decomposition).
 
 ## Bối cảnh (Context)
 
-Catalogue phải từ chối một số thay đổi khi danh mục đang được chuyến sử dụng:
-- ngừng xe, tuyến hoặc nhà xe khi còn chuyến đang vận hành;
-- đổi biển số, loại xe, nhà xe của xe đã từng có chuyến;
-- đổi điểm đầu cuối của tuyến đã từng có chuyến.
-
-Các luật này từng là SQL đọc bảng `trips` ngay trong repository của Catalogue. Ngược lại, tạo chuyến phải khóa tuyến và xe của Catalogue. Nếu Catalogue và Core gọi trực tiếp nhau thì hai module phụ thuộc vòng.
+- Khi tạo hoặc sửa chuyến, hệ thống phải kiểm tra tuyến, xe và các ghế đã cam kết. Khi hủy chuyến, hệ thống phải cập nhật vé, trả ghế, ghi nhật ký và xếp thư trong cùng giao dịch.
+- Khi sửa danh mục, `catalogue` cần biết xe hoặc tuyến đã có chuyến hay còn chuyến đang hoạt động. Trước đây, repository của `catalogue` đọc trực tiếp bảng `trips`.
+- API quản trị trả về cả thông tin chuyến, tuyến và xe. `discovery` đã dùng `reservation::read` để xây dựng kết quả tra cứu.
 
 ## Quyết định (Decision)
 
-- Catalogue định nghĩa SPI `catalogue.api.coordination.CatalogueUsageGuard`:
-  - `vehicleHasAnyTrips`, `vehicleHasOperationalTrips`;
-  - `routeHasAnyTrips`, `routeHasOperationalTrips`;
-  - `anyOperationalTrips(vehicleIds)`.
+Giữ `workflows` là module hỗ trợ riêng cho các thao tác quản trị chuyến. `reservation` chủ trì LC-13 và LC-14. `workflows` mở giao dịch cho lệnh ghi và điều phối các bước qua API công khai của từng module.
 
-  Catalogue giữ **luật** (khi nào cấm sửa). Workflows cung cấp **dữ kiện**: `TripBackedUsageGuard` chuyển câu hỏi sang `core.api.coordination.TripUsageQueries`.
-- Kiểm tra nhà xe tách làm hai phần: Catalogue tự xét xe ACTIVE/MAINTENANCE của nhà xe; Core chỉ trả lời các xe đó còn chuyến vận hành hay không.
-- `catalogue.api.coordination.TripResources.lockRoute/lockVehicle` khóa dòng (`SELECT … FOR UPDATE`, `MANDATORY`) và trả về view tối thiểu (`active`, sức chứa).
-- Tạo, sửa, hủy và liệt kê chuyến cho quản trị (`/api/admin/trips`) nằm ở `workflows`:
-  - tạo/sửa cần cả Catalogue lẫn Core;
-  - hủy cần thêm Identity (email) và Notification.
+| Thao tác | Trình tự xử lý |
+|---|---|
+| Tạo chuyến | `TripResources` khóa tuyến rồi khóa xe. `reservation` kiểm tra lịch và tạo chuyến. `workflows` gọi `audit` để ghi nhận kết quả. |
+| Sửa chuyến | Khóa chuyến trước, sau đó khóa tuyến và xe. `reservation` kiểm tra lịch, hành trình và sức chứa trước khi lưu. |
+| Hủy chuyến | `reservation` khóa chuyến, xử lý vé và trả ghế. Với lần hủy đầu tiên, `workflows` ghi nhật ký và xếp thư cho các vé chờ hoàn tiền có đủ thông tin. [Worker gửi thư sau khi giao dịch thành công](ADR-005-use-transactional-email-outbox.md). |
+| Sửa danh mục | `catalogue` khóa bản ghi cần sửa rồi gọi `CatalogueUsageGuard`. `TripBackedUsageGuard` lấy dữ kiện từ `TripUsageQueries` để `catalogue` áp dụng quy tắc của mình. |
 
-  Các controller CRUD danh mục ở lại Catalogue, vì kiểm tra sử dụng đã đi qua SPI.
+**Đảo chiều phụ thuộc.** `catalogue` định nghĩa giao diện mở rộng (SPI) [`CatalogueUsageGuard`](../../src/main/java/com/example/busbooking/catalogue/api/coordination/CatalogueUsageGuard.java). `workflows` cung cấp [lớp triển khai](../../src/main/java/com/example/busbooking/workflows/internal/catalogue/TripBackedUsageGuard.java). Khi chạy, `catalogue` gọi SPI mà không cần tham chiếu mã nguồn của `workflows` hoặc `reservation`.
+
+| Dữ kiện từ SPI | Quy tắc do `catalogue` áp dụng |
+|---|---|
+| `vehicleHasAnyTrips`, `routeHasAnyTrips` | Khi xe hoặc tuyến đã có chuyến, bảo vệ thông tin định danh xe và điểm đầu, điểm cuối của tuyến. |
+| `vehicleHasOperationalTrips`, `routeHasOperationalTrips` | Kiểm tra các chuyến đang vận hành trước khi đổi sức chứa, ngừng xe hoặc ngừng tuyến. |
+| `anyOperationalTrips` | Khi ngừng nhà xe, kiểm tra cả trạng thái xe trong danh mục và các chuyến đang vận hành của nhóm xe đó. |
+
+## Các phương án đã cân nhắc (Alternatives)
+
+| Phương án | Đánh đổi |
+|---|---|
+| Giữ `workflows` riêng | Thêm một module và một lớp chuyển tiếp cho SPI. `reservation` chỉ phụ thuộc trực tiếp vào `audit` và `platform`. |
+| Gộp vào `reservation` | Giảm một module. Nếu chuyển nguyên controller, `TripViews` tạo vòng `reservation → discovery → reservation` cho cả truy vấn danh sách lẫn phản hồi sau lệnh ghi. Muốn gộp phải thiết kế lại hợp đồng đọc và chuyển trách nhiệm phối hợp danh mục, tài khoản và thông báo. |
 
 ## Hệ quả (Consequences)
 
-- Không có vòng Catalogue ↔ Core. Luật nghiệp vụ của danh mục vẫn nằm trong Catalogue.
-- Thứ tự khóa:
-  - tạo chuyến: tuyến → xe → chuyến;
-  - sửa chuyến: chuyến → tuyến → xe;
-  - Catalogue sửa xe/tuyến: khóa dòng của nó rồi mới hỏi SPI.
-
-  Vì tạo chuyến khóa cùng dòng đó trước khi ghi, việc kiểm tra và thay đổi được tuần tự hóa trên một dòng và không thể lệch nhau.
-- Cách bố trí này được kiểm chứng bằng test tích hợp quản trị và test khởi động riêng module Catalogue với SPI giả lập.
+- Việc gán xe và sửa danh mục cùng khóa bản ghi liên quan để tránh thay đổi đồng thời trái quy tắc.
+- `workflows` có nhiều phụ thuộc đi ra. Giới hạn module này ở điều phối quản trị chuyến và kiểm tra sử dụng danh mục. Module không sở hữu bảng và không truy cập repository nội bộ của module khác.
+- `reservation` bảo toàn tồn ghế và áp dụng chính sách vé. `reporting` chủ trì Dashboard (LC-27). `platform` cung cấp tiện ích kỹ thuật dùng chung.
 
 ## Kiểm chứng (Compliance)
 
-Đối chiếu quy tắc cập nhật danh mục với vòng đời chuyến trong Workflows. Xem [`CoreCatalogWorkflowIntegrationTest`](../../src/test/java/com/example/busbooking/integration/CoreCatalogWorkflowIntegrationTest.java).
+| Kiểm thử | Nội dung |
+|---|---|
+| [ModularityTests](../../src/test/java/com/example/busbooking/architecture/ModularityTests.java) | Kiểm tra 9 module, phụ thuộc vòng và các giao diện được phép dùng. |
+| [ReservationCatalogWorkflowIntegrationTest](../../src/test/java/com/example/busbooking/integration/ReservationCatalogWorkflowIntegrationTest.java) | Kiểm tra quản trị chuyến, quyền truy cập và các xung đột khi thay đổi danh mục đang được sử dụng. |
+| [AdminTripServiceTest](../../src/test/java/com/example/busbooking/business/AdminTripServiceTest.java) | Kiểm tra thứ tự khóa khi tạo, sửa chuyến và xử lý vé khi hủy chuyến. |
+| [WorkflowsModuleTest](../../src/test/java/com/example/busbooking/workflows/WorkflowsModuleTest.java) | Kiểm tra ghi nhật ký khi thiếu tuyến hoặc email và tiếp tục xếp thư cho người nhận đủ thông tin. |
 
 **Yêu cầu liên quan** · [ASR-09](../02-architecture-drivers.md#asr-09--khả-năng-thay-đổi-và-tích-hợp)
 

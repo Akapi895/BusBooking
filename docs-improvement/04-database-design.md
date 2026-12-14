@@ -6,7 +6,7 @@
 
 BusBooking sử dụng **PostgreSQL** để quản lý tài khoản, phân quyền, xác thực email, đặt lại mật khẩu, phiên đăng nhập, nhà xe, địa điểm, phương tiện, tuyến đường, chuyến xe, đặt vé, hàng đợi email và nhật ký kiểm toán. **Flyway** quản lý thay đổi schema thông qua các migration SQL trong source code.
 
-Một PostgreSQL có hai schema dùng chung lịch sử Flyway. [Quyền sở hữu bảng](03-system-architecture.md#335-quyền-sở-hữu-dữ-liệu-data-ownership) được xác định theo module. Ví dụ, LC-17 cập nhật tồn ghế và LC-18 ghi vé trong cùng giao dịch của `core`. LC-23 và LC-24 cùng dùng `notification_jobs` do `notification` quản lý. Xem [sơ đồ phân công](03-system-architecture.md#321-thành-phần-logic-logical-components).
+Một PostgreSQL có hai schema dùng chung lịch sử Flyway. [Quyền sở hữu bảng](03-system-architecture.md#335-quyền-sở-hữu-dữ-liệu-data-ownership) được xác định theo module. Ví dụ, LC-17 cập nhật tồn ghế và LC-18 ghi vé trong cùng giao dịch của `reservation`. LC-23 và LC-24 cùng dùng `notification_jobs` do `notification` quản lý. Xem [sơ đồ phân công](03-system-architecture.md#321-thành-phần-logic-logical-components).
 
 - `public` có 13 bảng nghiệp vụ.
 - `audit` chứa `audit_log` để truy vết các thao tác nhạy cảm.
@@ -30,9 +30,9 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 | `locations` | catalogue | Địa điểm đi/đến |
 | `vehicles` | catalogue | Phương tiện thuộc nhà xe |
 | `routes` | catalogue | Tuyến đường giữa hai địa điểm |
-| `trips` | core | Lịch khởi hành cụ thể của một tuyến, kèm sức chứa và số ghế còn trống |
-| `bookings` | core | Đơn đặt vé của `USER`, gồm giữ chỗ và hoàn tiền |
-| `booking_idempotency` | core | Khóa `Idempotency-Key` của yêu cầu tạo booking, giữ 24 giờ |
+| `trips` | reservation | Lịch khởi hành cụ thể của một tuyến, kèm sức chứa và số ghế còn trống |
+| `bookings` | reservation | Đơn đặt vé của `USER`, gồm giữ chỗ và hoàn tiền |
+| `booking_idempotency` | reservation | Khóa `Idempotency-Key` của yêu cầu tạo booking, giữ 24 giờ |
 | `notification_jobs` | notification | Hàng đợi email bền vững; người nhận và nội dung được mã hóa |
 | `audit.audit_log` | audit | Lưu sự kiện kiểm toán, chỉ cho tài khoản ứng dụng riêng thêm và đọc |
 
@@ -447,9 +447,9 @@ Các khóa `PRIMARY KEY`/`UNIQUE` tạo hoặc dựa trên index tương ứng t
 | Lịch sử đặt vé | `bookings.user_id` |
 | Danh sách booking của chuyến | `bookings.trip_id` |
 
-Core tạo hai partial index cho chuyến `SCHEDULED` còn ghế theo `(departure_time, id)` và `(route_id, departure_time, id)`. Index `bookings(user_id, booked_at DESC, id DESC)` hỗ trợ phân trang lịch sử cá nhân.
+Reservation tạo hai partial index cho chuyến `SCHEDULED` còn ghế theo `(departure_time, id)` và `(route_id, departure_time, id)`. Index `bookings(user_id, booked_at DESC, id DESC)` hỗ trợ phân trang lịch sử cá nhân.
 
-Core tạo index `bookings(trip_id, status)` để quản trị tra cứu và đếm ghế đã bán theo chuyến. Hai partial index theo giờ đi của chuyến `SCHEDULED` và giờ đến của chuyến `IN_PROGRESS` hỗ trợ job chuyển trạng thái, kể cả khi chuyến đã hết ghế.
+Reservation tạo index `bookings(trip_id, status)` để quản trị tra cứu và đếm ghế đã bán theo chuyến. Hai partial index theo giờ đi của chuyến `SCHEDULED` và giờ đến của chuyến `IN_PROGRESS` hỗ trợ job chuyển trạng thái, kể cả khi chuyến đã hết ghế.
 
 Các index phục vụ job nền:
 
@@ -463,16 +463,16 @@ Các index phục vụ job nền:
 
 ## 4.6. Migration theo module
 
-[Flyway](adr/ADR-010-use-module-owned-migrations.md) dựng trực tiếp 14 bảng trên hai schema. Mỗi migration thuộc một module sở hữu dữ liệu. `discovery`, `workflows` và `platform` không sở hữu bảng. `core` chạy sau `identity` và `catalogue` vì khóa ngoại của chuyến và vé tham chiếu hai module này.
+[Flyway](adr/ADR-010-use-module-owned-migrations.md) dựng trực tiếp 14 bảng trên hai schema. Mỗi migration thuộc một module sở hữu dữ liệu. `discovery`, `reporting`, `workflows` và `platform` không sở hữu bảng. V3 giữ nguyên tên `V3__core.sql` và checksum để tương thích với lịch sử Flyway. V3 tạo các bảng của `reservation` sau `identity` và `catalogue` vì khóa ngoại của chuyến và vé tham chiếu hai module này.
 
 | Migration | Bảng |
 |---|---|
 | [V1 · Identity](../src/main/resources/db/migration/V1__identity.sql) | `roles`, `users`, `email_verifications`, `password_resets`, `refresh_tokens` |
 | [V2 · Catalogue](../src/main/resources/db/migration/V2__catalogue.sql) | `locations`, `routes`, `bus_operators`, `vehicles` |
-| [V3 · Core](../src/main/resources/db/migration/V3__core.sql) | `trips`, `bookings`, `booking_idempotency` |
+| [V3 · Reservation](../src/main/resources/db/migration/V3__core.sql) | `trips`, `bookings`, `booking_idempotency` |
 | [V4 · Notification](../src/main/resources/db/migration/V4__notification.sql) | `notification_jobs` |
 | [V5 · Audit](../src/main/resources/db/migration/V5__audit.sql) | `audit.audit_log` |
-| [V6 · Core](../src/main/resources/db/migration/V6__booking_cancellation_policy.sql) | Chính sách hủy của từng vé |
+| [V6 · Reservation](../src/main/resources/db/migration/V6__booking_cancellation_policy.sql) | Chính sách hủy của từng vé |
 | [V7 · Notification](../src/main/resources/db/migration/V7__trip_notice_recovery.sql) | `failed_at` đánh dấu thư hủy chuyến chờ xử lý thủ công. Hàm `public.retry_trip_notice(bigint)` xếp lại [một thư đã đối soát](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). |
 
 ## 4.7. Migration và vận hành schema

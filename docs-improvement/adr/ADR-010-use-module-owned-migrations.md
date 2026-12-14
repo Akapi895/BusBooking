@@ -6,11 +6,11 @@
 
 ## Bối cảnh (Context)
 
-[Bản gốc `fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system/tree/fd6b5f3026412d2359d70bfad681fc0773c8bcae) tạo chín bảng qua V1–V16. Khi tách [tám module](ADR-001-adopt-modular-monolith.md#quyết-định-decision), mỗi bảng cần có một chủ sở hữu rõ ràng. Khi hủy chuyến, hệ thống cần cập nhật vé, xếp hàng email và ghi nhật ký trong cùng một giao dịch. Khi đặt vé, việc trừ ghế và lưu vé cũng phải cùng thành công hoặc cùng rollback.
+[Bản gốc `fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system/tree/fd6b5f3026412d2359d70bfad681fc0773c8bcae) tạo chín bảng qua V1–V16. Khi tách [chín module](ADR-001-adopt-modular-monolith.md#quyết-định-decision), mỗi bảng cần có một chủ sở hữu rõ ràng. Khi hủy chuyến, hệ thống cần cập nhật vé, xếp hàng email và ghi nhật ký trong cùng một giao dịch. Khi đặt vé, việc trừ ghế và lưu vé cũng phải cùng thành công hoặc cùng rollback.
 
 ## Quyết định (Decision)
 
-Dùng một PostgreSQL, một pool kết nối ứng dụng và một bảng lịch sử `public.flyway_schema_history`. [Năm migration](../04-database-design.md#46-migration-theo-module) lần lượt tạo dữ liệu của `identity`, `catalogue`, `core`, `notification` và `audit`. Ba module `discovery`, `workflows` và `platform` chỉ dùng hợp đồng hoặc cung cấp tiện ích, không sở hữu bảng.
+Dùng một PostgreSQL, một pool kết nối ứng dụng và một bảng lịch sử `public.flyway_schema_history`. [Năm migration](../04-database-design.md#46-migration-theo-module) lần lượt tạo dữ liệu của `identity`, `catalogue`, `reservation`, `notification` và `audit`. Bốn module `discovery`, `reporting`, `workflows` và `platform` chỉ dùng hợp đồng hoặc cung cấp tiện ích, không sở hữu bảng.
 
 Các khóa ngoại vẫn bảo vệ tham chiếu giữa bảng của các module. Mã Java truy cập dữ liệu qua module sở hữu. [Schema `audit`](ADR-006-isolate-audit-schema.md) tách quyền ghi nhật ký khỏi quyền sửa dữ liệu nghiệp vụ trong `public`.
 
@@ -26,7 +26,7 @@ Số liệu đối chiếu trên PostgreSQL 16 cho hai DB khởi tạo độc l�
 | Chỉ mục, kể cả chỉ mục do ràng buộc tạo | 18 | 40 |
 | Trigger do ứng dụng định nghĩa | 1 | 4 |
 
-V6 bổ sung `bookings.cancellation_notice_minutes` cho Core và V7 bổ sung `notification_jobs.failed_at` cho Notification. Mỗi migration thêm một cột và một ràng buộc CHECK. V7 còn tạo hàm `public.retry_trip_notice(bigint)` để người vận hành [xếp lại thư sau khi đối soát](../07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). DB đã ở V5 chạy tiếp hai migration, không cần khởi tạo lại.
+V6 bổ sung `bookings.cancellation_notice_minutes` cho Reservation và V7 bổ sung `notification_jobs.failed_at` cho Notification. Mỗi migration thêm một cột và một ràng buộc CHECK. V7 còn tạo hàm `public.retry_trip_notice(bigint)` để người vận hành [xếp lại thư sau khi đối soát](../07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). DB đã ở V5 chạy tiếp hai migration, không cần khởi tạo lại.
 
 Năm bảng mới gồm `password_resets` và `refresh_tokens` cho [tài khoản và phiên](ADR-011-secure-browser-sessions.md), `booking_idempotency` cho [yêu cầu đặt vé lặp](ADR-012-implement-booking-lifecycle.md), `notification_jobs` cho [email](ADR-005-use-transactional-email-outbox.md) và `audit.audit_log` cho nhật ký. [Thiết kế DB](../04-database-design.md#41-tổng-quan) liệt kê module sở hữu từng bảng.
 

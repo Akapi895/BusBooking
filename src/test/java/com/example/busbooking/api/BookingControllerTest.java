@@ -1,12 +1,12 @@
 package com.example.busbooking.api;
 
-import com.example.busbooking.core.internal.booking.Booking;
-import com.example.busbooking.core.internal.web.BookingController;
-import com.example.busbooking.core.internal.web.BookingDtoMapper;
-import com.example.busbooking.core.internal.web.BookingHistoryResponse;
-import com.example.busbooking.core.internal.web.BookingRequest;
-import com.example.busbooking.core.internal.web.BookingResponse;
-import com.example.busbooking.core.internal.booking.BookingService;
+import com.example.busbooking.reservation.internal.booking.Booking;
+import com.example.busbooking.reservation.internal.web.BookingController;
+import com.example.busbooking.reservation.internal.web.BookingDtoMapper;
+import com.example.busbooking.reservation.internal.web.BookingHistoryResponse;
+import com.example.busbooking.reservation.internal.web.BookingRequest;
+import com.example.busbooking.reservation.internal.web.BookingResponse;
+import com.example.busbooking.reservation.internal.booking.BookingService;
 import com.example.busbooking.platform.api.ForbiddenOperationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,7 +32,7 @@ class BookingControllerTest {
     @Mock
     private BookingDtoMapper mapper;
 
-    @org.mockito.Spy com.example.busbooking.core.internal.booking.BookingAdmission admission = new com.example.busbooking.core.internal.booking.BookingAdmission(8, 8, 0, 0,
+    @org.mockito.Spy com.example.busbooking.reservation.internal.booking.BookingAdmission admission = new com.example.busbooking.reservation.internal.booking.BookingAdmission(8, 8, 0, 0,
             new io.micrometer.core.instrument.simple.SimpleMeterRegistry());
 
     private BookingController bookingController;
@@ -40,7 +40,7 @@ class BookingControllerTest {
     @org.junit.jupiter.api.BeforeEach
     void wire() {
         bookingController = new BookingController(bookingService, mapper,
-                new com.example.busbooking.core.internal.booking.BookingHolds(admission, bookingService));
+                new com.example.busbooking.reservation.internal.booking.BookingHolds(admission, bookingService));
     }
 
     private Authentication authentication(String userId, String... roles) {

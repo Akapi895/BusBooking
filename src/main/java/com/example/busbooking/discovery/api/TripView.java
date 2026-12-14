@@ -1,6 +1,6 @@
 package com.example.busbooking.discovery.api;
 
-import com.example.busbooking.core.api.read.TripStatus;
+import com.example.busbooking.reservation.api.read.TripStatus;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;

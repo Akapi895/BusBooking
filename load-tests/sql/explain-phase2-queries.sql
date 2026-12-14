@@ -1,4 +1,4 @@
--- Core consumes route IDs supplied by Discovery. Each write is reverted to its savepoint.
+-- Reservation consumes route IDs supplied by Discovery. Each write is reverted to its savepoint.
 \echo '--- Q1 public trip search: origin + destination + date, first page (searchBookable)'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
 SELECT t.* FROM trips t

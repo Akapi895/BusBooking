@@ -24,7 +24,7 @@ Chạy [script tạo dữ liệu](../../load-tests/sql/scale-explain-data.sql) m
 
 | Nhóm | Nội dung | Chỉ mục liên quan |
 |---|---|---|
-| Q1–Q2 | Tìm chuyến có và không lọc. `core` nhận ID tuyến từ `discovery`. | `idx_trips_bookable_route_departure`, `idx_trips_bookable_departure` |
+| Q1–Q2 | Tìm chuyến có và không lọc. `reservation` nhận ID tuyến từ `discovery`. | `idx_trips_bookable_route_departure`, `idx_trips_bookable_departure` |
 | Q3–Q4 | Lịch sử vé của `USER` và số ghế đang được giữ hoặc đã xác nhận. | `idx_bookings_user_booked_at`, `idx_bookings_trip_status` |
 | Q5 | Đổi trạng thái chuyến đã tới giờ đi hoặc giờ đến. | `idx_trips_scheduled_departure`, `idx_trips_in_progress_arrival` |
 | Q6 | Khóa chuyến theo ID, bỏ qua dòng đã khóa, hết hạn giữ chỗ và hoàn ghế. | `idx_bookings_hold_expiry` |

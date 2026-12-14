@@ -1,10 +1,10 @@
 package com.example.busbooking.data;
 
-import com.example.busbooking.core.internal.persistence.SpringDataTripRepository;
-import com.example.busbooking.core.internal.trip.Trip;
-import com.example.busbooking.core.internal.persistence.TripEntity;
-import com.example.busbooking.core.internal.persistence.TripPersistenceMapper;
-import com.example.busbooking.core.internal.persistence.TripRepositoryAdapter;
+import com.example.busbooking.reservation.internal.persistence.SpringDataTripRepository;
+import com.example.busbooking.reservation.internal.trip.Trip;
+import com.example.busbooking.reservation.internal.persistence.TripEntity;
+import com.example.busbooking.reservation.internal.persistence.TripPersistenceMapper;
+import com.example.busbooking.reservation.internal.persistence.TripRepositoryAdapter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;

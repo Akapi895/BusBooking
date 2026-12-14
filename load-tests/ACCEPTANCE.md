@@ -60,7 +60,7 @@ Cập nhật dataset bằng kit mới và import notebook mới trước khi ch�
 
 | Nhóm | Bằng chứng kiểm tra |
 |---|---|
-| Architecture | Quét constant pool trong JAR của 8 module để phát hiện tham chiếu ngoài package API được phép. CI chạy cùng bộ quét sau `mvn verify`. Thiếu module thì kết quả là `UNKNOWN` |
+| Architecture | Quét constant pool trong JAR của 9 module để phát hiện tham chiếu ngoài package API được phép. CI chạy cùng bộ quét sau `mvn verify`. Thiếu module thì kết quả là `UNKNOWN` |
 | Schema | Flyway migrate DB rỗng, checksum/version migration trong manifest, Hibernate validate khi app khởi động |
 | API | Quan sát thành công toàn bộ 44 method–path của controller hiện tại; CRUD catalog/trip, profile, auth (đổi/đặt lại mật khẩu, CSRF, refresh, logout, 2FA), booking, hoàn tiền và tra cứu audit log |
 | Business | Lọc ngày/tuyến, dữ liệu rỗng/sai, giá × quantity, history, ownership, hủy booking/hủy chuyến đúng chính sách hiện tại |

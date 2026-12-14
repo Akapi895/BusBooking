@@ -24,7 +24,7 @@ flowchart LR
 
 ### 3.1.2. Kiểu kiến trúc (Architecture Style)
 
-BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring Boot triển khai 27 thành phần logic trong 8 module. Module `core` quản lý chuyến, ghế và vé để việc cấp ghế và tạo vé cùng thành công hoặc cùng hoàn tác.
+BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring Boot triển khai 27 thành phần logic trong 9 module. Module `reservation` quản lý chuyến, ghế và vé để việc cấp ghế và tạo vé cùng thành công hoặc cùng hoàn tác.
 
 | Đặc tính | Quyết định kiến trúc | Đánh đổi |
 |---|---|---|
@@ -34,7 +34,7 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 | Modularity | Chỉ cho phép truy cập qua hợp đồng công khai của module | Thay đổi hợp đồng cần phối hợp với các module sử dụng |
 | Security | Kiểm tra vai trò tại biên HTTP và quyền sở hữu tại module nghiệp vụ | Cần duy trì nhất quán danh tính qua cả hai lớp |
 | Fault tolerance | Lưu tác vụ gửi thư cùng giao dịch nghiệp vụ, gửi sau khi commit | Email có thể đến muộn khi SMTP gián đoạn |
-| Simplicity | Đóng gói tám module trong một JAR | Mọi module cùng phát hành và mở rộng theo backend |
+| Simplicity | Đóng gói chín module trong một JAR | Mọi module cùng phát hành và mở rộng theo backend |
 
 [Thứ tự ưu tiên các đặc tính](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) · [ADR-001 — Lựa chọn Modular Monolith](adr/ADR-001-adopt-modular-monolith.md)
 
@@ -155,18 +155,23 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 
 ### 3.3.1. Phân chia module (Module Decomposition)
 
+**7 module nghiệp vụ** chủ trì 27 thành phần logic. **2 module hỗ trợ** đảm nhận điều phối và cung cấp tiện ích kỹ thuật.
+
 | Module | Logical Components | Cơ sở phân chia |
 |---|---|---|
 | `identity` | LC-01 – LC-08 | Xác thực, phân quyền và quản lý phiên cùng phụ thuộc vào trạng thái bảo mật của tài khoản. |
 | `catalogue` | LC-09, LC-11, LC-12 | Địa điểm, tuyến, nhà xe và phương tiện là dữ liệu dùng chung cho lập lịch và tra cứu. |
 | `discovery` | LC-10 | Tách việc tổng hợp kết quả tìm kiếm để tối ưu truy vấn đọc độc lập với thao tác đặt vé. |
-| `core` | LC-13 – LC-22 | Lịch chuyến, tồn ghế và vé cần nhất quán trong cùng giao dịch khi giữ chỗ hoặc hủy chuyến. |
-| `workflows` | LC-13, LC-14, LC-27 | Tập trung điều phối liên module để tránh phụ thuộc vòng giữa danh mục, chuyến và các dịch vụ hỗ trợ. |
+| `reservation` | LC-13 – LC-22 | Quản lý lịch chuyến, tồn ghế và vé trong cùng ranh giới giao dịch. |
 | `notification` | LC-23, LC-24 | Tách thời gian gửi và thử lại email khỏi giao dịch nghiệp vụ. |
 | `audit` | LC-25, LC-26 | Nhật ký có quy tắc ghi, quyền tra cứu và thời hạn lưu riêng. |
-| `platform` | Dùng chung | Các module dùng chung quy ước thời gian, mã hóa, phân trang và xử lý lỗi. |
+| `reporting` | LC-27 | Tổng hợp số liệu quản trị từ các hợp đồng chỉ đọc của danh mục và đặt vé. |
+| `workflows` | Phối hợp LC-13, LC-14 | Điều phối quản trị chuyến và kiểm tra việc sử dụng danh mục qua các hợp đồng công khai. |
+| `platform` | Dùng chung | Cung cấp quy ước thời gian, mã hóa, phân trang và xử lý lỗi. |
 
-- **LC-13 và LC-14** — `workflows` điều phối các bên tham gia. `core` quyết định thay đổi lịch, trạng thái chuyến, ghế và vé.
+- **LC-13 và LC-14** — `reservation` quyết định lịch, trạng thái chuyến và cách xử lý vé. `workflows` mở giao dịch và phối hợp với các module liên quan. Hai thành phần này chỉ được tính một lần.
+- **LC-17** — Trong `reservation`, hai nhóm `trip` và `booking` phối hợp qua `SeatInventory` và `SeatCommitments` trong `internal.inventory`.
+- **LC-27** — `reporting` tổng hợp số liệu từ `catalogue` và `reservation` trong một giao dịch chỉ đọc.
 - **BR-20** — `platform` cung cấp quy ước giờ Việt Nam cho các thành phần xử lý thời gian.
 
 [Sơ đồ phân bổ 27 LC](diagrams/logical-components/) · [Tra cứu lớp triển khai](06-code-organization.md#tra-cứu-theo-logical-component)
@@ -175,7 +180,7 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 
 - **Hợp đồng công khai** — Các module công bố giao diện qua `api/` (*named interfaces*).
 - **Chi tiết nội bộ** — Mỗi module giữ các lớp triển khai trong `internal/`. Chỉ mã thuộc chính module đó được truy cập.
-- **Quyền truy cập** — `identity` xác thực và kiểm tra vai trò. `core` kiểm tra quyền sở hữu vé. API quản trị yêu cầu ADMIN đã hoàn tất 2FA.
+- **Quyền truy cập** — `identity` xác thực và kiểm tra vai trò. `reservation` kiểm tra quyền sở hữu vé. API quản trị yêu cầu ADMIN đã hoàn tất 2FA.
 
 [Cấu trúc mã nguồn và hợp đồng từng module](06-code-organization.md#63-từng-module) · [Ma trận phân quyền](05-api-design.md#ma-trận-quyền-tổng-quát)
 
@@ -185,37 +190,42 @@ Spring Modulith giới hạn phụ thuộc mã nguồn theo `allowedDependencies
 
 | Module | Được phép dùng |
 |---|---|
-| `core` | `audit::api`, `platform::api` |
+| `reservation` | `audit::api`, `platform::api` |
+| `reporting` | `reservation::reporting`, `catalogue::read` |
 | `catalogue` | `audit::api`, `platform::api` |
-| `discovery` | `core::read`, `catalogue::read`, `platform::api` |
+| `discovery` | `reservation::read`, `catalogue::read`, `platform::api` |
 | `identity` | `notification::api`, `audit::api`, `platform::api` |
 | `notification` | `platform::api` |
 | `audit` | `platform::api` |
-| `workflows` | `core::{commands, read, reporting, coordination}`, `catalogue::{read, coordination}`, `discovery::api`, `identity::api`, `notification::api`, `audit::api`, `platform::api` |
+| `workflows` | `reservation::{commands, read, coordination}`, `catalogue::{read, coordination}`, `discovery::api`, `identity::api`, `notification::api`, `audit::api`, `platform::api` |
 | `platform` | — |
+
+Hai module hỗ trợ nằm ở hai đầu của đồ thị phụ thuộc. `workflows` gọi API của các module khác và không công bố API Java cho chúng. `platform` cung cấp API dùng chung và không phụ thuộc module nào trong hệ thống.
+
+Nếu chuyển nguyên `AdminTripController` vào `reservation`, việc gọi `TripViews` sẽ tạo vòng `reservation → discovery → reservation`. [ADR-003](adr/ADR-003-enforce-catalogue-usage-rules.md) giải thích lựa chọn giữ `workflows` riêng và cách kiểm soát phạm vi của module này.
 
 ### 3.3.4. Giao tiếp giữa các module (Module Communication)
 
 | Cơ chế | Hợp đồng và cách sử dụng |
 |---|---|
-| Truy vấn đồng bộ | `discovery` đọc dữ liệu qua `core::read` và `catalogue::read`. [ADR-002](adr/ADR-002-compose-trip-read-models.md) |
-| Điều phối lệnh | `workflows` lấy thông tin tuyến, xe qua `catalogue::coordination` và gọi `core::commands` trong cùng giao dịch. |
-| Đảo chiều phụ thuộc | `catalogue` định nghĩa `CatalogueUsageGuard`. `workflows` hiện thực giao diện này và hỏi `core` về chuyến đang sử dụng danh mục. [ADR-003](adr/ADR-003-enforce-catalogue-usage-rules.md) |
+| Truy vấn đồng bộ | `discovery` đọc dữ liệu qua `reservation::read` và `catalogue::read`. [ADR-002](adr/ADR-002-compose-trip-read-models.md) |
+| Điều phối lệnh | `workflows` lấy thông tin tuyến, xe qua `catalogue::coordination` và gọi `reservation::commands` trong cùng giao dịch. |
+| Đảo chiều phụ thuộc | `catalogue` định nghĩa `CatalogueUsageGuard`. `workflows` hiện thực giao diện này và hỏi `reservation` về chuyến đang sử dụng danh mục. [ADR-003](adr/ADR-003-enforce-catalogue-usage-rules.md) |
 | Gửi thư bất đồng bộ | `identity` hoặc `workflows` gọi `notification::api` để lưu tác vụ. Tiến trình gửi thư xử lý sau khi giao dịch hoàn tất. [ADR-005](adr/ADR-005-use-transactional-email-outbox.md) |
 
 ### 3.3.5. Quyền sở hữu dữ liệu (Data Ownership)
 
 | Module sở hữu | Dữ liệu được quản lý |
 |---|---|
-| `core` | Chuyến, tồn ghế, vé và khóa chống đặt trùng |
+| `reservation` | Chuyến, tồn ghế, vé và khóa chống đặt trùng |
 | `catalogue` | Địa điểm, nhà xe, tuyến và phương tiện |
 | `identity` | Tài khoản, vai trò, thông tin xác minh và phiên |
 | `notification` | Tác vụ gửi thư |
 | `audit` | Nhật ký kiểm toán |
 
 - Mỗi module chỉ truy vấn trực tiếp các bảng mình sở hữu. Các module khác tham chiếu bằng ID và lấy dữ liệu qua hợp đồng.
-- `discovery`, `workflows` và `platform` không sở hữu bảng riêng.
-- `core` chốt sức chứa khi gán xe cho chuyến. Thay đổi danh mục về sau không tự sửa sức chứa đã chốt. [ADR-004](adr/ADR-004-store-trip-seat-capacity.md)
+- `discovery`, `reporting`, `workflows` và `platform` không sở hữu bảng riêng.
+- `reservation` chốt sức chứa khi gán xe cho chuyến. Thay đổi danh mục về sau không tự sửa sức chứa đã chốt. [ADR-004](adr/ADR-004-store-trip-seat-capacity.md)
 
 [Ánh xạ bảng và module](04-database-design.md#41-tổng-quan) · [ERD](diagrams/erd/)
 
@@ -229,7 +239,7 @@ Spring Modulith giới hạn phụ thuộc mã nguồn theo `allowedDependencies
 | Đăng nhập | LC-04 kiểm tra mật khẩu trước khi khóa tài khoản. LC-07 cấp phiên sau khi kiểm tra lại trạng thái tài khoản và TOTP nếu áp dụng | Giới hạn thời gian giữ kết nối trong lúc xử lý BCrypt. [ADR-009](adr/ADR-009-use-two-phase-authentication.md) |
 | Tìm chuyến | LC-10 ghép dữ liệu chuyến với bản sao danh mục trên từng instance | Giá, trạng thái và số ghế lấy từ PostgreSQL. [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md) |
 | Lập lịch | LC-13 kiểm tra tuyến, xe và lịch đã sử dụng trước khi ghi chuyến | Bảo toàn cam kết với vé đã nhận |
-| Báo cáo | LC-27 lấy số liệu tổng hợp từ `catalogue` và `core` | Mỗi module tự đếm trên dữ liệu mình sở hữu |
+| Báo cáo | LC-27 trong `reporting` lấy số liệu tổng hợp từ `catalogue` và `reservation` | Mỗi module tự đếm trên dữ liệu mình sở hữu |
 
 #### Giữ chỗ và xử lý yêu cầu gửi lại
 
@@ -274,10 +284,10 @@ Module chủ trì hoặc `workflows` mở giao dịch. Các hợp đồng ghi d�
 
 | Nghiệp vụ | Module mở giao dịch | Phạm vi ghi |
 |---|---|---|
-| Giữ chỗ | `core` | Trừ ghế, ghi vé, chốt giá và điều kiện hủy, liên kết khóa chống trùng nếu có |
-| Xác nhận | `core` | Chuyển `HELD` sang `CONFIRMED`, xóa hạn giữ và giữ nguyên số ghế trống |
-| Hủy hoặc hết hạn giữ chỗ | `core` | Chuyển trạng thái vé, trả ghế một lần, ghi nhật ký khi ADMIN hủy |
-| Ghi nhận hoàn tiền | `core` | Chuyển `REFUND_PENDING` sang `REFUNDED` và ghi nhật ký |
+| Giữ chỗ | `reservation` | Trừ ghế, ghi vé, chốt giá và điều kiện hủy, liên kết khóa chống trùng nếu có |
+| Xác nhận | `reservation` | Chuyển `HELD` sang `CONFIRMED`, xóa hạn giữ và giữ nguyên số ghế trống |
+| Hủy hoặc hết hạn giữ chỗ | `reservation` | Chuyển trạng thái vé, trả ghế một lần, ghi nhật ký khi ADMIN hủy |
+| Ghi nhận hoàn tiền | `reservation` | Chuyển `REFUND_PENDING` sang `REFUNDED` và ghi nhật ký |
 | Tạo, sửa hoặc hủy chuyến | `workflows` | Cập nhật chuyến và nhật ký. Khi hủy, xử lý cả vé, ghế và yêu cầu gửi thư |
 | Thay đổi danh mục | `catalogue` | Kiểm tra dữ liệu đang được sử dụng trước khi cập nhật và ghi nhật ký |
 | Đăng ký, cấp lại OTP hoặc quên mật khẩu | `identity` | Lưu yêu cầu xác minh và tác vụ gửi thư tương ứng |
@@ -310,7 +320,7 @@ Module chủ trì hoặc `workflows` mở giao dịch. Các hợp đồng ghi d�
 
 | Thời điểm | Trách nhiệm | Kết quả |
 |---|---|---|
-| Trong giao dịch | LC-14 điều phối `core` hủy chuyến và trả ghế | Vé `HELD` chuyển sang `CANCELLED`, vé `CONFIRMED` chuyển sang `REFUND_PENDING` |
+| Trong giao dịch | LC-14 điều phối `reservation` hủy chuyến và trả ghế | Vé `HELD` chuyển sang `CANCELLED`, vé `CONFIRMED` chuyển sang `REFUND_PENDING` |
 | Trong giao dịch | LC-25 ghi `trip.cancelled`. `workflows` lấy thông tin tuyến và email chủ vé chờ hoàn tiền | LC-24 lưu tác vụ `TRIP_CANCELLED` cho từng vé đủ thông tin |
 | Thiếu tuyến hoặc email | Ghi `trip.cancellation_notice` để đối soát thủ công | Vé vẫn ở trạng thái `REFUND_PENDING` |
 | Sau commit | `notification` gửi thư qua SMTP và thử lại khi lỗi | Kết quả hủy chuyến đã được lưu. Thư thất bại kéo dài được [xử lý thủ công](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến) |
@@ -337,8 +347,8 @@ flowchart LR
     B -.->|Giới hạn tần suất dùng chung| R[("Redis tùy chọn")]
 ```
 
-- **Đơn vị triển khai** — Frontend tĩnh và backend có thể phát hành riêng. Tám module backend được đóng gói cùng một JAR.
-- **Mở rộng** — Tăng số bản sao của toàn bộ backend. Mỗi bản sao chạy đủ tám module và kết nối cùng cơ sở dữ liệu.
+- **Đơn vị triển khai** — Frontend tĩnh và backend có thể phát hành riêng. Chín module backend được đóng gói cùng một JAR.
+- **Mở rộng** — Tăng số bản sao của toàn bộ backend. Mỗi bản sao chạy đủ chín module và kết nối cùng cơ sở dữ liệu.
 - **Định tuyến** — Nginx chuyển tiếp `/api/` trong Compose. Render Static Site dùng quy tắc viết lại đường dẫn tương ứng.
 
 [Sơ đồ triển khai theo môi trường](diagrams/deployment/) · [Cấu hình và vận hành](07-deployment-and-operations.md)

@@ -1,14 +1,14 @@
 package com.example.busbooking.integration;
 
-import com.example.busbooking.core.internal.trip.TripRepository;
-import com.example.busbooking.core.internal.trip.Trip;
-import com.example.busbooking.core.api.read.TripStatus;
-import com.example.busbooking.core.internal.booking.BookingService;
+import com.example.busbooking.reservation.internal.trip.TripRepository;
+import com.example.busbooking.reservation.internal.trip.Trip;
+import com.example.busbooking.reservation.api.read.TripStatus;
+import com.example.busbooking.reservation.internal.booking.BookingService;
 import com.example.busbooking.platform.api.BusinessException;
-import com.example.busbooking.core.internal.booking.InsufficientSeatsException;
+import com.example.busbooking.reservation.internal.booking.InsufficientSeatsException;
 import com.example.busbooking.identity.internal.security.JwtService;
-import com.example.busbooking.core.api.commands.SaveTripCommand;
-import com.example.busbooking.core.internal.trip.TripConflictException;
+import com.example.busbooking.reservation.api.commands.SaveTripCommand;
+import com.example.busbooking.reservation.internal.trip.TripConflictException;
 import com.example.busbooking.workflows.internal.trip.TripScheduling;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -47,7 +47,7 @@ class AdminManagementIntegrationTest {
     @Autowired ObjectMapper json;
     @Autowired BookingService bookings;
     @Autowired TripScheduling trips;
-    @Autowired com.example.busbooking.core.internal.trip.TripService tripLifecycle;
+    @Autowired com.example.busbooking.reservation.internal.trip.TripService tripLifecycle;
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     com.example.busbooking.notification.internal.TripCancellationSender cancellationMail;
     @Autowired PlatformTransactionManager transactionManager;
@@ -541,7 +541,7 @@ class AdminManagementIntegrationTest {
         var booking = bookings.create(user, id, "Passenger", "0901234567", 3);
         Long replacement = insertVehicle(5);
         new TransactionTemplate(transactionManager).executeWithoutResult(tx -> {
-            var managedBooking = entityManager.find(com.example.busbooking.core.internal.persistence.BookingEntity.class, booking.getId());
+            var managedBooking = entityManager.find(com.example.busbooking.reservation.internal.persistence.BookingEntity.class, booking.getId());
             managedBooking.setPassengerName("Updated passenger");
             var updated = trips.update(id, command(replacement));
             assertThat(jdbc.queryForObject("SELECT seat_capacity FROM trips WHERE id = ?", Integer.class, id))

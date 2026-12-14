@@ -1,6 +1,6 @@
-# 27 Logical Components trong 8 module
+# 27 Logical Components trong 9 module
 
-Mỗi mã LC xuất hiện một lần. Ô `core + workflows` biểu diễn hai trách nhiệm chung giữa hai module. `platform` cung cấp các tiện ích kỹ thuật dùng chung. Xem [phụ thuộc giữa các module](../system-architecture/) để biết chiều gọi được phép.
+Mỗi mã LC xuất hiện một lần. Trong ô `reservation + workflows`, `reservation` chủ trì LC-13 và LC-14, còn `workflows` điều phối các bước liên module. `platform` cung cấp các tiện ích kỹ thuật dùng chung. Xem [phụ thuộc giữa các module](../system-architecture/) để biết chiều gọi được phép.
 
 ```mermaid
 ---
@@ -13,24 +13,24 @@ config:
 flowchart TB
     id["<b>identity</b><br/>LC-01 · Account Registration<br/>LC-02 · Account Verification<br/>LC-03 · Account Profile<br/>LC-04 · Authentication<br/>LC-05 · Authenticator Enrollment<br/>LC-06 · Authorization<br/>LC-07 · Session Management<br/>LC-08 · Password Recovery"]
     style id fill:#EAF2FF,stroke:#3366AA,color:#132C43
-    co["<b>core</b><br/>LC-15 · Trip Lifecycle<br/>LC-16 · Booking Admission Control<br/>LC-17 · Seat Inventory<br/>LC-18 · Booking Hold Lifecycle<br/>LC-19 · Personal Booking Inquiry<br/>LC-20 · Administrative Booking Inquiry<br/>LC-21 · Booking Cancellation<br/>LC-22 · Refund Tracking"]
+    co["<b>reservation</b><br/>LC-15 · Trip Lifecycle<br/>LC-16 · Booking Admission Control<br/>LC-17 · Seat Inventory<br/>LC-18 · Booking Hold Lifecycle<br/>LC-19 · Personal Booking Inquiry<br/>LC-20 · Administrative Booking Inquiry<br/>LC-21 · Booking Cancellation<br/>LC-22 · Refund Tracking"]
     style co fill:#EAF2FF,stroke:#3366AA,color:#132C43
     ca["<b>catalogue</b><br/>LC-09 · Location Lookup<br/>LC-11 · Fleet Administration<br/>LC-12 · Route Network Administration"]
     style ca fill:#EAF2FF,stroke:#3366AA,color:#132C43
     nt["<b>notification</b><br/>LC-23 · OTP Email Delivery<br/>LC-24 · Event Email Delivery"]
     style nt fill:#E6F6F1,stroke:#147462,color:#132C43
-    cw["<b>core + workflows</b><br/>LC-13 · Trip Scheduling<br/>LC-14 · Trip Cancellation"]
+    cw["<b>reservation + workflows</b><br/>LC-13 · Trip Scheduling<br/>LC-14 · Trip Cancellation"]
     style cw fill:#FFF3D9,stroke:#AD6A00,color:#132C43
     di["<b>discovery</b><br/>LC-10 · Trip Discovery"]
     style di fill:#E6F6F1,stroke:#147462,color:#132C43
     au["<b>audit</b><br/>LC-25 · Audit Logging<br/>LC-26 · Audit Inquiry"]
     style au fill:#E6F6F1,stroke:#147462,color:#132C43
-    wf["<b>workflows</b><br/>LC-27 · Dashboard Reporting"]
-    style wf fill:#E6F6F1,stroke:#147462,color:#132C43
+    rp["<b>reporting</b><br/>LC-27 · Dashboard Reporting"]
+    style rp fill:#E6F6F1,stroke:#147462,color:#132C43
     pl["<b>platform</b><br/>Thời gian · Mã hóa<br/>Phân trang · Xử lý lỗi"]
     style pl fill:#F2F4F7,stroke:#64748B,color:#132C43
     id ~~~ nt ~~~ au
-    co ~~~ cw ~~~ wf
+    co ~~~ cw ~~~ rp
     ca ~~~ di ~~~ pl
 ```
 

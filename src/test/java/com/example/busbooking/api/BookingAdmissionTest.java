@@ -1,7 +1,7 @@
 package com.example.busbooking.api;
 
-import com.example.busbooking.core.internal.booking.BookingAdmission;
-import com.example.busbooking.core.internal.booking.BookingBusyException;
+import com.example.busbooking.reservation.internal.booking.BookingAdmission;
+import com.example.busbooking.reservation.internal.booking.BookingBusyException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 

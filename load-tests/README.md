@@ -59,7 +59,7 @@ python $bench --jar $jar --clients 160 --bursts 5 --retry --regular-clients 20 -
 - Khi dùng `--regular-clients`, `regular_p95_growth_pct` so sánh P95 chuyến thường giữa tải hỗn hợp và đối chứng cùng đợt. `regular_p95_within_budget` yêu cầu mức tăng ≤ 20% và P95 ≤ 500 ms. `pass` vẫn kiểm tra tính nhất quán và mã phản hồi. Bài tranh ghế có sức chứa cố định nên không dùng để kết luận hệ số tăng thông lượng của ASR-05.
 - Script đọc Prometheus trên loopback trước và sau mỗi đợt nóng, cộng chênh lệch giữa các JVM. `rejections` tính theo lần gọi, gồm cả chuyến thường khi đo hỗn hợp. `unattributed_503` ghi chênh lệch giữa số lần nhận 503 và bộ đếm. Xem `booking_hold_rejections_total` theo nhãn `reason` gồm `queue_full`, `queue_timeout` (chờ chuyến), `global_timeout` (chờ suất chung), `trip_full` và `global_full` (khi tắt chờ), `interrupted`, `db_lock`, `db_timeout`, `db_connection`. Hai timer Micrometer `booking.admission.wait` và `booking.hold.transaction` đo từng lần chờ và thời gian gọi nghiệp vụ có transaction. Không gắn nhãn theo tài khoản hoặc chuyến.
 
-Khi chạy acceptance, `architecture.json` thống kê lớp của 8 module và kiểm tra tham chiếu giữa các package trong JAR. Thiếu module cho kết quả `UNKNOWN`, tham chiếu cấm cho kết quả `FAIL`. Chạy `mvn verify` để kiểm tra đầy đủ các quy tắc Spring Modulith, ArchUnit và đối chiếu quyền sở hữu bảng với schema sau migration.
+Khi chạy acceptance, `architecture.json` thống kê lớp của 9 module và kiểm tra tham chiếu giữa các package trong JAR. Thiếu module cho kết quả `UNKNOWN`, tham chiếu cấm cho kết quả `FAIL`. Chạy `mvn verify` để kiểm tra đầy đủ các quy tắc Spring Modulith, ArchUnit và đối chiếu quyền sở hữu bảng với schema sau migration.
 
 ## 4. Đo tải dài 30 phút: 1 và 3 backend
 

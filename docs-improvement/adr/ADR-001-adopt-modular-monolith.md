@@ -38,14 +38,16 @@ Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.m
 
 ## Quyết định (Decision)
 
-**Dùng Modular Monolith cho Phase 2.** Giữ lịch chuyến, tồn ghế và vé trong `core` để thực thi các quy tắc giao dịch tại một nơi. Tách trách nhiệm tra cứu, danh mục và thông báo qua hợp đồng nội bộ. Với ngân sách và quy mô nhóm hiện tại, lợi ích của việc phát hành độc lập chưa đủ bù chi phí vận hành phân tán.
+**Dùng Modular Monolith cho Phase 2.** Giữ lịch chuyến, tồn ghế và vé trong `reservation` để thực thi các quy tắc giao dịch tại một nơi. Tách trách nhiệm tra cứu, danh mục và thông báo qua hợp đồng nội bộ. Với ngân sách và quy mô nhóm hiện tại, lợi ích của việc phát hành độc lập chưa đủ bù chi phí vận hành phân tán.
 
-Hai điều kiện bắt buộc chi phối cách phân công trách nhiệm. Khi [giữ chỗ](ADR-012-implement-booking-lifecycle.md), `core` ghi vé, trừ ghế và liên kết khóa chống trùng nếu có trong cùng giao dịch. Khi truy cập vé, `identity` kiểm tra phiên và quyền quản trị, còn `core` kiểm tra quyền trên từng vé theo [BR-05](../01-overview-and-requirements.md#134-quy-tắc-nghiệp-vụ-business-rules). Quyền quản trị yêu cầu [xác thực hai lớp](ADR-007-manage-admin-privileges-externally.md).
+**Ranh giới module.** `reservation` giữ chung lịch chuyến, tồn ghế và vòng đời vé. Tách thành hai module đòi hỏi phối hợp hai chiều khi đổi xe và hủy chuyến, đồng thời làm phức tạp thao tác thu hồi vé hết hạn bằng một câu SQL. `reporting` chỉ đọc số liệu tổng hợp, còn `workflows` điều phối thay đổi liên module.
+
+Hai điều kiện bắt buộc chi phối cách phân công trách nhiệm. Khi [giữ chỗ](ADR-012-implement-booking-lifecycle.md), `reservation` ghi vé, trừ ghế và liên kết khóa chống trùng nếu có trong cùng giao dịch. Khi truy cập vé, `identity` kiểm tra phiên và quyền quản trị, còn `reservation` kiểm tra quyền trên từng vé theo [BR-05](../01-overview-and-requirements.md#134-quy-tắc-nghiệp-vụ-business-rules). Quyền quản trị yêu cầu [xác thực hai lớp](ADR-007-manage-admin-privileges-externally.md).
 
 | Khía cạnh | Cách áp dụng |
 |---|---|
-| Component topology | [27 Logical Components](../03-system-architecture.md#321-thành-phần-logic-logical-components) được hiện thực trong tám [module theo trách nhiệm](../03-system-architecture.md#331-phân-chia-module-module-decomposition), mỗi module là một package con của `com.example.busbooking`. Sáu module nghiệp vụ gồm `core`, `catalogue`, `discovery`, `identity`, `notification` và `audit`. Hai module hỗ trợ là `workflows` và `platform`. |
-| Physical architecture | Backend nguyên khối. Mỗi tiến trình chứa đủ tám module và dùng chung PostgreSQL. |
+| Component topology | [27 Logical Components](../03-system-architecture.md#321-thành-phần-logic-logical-components) được hiện thực trong chín [module theo trách nhiệm](../03-system-architecture.md#331-phân-chia-module-module-decomposition), mỗi module là một package con của `com.example.busbooking`. Bảy module nghiệp vụ gồm `reservation`, `catalogue`, `discovery`, `identity`, `notification`, `audit` và `reporting`. Hai module hỗ trợ là `workflows` và `platform`. |
+| Physical architecture | Backend nguyên khối. Mỗi tiến trình chứa đủ chín module và dùng chung PostgreSQL. |
 | Deployment | Một ứng dụng Spring Boot trong một dự án Maven. Có thể chạy nhiều bản sao giống nhau sau bộ cân bằng tải. |
 | Communication style | Gọi đồng bộ qua hợp đồng `api/`. Ghi công việc gửi email trong giao dịch và [gửi qua SMTP sau commit](ADR-005-use-transactional-email-outbox.md). |
 | Data topology | [Một lịch sử Flyway](ADR-010-use-module-owned-migrations.md) cho hai schema `public` và `audit`. Mỗi bảng có đúng một module sở hữu. SQL chỉ truy cập bảng của module mình. Tham chiếu chéo dùng ID và vẫn giữ khóa ngoại. |
@@ -58,7 +60,7 @@ Hai điều kiện bắt buộc chi phối cách phân công trách nhiệm. Khi
 ## Hệ quả (Consequences)
 
 - **Thay đổi và phát hành.** Nhóm giữ cấu trúc phân lớp với ports và adapters bên trong từng module. CI kiểm tra ranh giới, nhưng mọi thay đổi vẫn cần phát hành lại cả backend. Hợp đồng và quyền sở hữu bảng tạo điểm tách nếu sau này cần dịch vụ riêng.
-- **Đọc dữ liệu.** [Ghép dữ liệu qua hợp đồng](ADR-002-compose-trip-read-models.md) có thể tăng số truy vấn. [Bản sao danh mục](ADR-008-cache-catalogue-snapshots.md) giảm chi phí đọc. [Sức chứa chốt trên chuyến](ADR-004-store-trip-seat-capacity.md) cho phép `core` kiểm tra tồn ghế độc lập.
+- **Đọc dữ liệu.** [Ghép dữ liệu qua hợp đồng](ADR-002-compose-trip-read-models.md) có thể tăng số truy vấn. [Bản sao danh mục](ADR-008-cache-catalogue-snapshots.md) giảm chi phí đọc. [Sức chứa chốt trên chuyến](ADR-004-store-trip-seat-capacity.md) cho phép `reservation` kiểm tra tồn ghế độc lập.
 - **Chịu lỗi.** Mọi bản sao đều có thể chạy tác vụ gửi email. Các worker phối hợp bằng `SKIP LOCKED` và lease, chưa bầu leader. Cần kiểm chứng riêng khả năng phục hồi khi mất máy chủ PostgreSQL theo ASR-02.
 - **Cô lập tải.** Trong [phép đo cục bộ ngày 13/12/2026](../08-verification-and-validation.md#đo-tranh-ghế-trên-local-ngày-13122026), trên hai JVM, P95 giữ ghế chuyến thường tăng từ 37 ms lên 154 ms khi có tranh ghế ở chuyến khác. Kết quả đạt ngưỡng tuyệt đối 500 ms của ASR-04 nhưng vượt mức tăng cho phép 20% của ASR-03. Phép đo ngắn trên một máy chưa chứng minh năng lực mùa lễ.
 

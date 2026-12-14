@@ -333,6 +333,6 @@ Mỗi dòng nối [nhu cầu nghiệp vụ](01-overview-and-requirements.md#131-
 
 **Ví dụ truy vết.** BReq-04 yêu cầu duy trì bán vé lúc cao điểm. [ASR-03](#asr-03--xử-lý-chuyến-nóng) quy định mức tăng P95 cho chuyến thường. LC-16 kiểm soát tải, LC-17 cấp ghế và LC-18 quản lý giữ chỗ. [Phép đo trên chuyến nóng](08-verification-and-validation.md#tranh-ghế-sau-khi-sửa-p1) kiểm tra cả tính đúng đắn lẫn độ trễ.
 
-[Danh sách 27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components) ghi các ASR chi phối từng thành phần. ASR-11 áp dụng chung cho cả 8 module vì chúng được đóng gói và phát hành cùng nhau. [Ma trận kiểm chứng](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) ghi nhận kết quả và giới hạn của từng phép đo.
+[Danh sách 27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components) ghi các ASR chi phối từng thành phần. ASR-11 áp dụng chung cho cả 9 module vì chúng được đóng gói và phát hành cùng nhau. [Ma trận kiểm chứng](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) ghi nhận kết quả và giới hạn của từng phép đo.
 
 **Đọc tiếp** · [Mục lục](README.md) · [ADR-001 · Lựa chọn kiểu kiến trúc](adr/ADR-001-adopt-modular-monolith.md) · [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture)

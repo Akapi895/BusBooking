@@ -3,8 +3,8 @@ package com.example.busbooking.discovery.internal.application;
 import com.example.busbooking.catalogue.api.read.CatalogueQueries;
 import com.example.busbooking.catalogue.api.read.RouteSummary;
 import com.example.busbooking.catalogue.api.read.VehicleSummary;
-import com.example.busbooking.core.api.read.TripReadQueries;
-import com.example.busbooking.core.api.read.TripSnapshot;
+import com.example.busbooking.reservation.api.read.TripReadQueries;
+import com.example.busbooking.reservation.api.read.TripSnapshot;
 import com.example.busbooking.discovery.api.TripView;
 import com.example.busbooking.discovery.api.TripViews;
 import com.example.busbooking.platform.api.PageResult;
@@ -15,7 +15,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Public search and detail. Composes Core and Catalogue read contracts with no per-trip lookups: matching
+ * Public search and detail. Composes Reservation and Catalogue read contracts with no per-trip lookups: matching
  * route IDs, one page of trips (plus a count when the page is full), then route and vehicle details in batch.
  */
 @Service

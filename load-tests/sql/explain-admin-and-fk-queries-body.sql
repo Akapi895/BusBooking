@@ -24,7 +24,7 @@ EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) EXECUTE f3(:missing_id);
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) EXECUTE f4(:missing_id);
 \echo '--- F5 operator has active vehicles, worst case: none'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) EXECUTE f5(:missing_id);
-\echo '--- F5b Core checks operational trips for vehicle IDs supplied by Catalogue'
+\echo '--- F5b Reservation checks operational trips for vehicle IDs supplied by Catalogue'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) EXECUTE f5_trips(ARRAY[:missing_id]::bigint[]);
 \echo '--- F6 vehicle schedule overlap pre-check (TripService, on every trip save)'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF) EXECUTE f6(:busy_vehicle, false, 0, :'busy_departure'::timestamp, :'busy_arrival'::timestamp);

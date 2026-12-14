@@ -1,7 +1,7 @@
 package com.example.busbooking.workflows.internal.web;
 
-import com.example.busbooking.core.api.read.TripReadQueries;
-import com.example.busbooking.core.api.read.TripStatus;
+import com.example.busbooking.reservation.api.read.TripReadQueries;
+import com.example.busbooking.reservation.api.read.TripStatus;
 import com.example.busbooking.discovery.api.TripView;
 import com.example.busbooking.discovery.api.TripViews;
 import com.example.busbooking.platform.api.PageQuery;
