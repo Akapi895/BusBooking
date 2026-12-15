@@ -78,6 +78,24 @@ jobs:
           persist-credentials: false
       # Catches a broken Dockerfile or compose file that the Maven tests would not.
       - run: docker build -t busbooking:ci .
+      # Fails on CRITICAL vulnerabilities that already have a fix, in the dependencies and in the image.
+      - name: Scan dependencies with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: Scan the image with Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: busbooking:ci
+          scanners: vuln
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
       - name: Validate default, metrics and dashboard Compose configurations
         run: |
           for profile in default metrics dashboard; do
