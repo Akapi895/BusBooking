@@ -58,6 +58,7 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 | `BOOKING_MAX_IN_FLIGHT_PER_TRIP` | 2 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa cho một chuyến trên mỗi JVM. |
 | `BOOKING_MAX_IN_FLIGHT_TOTAL` | 8 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa trên mỗi JVM. |
 | `BOOKING_MAX_WAITING` | 160 yêu cầu | Số yêu cầu giữ chỗ được phép chờ tối đa trên mỗi JVM. |
+| `BOOKING_MAX_IN_FLIGHT_PER_USER` | 2 yêu cầu | Số yêu cầu giữ chỗ, xác nhận và hủy vé của một tài khoản được xử lý đồng thời trên mỗi JVM. Vượt mức thì trả ngay `503` kèm `Retry-After`, không chờ. |
 | `BOOKING_ADMISSION_WAIT_MS` | 500 ms | Thời gian tối đa một yêu cầu giữ chỗ chờ được tiếp nhận. |
 
 Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc định trong [application.properties](../src/main/resources/application.properties) và [compose.yaml](../compose.yaml).
@@ -71,7 +72,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 ### Khởi tạo và phân quyền PostgreSQL
 
 - **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống.
-- **Schema** — [Flyway V1–V10](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+- **Schema** — [Flyway V1–V11](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
 - **Tách bước migration** — Migration chạy trong một tiến trình riêng với credential của role chủ sở hữu, rồi thoát. Backend phục vụ API chỉ dùng tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`. Nhờ vậy, chiếm được backend cũng không sửa hay tắt được trigger audit, không xóa được nhật ký và không tự cấp ADMIN.
 
 ```powershell
@@ -95,6 +96,7 @@ java -jar target/busbooking-0.0.1-SNAPSHOT.jar
 | Migration V8 | Cấp `SELECT` trên `public.catalogue_revision` cho `app_role`. Trigger cập nhật phiên bản khi ghi danh mục. |
 | Migration V9 | Tạo năm chỉ mục trên `bookings` và `trips`. Lệnh `CREATE INDEX` chặn ghi trong lúc dựng chỉ mục. Chọn thời điểm ít giao dịch và theo dõi thời gian migration. |
 | Migration V10 | Thêm hai cột khóa TOTP vào `users`. Khi hai tài khoản tách riêng, thu hồi `UPDATE` trên cả bảng `users` của `app_role` và cấp lại theo cột, không gồm `role_id`. Thêm trigger chặn tài khoản ứng dụng tạo hoặc nâng ADMIN và trigger ghi audit khi vai trò đổi bằng SQL trực tiếp. |
+| Migration V11 | Mở rộng ràng buộc `kind` của `notification_jobs` cho thư `SECURITY_ALERT`. Không đổi quyền. |
 | Sau migration | Preflight từ chối nếu `app_role` còn quyền `UPDATE` trên `users.role_id`. |
 | Trước khi phục vụ API | Backend kiểm tra [quyền truy cập nhật ký](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu). |
 
@@ -136,7 +138,7 @@ java -jar target/busbooking-0.0.1-SNAPSHOT.jar
 | USER | `demo@busbooking.local` | `matkhau123` | Đăng nhập |
 | ADMIN | `admin@busbooking.local` | `matkhau123` | [thiết lập 2FA](#76-quản-trị-hệ-thống-system-administration) và đăng nhập lại |
 
-> Cổng `5173` lắng nghe trên mọi giao diện mạng. Chỉ dùng tài khoản demo trong môi trường cô lập.
+> Cổng `5173` mặc định chỉ lắng nghe trên `127.0.0.1`. Đặt `FRONTEND_BIND=0.0.0.0` để máy khác truy cập, và khi đó dùng `SPRING_PROFILES_ACTIVE=prod` vì profile `dev` có tài khoản demo với mật khẩu đã biết.
 
 - **Dừng hệ thống** — `docker compose down` giữ dữ liệu. Tùy chọn `-v` xóa volume.
 - **Phạm vi** — Các bản sao kho mã nguồn cùng dùng tên dự án Compose `busbooking` theo mặc định.
@@ -220,7 +222,7 @@ flowchart LR
 
 - **Khởi tạo** — Dùng máy chủ riêng với volume trống cho lần cài đầu. Tạo `.env` từ [.env.docker.example](../.env.docker.example) và điền [mật khẩu, khóa bí mật](#biến-môi-trường).
 - **Backend** — Đặt `SPRING_PROFILES_ACTIVE=prod`.
-- **Email** — Cấu hình `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_AUTH=true` và `SMTP_STARTTLS=true`.
+- **Email** — Cấu hình `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_AUTH=true` và `SMTP_STARTTLS=true`. Ngoài profile `dev`, backend từ chối khởi động nếu `SMTP_HOST` không phải loopback hay `mailpit` mà `SMTP_STARTTLS=false`, để mã OTP không đi qua mạng ở dạng rõ.
 - **Chứng chỉ** — `deploy/certs/fullchain.pem`
 - **Khóa riêng** — `deploy/certs/privkey.pem`
 
@@ -318,6 +320,7 @@ Tính tỷ lệ hit hoặc miss bằng số lượt tương ứng chia cho tổn
 - **Hết lượt thử** — Dùng `sum by (kind) (increase(notification_queue_exhausted_total[5m]))` để xem mức tăng trong 5 phút trên toàn cụm. Nếu chỉ số tăng, kiểm tra lỗi SMTP và hạn mức gửi. Thư hủy chuyến được theo dõi riêng qua `notification.queue.failed`.
 - **Theo dõi worker** — Lọc theo `worker=mail_delivery` hoặc `worker=hold_expiry`. Bộ giám sát chạy độc lập mỗi 15 giây, ghi `WORKER_STALLED` sau 180 giây chưa có lượt thành công và `WORKER_RECOVERED` khi phục hồi. Một lượt thành công có thể gồm thư đang chờ thử lại.
 - **Cảnh báo trong log** — `NOTIFICATION_CODE_DELAYED` khi OTP chờ từ 60 giây, `HOLD_EXPIRY_DELAYED` khi ghế quá hạn trên 60 giây, `TRIP_NOTICE_DELIVERY_FAILED` khi cần đối soát.
+- **Sự kiện bảo mật** — Các lần bị từ chối nhiều (`401`, `403`, `429` của API xác thực, sai OTP email) chỉ được ghi vào `security-audit.log` dạng `event=… outcome=DENIED ip=…`, không ghi DB. Prometheus cảnh báo `AuthFailureSpike` (hơn 1 lần `401`/giây), `AccessDeniedSpike` (hơn 1 lần `403` mỗi 2 giây) và `RateLimitSpike` (hơn 1 lần `429` mỗi 5 giây) kéo dài 5 phút; tra IP nguồn trong log. Các dòng `audit.audit_log` ghi trong request có thêm `client_ip` trong `metadata`.
 - **Hạn mức SMTP** — Điều chỉnh số luồng, kích thước lô và khoảng nghỉ theo [ADR-005](adr/ADR-005-use-transactional-email-outbox.md). Ví dụ, với một instance, lô 2 thư và khoảng nghỉ 1.000 ms cho phép tối đa hai lần gửi mỗi giây. Tính cả các instance khác dùng chung tài khoản SMTP.
 
 #### Giám sát khi kiểm tải

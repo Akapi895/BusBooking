@@ -39,7 +39,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 
 > **Nguồn chính xác của schema:**
 >
-> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V10) và `public.flyway_schema_history`.
+> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V11) và `public.flyway_schema_history`.
 > - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
 >   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; chỉ bật ở profile `dev`;
 >   - `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục.
@@ -402,7 +402,7 @@ Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ kh�
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
 | `id` | BIGINT | PK, identity |
-| `kind` | VARCHAR(40) | `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED`; là dữ liệu liên kết khi mã hóa payload |
+| `kind` | VARCHAR(40) | `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED`, `SECURITY_ALERT` (từ V11); là dữ liệu liên kết khi mã hóa payload |
 | `supersede_key` | VARCHAR(100) | Ví dụ `verify-email:<userId>`; job mới cùng key kết thúc job cũ còn chờ |
 | `payload` | BYTEA | Người nhận và nội dung email, mã hóa AES-GCM bằng `OTP_OUTBOX_SECRET`; đặt rỗng khi job kết thúc |
 | `attempts` | INT | Số lần worker đã nhận việc. Các thư ngoài `TRIP_CANCELLED` có tối đa 8 lượt. Xem [chỉ số hết lượt thử](07-deployment-and-operations.md#giám-sát-tác-vụ-nền). |
@@ -510,6 +510,7 @@ Các index phục vụ job nền:
 | [V8 · Catalogue](../src/main/resources/db/migration/V8__catalogue_revision.sql) | `catalogue_revision` và bốn trigger cập nhật phiên bản trong giao dịch ghi danh mục |
 | [V9 · Reservation](../src/main/resources/db/migration/V9__reservation_search_indexes.sql) | Năm chỉ mục hỗ trợ danh sách quản trị và kiểm tra tham chiếu |
 | [V10 · Identity](../src/main/resources/db/migration/V10__identity_hardening.sql) | `totp_failed_attempts`, `totp_locked_until`; quyền `UPDATE` theo cột trên `users`; trigger chặn tự cấp ADMIN và trigger ghi audit khi đổi vai trò |
+| [V11 · Notification](../src/main/resources/db/migration/V11__notification_security_alert.sql) | Mở rộng `ck_notification_jobs_kind` thêm `SECURITY_ALERT` (thư cảnh báo đổi mật khẩu, đặt lại mật khẩu, thiết lập và khóa TOTP) |
 
 ## 4.7. Migration và vận hành schema
 

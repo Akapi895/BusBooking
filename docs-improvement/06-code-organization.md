@@ -53,9 +53,9 @@ src/
 │   │       ├── api/                        # ApiException, ApiError, Actor, PageQuery, TravelTime, PayloadCipher, filter
 │   │       └── internal/{config, http}     # OpenAPI, Clock, scheduling, GlobalExceptionHandler
 │   └── resources/
-│       ├── application.properties, application-dev.properties, application-test.properties
+│       ├── application.properties, application-dev.properties, common-passwords.txt
 │       └── db/
-│           ├── migration/                  # Flyway V1–V10 (public + audit)
+│           ├── migration/                  # Flyway V1–V11 (public + audit)
 │           ├── catalogue/                  # R__demo_catalogue.sql (danh mục và chuyến demo, chỉ profile dev)
 │           └── seed/                       # R__dev_seed_data.sql (tài khoản demo, chỉ profile dev)
 └── test/java/com/example/busbooking/
