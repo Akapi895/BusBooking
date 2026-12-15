@@ -176,7 +176,7 @@ docker compose -f compose.yaml -f deploy/compose.scale.yaml restart frontend
 |---|---|
 | `DB_URL` | `jdbc:postgresql://<direct-host>/<database>?sslmode=require` |
 | `DB_USERNAME`, `DB_PASSWORD` | Thông tin đăng nhập của ứng dụng |
-| `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` | Thông tin đăng nhập của Flyway. Gói miễn phí của Render chưa có bước tiền triển khai, nên `busbooking-api` vẫn tự chạy Flyway khi khởi động và giữ hai biến này. Đây là [rủi ro chấp nhận](security-implementation-plan.md) cho môi trường demo. Với gói trả phí, đặt `preDeployCommand: java -jar /app/app.jar --app.migrate-only=true`, `SPRING_FLYWAY_ENABLED=false` và chỉ cấp `DB_MIGRATION_*` cho bước tiền triển khai |
+| `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` | Thông tin đăng nhập của Flyway. Gói miễn phí của Render chưa có bước tiền triển khai, nên `busbooking-api` vẫn tự chạy Flyway khi khởi động và giữ hai biến này. Đây là rủi ro chấp nhận cho môi trường demo. Với gói trả phí, đặt `preDeployCommand: java -jar /app/app.jar --app.migrate-only=true`, `SPRING_FLYWAY_ENABLED=false` và chỉ cấp `DB_MIGRATION_*` cho bước tiền triển khai |
 | `SMTP_PASSWORD`, `SMTP_FROM` | Khóa API Resend và địa chỉ gửi đã xác minh. Blueprint dùng `smtp.resend.com:2587` với STARTTLS |
 
 #### Tích hợp và triển khai liên tục (CI/CD)

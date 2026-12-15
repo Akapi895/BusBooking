@@ -1,15 +1,12 @@
--- Identity hardening (security plan WP-01, WP-02, WP-05).
--- 1. TOTP brute-force lockout state on the account row.
--- 2. The application role can no longer grant ADMIN: column-level UPDATE without role_id, and a guard trigger.
--- 3. Any role change made outside deploy/admin-account.sql is written to the audit log by the database itself.
+-- TOTP lockout columns, and roles that the application role cannot change. Role changes made outside
+-- deploy/admin-account.sql are audited by the database.
 
 ALTER TABLE users
     ADD COLUMN totp_failed_attempts INTEGER NOT NULL DEFAULT 0,
     ADD COLUMN totp_locked_until TIMESTAMPTZ,
     ADD CONSTRAINT ck_users_totp_failed_attempts CHECK (totp_failed_attempts >= 0);
 
--- Column-level UPDATE only for the columns the application writes. Skipped when the application connects as the
--- owner (single-role dev/test databases): an owner keeps every privilege, and revoking its own UPDATE would break it.
+-- UPDATE only on the columns the application writes. Skipped when the application role owns the table (dev/test).
 DO $grants$
 BEGIN
     IF NOT pg_has_role('${app_role}', (SELECT relowner FROM pg_class WHERE oid = 'public.users'::regclass), 'MEMBER') THEN
@@ -23,8 +20,7 @@ BEGIN
 END
 $grants$;
 
--- Defence in depth behind the grants: a role that does not own the table can create USER accounts only and can
--- never change a role. Owners (migrations, the demo seed, deploy/admin-account.sql) are unaffected.
+-- Non-owners may create USER accounts only and may not change a role.
 CREATE FUNCTION guard_users_role() RETURNS trigger
     LANGUAGE plpgsql
     SET search_path = pg_catalog, pg_temp
@@ -48,8 +44,7 @@ CREATE TRIGGER trg_users_guard_role
     BEFORE INSERT OR UPDATE OF role_id ON users
     FOR EACH ROW EXECUTE FUNCTION guard_users_role();
 
--- deploy/admin-account.sql sets busbooking.change_ref and writes its own event, so it is skipped here. Any other role
--- change (direct SQL by an operator) is recorded with the database login that made it.
+-- deploy/admin-account.sql sets busbooking.change_ref and audits itself.
 CREATE FUNCTION audit_users_role_change() RETURNS trigger
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp

@@ -85,8 +85,7 @@ services:
       timeout: 5s
       retries: 10
 
-  # One-shot job: applies the Flyway migrations as the owner role, then exits. Only this container receives the
-  # DB_MIGRATION_* credentials, so a compromised backend cannot alter the schema or the audit triggers.
+  # Runs Flyway as the owner role, then exits. Only this container gets DB_MIGRATION_*.
   migrate:
     build:
       context: .
@@ -117,7 +116,7 @@ services:
 
     environment:
       <<: *backend-environment
-      # Flyway runs in the migrate job; the backend holds only the runtime role's credentials.
+      # Migrations run in the migrate service.
       SPRING_FLYWAY_ENABLED: "false"
 
     volumes:
@@ -133,7 +132,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-      # Flyway (and the ~90 s demo reseed) runs earlier in the migrate job.
+      # Flyway and the ~90 s demo reseed run in the migrate service.
       start_period: 180s
 
     depends_on:

@@ -20,7 +20,7 @@ Bản gốc cấp JWT mặc định 24 giờ. Hệ thống cần thu hồi quy�
 
 Nếu dùng lại token đã xoay, còn hạn và thuộc phiên bản hiện hành của tài khoản hợp lệ, hệ thống thu hồi mọi phiên và trả `401`. Điều này cũng xảy ra nếu phản hồi bị mất sau khi giao dịch đã commit và client gửi lại token cũ. Client phối hợp các lần refresh đồng thời và chỉ thử lại yêu cầu ban đầu một lần.
 
-Giao diện chỉ làm mới khi access token hết hạn (15 phút), nên mốc 30 phút đo từ lần làm mới gần nhất: trên thực tế ADMIN bị đăng xuất sau khoảng 15–30 phút không thao tác. Phiên `ADMIN` cấp trước khi áp dụng thay đổi này giữ hạn tuyệt đối cũ nhưng vẫn chịu giới hạn 30 phút. Phiên `USER` giữ 7 ngày vì trải nghiệm đặt vé; đây là [rủi ro chấp nhận](../security-implementation-plan.md) với ASVS 3.3.2 (chỉ đạt L1 cho `USER`).
+Giao diện chỉ làm mới khi access token hết hạn (15 phút), nên mốc 30 phút đo từ lần làm mới gần nhất: trên thực tế ADMIN bị đăng xuất sau khoảng 15–30 phút không thao tác. Phiên `ADMIN` cấp trước khi áp dụng thay đổi này giữ hạn tuyệt đối cũ nhưng vẫn chịu giới hạn 30 phút. Phiên `USER` giữ 7 ngày vì trải nghiệm đặt vé; đây là rủi ro chấp nhận với ASVS 3.3.2 (chỉ đạt L1 cho `USER`).
 
 ## Kiểm chứng (Compliance)
 

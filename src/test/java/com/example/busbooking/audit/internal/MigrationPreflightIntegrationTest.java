@@ -104,7 +104,7 @@ class MigrationPreflightIntegrationTest {
         assertThatThrownBy(() -> migrate(primary, writerConnection())).hasMessageContaining("append-only");
     }
 
-    /** Security plan WP-02: the runtime role cannot create or promote an ADMIN; owner role changes are audited. */
+    /** The runtime role cannot create or promote an ADMIN; owner role changes are audited. */
     @Test
     void runtimeCannotGrantAdminAndDirectRoleChangesAreAudited() {
         migrate(primary, writerConnection());

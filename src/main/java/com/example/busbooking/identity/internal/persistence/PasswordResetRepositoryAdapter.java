@@ -63,8 +63,7 @@ public class PasswordResetRepositoryAdapter implements PasswordResetRepository {
             }
             return false;
         }
-        // A code delivered to the mailbox proves ownership of the address, so a reset also verifies the email
-        // (closes account pre-hijacking: an earlier unverified registration loses its password and pending code).
+        // The code proves the mailbox, so the reset also verifies the email and drops any pending verification.
         jdbc.update("""
                 UPDATE users SET password = ?, token_version = token_version + 1, email_verified = TRUE WHERE id = ?
                 """, passwordHash, userId);
@@ -75,7 +74,7 @@ public class PasswordResetRepositoryAdapter implements PasswordResetRepository {
         return true;
     }
 
-    /** Active accounts, verified or not (FR-06): an unverified account is recovered through its mailbox. */
+    /** Active accounts, verified or not. */
     private Long lockEligible(String email) {
         var ids = jdbc.query("""
                 SELECT id FROM users WHERE email = ? AND status = 'ACTIVE' FOR UPDATE

@@ -32,10 +32,10 @@ import java.util.Optional;
 
 public class AuthService {
     private static final SecureRandom RANDOM = new SecureRandom();
-    /** Accounts that never verified their email are removed after this period (security plan WP-01). */
+    /** Unverified accounts are deleted after this period. */
     static final Duration UNVERIFIED_RETENTION = Duration.ofDays(7);
     private static final int UNVERIFIED_CLEANUP_BATCH = 500;
-    /** ADMIN session limits (security plan WP-04); USER sessions keep the refresh-token lifetime. */
+    /** ADMIN session limits; USER sessions keep the refresh-token lifetime. */
     public static final Duration DEFAULT_ADMIN_IDLE = Duration.ofMinutes(30);
     public static final Duration DEFAULT_ADMIN_ABSOLUTE = Duration.ofHours(12);
     private final UserRepository users;
@@ -264,7 +264,7 @@ public class AuthService {
             revokeSessions(ownerId, now);
             throw new RefreshTokenReusedException();
         }
-        // Every rotation stores a new token, so the current token's age is the time since the last refresh.
+        // Each rotation stores a new token, so its age is the idle time.
         if (isAdmin(user) && consumed.createdAt() != null && !now.isBefore(consumed.createdAt().plus(adminIdle))) {
             throw new AdminSessionIdleException(ownerId);
         }
@@ -312,10 +312,7 @@ public class AuthService {
         refreshTokens.deleteExpired(clock.instant());
     }
 
-    /**
-     * Removes accounts that never verified their email, so an unverified registration cannot hold an address
-     * forever. Such accounts cannot sign in, so they hold no bookings or sessions.
-     */
+    /** Deletes stale unverified accounts. They cannot sign in, so they hold no bookings or sessions. */
     @Scheduled(fixedDelayString = "${auth.unverified-cleanup-interval-ms:3600000}",
             initialDelayString = "${auth.unverified-cleanup-interval-ms:3600000}")
     public void deleteStaleUnverifiedAccounts() {
@@ -345,7 +342,7 @@ public class AuthService {
         AdminSessionIdleException(Long userId) { this.userId = userId; }
     }
 
-    /** A wrong, replayed or locked TOTP login. Same 401 as a wrong password; the reason goes to the audit trail. */
+    /** Wrong, replayed or locked TOTP code. Same 401 as a wrong password; the reason is audited. */
     private static final class TotpRejectedException extends InvalidCredentialsException {
         private final transient String reason;
         TotpRejectedException(String reason) { this.reason = reason; }

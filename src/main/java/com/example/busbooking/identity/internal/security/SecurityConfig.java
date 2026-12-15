@@ -41,7 +41,7 @@ public class SecurityConfig {
         };
     }
 
-    // Not created by the non-web migrate job (app.migrate-only), which has no HttpSecurity and serves no request.
+    // Skipped in migrate-only mode, which has no web context.
     @Bean
     @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     public SecurityFilterChain apiSecurity(HttpSecurity http, JwtService jwt, CurrentUserLoader users,

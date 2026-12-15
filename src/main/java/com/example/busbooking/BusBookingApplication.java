@@ -19,8 +19,7 @@ public class BusBookingApplication {
 			SpringApplication.run(BusBookingApplication.class, args);
 			return;
 		}
-		// One-shot migrate job: run Flyway (with MigrationPreflight) and exit, without serving HTTP, running the
-		// scheduled jobs or warming the read path. The long-running backend then needs no migration credentials.
+		// Run Flyway and exit: no web server, scheduled jobs or warmup.
 		var application = new SpringApplication(BusBookingApplication.class);
 		application.setWebApplicationType(WebApplicationType.NONE);
 		String[] migrationArgs = Stream.concat(Arrays.stream(args), Stream.of(

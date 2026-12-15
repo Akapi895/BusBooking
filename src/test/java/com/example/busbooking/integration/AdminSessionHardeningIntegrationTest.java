@@ -34,7 +34,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-/** Security plan WP-04 (ADMIN session limits) and WP-05 (TOTP lockout), end to end over HTTP. */
+/** ADMIN session limits and TOTP lockout over HTTP. */
 @SpringBootTest(properties = {"auth.rate-limit.login-account-limit=100", "auth.rate-limit.login-limit=100",
         "auth.rate-limit.verify-limit=100"})
 @AutoConfigureMockMvc

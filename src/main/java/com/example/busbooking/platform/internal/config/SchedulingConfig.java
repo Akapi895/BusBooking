@@ -26,7 +26,7 @@ class SchedulingConfig {
         return builder.poolSize(1).threadNamePrefix("watchdog-").build();
     }
 
-    /** The one-shot migrate job (app.migrate-only) exits after Flyway and must not start any job. */
+    /** Off in migrate-only mode. */
     @Configuration
     @EnableScheduling
     @ConditionalOnProperty(name = "app.migrate-only", havingValue = "false", matchIfMissing = true)

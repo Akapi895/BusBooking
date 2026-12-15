@@ -6,7 +6,7 @@ import java.util.Optional;
 public interface RefreshTokenRepository {
     enum Status { VALID, REUSED, INVALID }
 
-    /** {@code createdAt} is when the consumed token was issued (login or previous rotation), if known. */
+    /** {@code createdAt}: when the consumed token was issued, if known. */
     record ConsumeResult(Status status, int tokenVersion, Instant expiresAt, Instant createdAt) {
         public static ConsumeResult valid(int tokenVersion, Instant expiresAt) {
             return valid(tokenVersion, expiresAt, null);

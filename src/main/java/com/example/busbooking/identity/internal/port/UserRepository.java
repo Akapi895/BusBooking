@@ -2,6 +2,7 @@ package com.example.busbooking.identity.internal.port;
 
 import com.example.busbooking.identity.internal.domain.RoleName;
 import com.example.busbooking.identity.internal.domain.User;
+import java.time.Instant;
 import java.util.Optional;
 
 public interface UserRepository {
@@ -24,5 +25,5 @@ public interface UserRepository {
     /** Stores a new hash and revokes earlier tokens; false when the account is no longer active and verified. */
     boolean changePassword(Long userId, String passwordHash);
     /** Deletes up to {@code limit} accounts never verified and created before {@code cutoff}; returns the count. */
-    int deleteStaleUnverified(java.time.Instant cutoff, int limit);
+    int deleteStaleUnverified(Instant cutoff, int limit);
 }

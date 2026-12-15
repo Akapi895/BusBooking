@@ -23,7 +23,7 @@ import java.time.Instant;
 
 public class TotpService {
     private static final Duration SETUP_WINDOW = Duration.ofMinutes(10);
-    /** Consecutive wrong login codes that lock TOTP logins (security plan WP-05). */
+    /** Consecutive wrong codes that lock TOTP login for {@link #LOGIN_LOCKOUT}. */
     static final int MAX_LOGIN_FAILURES = 5;
     static final Duration LOGIN_LOCKOUT = Duration.ofHours(1);
 
@@ -115,9 +115,8 @@ public class TotpService {
     }
 
     /**
-     * Checks the login code of an account whose row the caller has locked, so the counter cannot race. A missing code
-     * still answers 403 TOTP_REQUIRED (the UI needs it to show the code field). Rejections are written here but only
-     * survive if the caller commits them before failing the request.
+     * The caller must hold the account row lock. A failed attempt is written here, so the caller must commit it
+     * before failing the request.
      */
     public LoginFactor verifyLogin(Long userId, String code) {
         var state = repository.findByUserId(userId).filter(s -> s.activeSecret() != null);

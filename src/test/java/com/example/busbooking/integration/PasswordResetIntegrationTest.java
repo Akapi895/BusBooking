@@ -117,7 +117,7 @@ class PasswordResetIntegrationTest {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERIFICATION_CODE"));
     }
 
-    /** IAM-15: someone registers the victim's address first; the mailbox owner recovers it through password reset. */
+    /** Someone registers the victim's address first; the mailbox owner takes it back through password reset. */
     @Test
     void unverifiedPreRegistrationIsTakenOverByTheMailboxOwner() throws Exception {
         String victim = "reset.phase2.victim@example.com";
