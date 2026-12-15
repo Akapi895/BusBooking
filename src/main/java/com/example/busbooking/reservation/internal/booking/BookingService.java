@@ -266,10 +266,11 @@ public class BookingService {
         }
     }
 
-    /** Returns the seats of lapsed holds; safe to run on every instance at once. */
+    /** Releases lapsed holds in one transaction. A full batch warrants another pass. */
     @Transactional
-    public void expireHolds() {
-        bookingRepository.expireHolds(TravelTime.now(clock));
+    public boolean expireHolds() {
+        int tripLimit = 128;
+        return bookingRepository.expireHolds(TravelTime.now(clock), tripLimit) == tripLimit;
     }
 
     public double holdExpiryLagSeconds() {

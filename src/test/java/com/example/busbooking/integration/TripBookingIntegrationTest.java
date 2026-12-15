@@ -339,6 +339,36 @@ class TripBookingIntegrationTest {
                 .isEqualTo(4);
     }
 
+    @Test
+    void expiryCommitsABoundedBatchAndDrainsTheRemainder() {
+        jdbc.update("""
+                WITH created AS (
+                    INSERT INTO trips (route_id, vehicle_id, departure_time, arrival_time, price,
+                                       available_seats, seat_capacity, status)
+                    SELECT ?, ?, ?::timestamp + i * interval '3 hours', ?::timestamp + i * interval '3 hours',
+                           150000, 8, 10, 'SCHEDULED' FROM generate_series(1, 130) i
+                    RETURNING id
+                )
+                INSERT INTO bookings (booking_code, user_id, trip_id, passenger_name, passenger_phone,
+                                      quantity, unit_price, total_amount, status, booked_at, hold_expires_at)
+                SELECT 'expiry-batch-' || id || '-' || ticket, ?, id, 'Expired Passenger', '0901234567',
+                       1, 150000, 150000, 'HELD', LOCALTIMESTAMP - interval '2 hours',
+                       LOCALTIMESTAMP - interval '1 hour'
+                  FROM created CROSS JOIN generate_series(1, 2) ticket
+                """, routeId, vehicleId, day.plusDays(2).atStartOfDay(), day.plusDays(2).atTime(2, 0), userId);
+
+        assertThat(bookingService.expireHolds()).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM bookings WHERE user_id = ? AND status = 'HELD'
+                """, Integer.class, userId)).isEqualTo(4);
+        assertThat(bookingService.expireHolds()).isFalse();
+        assertThat(bookingService.expireHolds()).isFalse();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM bookings b JOIN trips t ON t.id = b.trip_id
+                WHERE b.user_id = ? AND b.status = 'EXPIRED' AND t.available_seats = t.seat_capacity
+                """, Integer.class, userId)).isEqualTo(260);
+    }
+
     /**
      * The expiry job runs on every replica with no leader. Three "instances" run it at once while owners try
      * to confirm holds on both sides of their deadline. Every hold must end either CONFIRMED (seat kept) or EXPIRED

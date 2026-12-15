@@ -11,14 +11,14 @@
 | Chấm lại ngày 15/12/2026 | [Ma trận ASR](#86-ma-trận-kiểm-chứng-asr) | Áp dụng tiêu chí mới cho dữ liệu local đã lưu, giữ nguyên các phép đo gốc |
 | 9 module ngày 14/12/2026 | [Kiểm tra ranh giới 9 module](#kiểm-tra-ranh-giới-9-module) | Tách Dashboard, giữ chung chuyến, tồn ghế và vé |
 | OpenAPI ngày 14/12/2026 | [Hợp đồng xác thực và giới hạn tần suất](#hợp-đồng-openapi-của-luồng-xác-thực) | Đối chiếu đặc tả do Springdoc sinh với bản trong repo và kiểm tra phản hồi của API |
-| Flyway V1–V9 theo module | [Kiểm tra P1](#kiểm-tra-p1-ngày-14122026) và [truy vết yêu cầu](#truy-vết-yêu-cầu-đến-dữ-liệu) | Khởi tạo từ DB trống, seed, ràng buộc dữ liệu, quyền và tra cứu nhật ký |
+| Flyway V1–V10 theo module | [Kiểm tra P1](#kiểm-tra-p1-ngày-14122026) và [truy vết yêu cầu](#truy-vết-yêu-cầu-đến-dữ-liệu) | Khởi tạo từ DB trống, seed, ràng buộc dữ liệu, quyền và tra cứu nhật ký |
 | `dev` tại `48477a5`, schema `V35` | [GitHub Actions](https://github.com/Akapi895/BusBooking/actions/runs/49057546197) | Kiểm tra tự động, đóng gói và cấu hình triển khai |
 | Sau khi tách 8 module, schema `V34` | [Đối chiếu hai phiên bản và chạy JAR](#83-kiến-trúc-và-kiểm-toán) | Hợp đồng API, ranh giới module và ghi nhận sự kiện audit |
 | Đợt 24–25/11/2026 và các kiểm thử tích hợp | [Kịch bản nghiệp vụ](#82-nghiệp-vụ-và-tính-nhất-quán) | Đặt vé đồng thời, hoàn ghế, gửi email và giới hạn tần suất |
 | `919bcef` | [Dữ liệu baseline](../load-tests/results/phase2-before-after.json) | Độ trễ và thông lượng API trong môi trường đo cũ |
 | Chỉ mục `V22` | [Phép đo SQL độc lập](#kế-hoạch-truy-vấn-sql) | Thời gian thực thi hai truy vấn trên bộ dữ liệu riêng |
 
-Các mốc V22, V34 và V35 thuộc lịch sử Flyway trước khi gộp. [Bộ migration hiện hành](adr/ADR-010-use-module-owned-migrations.md) bắt đầu lại từ V1 và kết thúc ở V9.
+Các mốc V22, V34 và V35 thuộc lịch sử Flyway trước khi gộp. [Bộ migration hiện hành](adr/ADR-010-use-module-owned-migrations.md) bắt đầu lại từ V1 và kết thúc ở V10.
 
 ## 8.2. Nghiệp vụ và tính nhất quán
 
@@ -789,7 +789,58 @@ Cả hai cửa sổ đạt SLO độ trễ. Bộ thử cố định vẫn báo t
 - **Độ mới khi có tải** · 270/270 lần đọc đầu tiên sau giữ, xác nhận và hủy trả đúng trạng thái vé trong lịch sử USER. Tối đa 32,60 ms từ phản hồi ghi đến khi kiểm tra xong lịch sử và 16,30 ms đến khi kiểm tra xong tồn ghế trên cả chi tiết và tìm chuyến.
 - **Sau khi dừng tải** · Chín lần đổi giá và hủy chuyến đều hiển thị đúng ở lần đọc đầu. Thời gian lớn nhất là 4,49 ms cho giá, 4,17 ms cho trạng thái hủy và 16,77 ms cho thống kê chuyến trên dashboard ADMIN.
 
+### Kiểm chứng thu hồi ghế và khởi động đăng nhập
+
+- **Thu hồi ghế** · PostgreSQL 16 local, 6.000 vé quá hạn trên 6.000 chuyến. Đo theo thứ tự A–B–B–A. Cả hai lượt bản cũ có lệnh cạnh tranh hết hạn chờ khóa 200 ms. Bản chia lô 128 chuyến xử lý hết trong 47 giao dịch mỗi lượt. 326 lệnh cạnh tranh đều hoàn tất, chậm nhất 3,72 ms. Số ghế và trạng thái vé khớp sau từng lượt.
+- **Đánh đổi** · Tổng thời gian dọn backlog tăng từ 327–359 ms lên 699–708 ms vì commit giữa các lô. Phép đo đối chiếu khóa SQL, chưa xác định tỷ lệ 503 HTTP khi giữ ghế ở tải kéo dài.
+- **Khởi động đăng nhập** · Mỗi lượt dùng JVM và DB riêng, thêm 10 đăng nhập vào 30 giây tải nền. Cột P95 bằng giá trị lớn nhất do mỗi lượt có 10 mẫu.
+
+| Tải nền | Làm nóng | Đăng nhập đầu (ms) | P95 đăng nhập (ms) | Vượt 500 ms |
+|---|---|---:|---:|---:|
+| High | Bật | 212,95 | 212,95 | 0/10 |
+| High · lặp | Bật | 219,92 | 219,92 | 0/10 |
+| Peak · đối chứng | Tắt | 998,18 | 998,18 | 1/10 |
+| Peak | Bật | 385,69 | 555,27 | 1/10 |
+| Peak · lặp | Bật | 315,21 | 315,21 | 0/10 |
+
+- **Phạm vi** · Warm-up chạy trước readiness. Đối chiếu trên các lượt thử cùng JAR có 10 phiên và 10 sự kiện audit cho 10 lần đăng nhập thật. Kết quả kiểm tra bổ sung có số mẫu nhỏ và chưa thay thế kết quả nghiệm thu ASR-04 trên ba mức tải.
+
+#### Lặp lại đăng nhập ở Peak
+
+- **Kịch bản** · Sáu JVM mới trên cùng bản JAR, mỗi lượt có 30 giây tải nền 500 lượt đọc/s và 10 lượt giữ ghế/s. Thêm 30 chu trình đặt vé và 10 đăng nhập. Bốn lượt riêng có JFR và đo từng giai đoạn.
+- **Kết quả** · 5/6 lượt JAR thường đạt P95 ≤ 500 ms. P95 gộp 60 mẫu là 282,08 ms, lớn nhất 588,58 ms. Số mẫu vượt 500 ms là 1/60. Từng lượt đối soát thành công 10 phiên và 10 bản ghi audit.
+- **Lượt chưa đạt** · Mẫu 1 của lượt 06 mất 588,58 ms. Từ lúc gửi tới log audit là 394,39 ms.
+- **Chẩn đoán** · Bốn lượt JFR không tái hiện mẫu trên 500 ms. Ở lần đầu, khoảng kết thúc giao dịch đo được 81–134 ms và xử lý phản hồi 34–57 ms. Mẫu 555,27 ms ở phép đo cũ chưa có dữ liệu từng giai đoạn để kết luận nguyên nhân trực tiếp.
+
+#### Đọc tài khoản và trả phản hồi khi đăng nhập
+
+Luồng đăng nhập đọc và khóa dòng tài khoản bằng JDBC trong giao dịch cấp phiên. Ứng dụng làm nóng bước định dạng cookie trước readiness. Hai lượt JFR trước và hai lượt sau đo lần đăng nhập đầu. Các khoảng đo có thể chồng lấp, đơn vị ms.
+
+| Giai đoạn | Trước | Sau |
+|---|---:|---:|
+| JpaTransactionManager.doCommit | 93,19–93,38 | 1,83–2,31 |
+| Hibernate flush | 88,66–89,91 | 0,02–0,03 |
+| JDBC commit | 3,04–4,51 | 1,68–2,11 |
+| Tạo và định dạng cookie | 32,49–33,60 | 0,10–0,69 |
+| Spring MVC xử lý `ResponseEntity` | 3,93–11,44 | 3,44–3,66 |
+| Toàn bộ giai đoạn trả phản hồi | 37,67–53,92 | 4,05–5,75 |
+
+**Peak trên JAR thường sau sửa** · 6/6 JVM mới đạt ngưỡng P95 500 ms, với cùng lịch 500 lượt đọc/s, 10 lượt giữ ghế/s và 10 đăng nhập trong 30 giây đầu mỗi lượt. P95 gộp 60 mẫu là 139,26 ms, lớn nhất 176,11 ms. Đối soát 10 phiên và 10 bản ghi audit ở từng lượt. Phép đo này chỉ chấm SLO đăng nhập local, chưa nghiệm thu lại toàn bộ ASR-04.
+
 ### Kế hoạch truy vấn SQL
+
+#### Tương tác giữa đăng nhập, giữ ghế và hàng đợi
+
+| Phép kiểm tra local | Trước | Sau |
+|---|---:|---:|
+| Xác nhận vé đầu qua HTTP | 228–321 ms | 33–37 ms |
+| Cập nhật ghế cạnh tranh trên cùng chuyến | 110–141 ms | 10–14 ms |
+| Lấy một việc gửi thư ở backlog 50.000 việc | 11,84–25,79 ms | 0,09–0,14 ms |
+
+- **Reservation** · Đo trên ba cặp JVM mới theo thứ tự AB, BA, AB. Mỗi JVM chạy 4 giây ở 500 lượt đọc/s và 10 lượt giữ/s, thêm bốn chu trình đặt vé và hai đăng nhập. Sáu lượt đối soát đạt. Lệnh cập nhật ghế dùng giới hạn chờ khóa 200 ms và rollback sau khi đo. Phép thử ngắn chưa thay thế nghiệm thu ASR-04.
+- **Notification** · Phép đo SQL gồm OTP, thư thường và chuyển nhóm khi OTP còn lease. Ở 100 việc, thời gian đổi từ khoảng 0,12–0,13 ms lên 0,14–0,17 ms. Chưa đo thời gian gửi SMTP.
+- **Catalogue** · Kiểm thử xác nhận một lần nạp sau commit cục bộ, không nạp lại ở kỳ kiểm tra kế tiếp nếu revision giữ nguyên và phát hiện thay đổi từ instance khác.
+- **Chỉ mục Reservation** · Thử bỏ từng chỉ mục V9 trên bảng trips. WAL giảm khoảng 8–10% mỗi lô 5.000 cập nhật ghế, đồng thời truy vấn theo ngày, tuyến hoặc xe tương ứng chậm hơn. Giữ cả ba chỉ mục.
 
 #### V8 và V9 · Truy vấn ADMIN
 
@@ -867,7 +918,7 @@ Mỗi lượt dùng một chuyến mới có 40 ghế. Mỗi client gửi một 
 
 ## 8.5. Đối chiếu tiêu chuẩn
 
-Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, triển khai và bộ kiểm tải với Flyway V1–V9. Mỗi dòng là một tiêu chí trong phạm vi dự án. **Có căn cứ** nghĩa là nhóm đã chỉ ra cơ chế hoặc phép kiểm tra liên quan. **Một phần** cho biết còn thiếu điều kiện. **Không áp dụng** dành cho tình huống ngoài phạm vi. Kết quả tự đánh giá chỉ áp dụng cho các tiêu chí liệt kê dưới đây. Dự án chưa có kết luận chứng nhận độc lập trong báo cáo này.
+Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, triển khai và bộ kiểm tải với Flyway V1–V10. Mỗi dòng là một tiêu chí trong phạm vi dự án. **Có căn cứ** nghĩa là nhóm đã chỉ ra cơ chế hoặc phép kiểm tra liên quan. **Một phần** cho biết còn thiếu điều kiện. **Không áp dụng** dành cho tình huống ngoài phạm vi. Kết quả tự đánh giá chỉ áp dụng cho các tiêu chí liệt kê dưới đây. Dự án chưa có kết luận chứng nhận độc lập trong báo cáo này.
 
 | Nhóm tiêu chí | Có căn cứ | Một phần | Không áp dụng |
 |---|---:|---:|---:|
@@ -893,7 +944,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | Interaction Capability | Có căn cứ | Static UI (`frontend/`) covering search, seat holds (HTTP `Date` countdown sync), booking history/cancel, auth + TOTP 2FA, profile update, password change; WCAG 2.1 AA semantics (skip-link, landmarks, `aria-current`, modal ARIA + `role="alert"`, `aria-busy`, `aria-pressed`, `prefers-reduced-motion`, AA contrast); frontend tests in `frontend/app.test.cjs` and browser suites. |
 | Reliability | Có căn cứ | `Idempotency-Key` (`V3`), PostgreSQL GiST schedule exclusion (`V3`), durable email queue `notification_jobs` written in the business transaction and claimed with `FOR UPDATE SKIP LOCKED` + lease (`V4`), cancellation refund workflow (`V3`), seat holds `HELD -> CONFIRMED/EXPIRED` (`V3`); zero seat/revenue drift in oracle check. |
 | Security | Có căn cứ | `202` anti-enumeration registration, 15-min JWTs + 7-day refresh token rotation/reuse revocation (`V1`), per-user seat cap, 128-char Unicode password hashing, transactional audit trail in `audit.audit_log` (`V5`), mandatory TOTP for privileged `ADMIN` operations (`V1`), TLS/header hardening. |
-| Maintainability | Có căn cứ | Modular monolith of 9 Spring Modulith modules with published `api` packages and private `internal` packages; boundaries checked in CI (`ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`); Ports & Adapters inside each module; 9 versioned Flyway migrations (V1–V9); decisions recorded in [`adr/`](adr/); diagrams in [`diagrams/`](diagrams/). |
+| Maintainability | Có căn cứ | Modular monolith of 9 Spring Modulith modules with published `api` packages and private `internal` packages; boundaries checked in CI (`ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`); Ports & Adapters inside each module; 10 versioned Flyway migrations (V1–V10); decisions recorded in [`adr/`](adr/); diagrams in [`diagrams/`](diagrams/). |
 | Flexibility | Có căn cứ | Env-driven config (`.env.example`, `.env.docker.example`), pluggable `local`/`redis` rate-limit backend, Compose overlays (`deploy/compose.scale.yaml`, `deploy/compose.tls.yaml`), `render.yaml`, loopback Actuator port. |
 | Safety | Không áp dụng | Web ticket reservation software; no physical or safety-critical actuation. |
 
@@ -998,7 +1049,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | [ASR-01](02-architecture-drivers.md#asr-01--tính-đúng-đắn-của-giao-dịch) | Một phần | [Tranh ghế](#kiểm-tải-ab-sau-khi-sửa-bộ-chấm-asr-03) đối soát đúng từng vé và yêu cầu gốc. Đã thử chính sách hủy 30 và 60 phút trên cùng chuyến. Cần đối chiếu đầy đủ các tình huống đồng thời và lỗi giữa giao dịch. |
 | [ASR-02](02-architecture-drivers.md#asr-02--độ-bền-và-khôi-phục-dữ-liệu) | Chưa đo | Cần diễn tập mất instance và khởi động lại PostgreSQL, đối chiếu vé đã ghi bền và giao dịch dở dang. RPO/RTO khi mất máy chủ là đề xuất. |
 | [ASR-03](02-architecture-drivers.md#asr-03--xử-lý-chuyến-nóng) | Đạt trong kịch bản | [Kiểm tải A/B trên 1–3 JVM](#kiểm-tải-ab-sau-khi-sửa-bộ-chấm-asr-03) đạt 21/21 đợt mỗi bản. Bản hiện tại giữ thành công 420/420 lượt thường khi có tranh ghế, P95 cao nhất 368,36 ms. |
-| [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) | Một phần | [Tải hỗn hợp trên cùng JAR](#tải-hỗn-hợp-trên-local-ngày-15122026) đạt 3/3 cửa sổ ổn định và 1/3 cửa sổ khởi động. High và Peak thiếu lượt đọc hoàn tất trong 30 giây đầu. P95 đăng nhập vượt 500 ms ở hai mức này trong phép đo bổ sung. |
+| [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) | Một phần | [Tải hỗn hợp trên cùng JAR](#tải-hỗn-hợp-trên-local-ngày-15122026) đạt 3/3 cửa sổ ổn định và 1/3 cửa sổ khởi động. High và Peak thiếu lượt đọc hoàn tất trong 30 giây đầu. Phép đo đăng nhập ban đầu vượt 500 ms ở High và Peak. [Kiểm tra lại sau sửa](#đọc-tài-khoản-và-trả-phản-hồi-khi-đăng-nhập) đạt 6/6 lượt ở Peak. |
 | [ASR-05](02-architecture-drivers.md#asr-05--khả-năng-mở-rộng) | Một phần | Đã kiểm tra đối soát giao dịch trên 1–3 JVM. Cần đo thông lượng duy trì đạt SLO trên tải rải đều, hiệu suất mở rộng và mức bão hòa DB. |
 | [ASR-06](02-architecture-drivers.md#asr-06--an-ninh-và-kiểm-soát-truy-cập) | Một phần | Đã thử [thiết lập và khôi phục 2FA](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị) và [hợp đồng xác thực](#hợp-đồng-openapi-của-luồng-xác-thực). Cần đối chiếu quyền, thu hồi phiên và bộ đếm dùng chung trên nhiều instance. |
 | [ASR-07](02-architecture-drivers.md#asr-07--tính-sẵn-sàng-và-chịu-lỗi) | Một phần | Đã thử [readiness](#dashboard-kiểm-tra-sẵn-sàng-và-giới-hạn-giữ-ghế) và [dừng JVM, cảnh báo worker](#xử-lý-bất-đồng-bộ-và-phục-hồi). Cần diễn tập mất instance khi có tải và gián đoạn phụ trợ. |

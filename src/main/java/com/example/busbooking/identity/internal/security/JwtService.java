@@ -46,16 +46,24 @@ public final class JwtService implements TokenProvider {
         if (userId == null || userId <= 0) {
             throw new IllegalArgumentException("A positive user ID is required");
         }
+        return new IssuedToken(sign(userId, tokenVersion, key), ttlSeconds);
+    }
+
+    /** Prepare the signer with a separate key and an invalid account ID. */
+    public void warmUpSigning() {
+        sign(0L, 0, Jwts.SIG.HS256.key().build());
+    }
+
+    private String sign(long userId, int tokenVersion, SecretKey signingKey) {
         Instant issuedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
-        String token = Jwts.builder()
-                .subject(userId.toString())
+        return Jwts.builder()
+                .subject(Long.toString(userId))
                 .issuer(issuer)
                 .issuedAt(Date.from(issuedAt))
                 .expiration(Date.from(issuedAt.plusSeconds(ttlSeconds)))
                 .claim(VERSION_CLAIM, tokenVersion)
-                .signWith(key, Jwts.SIG.HS256)
+                .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
-        return new IssuedToken(token, ttlSeconds);
     }
 
     public VerifiedToken verify(String token) {

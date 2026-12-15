@@ -1,6 +1,6 @@
 Project busbooking {
   database_type: 'PostgreSQL'
-  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V9 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
+  Note: 'Schema PostgreSQL của hệ thống BusBooking theo Flyway V1-V10 (cột TIMESTAMP lưu giờ Việt Nam Asia/Ho_Chi_Minh)'
 }
 
 Table roles {
@@ -217,7 +217,8 @@ Table notification_jobs {
   finished_at timestamptz
 
   indexes {
-    (next_attempt_at, id) [name: 'idx_notification_jobs_due', note: 'Partial index WHERE finished_at IS NULL']
+    (next_attempt_at, id) [name: 'idx_notification_jobs_claim_codes', note: 'Partial index for due verification and reset codes']
+    (next_attempt_at, id) [name: 'idx_notification_jobs_claim_other', note: 'Partial index for remaining due mail']
     supersede_key [name: 'idx_notification_jobs_supersede', note: 'Partial index WHERE finished_at IS NULL AND supersede_key IS NOT NULL']
     finished_at [name: 'idx_notification_jobs_finished', note: 'Partial index WHERE finished_at IS NOT NULL']
   }

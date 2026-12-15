@@ -29,7 +29,7 @@ public interface BookingRepository extends SeatCommitments {
     Booking updateStatus(Long bookingId, BookingStatus status);
     Booking markRefunded(Long bookingId, java.time.Instant refundedAt);
     Booking confirm(Long bookingId);
-    /** Moves lapsed holds to EXPIRED and returns their seats to the trips, in one statement. */
-    long expireHolds(java.time.LocalDateTime now);
+    /** Expires holds and restores seats atomically. Returns the number of trips locked in this batch. */
+    long expireHolds(java.time.LocalDateTime now, int tripLimit);
     Optional<java.time.LocalDateTime> oldestHoldExpiry();
 }
