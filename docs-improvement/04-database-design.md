@@ -39,7 +39,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 
 > **Nguồn chính xác của schema:**
 >
-> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V11) và `public.flyway_schema_history`.
+> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V12) và `public.flyway_schema_history`.
 > - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
 >   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; chỉ bật ở profile `dev`;
 >   - `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục.
@@ -492,6 +492,7 @@ Các index phục vụ job nền:
 | `idx_bookings_hold_expiry` (partial, `status = 'HELD'`, V3) | Job hết hạn giữ chỗ |
 | `idx_refresh_tokens_user_id`, `idx_refresh_tokens_expires_at` (V1) | Thu hồi phiên theo tài khoản, dọn token hết hạn |
 | `idx_notification_jobs_due`, `idx_notification_jobs_supersede`, `idx_notification_jobs_finished` (partial, V4) | Worker gửi email: claim job tới hạn, thay thế job cũ, dọn job đã kết thúc |
+| `idx_notification_jobs_key_created` (partial, V12) | Kiểm tra đã xếp thư báo đăng ký cho cùng địa chỉ trong 24 giờ chưa, kể cả thư đã gửi |
 | `idx_audit_log_occurred`, `idx_audit_log_actor`, `idx_audit_log_subject` (V5) | Tra cứu theo thời gian, tác nhân và đối tượng |
 
 ## 4.6. Migration theo module
@@ -511,6 +512,7 @@ Các index phục vụ job nền:
 | [V9 · Reservation](../src/main/resources/db/migration/V9__reservation_search_indexes.sql) | Năm chỉ mục hỗ trợ danh sách quản trị và kiểm tra tham chiếu |
 | [V10 · Identity](../src/main/resources/db/migration/V10__identity_hardening.sql) | `totp_failed_attempts`, `totp_locked_until`; quyền `UPDATE` theo cột trên `users`; trigger chặn tự cấp ADMIN và trigger ghi audit khi đổi vai trò |
 | [V11 · Notification](../src/main/resources/db/migration/V11__notification_security_alert.sql) | Mở rộng `ck_notification_jobs_kind` thêm `SECURITY_ALERT` (thư cảnh báo đổi mật khẩu, đặt lại mật khẩu, thiết lập và khóa TOTP) |
+| [V12 · Notification](../src/main/resources/db/migration/V12__notification_notice_throttle.sql) | Index `(supersede_key, created_at)` để mỗi địa chỉ nhận tối đa một thư báo đăng ký mỗi 24 giờ |
 
 ## 4.7. Migration và vận hành schema
 

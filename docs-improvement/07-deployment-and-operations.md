@@ -72,7 +72,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 ### Khởi tạo và phân quyền PostgreSQL
 
 - **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống.
-- **Schema** — [Flyway V1–V11](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+- **Schema** — [Flyway V1–V12](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
 - **Tách bước migration** — Migration chạy trong một tiến trình riêng với credential của role chủ sở hữu, rồi thoát. Backend phục vụ API chỉ dùng tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`. Nhờ vậy, chiếm được backend cũng không sửa hay tắt được trigger audit, không xóa được nhật ký và không tự cấp ADMIN.
 
 ```powershell
@@ -213,7 +213,7 @@ flowchart LR
 | Sau khi CI thành công | Đối chiếu commit, xác nhận cả hai dịch vụ ở trạng thái `Live` và thực hiện [kiểm tra sau triển khai](#75-giám-sát-và-xác-minh-monitoring-and-verification). |
 | Khi tăng số bản sao | Kiểm tra tổng số kết nối tối đa của các pool PostgreSQL và cấu hình Redis dùng chung cho giới hạn tần suất xác thực. |
 
-- **Redis** — Dùng `AUTH_RATE_LIMIT_BACKEND=redis`, `SPRING_DATA_REDIS_*` và cùng `AUTH_RATE_REDIS_PREFIX`.
+- **Redis** — Dùng `AUTH_RATE_LIMIT_BACKEND=redis`, `SPRING_DATA_REDIS_*` và cùng `AUTH_RATE_REDIS_PREFIX`. Đặt `maxmemory-policy volatile-ttl` như `deploy/compose.scale.yaml`: mọi khóa giới hạn đều có TTL, nên khi đầy bộ nhớ Redis bỏ cửa sổ sắp hết hạn thay vì báo lỗi ghi (API xác thực sẽ trả `503`). Bản trong bộ nhớ (`local`) giữ tối đa `AUTH_RATE_MAX_KEYS` (mặc định 100.000) cửa sổ; khi đầy thì bỏ cửa sổ cũ nhất và ghi `auth.rate_limit_table_full` vào `security-audit.log`.
 - **Blueprint hiện tại** — Chưa cấu hình Redis hoặc tự động điều chỉnh số bản sao (*autoscaling*).
 
 ### Self-hosted Deployment

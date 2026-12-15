@@ -12,7 +12,7 @@
 | OpenAPI ngày 14/12/2026 | [Hợp đồng xác thực và giới hạn tần suất](#hợp-đồng-openapi-của-luồng-xác-thực) | Đối chiếu đặc tả do Springdoc sinh với bản trong repo và kiểm tra phản hồi của API |
 | Gia cố bảo mật ngày 15/12/2026 | [Kiểm tra gia cố bảo mật](#gia-cố-bảo-mật-ngày-15122026) | Chiếm trước tài khoản, quyền CSDL của backend, hạn phiên ADMIN, khóa TOTP và migration V10 |
 | Gia cố bảo mật đợt 2 ngày 15/12/2026 | [Kiểm tra gia cố bảo mật đợt 2](#gia-cố-bảo-mật-đợt-2-ngày-15122026) | Giới hạn theo tài khoản, sự kiện bảo mật, thư cảnh báo (V11), lộ thông tin nhỏ, mã 8 số, chính sách mật khẩu, chuỗi cung ứng và cấu hình mặc định |
-| Flyway V1–V11 theo module | [Kiểm tra P1](#kiểm-tra-p1-ngày-14122026) và [truy vết yêu cầu](#truy-vết-yêu-cầu-đến-dữ-liệu) | Khởi tạo từ DB trống, seed, ràng buộc dữ liệu, quyền và tra cứu nhật ký |
+| Flyway V1–V12 theo module | [Kiểm tra P1](#kiểm-tra-p1-ngày-14122026) và [truy vết yêu cầu](#truy-vết-yêu-cầu-đến-dữ-liệu) | Khởi tạo từ DB trống, seed, ràng buộc dữ liệu, quyền và tra cứu nhật ký |
 | `dev` tại `48477a5`, schema `V35` | [GitHub Actions](https://github.com/Akapi895/BusBooking/actions/runs/49057546197) | Kiểm tra tự động, đóng gói và cấu hình triển khai |
 | Sau khi tách 8 module, schema `V34` | [Đối chiếu hai phiên bản và chạy JAR](#83-kiến-trúc-và-kiểm-toán) | Hợp đồng API, ranh giới module và ghi nhận sự kiện audit |
 | Đợt 24–25/11/2026 và các kiểm thử tích hợp | [Kịch bản nghiệp vụ](#82-nghiệp-vụ-và-tính-nhất-quán) | Đặt vé đồng thời, hoàn ghế, gửi email và giới hạn tần suất |
@@ -647,7 +647,7 @@ Mỗi lượt dùng một chuyến mới có 40 ghế. Mỗi client gửi một 
 
 ## 8.5. Đối chiếu tiêu chuẩn
 
-Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, triển khai và bộ kiểm tải với Flyway V1–V11. Mỗi dòng là một tiêu chí trong phạm vi dự án. **Có căn cứ** nghĩa là nhóm đã chỉ ra cơ chế hoặc phép kiểm tra liên quan. **Một phần** cho biết còn thiếu điều kiện. **Không áp dụng** dành cho tình huống ngoài phạm vi. Kết quả tự đánh giá chỉ áp dụng cho các tiêu chí liệt kê dưới đây. Dự án chưa có kết luận chứng nhận độc lập trong báo cáo này.
+Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, triển khai và bộ kiểm tải với Flyway V1–V12. Mỗi dòng là một tiêu chí trong phạm vi dự án. **Có căn cứ** nghĩa là nhóm đã chỉ ra cơ chế hoặc phép kiểm tra liên quan. **Một phần** cho biết còn thiếu điều kiện. **Không áp dụng** dành cho tình huống ngoài phạm vi. Kết quả tự đánh giá chỉ áp dụng cho các tiêu chí liệt kê dưới đây. Dự án chưa có kết luận chứng nhận độc lập trong báo cáo này.
 
 | Nhóm tiêu chí | Có căn cứ | Một phần | Không áp dụng |
 |---|---:|---:|---:|
@@ -673,7 +673,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | Interaction Capability | Có căn cứ | Static UI (`frontend/`) covering search, seat holds (HTTP `Date` countdown sync), booking history/cancel, auth + TOTP 2FA, profile update, password change; WCAG 2.1 AA semantics (skip-link, landmarks, `aria-current`, modal ARIA + `role="alert"`, `aria-busy`, `aria-pressed`, `prefers-reduced-motion`, AA contrast); frontend tests in `frontend/app.test.cjs` and browser suites. |
 | Reliability | Có căn cứ | `Idempotency-Key` (`V3`), PostgreSQL GiST schedule exclusion (`V3`), durable email queue `notification_jobs` written in the business transaction and claimed with `FOR UPDATE SKIP LOCKED` + lease (`V4`), cancellation refund workflow (`V3`), seat holds `HELD -> CONFIRMED/EXPIRED` (`V3`); zero seat/revenue drift in oracle check. |
 | Security | Có căn cứ | `202` anti-enumeration registration, 15-min JWTs + 7-day refresh token rotation/reuse revocation (`V1`), per-user seat cap, 128-char Unicode password hashing, transactional audit trail in `audit.audit_log` (`V5`), mandatory TOTP for privileged `ADMIN` operations (`V1`), TLS/header hardening. |
-| Maintainability | Có căn cứ | Modular monolith of 9 Spring Modulith modules with published `api` packages and private `internal` packages; boundaries checked in CI (`ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`); Ports & Adapters inside each module; 11 versioned Flyway migrations (V1–V11); decisions recorded in [`adr/`](adr/); diagrams in [`diagrams/`](diagrams/). |
+| Maintainability | Có căn cứ | Modular monolith of 9 Spring Modulith modules with published `api` packages and private `internal` packages; boundaries checked in CI (`ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`); Ports & Adapters inside each module; 12 versioned Flyway migrations (V1–V12); decisions recorded in [`adr/`](adr/); diagrams in [`diagrams/`](diagrams/). |
 | Flexibility | Có căn cứ | Env-driven config (`.env.example`, `.env.docker.example`), pluggable `local`/`redis` rate-limit backend, Compose overlays (`deploy/compose.scale.yaml`, `deploy/compose.tls.yaml`), `render.yaml`, loopback Actuator port. |
 | Safety | Không áp dụng | Web ticket reservation software; no physical or safety-critical actuation. |
 
