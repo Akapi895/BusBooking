@@ -64,6 +64,8 @@ class JdbcAuditRecorder implements AuditRecorder {
 
     private void append(AuditEvent event) {
         Long actor = event.actorId() != null ? event.actorId() : currentActor();
+        String clientIp = MDC.get(RequestCorrelationFilter.CLIENT_IP_MDC_KEY);
+        if (clientIp != null && !event.metadata().containsKey("client_ip")) event = event.with("client_ip", clientIp);
         jdbc.update("""
                 INSERT INTO audit.audit_log (event_id, occurred_at, action, outcome, actor_id,
                                              subject_type, subject_id, request_id, metadata)

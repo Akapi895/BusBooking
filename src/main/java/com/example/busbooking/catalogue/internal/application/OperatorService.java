@@ -42,7 +42,9 @@ public class OperatorService {
         Operator operator = normalize(command, null, OperatorStatus.ACTIVE, null);
         requireUnique(operator, null);
         snapshot.invalidateAfterCommit();
-        return operators.save(operator);
+        Operator saved = operators.save(operator);
+        audit.record(AuditEvent.succeeded("operator.created", "operator", saved.id()));
+        return saved;
     }
 
     @Transactional

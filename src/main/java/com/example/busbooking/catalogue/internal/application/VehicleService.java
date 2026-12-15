@@ -51,7 +51,9 @@ public class VehicleService {
         Vehicle vehicle = validated(command, null, VehicleStatus.ACTIVE, null, true);
         requireUnique(vehicle, null);
         snapshot.invalidateAfterCommit();
-        return vehicles.save(vehicle);
+        Vehicle saved = vehicles.save(vehicle);
+        audit.record(AuditEvent.succeeded("vehicle.created", "vehicle", saved.id()));
+        return saved;
     }
 
     @Transactional

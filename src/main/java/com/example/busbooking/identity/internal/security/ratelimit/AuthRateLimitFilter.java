@@ -1,6 +1,7 @@
 package com.example.busbooking.identity.internal.security.ratelimit;
 
 import com.example.busbooking.platform.api.ApiErrorWriter;
+import com.example.busbooking.platform.api.SecurityLog;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import org.springframework.http.HttpHeaders;
@@ -41,6 +42,7 @@ public final class AuthRateLimitFilter extends OncePerRequestFilter {
                 return;
             }
             if (!decision.allowed()) {
+                SecurityLog.denied("auth.rate_limited", request.getMethod(), endpoint.path());
                 response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(decision.retryAfterSeconds()));
                 errors.write(request, response, 429, "RATE_LIMITED", "Too many requests; please try again later");
                 return;

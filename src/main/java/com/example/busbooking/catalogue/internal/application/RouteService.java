@@ -46,7 +46,9 @@ public class RouteService {
         Route route = validated(command, null, RouteStatus.ACTIVE);
         requireUnique(route, null);
         snapshot.invalidateAfterCommit();
-        return routes.save(route);
+        Route saved = routes.save(route);
+        audit.record(AuditEvent.succeeded("route.created", "route", saved.id()));
+        return saved;
     }
 
     @Transactional

@@ -43,6 +43,34 @@ groups:
           summary: High HTTP 5xx error rate
           description: 5xx responses exceed 5% of total traffic over the last 5 minutes.
 
+      # Denials are logged to security-audit.log with the client IP; look there for the source.
+      - alert: AuthFailureSpike
+        expr: sum(rate(http_server_requests_seconds_count{status="401",uri!~"/actuator.*"}[5m])) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Sustained 401 responses
+          description: More than one 401 per second for 5 minutes, a sign of password guessing or token abuse.
+
+      - alert: AccessDeniedSpike
+        expr: sum(rate(http_server_requests_seconds_count{status="403",uri!~"/actuator.*"}[5m])) > 0.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Sustained 403 responses
+          description: More than one 403 every two seconds for 5 minutes, a sign of probing for admin or other users' data.
+
+      - alert: RateLimitSpike
+        expr: sum(rate(http_server_requests_seconds_count{status="429"}[5m])) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Auth rate limit keeps rejecting requests
+          description: More than one 429 every five seconds for 5 minutes on the auth endpoints.
+
       - alert: HighApiLatencyP95
         expr: histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{uri!~"UNKNOWN|.*actuator.*"}[5m]))) > 0.5
         for: 5m
