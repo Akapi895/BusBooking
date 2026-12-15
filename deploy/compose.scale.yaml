@@ -22,7 +22,9 @@ services:
 
   redis:
     image: redis:7
-    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    # Every rate-limit key has a TTL: when memory is full Redis drops the windows closest to expiry instead of
+    # failing writes, which would turn a flood of distinct clients into 503s for everyone.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-ttl"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

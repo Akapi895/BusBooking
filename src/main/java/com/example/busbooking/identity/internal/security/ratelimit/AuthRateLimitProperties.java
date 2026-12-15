@@ -13,7 +13,7 @@ public class AuthRateLimitProperties {
     private Backend backend = Backend.LOCAL;
     private String redisPrefix = "busbooking:auth-rate:v1";
     private long windowSeconds = 60;
-    private int maxKeys = 10_000;
+    private int maxKeys = 100_000;
     private int registerLimit = 5;
     private int loginLimit = 10;
     private int loginAccountLimit = 5;
