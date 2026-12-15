@@ -25,6 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Base64;
 
 @Configuration
@@ -60,9 +61,12 @@ public class AuthConfig {
                                    TokenProvider tokens, EmailVerificationService verification,
                                    RefreshTokenRepository refreshTokens, TotpService totp,
                                    Clock clock, JwtProperties jwtProperties, AuditRecorder audit,
-                                   PlatformTransactionManager transactions) {
+                                   PlatformTransactionManager transactions,
+                                   @Value("${auth.admin-session.idle:30m}") Duration adminIdle,
+                                   @Value("${auth.admin-session.absolute:12h}") Duration adminAbsolute) {
         return new AuthService(users, roles, passwords, tokens, verification, refreshTokens, totp, clock,
-                jwtProperties.getRefreshExpirationMs() / 1000, audit, new TransactionTemplate(transactions));
+                jwtProperties.getRefreshExpirationMs() / 1000, audit, new TransactionTemplate(transactions),
+                adminIdle, adminAbsolute);
     }
 
     private static PayloadCipher deriveTotpCipher(JwtProperties jwtProperties) {

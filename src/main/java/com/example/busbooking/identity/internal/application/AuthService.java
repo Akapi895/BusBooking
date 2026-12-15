@@ -35,6 +35,9 @@ public class AuthService {
     /** Accounts that never verified their email are removed after this period (security plan WP-01). */
     static final Duration UNVERIFIED_RETENTION = Duration.ofDays(7);
     private static final int UNVERIFIED_CLEANUP_BATCH = 500;
+    /** ADMIN session limits (security plan WP-04); USER sessions keep the refresh-token lifetime. */
+    public static final Duration DEFAULT_ADMIN_IDLE = Duration.ofMinutes(30);
+    public static final Duration DEFAULT_ADMIN_ABSOLUTE = Duration.ofHours(12);
     private final UserRepository users;
     private final RoleRepository roles;
     private final PasswordHasher passwords;
@@ -46,11 +49,28 @@ public class AuthService {
     private final long refreshTtlSeconds;
     private final AuditRecorder audit;
     private final TransactionOperations transactions;
+    private final Duration adminIdle;
+    private final Duration adminAbsolute;
 
     public AuthService(UserRepository users, RoleRepository roles, PasswordHasher passwords,
                        TokenProvider tokens, EmailVerificationService verification,
                        RefreshTokenRepository refreshTokens, TotpService totp, Clock clock, long refreshTtlSeconds,
                        AuditRecorder audit, TransactionOperations transactions) {
+        this(users, roles, passwords, tokens, verification, refreshTokens, totp, clock, refreshTtlSeconds, audit,
+                transactions, DEFAULT_ADMIN_IDLE, DEFAULT_ADMIN_ABSOLUTE);
+    }
+
+    public AuthService(UserRepository users, RoleRepository roles, PasswordHasher passwords,
+                       TokenProvider tokens, EmailVerificationService verification,
+                       RefreshTokenRepository refreshTokens, TotpService totp, Clock clock, long refreshTtlSeconds,
+                       AuditRecorder audit, TransactionOperations transactions,
+                       Duration adminIdle, Duration adminAbsolute) {
+        if (adminIdle == null || adminAbsolute == null || adminIdle.isNegative() || adminIdle.isZero()
+                || adminAbsolute.compareTo(adminIdle) < 0) {
+            throw new IllegalStateException("ADMIN session limits require 0 < idle <= absolute");
+        }
+        this.adminIdle = adminIdle;
+        this.adminAbsolute = adminAbsolute;
         this.audit = audit;
         this.transactions = transactions;
         this.users = users;
@@ -177,9 +197,18 @@ public class AuthService {
             }
         }
         Instant now = clock.instant();
-        LoginResult result = issueSession(current, now, now.plusSeconds(refreshTtlSeconds));
+        LoginResult result = issueSession(current, now, now.plus(sessionLifetime(current)));
         audit.record(AuditEvent.succeeded("auth.login", "user", current.getId()).by(current.getId()));
         return LoginOutcome.issued(result);
+    }
+
+    private Duration sessionLifetime(User user) {
+        Duration refresh = Duration.ofSeconds(refreshTtlSeconds);
+        return isAdmin(user) && adminAbsolute.compareTo(refresh) < 0 ? adminAbsolute : refresh;
+    }
+
+    private static boolean isAdmin(User user) {
+        return user.getRole() != null && user.getRole().getName() == RoleName.ADMIN;
     }
 
     private record LoginOutcome(LoginResult result, InvalidCredentialsException refusal) {
@@ -202,6 +231,9 @@ public class AuthService {
             Long userId = result.user().id();
             audit.record(AuditEvent.succeeded("auth.token_refreshed", "user", userId).by(userId));
             return result;
+        } catch (AdminSessionIdleException idle) {
+            audit.recordOutcome(AuditEvent.denied("auth.token_refreshed", "user", idle.userId).with("reason", "idle_timeout"));
+            throw idle;
         } catch (RefreshTokenReusedException reused) {
             // Recorded with the revocation it caused (this exception does not roll back).
             audit.record(AuditEvent.denied("auth.token_refreshed", "session", null).with("reason", "reuse_detected"));
@@ -231,6 +263,10 @@ public class AuthService {
         if (consumed.status() == RefreshTokenRepository.Status.REUSED) {
             revokeSessions(ownerId, now);
             throw new RefreshTokenReusedException();
+        }
+        // Every rotation stores a new token, so the current token's age is the time since the last refresh.
+        if (isAdmin(user) && consumed.createdAt() != null && !now.isBefore(consumed.createdAt().plus(adminIdle))) {
+            throw new AdminSessionIdleException(ownerId);
         }
         return issueSession(user, now, consumed.expiresAt());
     }
@@ -302,6 +338,12 @@ public class AuthService {
     }
 
     private static final class RefreshTokenReusedException extends InvalidCredentialsException { }
+
+    /** An ADMIN refresh token unused for longer than the idle limit. Same 401 as any invalid token. */
+    private static final class AdminSessionIdleException extends InvalidCredentialsException {
+        private final transient Long userId;
+        AdminSessionIdleException(Long userId) { this.userId = userId; }
+    }
 
     /** A wrong, replayed or locked TOTP login. Same 401 as a wrong password; the reason goes to the audit trail. */
     private static final class TotpRejectedException extends InvalidCredentialsException {
