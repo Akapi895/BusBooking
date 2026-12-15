@@ -49,7 +49,7 @@ class AuthServiceTest {
     void setUp() {
         when(passwords.hash(anyString())).thenReturn("hash-fixture");
         auth = auth(refreshTokens, Clock.systemUTC());
-        when(totp.verifyLogin(eq(10L), any())).thenReturn(true);
+        when(totp.verifyLogin(eq(10L), any())).thenReturn(TotpService.LoginFactor.PASSED);
         when(roles.findByName(RoleName.USER)).thenReturn(Optional.of(role));
         // Unless a test says otherwise, the account row is unchanged when login locks it in its second phase.
         when(users.lockForUpdate(10L)).thenAnswer(call -> users.findByEmail("hoang@example.com"));
@@ -253,6 +253,30 @@ class AuthServiceTest {
 
         sessionAuth.logout(10L);
         verify(refreshRepo, times(2)).revokeAllForUser(10L, fixedClock.instant());
+    }
+
+    @Test
+    void rejectedOrLockedTotpCodesFailWithTheSame401AndAuditTheReason() {
+        when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(admin()));
+        when(passwords.matches("BusTrip2026!", "hash-fixture")).thenReturn(true);
+        var factors = new TotpService.LoginFactor[] {TotpService.LoginFactor.REJECTED,
+                TotpService.LoginFactor.LOCKED_OUT, TotpService.LoginFactor.LOCKED};
+        var reasons = new String[] {"totp_invalid", "totp_locked_out", "totp_locked"};
+        for (int i = 0; i < factors.length; i++) {
+            when(totp.verifyLogin(eq(10L), any())).thenReturn(factors[i]);
+            assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "BusTrip2026!", "123456")))
+                    .isInstanceOf(InvalidCredentialsException.class).hasMessage("Invalid email or password");
+            String reason = reasons[i];
+            verify(audit).recordOutcome(argThat(event -> reason.equals(event.metadata().get("reason"))));
+        }
+        // The lockout itself is recorded in the transaction that counted the attempt.
+        verify(audit).record(argThat(event -> event.action().equals("auth.totp_locked")));
+        verifyNoInteractions(tokens, refreshTokens);
+    }
+
+    private User admin() {
+        return new User(10L, "Hoang", "hoang@example.com", "hash-fixture", "0901234567",
+                new Role(2L, RoleName.ADMIN), UserStatus.ACTIVE, true, null, null);
     }
 
     private AuthService auth(RefreshTokenRepository sessions, Clock clock) {

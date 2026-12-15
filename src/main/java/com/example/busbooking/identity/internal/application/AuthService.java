@@ -112,7 +112,10 @@ public class AuthService {
         String account = AccountRef.of(command == null ? null : command.email());
         try {
             User checked = checkPassword(command);
-            return transactions.execute(status -> completeLogin(checked, command.totpCode()));
+            LoginOutcome outcome = transactions.execute(status -> completeLogin(checked, command.totpCode()));
+            // A rejected TOTP code fails the request only after its counted attempt has committed.
+            if (outcome.refusal() != null) throw outcome.refusal();
+            return outcome.result();
         } catch (EmailNotVerifiedException refused) {
             audit.recordOutcome(AuditEvent.denied("auth.login", "account", account).with("reason", "email_unverified"));
             throw refused;
@@ -121,6 +124,9 @@ public class AuthService {
             throw refused;
         } catch (SecurityStateChangedException refused) {
             audit.recordOutcome(AuditEvent.denied("auth.login", "account", account).with("reason", "security_state_changed"));
+            throw refused;
+        } catch (TotpRejectedException refused) {
+            audit.recordOutcome(AuditEvent.denied("auth.login", "account", account).with("reason", refused.reason));
             throw refused;
         } catch (InvalidCredentialsException refused) {
             audit.recordOutcome(AuditEvent.denied("auth.login", "account", account).with("reason", "invalid_credentials"));
@@ -152,20 +158,33 @@ public class AuthService {
     }
 
     /** Phase 2, inside the login transaction. */
-    private LoginResult completeLogin(User checked, String totpCode) {
+    private LoginOutcome completeLogin(User checked, String totpCode) {
         User current = users.lockForUpdate(checked.getId()).orElseThrow(SecurityStateChangedException::new);
         if (!sameSecurityState(checked, current)) {
             // Password, token version (password change/reset, logout everywhere) or status changed meanwhile.
             throw new SecurityStateChangedException();
         }
         // 2FA settings live on the locked row, so the state read here cannot change before commit.
-        if (!totp.verifyLogin(current.getId(), totpCode)) {
-            throw new InvalidCredentialsException();
+        switch (totp.verifyLogin(current.getId(), totpCode)) {
+            case PASSED -> { }
+            case REJECTED -> { return LoginOutcome.refused(new TotpRejectedException("totp_invalid")); }
+            case LOCKED -> { return LoginOutcome.refused(new TotpRejectedException("totp_locked")); }
+            case LOCKED_OUT -> {
+                // Committed with the attempt that engaged the lock.
+                audit.record(AuditEvent.denied("auth.totp_locked", "user", current.getId())
+                        .with("lockout_minutes", TotpService.LOGIN_LOCKOUT.toMinutes()));
+                return LoginOutcome.refused(new TotpRejectedException("totp_locked_out"));
+            }
         }
         Instant now = clock.instant();
         LoginResult result = issueSession(current, now, now.plusSeconds(refreshTtlSeconds));
         audit.record(AuditEvent.succeeded("auth.login", "user", current.getId()).by(current.getId()));
-        return result;
+        return LoginOutcome.issued(result);
+    }
+
+    private record LoginOutcome(LoginResult result, InvalidCredentialsException refusal) {
+        static LoginOutcome issued(LoginResult result) { return new LoginOutcome(result, null); }
+        static LoginOutcome refused(InvalidCredentialsException refusal) { return new LoginOutcome(null, refusal); }
     }
 
     private static boolean sameSecurityState(User checked, User current) {
@@ -283,6 +302,12 @@ public class AuthService {
     }
 
     private static final class RefreshTokenReusedException extends InvalidCredentialsException { }
+
+    /** A wrong, replayed or locked TOTP login. Same 401 as a wrong password; the reason goes to the audit trail. */
+    private static final class TotpRejectedException extends InvalidCredentialsException {
+        private final transient String reason;
+        TotpRejectedException(String reason) { this.reason = reason; }
+    }
 
     /** Same 401 as a wrong password: the caller learns nothing, the audit trail records why. */
     private static final class SecurityStateChangedException extends InvalidCredentialsException { }

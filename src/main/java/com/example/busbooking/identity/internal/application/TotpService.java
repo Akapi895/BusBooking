@@ -19,9 +19,25 @@ import com.example.busbooking.identity.internal.port.UserRepository;
 import com.example.busbooking.identity.internal.domain.UserStatus;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 
 public class TotpService {
     private static final Duration SETUP_WINDOW = Duration.ofMinutes(10);
+    /** Consecutive wrong login codes that lock TOTP logins (security plan WP-05). */
+    static final int MAX_LOGIN_FAILURES = 5;
+    static final Duration LOGIN_LOCKOUT = Duration.ofHours(1);
+
+    /** Result of the second factor at login. Only {@link #PASSED} lets the login continue. */
+    public enum LoginFactor {
+        /** No active factor, or a fresh valid code. */
+        PASSED,
+        /** Wrong or replayed code; the failure was counted. */
+        REJECTED,
+        /** Wrong or replayed code that reached the limit and locked TOTP logins. */
+        LOCKED_OUT,
+        /** TOTP logins are locked; the code was not checked. */
+        LOCKED
+    }
 
     public record SetupResult(String secret, String otpauthUri) {
         @Override
@@ -98,13 +114,25 @@ public class TotpService {
                 .orElse(new Status(false, false));
     }
 
-    public boolean verifyLogin(Long userId, String code) {
-        var active = repository.findByUserId(userId).map(TotpRepository.TotpState::activeSecret);
-        if (active.isEmpty()) return true;
+    /**
+     * Checks the login code of an account whose row the caller has locked, so the counter cannot race. A missing code
+     * still answers 403 TOTP_REQUIRED (the UI needs it to show the code field). Rejections are written here but only
+     * survive if the caller commits them before failing the request.
+     */
+    public LoginFactor verifyLogin(Long userId, String code) {
+        var state = repository.findByUserId(userId).filter(s -> s.activeSecret() != null);
+        if (state.isEmpty()) return LoginFactor.PASSED;
         if (code == null || code.isBlank()) throw new TotpRequiredException();
-        String secret = provider.decryptSecret(userId, active.get());
-        var matched = provider.verifyCode(secret, code, clock.instant());
-        return matched.isPresent() && repository.recordUsedStep(userId, active.get(), matched.getAsLong());
+        var now = clock.instant();
+        Instant lockedUntil = state.get().lockedUntil();
+        if (lockedUntil != null && now.isBefore(lockedUntil)) return LoginFactor.LOCKED;
+        byte[] active = state.get().activeSecret();
+        var matched = provider.verifyCode(provider.decryptSecret(userId, active), code, now);
+        if (matched.isPresent() && repository.recordUsedStep(userId, active, matched.getAsLong())) {
+            return LoginFactor.PASSED;
+        }
+        return repository.recordFailedAttempt(userId, MAX_LOGIN_FAILURES, now.plus(LOGIN_LOCKOUT))
+                ? LoginFactor.LOCKED_OUT : LoginFactor.REJECTED;
     }
 
     private void requirePassword(User user, String currentPassword) {
