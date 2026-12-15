@@ -9,7 +9,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -23,9 +27,12 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.*;
 
 class TripControllerTest {
+    // 2026-06-15 10:00 in Vietnam.
+    private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-06-15T03:00:00Z"), ZoneOffset.UTC);
+
     @Test
     void invalidWaitBudgetFailsAtStartup() {
-        assertThatThrownBy(() -> new TripController(mock(TripDiscovery.class), 0))
+        assertThatThrownBy(() -> new TripController(mock(TripDiscovery.class), 0, CLOCK))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -33,7 +40,7 @@ class TripControllerTest {
     @ValueSource(booleans = {false, true})
     void waiterMayLeaveWithoutCancellingOrReplacingTheLeader(boolean interrupt) throws Exception {
         var discovery = mock(TripDiscovery.class);
-        var controller = new TripController(discovery, 40);
+        var controller = new TripController(discovery, 40, CLOCK);
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var empty = new PageResult<TripView>(List.of(), 0, 20, 0);
@@ -78,7 +85,7 @@ class TripControllerTest {
     @ValueSource(booleans = {false, true})
     void onlyOverlappingUnfilteredRequestsForTheSamePageShareAQuery(boolean fail) throws Exception {
         var discovery = mock(TripDiscovery.class);
-        var controller = new TripController(discovery, 3000);
+        var controller = new TripController(discovery, 3000, CLOCK);
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var follower = new AtomicReference<Thread>();
@@ -121,5 +128,24 @@ class TripControllerTest {
         verify(discovery).search(null, null, null, 1, 20);
         controller.searchTrips(null, null, null, 0, 20);
         verify(discovery, times(2)).search(null, null, null, 0, 20);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-06-13", "2027-06-16", "9999-12-31"})
+    void departureDateOutsideTheSearchWindowIsRejected(String date) {
+        var discovery = mock(TripDiscovery.class);
+        var controller = new TripController(discovery, 40, CLOCK);
+        assertThatThrownBy(() -> controller.searchTrips(null, null, LocalDate.parse(date), 0, 20))
+                .isInstanceOf(TripController.DepartureDateOutOfRange.class);
+        verifyNoInteractions(discovery);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-06-14", "2026-06-15", "2027-06-15"})
+    void departureDateInsideTheSearchWindowIsSearched(String date) {
+        var discovery = mock(TripDiscovery.class);
+        when(discovery.search(null, null, LocalDate.parse(date), 0, 20)).thenReturn(new PageResult<>(List.of(), 0, 20, 0));
+        var controller = new TripController(discovery, 40, CLOCK);
+        assertThat(controller.searchTrips(null, null, LocalDate.parse(date), 0, 20).getStatusCode().value()).isEqualTo(200);
     }
 }

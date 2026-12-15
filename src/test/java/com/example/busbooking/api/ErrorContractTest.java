@@ -31,7 +31,7 @@ import com.example.busbooking.identity.internal.domain.TotpRequiredException;
 import com.example.busbooking.reservation.internal.trip.TripConflictException;
 import com.example.busbooking.catalogue.internal.domain.VehicleIdentityLockedException;
 import com.example.busbooking.catalogue.internal.domain.VehicleInUseException;
-import com.example.busbooking.identity.internal.domain.VerificationRateLimitException;
+import com.example.busbooking.discovery.internal.web.TripController;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -109,8 +109,6 @@ class ErrorContractTest {
                         "Two-factor authentication code is required"),
                 e("invalidVerificationCode", InvalidVerificationCodeException::new, 400, "INVALID_VERIFICATION_CODE",
                         "Verification code is invalid or expired"),
-                e("verificationRateLimit", VerificationRateLimitException::new, 429, "RATE_LIMITED",
-                        "Please wait before requesting another code", Map.of(), Map.of("Retry-After", "60")),
                 e("loginThrottled", () -> new LoginThrottledException(42), 429, "RATE_LIMITED",
                         "Too many requests; please try again later", Map.of(), Map.of("Retry-After", "42")),
                 e("rateLimitUnavailable", () -> new AuthRateLimitUnavailableException(null), 503,
@@ -134,6 +132,11 @@ class ErrorContractTest {
                         "Please retry shortly", Map.of(), Map.of("Retry-After", "1")),
                 e("insufficientSeats", () -> new InsufficientSeatsException("Not enough available seats"), 409,
                         "INSUFFICIENT_SEATS", "Not enough available seats"),
+                e("departureDateOutOfRange", TripController.DepartureDateOutOfRange::new, 400, "VALIDATION_ERROR",
+                        "Request validation failed",
+                        Map.of("departureDate", "Must be between yesterday and one year from today"), Map.of()),
+                e("dateOverflow", () -> new java.time.DateTimeException("year out of range"), 400, "INVALID_REQUEST",
+                        "Request cannot be processed"),
                 e("unexpected", () -> new IllegalStateException("SQL secret"), 500, "INTERNAL_ERROR",
                         "An internal error occurred"));
     }

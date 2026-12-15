@@ -20,6 +20,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.busbooking.platform.api.TravelTime;
+
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -33,17 +36,22 @@ import java.util.concurrent.TimeoutException;
 public class TripController {
     private final TripDiscovery discovery;
     private final long waitMs;
+    private final Clock clock;
     private final ConcurrentHashMap<PageQuery, CompletableFuture<PageResult<TripView>>> inFlight =
             new ConcurrentHashMap<>();
 
-    public TripController(TripDiscovery discovery, @Value("${discovery.coalescing-wait-ms:500}") long waitMs) {
+    public TripController(TripDiscovery discovery, @Value("${discovery.coalescing-wait-ms:500}") long waitMs,
+                          Clock clock) {
         if (waitMs <= 0) throw new IllegalArgumentException("discovery.coalescing-wait-ms must be positive");
         this.discovery = discovery;
         this.waitMs = waitMs;
+        this.clock = clock;
     }
 
     @GetMapping
     @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "400", description = "departureDate is outside [yesterday, today + 1 year]",
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "503", description = "Timed out waiting for a shared search or database unavailable.",
             headers = @Header(name = "Retry-After", description = "Retry delay in seconds",
                     schema = @Schema(type = "integer")),
@@ -55,6 +63,7 @@ public class TripController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         var pagination = new PageQuery(page, size);
+        if (departureDate != null) requireSearchableDate(departureDate);
         var result = originId == null && destinationId == null && departureDate == null
                 ? unfiltered(pagination) : discovery.search(originId, destinationId, departureDate, page, size);
         return ResponseEntity.ok().headers(headers -> result.headers().forEach(headers::set))
@@ -90,6 +99,21 @@ public class TripController {
             inFlight.remove(page, request);
             request.completeExceptionally(failure);
             throw failure;
+        }
+    }
+
+    // Yesterday covers clients in time zones behind Vietnam.
+    private void requireSearchableDate(LocalDate date) {
+        LocalDate today = TravelTime.now(clock).toLocalDate();
+        if (date.isBefore(today.minusDays(1)) || date.isAfter(today.plusYears(1))) {
+            throw new DepartureDateOutOfRange();
+        }
+    }
+
+    public static final class DepartureDateOutOfRange extends ApiException {
+        public DepartureDateOutOfRange() {
+            super(null, ApiError.of(400, "VALIDATION_ERROR", "Request validation failed")
+                    .withDetail("departureDate", "Must be between yesterday and one year from today"));
         }
     }
 

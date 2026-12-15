@@ -12,8 +12,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +34,7 @@ import static org.mockito.Mockito.when;
 class DiscoveryModuleTest {
     @MockitoBean TripReadQueries trips;
     @MockitoBean CatalogueQueries catalogue;
+    @TestBean(methodName = "java.time.Clock#systemUTC") Clock clock;
     @Autowired TripDiscovery views;
 
     @Test
