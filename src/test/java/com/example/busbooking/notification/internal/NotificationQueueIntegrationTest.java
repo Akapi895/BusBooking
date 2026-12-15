@@ -123,7 +123,8 @@ class NotificationQueueIntegrationTest {
     @Test
     void parallelSendersOnlyClaimWhenFreeAndRespectBatchLimit() {
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
-            for (int i = 0; i < 12; i++) notifications.enqueue(NotificationRequest.registrationNotice(email));
+            // Distinct addresses: one address gets at most one notice a day.
+            for (int i = 0; i < 12; i++) notifications.enqueue(NotificationRequest.registrationNotice(i + email));
         });
         var firstPair = new CountDownLatch(2);
         var active = new AtomicInteger();
@@ -137,14 +138,43 @@ class NotificationQueueIntegrationTest {
                 active.decrementAndGet();
             }
             return null;
-        }).when(sender).sendDuplicateNotice(eq(email), any(DeliveryAttempt.class));
+        }).when(sender).sendDuplicateNotice(anyString(), any(DeliveryAttempt.class));
         try (var parallel = newWorker(2, 10)) {
             parallel.dispatch();
         }
         assertThat(maxActive.get()).isEqualTo(2);
         assertThat(pending()).isEqualTo(2);
-        verify(sender, times(10)).sendDuplicateNotice(eq(email), any(DeliveryAttempt.class));
+        verify(sender, times(10)).sendDuplicateNotice(anyString(), any(DeliveryAttempt.class));
         assertThat(jdbc.queryForObject("SELECT max(attempts) FROM notification_jobs", Integer.class)).isOne();
+    }
+
+    /** IAM-08: registering someone else's address repeatedly queues one notice per address and day. */
+    @Test
+    void registrationNoticeIsQueuedAtMostOncePerAddressAndDay() {
+        var tx = new TransactionTemplate(transactions);
+        for (int i = 0; i < 3; i++) {
+            tx.executeWithoutResult(ignored -> notifications.enqueue(NotificationRequest.registrationNotice(email)));
+        }
+        assertThat(notices()).isOne();
+        assertThat(jdbc.queryForObject("SELECT supersede_key FROM notification_jobs", String.class))
+                .startsWith("registration-notice:").doesNotContain(email);
+
+        // A delivered notice still counts for the rest of the day.
+        worker.dispatch();
+        verify(sender).sendDuplicateNotice(eq(email), any(DeliveryAttempt.class));
+        tx.executeWithoutResult(ignored -> notifications.enqueue(NotificationRequest.registrationNotice(email)));
+        assertThat(notices()).isOne();
+
+        // Other addresses are not affected, and a day later the same address can be told again.
+        tx.executeWithoutResult(ignored -> notifications.enqueue(NotificationRequest.registrationNotice("other." + email)));
+        jdbc.update("UPDATE notification_jobs SET created_at = created_at - interval '25 hours'");
+        tx.executeWithoutResult(ignored -> notifications.enqueue(NotificationRequest.registrationNotice(email)));
+        assertThat(notices()).isEqualTo(3);
+    }
+
+    private int notices() {
+        return jdbc.queryForObject("SELECT count(*) FROM notification_jobs WHERE kind = 'REGISTRATION_NOTICE'",
+                Integer.class);
     }
 
     @Test
@@ -475,8 +505,9 @@ class NotificationQueueIntegrationTest {
         new TransactionTemplate(transactions).executeWithoutResult(tx -> {
             notifications.enqueue(NotificationRequest.passwordReset(1, email, "123456", now.minusSeconds(1)));
             notifications.enqueue(NotificationRequest.passwordReset(2, email, "654321", now.plusSeconds(600)));
+            // Two addresses: a second notice to the same address within a day is not queued at all.
             notifications.enqueue(NotificationRequest.registrationNotice(email));
-            notifications.enqueue(NotificationRequest.registrationNotice(email));
+            notifications.enqueue(NotificationRequest.registrationNotice("other." + email));
             notifications.enqueue(NotificationRequest.tripCancelled(42, email, "Rider", "A", "B",
                     java.time.LocalDateTime.of(2026, 12, 14, 10, 0), "BK-42", java.math.BigDecimal.TEN));
         });

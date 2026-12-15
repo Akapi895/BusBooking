@@ -38,7 +38,8 @@ class FlywaySchemaIntegrationTest {
                     SELECT description FROM flyway_schema_history WHERE success ORDER BY installed_rank
                     """, String.class)).containsExactly("identity", "catalogue", "core", "notification", "audit",
                             "booking cancellation policy", "trip notice recovery", "catalogue revision",
-                            "reservation search indexes", "identity hardening", "notification security alert");
+                            "reservation search indexes", "identity hardening", "notification security alert",
+                            "notification notice throttle");
             assertThat(sql.queryForList("SELECT name FROM roles", String.class)).containsExactlyInAnyOrder("USER", "ADMIN");
             assertThat(sql.queryForObject("SELECT count(*) FROM users", Long.class)).isZero();
             assertThat(sql.queryForObject("SELECT count(*) FROM trips", Long.class)).isZero();
@@ -242,7 +243,7 @@ class FlywaySchemaIntegrationTest {
                     RETURNING id
                     """, Long.class);
             var app = configure(source).load();
-            assertThat(app.migrate().migrationsExecuted).isEqualTo(5);
+            assertThat(app.migrate().migrationsExecuted).isEqualTo(6);
             assertThat(sql.queryForList("SELECT * FROM public.retry_trip_notice(?)", id)).isEmpty();
             assertThat(sql.queryForObject("""
                     SELECT failed_at IS NULL AND attempts = 8 AND next_attempt_at > now()

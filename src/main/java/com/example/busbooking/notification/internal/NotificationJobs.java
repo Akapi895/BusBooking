@@ -35,6 +35,13 @@ class NotificationJobs {
                 """, timestamp(now), supersedeKey);
     }
 
+    /** Whether a job with this key was queued after {@code since}, delivered or not (finished jobs stay a day). */
+    boolean queuedSince(String supersedeKey, Instant since) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM notification_jobs WHERE supersede_key = ? AND created_at > ?)
+                """, Boolean.class, supersedeKey, timestamp(since)));
+    }
+
     void insert(NotificationKind kind, String supersedeKey, byte[] payload, Instant expiresAt, Instant now) {
         jdbc.update("""
                 INSERT INTO notification_jobs (kind, supersede_key, payload, created_at, next_attempt_at, expires_at)
