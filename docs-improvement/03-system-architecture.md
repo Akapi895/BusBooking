@@ -236,7 +236,7 @@ Nếu chuyển nguyên `AdminTripController` vào `reservation`, việc gọi `T
 | Luồng | Tương tác chính | Điều kiện cần bảo đảm |
 |---|---|---|
 | Đăng ký và khôi phục mật khẩu | `identity` tạo yêu cầu xác minh, `notification` nhận tác vụ gửi OTP | Chỉ gửi mã còn hiệu lực |
-| Đăng nhập | LC-04 kiểm tra mật khẩu trước khi khóa tài khoản. LC-07 cấp phiên sau khi kiểm tra lại trạng thái tài khoản và TOTP nếu áp dụng | Giới hạn thời gian giữ kết nối trong lúc xử lý BCrypt. [ADR-009](adr/ADR-009-use-two-phase-authentication.md) |
+| Đăng nhập | LC-04 kiểm tra mật khẩu trước khi khóa tài khoản. LC-07 cấp phiên sau khi kiểm tra lại trạng thái tài khoản và TOTP nếu áp dụng. Lần sai TOTP được ghi trước khi từ chối; sai 5 lần liên tiếp thì khóa TOTP 1 giờ | Giới hạn thời gian giữ kết nối trong lúc xử lý BCrypt. [ADR-009](adr/ADR-009-use-two-phase-authentication.md) |
 | Tìm chuyến | LC-10 ghép dữ liệu chuyến với bản sao danh mục trên từng instance | Giá, trạng thái và số ghế lấy từ PostgreSQL. [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md) |
 | Lịch sử vé | LC-19 lấy một trang vé của USER. Discovery ghép thông tin chuyến theo lô qua `BookingTripViews` | Giữ thứ tự vé, kể cả chuyến đã hủy hoặc đã kết thúc. [ADR-002](adr/ADR-002-compose-trip-read-models.md) |
 | Lập lịch | LC-13 kiểm tra tuyến, xe và lịch đã sử dụng trước khi ghi chuyến | Bảo toàn cam kết với vé đã nhận |
@@ -293,7 +293,7 @@ Module chủ trì hoặc `workflows` mở giao dịch. Các hợp đồng ghi d�
 | Thay đổi danh mục | `catalogue` | Kiểm tra dữ liệu đang được sử dụng trước khi cập nhật và ghi nhật ký |
 | Đăng ký, cấp lại OTP hoặc quên mật khẩu | `identity` | Lưu yêu cầu xác minh và tác vụ gửi thư tương ứng |
 | Đổi hoặc đặt lại mật khẩu | `identity` | Cập nhật mật khẩu, thu hồi phiên và ghi nhật ký |
-| Làm mới phiên | `identity` | Khóa tài khoản, xoay refresh token và xử lý việc dùng lại token theo [ADR-011](adr/ADR-011-secure-browser-sessions.md) |
+| Làm mới phiên | `identity` | Khóa tài khoản, xoay refresh token và xử lý việc dùng lại token theo [ADR-011](adr/ADR-011-secure-browser-sessions.md). Từ chối phiên `ADMIN` đã quá 30 phút không làm mới |
 
 **Ngoại lệ kiểm toán** — `audit` có thể ghi riêng kết quả bị từ chối qua `recordOutcome` khi không có đồng bộ giao dịch hoặc trong `afterCompletion`. [ADR-006](adr/ADR-006-isolate-audit-schema.md#khi-nào-sự-kiện-được-lưu)
 

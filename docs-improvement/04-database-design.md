@@ -39,7 +39,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 
 > **Nguồn chính xác của schema:**
 >
-> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V9) và `public.flyway_schema_history`.
+> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V10) và `public.flyway_schema_history`.
 > - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
 >   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; chỉ bật ở profile `dev`;
 >   - `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục.
@@ -83,6 +83,8 @@ erDiagram
         bigint totp_last_step
         bytea totp_pending_secret_encrypted
         timestamptz totp_pending_expires_at
+        int totp_failed_attempts
+        timestamptz totp_locked_until
         timestamptz created_at
         timestamptz updated_at
     }
@@ -234,14 +236,16 @@ Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` l�
 | `email` | VARCHAR(100) | Email đăng nhập, duy nhất, lưu dạng chữ thường đã trim |
 | `password` | VARCHAR(255) | `$sha256-bcrypt$`, BCrypt trên Base64 của SHA-256 mật khẩu UTF-8 |
 | `phone` | VARCHAR(20) | Số điện thoại |
-| `role_id` | BIGINT | FK → `roles.id` |
+| `role_id` | BIGINT | FK → `roles.id`. Từ V10, tài khoản ứng dụng không có quyền `UPDATE` cột này và chỉ được thêm tài khoản `USER` (trigger `trg_users_guard_role`). Thay đổi trực tiếp bằng SQL được trigger `trg_users_audit_role_change` ghi vào `audit.audit_log` |
 | `status` | VARCHAR(20) | Trạng thái tài khoản: `ACTIVE`, `INACTIVE` (mặc định `ACTIVE`) |
-| `email_verified` | BOOLEAN | `NOT NULL DEFAULT FALSE`, độc lập với `status` |
+| `email_verified` | BOOLEAN | `NOT NULL DEFAULT FALSE`, độc lập với `status`. Chuyển thành `TRUE` khi xác minh OTP hoặc khi đặt lại mật khẩu thành công. Tài khoản chưa xác minh quá 7 ngày bị job định kỳ xóa |
 | `token_version` | INT | `NOT NULL DEFAULT 0`, `>= 0`; tăng khi đăng xuất, đặt lại hoặc đổi mật khẩu; JWT mang phiên bản cũ bị từ chối (V1) |
 | `totp_secret_encrypted` | BYTEA | Secret TOTP đang dùng của ADMIN, mã hóa AES-GCM (V1) |
 | `totp_enabled` | BOOLEAN | `NOT NULL DEFAULT FALSE`; bật thì đăng nhập phải kèm mã TOTP (V1) |
 | `totp_last_step` | BIGINT | Bước thời gian 30 giây của mã đã dùng gần nhất, chống dùng lại mã (V1) |
 | `totp_pending_secret_encrypted`, `totp_pending_expires_at` | BYTEA, TIMESTAMPTZ | Secret mới đang chờ xác nhận khi thiết lập hoặc thay thiết bị; hai cột cùng có hoặc cùng `NULL` (V1) |
+| `totp_failed_attempts` | INT | `NOT NULL DEFAULT 0`, `>= 0`. Số lần nhập sai mã TOTP liên tiếp khi đăng nhập; về 0 khi nhập đúng hoặc khi bắt đầu khóa (V10) |
+| `totp_locked_until` | TIMESTAMPTZ | Sai 5 lần liên tiếp thì khóa đăng nhập bằng TOTP đến mốc này (1 giờ). Trong thời gian khóa, mã đúng cũng bị từ chối (V10) |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Mốc thời gian tạo/cập nhật; trigger `trg_users_updated_at` giữ nguyên `created_at` và cập nhật `updated_at` mỗi lần UPDATE |
 
 **`email_verifications`**
@@ -254,7 +258,9 @@ Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` l�
 | `sent_at` | TIMESTAMPTZ | Thời gian gửi |
 | `failed_attempts` | INT | Số lần xác thực sai |
 
-Khi xác minh thành công, challenge được xóa và `users.email_verified` được chuyển thành `TRUE` trong cùng giao dịch. Khi gửi lại OTP, challenge được thay mới.
+Khi xác minh thành công, challenge được xóa và `users.email_verified` được chuyển thành `TRUE` trong cùng giao dịch. Khi gửi lại OTP, challenge được thay mới. Đặt lại mật khẩu thành công cũng xóa challenge đang chờ.
+
+Job định kỳ (mặc định mỗi giờ, `auth.unverified-cleanup-interval-ms`) xóa tài khoản chưa xác minh tạo cách đây hơn 7 ngày, tối đa 500 dòng mỗi lượt với `FOR UPDATE SKIP LOCKED`. Challenge, mã đặt lại và refresh token của tài khoản bị xóa theo `ON DELETE CASCADE`. Mỗi lượt có xóa ghi sự kiện `auth.unverified_accounts_purged`.
 
 Challenge mới có hiệu lực ngay khi được ghi, cùng transaction với job email `VERIFY_EMAIL` trong `notification_jobs`.
 
@@ -265,7 +271,7 @@ Challenge mới có hiệu lực ngay khi được ghi, cùng transaction với 
 | `token_hash` | VARCHAR(64) | PK, SHA-256 của refresh token; không lưu token thô |
 | `user_id` | BIGINT | FK → `users.id`, `ON DELETE CASCADE` |
 | `token_version` | INT | `users.token_version` lúc cấp; khác phiên bản hiện tại thì token vô hiệu |
-| `created_at`, `expires_at` | TIMESTAMPTZ | Thời điểm cấp và hết hạn (mặc định 7 ngày), `expires_at > created_at` |
+| `created_at`, `expires_at` | TIMESTAMPTZ | Thời điểm cấp và hết hạn, `expires_at > created_at`. Hạn tính từ lúc đăng nhập: 7 ngày với `USER`, 12 giờ với `ADMIN`. Với `ADMIN`, `created_at` của token hiện hành là mốc tính 30 phút không hoạt động |
 | `revoked_at` | TIMESTAMPTZ | Thời điểm token bị xoay hoặc thu hồi. Khi làm mới phiên, việc dùng lại token đã xoay chỉ dẫn đến [thu hồi mọi phiên](adr/ADR-011-secure-browser-sessions.md#hệ-quả-consequences) nếu token còn hạn, tài khoản hợp lệ và `token_version` khớp phiên bản hiện hành. |
 
 Job định kỳ (mặc định mỗi 60 giây) xóa token đã hết hạn.
@@ -281,7 +287,7 @@ Job định kỳ (mặc định mỗi 60 giây) xóa token đã hết hạn.
 | `expires_at` | TIMESTAMPTZ | Hạn mã, phải sau `sent_at` |
 | `failed_attempts` | INT | Số lần nhập sai (`DEFAULT 0`) |
 
-Khi đặt lại mật khẩu thành công, mật khẩu mới được lưu, `users.token_version` tăng 1, mọi refresh token bị thu hồi và challenge bị xóa.
+Mã được cấp cho tài khoản `ACTIVE`, kể cả khi chưa xác minh email. Khi đặt lại mật khẩu thành công, mật khẩu mới được lưu, `users.email_verified` chuyển thành `TRUE`, `users.token_version` tăng 1, mọi refresh token bị thu hồi, challenge đặt lại và challenge xác minh email bị xóa.
 
 ### 4.3.2. Nhà xe, địa điểm và phương tiện
 
@@ -440,6 +446,8 @@ Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ kh�
 | Giữ chỗ (V3) | V3 yêu cầu `hold_expires_at` có giá trị đúng khi vé là `HELD`. `refunded_at` chỉ có và bắt buộc khi `REFUNDED`, sau lúc đặt theo giờ Việt Nam. Tổng tiền phải bằng đơn giá nhân số lượng. |
 | Sức chứa chuyến (V3) | `ck_trips_seat_capacity`: `seat_capacity > 0 AND available_seats <= seat_capacity` |
 | TOTP chờ xác nhận (V1) | `ck_users_totp_pending_pair`: secret chờ và hạn của nó cùng có hoặc cùng `NULL` |
+| Khóa TOTP (V10) | `ck_users_totp_failed_attempts`: `totp_failed_attempts >= 0` |
+| Vai trò tài khoản (V10) | Tài khoản ứng dụng chỉ có `UPDATE` theo cột trên `users`, không gồm `role_id`, `email`, `status`. Trigger `trg_users_guard_role` từ chối (SQLSTATE `42501`) việc thêm tài khoản khác `USER` hoặc đổi `role_id` khi người thực hiện không thuộc role chủ sở hữu bảng. Trigger `trg_users_audit_role_change` (SECURITY DEFINER) ghi `admin.role_changed` kèm `session_user` cho mọi thay đổi vai trò không đi qua `deploy/admin-account.sql` |
 | Refresh token (V1) | `token_hash` không rỗng, `token_version >= 0`, `expires_at > created_at` |
 | Hàng đợi email (V4) | `kind` thuộc bốn loại hợp lệ, `attempts >= 0` |
 | Audit | `audit.audit_log.outcome` thuộc `SUCCEEDED`/`DENIED`/`FAILED`. Trigger luôn chặn `UPDATE` và `TRUNCATE`, chỉ cho phép xóa sự kiện quá 90 ngày. |
@@ -501,6 +509,7 @@ Các index phục vụ job nền:
 | [V7 · Notification](../src/main/resources/db/migration/V7__trip_notice_recovery.sql) | `failed_at` đánh dấu thư hủy chuyến chờ xử lý thủ công. Hàm `public.retry_trip_notice(bigint)` xếp lại [một thư đã đối soát](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). |
 | [V8 · Catalogue](../src/main/resources/db/migration/V8__catalogue_revision.sql) | `catalogue_revision` và bốn trigger cập nhật phiên bản trong giao dịch ghi danh mục |
 | [V9 · Reservation](../src/main/resources/db/migration/V9__reservation_search_indexes.sql) | Năm chỉ mục hỗ trợ danh sách quản trị và kiểm tra tham chiếu |
+| [V10 · Identity](../src/main/resources/db/migration/V10__identity_hardening.sql) | `totp_failed_attempts`, `totp_locked_until`; quyền `UPDATE` theo cột trên `users`; trigger chặn tự cấp ADMIN và trigger ghi audit khi đổi vai trò |
 
 ## 4.7. Migration và vận hành schema
 

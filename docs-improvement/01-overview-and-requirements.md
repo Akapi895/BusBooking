@@ -65,12 +65,12 @@ Mỗi mã `BReq` mô tả một kết quả mà hành khách hoặc đơn vị v
 
 | Mã | Chức năng | Hành vi và kết quả mong đợi |
 |---|---|---|
-| **FR&#8209;01** | Đăng ký tài khoản | `GUEST` cung cấp họ tên, email, số điện thoại và mật khẩu. Với email mới và dữ liệu hợp lệ, hệ thống tạo `USER` chưa xác minh và gửi mã xác minh. Với email đã đăng ký, hệ thống không tạo thêm tài khoản. Cả hai trường hợp đều trả thông báo chung. |
+| **FR&#8209;01** | Đăng ký tài khoản | `GUEST` cung cấp họ tên, email, số điện thoại và mật khẩu. Với email mới và dữ liệu hợp lệ, hệ thống tạo `USER` chưa xác minh và gửi mã xác minh. Với email đã đăng ký, hệ thống không tạo thêm tài khoản. Cả hai trường hợp đều trả thông báo chung. Tài khoản không được xác minh trong 7 ngày bị xóa tự động. |
 | **FR&#8209;02** | Xác minh email bằng OTP | `GUEST` cung cấp email và mã nhận qua thư. Hệ thống chỉ đánh dấu đã xác minh khi mã đúng, còn hiệu lực và chưa dùng. Hệ thống không hiển thị OTP trong kết quả xác minh. |
 | **FR&#8209;03** | Gửi lại OTP | `GUEST` có thể xin mã mới cho tài khoản chưa xác minh sau thời gian chờ. Khi cấp mã mới, hệ thống vô hiệu hóa mã cũ ngay và xếp thư vào hàng đợi. |
-| **FR&#8209;04** | Đăng nhập và duy trì phiên | Người đăng nhập phải đáp ứng BR&#8209;02. `ADMIN` đã bật 2FA phải nhập thêm mã TOTP. Hệ thống giới hạn số lần thử theo IP và tài khoản. Khi vượt giới hạn, người đăng nhập phải chờ trước khi thử lại. Sau khi đăng nhập thành công, người dùng có thể tiếp tục làm việc bằng cách gia hạn phiên còn hiệu lực. |
+| **FR&#8209;04** | Đăng nhập và duy trì phiên | Người đăng nhập phải đáp ứng BR&#8209;02. `ADMIN` đã bật 2FA phải nhập thêm mã TOTP; nhập sai mã 5 lần liên tiếp thì không đăng nhập được bằng 2FA trong 1 giờ. Hệ thống giới hạn số lần thử theo IP và tài khoản. Khi vượt giới hạn, người đăng nhập phải chờ trước khi thử lại. Sau khi đăng nhập thành công, người dùng có thể tiếp tục làm việc bằng cách gia hạn phiên còn hiệu lực trong thời hạn của BR&#8209;04. |
 | **FR&#8209;05** | Đăng xuất | `USER` và `ADMIN` có thể đăng xuất. Thao tác này kết thúc mọi phiên của tài khoản, kể cả phiên trên thiết bị khác. |
-| **FR&#8209;06** | Quên và đặt lại mật khẩu | `GUEST` yêu cầu mã qua email. Hệ thống trả cùng một thông báo dù tài khoản có đủ điều kiện nhận mã hay không. Mã hợp lệ cho phép đặt mật khẩu mới và kết thúc các phiên cũ. |
+| **FR&#8209;06** | Quên và đặt lại mật khẩu | `GUEST` yêu cầu mã qua email. Tài khoản `ACTIVE` nhận được mã, kể cả khi chưa xác minh email. Hệ thống trả cùng một thông báo dù tài khoản có đủ điều kiện nhận mã hay không. Mã hợp lệ cho phép đặt mật khẩu mới, đánh dấu email đã xác minh và kết thúc các phiên cũ. |
 | **FR&#8209;07** | Xem/cập nhật hồ sơ | `USER` và `ADMIN` xem hồ sơ, thay đổi họ tên và số điện thoại của mình. Chức năng này không cho phép thay đổi vai trò, trạng thái hoặc tình trạng xác minh email. |
 | **FR&#8209;08** | Đổi mật khẩu | `USER` và `ADMIN` cung cấp mật khẩu hiện tại và mật khẩu mới khác mật khẩu cũ. Hệ thống giới hạn số lần thử theo tài khoản như khi đăng nhập. Đổi thành công sẽ thu hồi cả phiên đang dùng. |
 | **FR&#8209;09** | Kiểm soát truy cập | Hệ thống kiểm tra phiên và vai trò khi truy cập tài nguyên được bảo vệ. Với dữ liệu cá nhân, hệ thống còn kiểm tra quyền trên từng bản ghi theo BR&#8209;05. |
@@ -136,7 +136,7 @@ P95 và P99 là các ngưỡng thời gian mà lần lượt 95% và 99% số y�
 | **BR&#8209;01** | Email và mật khẩu | Email đăng ký phải hợp lệ, được chuẩn hóa và duy nhất. Mật khẩu mới dài 8–128 ký tự, có ít nhất một chữ hoa A–Z và một ký tự đặc biệt. Hệ thống chỉ lưu giá trị băm của mật khẩu. |
 | **BR&#8209;02** | Điều kiện đăng nhập | Chỉ tài khoản `ACTIVE` đã xác minh email và cung cấp đủ thông tin xác thực hợp lệ mới được đăng nhập. |
 | **BR&#8209;03** | Vòng đời OTP | OTP xác minh email và mã đặt lại mật khẩu gồm 6 chữ số, dùng một lần, mặc định có hiệu lực 10 phút. Mỗi mã cho phép tối đa 5 lần nhập sai. Hai lần gửi cách nhau ít nhất 60 giây. |
-| **BR&#8209;04** | Phiên hợp lệ và quyền | Mỗi thao tác cần đăng nhập chỉ được thực hiện khi phiên còn hiệu lực và tài khoản có đủ quyền. Người dùng không thể tự cấp quyền khi đăng ký hoặc thay đổi vai trò qua chức năng cập nhật hồ sơ. |
+| **BR&#8209;04** | Phiên hợp lệ và quyền | Mỗi thao tác cần đăng nhập chỉ được thực hiện khi phiên còn hiệu lực và tài khoản có đủ quyền. Phiên `USER` kéo dài tối đa 7 ngày kể từ khi đăng nhập. Phiên `ADMIN` kéo dài tối đa 12 giờ và kết thúc sau 30 phút không hoạt động. Người dùng không thể tự cấp quyền khi đăng ký hoặc thay đổi vai trò qua chức năng cập nhật hồ sơ. |
 | **BR&#8209;05** | Chủ vé và quyền ADMIN | `USER` chỉ được xem, xác nhận và hủy vé do tài khoản của mình đặt. `ADMIN` thực hiện các thao tác được cấp quyền sau khi xác thực hai yếu tố. |
 | **BR&#8209;06** | Tham chiếu danh mục | Nhà xe, xe, tuyến và chuyến phải tham chiếu dữ liệu hợp lệ. Hệ thống kiểm tra các chuyến liên quan trước khi cho phép đổi định danh hoặc trạng thái danh mục đang sử dụng. |
 | **BR&#8209;07** | Tuyến hợp lệ và duy nhất | Điểm đi và điểm đến phải khác nhau. Mỗi cặp điểm đi và điểm đến theo cùng chiều chỉ có một tuyến. |
@@ -188,6 +188,8 @@ flowchart TD
 ```
 
 Nếu dịch vụ email tạm ngừng, hệ thống giữ công việc gửi thư để thử lại trong thời hạn của mã. Tài khoản được cấp quyền `ADMIN` sau đó phải hoàn tất FR-10 trước khi quản trị.
+
+Nếu email đã bị người khác đăng ký nhưng chưa xác minh, chủ email nhận thư báo tài khoản đã tồn tại. Chủ email dùng chức năng quên mật khẩu ([BF-06](#bf-06-quản-lý-tài-khoản-phiên-đăng-nhập-và-khôi-phục-mật-khẩu)) để đặt mật khẩu của mình và xác minh email trong cùng bước; mật khẩu do người đăng ký trước đặt mất hiệu lực.
 
 #### BF-02. Tìm kiếm chuyến xe
 
@@ -316,8 +318,8 @@ Gửi email và hoàn tiền là hai công việc riêng. Lỗi gửi thư sau k
 | Thuộc tính | Nội dung |
 |---|---|
 | **Tác nhân** | `USER` và `ADMIN` quản lý tài khoản của mình. `GUEST` có thể yêu cầu đặt lại mật khẩu. |
-| **Điều kiện tiên quyết** | Quản lý hồ sơ, đổi mật khẩu và đăng xuất cần phiên hợp lệ. Để nhận mã đặt lại mật khẩu, tài khoản phải ở trạng thái `ACTIVE` và đã xác minh email. |
-| **Điều kiện sau khi thực hiện** | Cập nhật hồ sơ giữ nguyên vai trò và trạng thái tài khoản. Đăng xuất, đổi hoặc đặt lại mật khẩu thành công kết thúc mọi phiên trên tất cả thiết bị. |
+| **Điều kiện tiên quyết** | Quản lý hồ sơ, đổi mật khẩu và đăng xuất cần phiên hợp lệ. Để nhận mã đặt lại mật khẩu, tài khoản phải ở trạng thái `ACTIVE`, đã xác minh email hay chưa đều được. |
+| **Điều kiện sau khi thực hiện** | Cập nhật hồ sơ giữ nguyên vai trò và trạng thái tài khoản. Đăng xuất, đổi hoặc đặt lại mật khẩu thành công kết thúc mọi phiên trên tất cả thiết bị. Đặt lại mật khẩu thành công còn đánh dấu email đã xác minh và hủy mã xác minh email đang chờ. |
 | **Yêu cầu nghiệp vụ** | BReq&#8209;07,&nbsp;BReq&#8209;09 |
 | **Yêu cầu chức năng** | FR&#8209;05&#8288;–&#8288;09 |
 | **Quy tắc nghiệp vụ** | BR&#8209;01,&nbsp;BR&#8209;03&#8288;–&#8288;04,&nbsp;BR&#8209;19 |
@@ -340,7 +342,7 @@ flowchart TD
     U --> M["Nhập mã và mật khẩu mới"]
     M --> N{"Mã và mật khẩu mới hợp lệ?"}
     N -->|Không| H
-    N -->|Có| O["Đánh dấu mã đã sử dụng"]
+    N -->|Có| O["Đánh dấu mã đã sử dụng và email đã xác minh"]
     O --> I
     I --> F
     F --> P["Đăng nhập lại để tiếp tục sử dụng tài khoản"]

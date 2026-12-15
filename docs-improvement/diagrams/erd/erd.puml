@@ -23,6 +23,8 @@ entity "users" as users {
     totp_last_step : bigint
     totp_pending_secret_encrypted : bytea
     totp_pending_expires_at : timestamptz
+    * totp_failed_attempts : integer
+    totp_locked_until : timestamptz
     * created_at : timestamptz
     * updated_at : timestamptz
 }

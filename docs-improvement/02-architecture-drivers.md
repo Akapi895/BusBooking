@@ -217,7 +217,7 @@ P95 và P99 là ngưỡng thời gian mà lần lượt 95% và 99% số lượt
 
 - Mục tiêu là 0 truy cập trái phép. `USER` chỉ thao tác trên vé của mình. `ADMIN` phải qua 2FA khi quản trị và xác thực lại cho thao tác nhạy cảm. Chỉ thay hoặc khôi phục thiết bị theo quy trình được cấp quyền.
 - Phải xác minh email trước khi đăng nhập. OTP dùng một lần, mặc định có hiệu lực 10 phút, tối đa 5 lần sai, hai lần gửi cách nhau ít nhất 60 giây. Giới hạn theo IP và tài khoản phải áp dụng xuyên instance.
-- Access token có thời hạn ≤ 15 phút. Xoay vòng refresh token và cho phép thu hồi phiên. Thu hồi có hiệu lực trong vài giây, với `USER` chấp nhận tối đa 1 phút. Giới hạn 5 phiên cho `USER` và 2 phiên cho `ADMIN` là mục tiêu **đang đề xuất**.
+- Access token có thời hạn ≤ 15 phút. Xoay vòng refresh token và cho phép thu hồi phiên. Thu hồi có hiệu lực trong vài giây, với `USER` chấp nhận tối đa 1 phút. Phiên `USER` kéo dài tối đa 7 ngày. Phiên `ADMIN` kéo dài tối đa 12 giờ và kết thúc sau 30 phút không hoạt động. Giới hạn 5 phiên cho `USER` và 2 phiên cho `ADMIN` là mục tiêu **đang đề xuất**.
 - Lưu dạng băm đối với mật khẩu, giá trị đối chiếu OTP và refresh token. Mã hóa nội dung OTP chờ gửi. Ngân sách P95 kiểm tra xác thực mỗi yêu cầu nằm trong khoảng 30–50 ms.
 
 #### ASR-07 · Tính sẵn sàng và chịu lỗi
