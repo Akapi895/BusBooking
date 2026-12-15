@@ -9,6 +9,7 @@ import com.example.busbooking.audit.api.AuditEvent;
 import com.example.busbooking.audit.api.AuditRecorder;
 import com.example.busbooking.notification.api.NotificationCommands;
 import com.example.busbooking.notification.api.NotificationRequest;
+import com.example.busbooking.notification.api.SecurityAlert;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
@@ -53,7 +54,7 @@ public class PasswordResetService {
     @Transactional(noRollbackFor = InvalidVerificationCodeException.class)
     public void reset(String rawEmail, String code, String newPassword) {
         String account = AccountRef.of(rawEmail);
-        if (code == null || !code.matches("[0-9]{6}")) {
+        if (code == null || !code.matches(EmailVerificationService.CODE_PATTERN)) {
             audit.record(AuditEvent.denied("auth.password_reset", "account", account).with("reason", "invalid_code"));
             throw new InvalidVerificationCodeException();
         }
@@ -65,5 +66,6 @@ public class PasswordResetService {
             throw new InvalidVerificationCodeException();
         }
         audit.record(AuditEvent.succeeded("auth.password_reset", "account", account));
+        notifications.enqueue(NotificationRequest.securityAlert(email, SecurityAlert.PASSWORD_RESET, clock.instant()));
     }
 }

@@ -2,6 +2,9 @@ package com.example.busbooking.identity.internal.application;
 
 import com.example.busbooking.audit.api.AuditEvent;
 import com.example.busbooking.audit.api.AuditRecorder;
+import com.example.busbooking.notification.api.NotificationCommands;
+import com.example.busbooking.notification.api.NotificationRequest;
+import com.example.busbooking.notification.api.SecurityAlert;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.busbooking.platform.api.BusinessException;
@@ -53,10 +56,13 @@ public class TotpService {
     private final Clock clock;
     private final AuditRecorder audit;
     private final RefreshTokenRepository refreshTokens;
+    private final NotificationCommands notifications;
 
     public TotpService(UserRepository users, TotpRepository repository, TotpProvider provider,
-                       PasswordHasher passwords, Clock clock, AuditRecorder audit, RefreshTokenRepository refreshTokens) {
+                       PasswordHasher passwords, Clock clock, AuditRecorder audit, RefreshTokenRepository refreshTokens,
+                       NotificationCommands notifications) {
         this.audit = audit;
+        this.notifications = notifications;
         this.refreshTokens = refreshTokens;
         this.users = users;
         this.repository = repository;
@@ -87,7 +93,7 @@ public class TotpService {
 
     @Transactional
     public void enable(Long userId, int tokenVersion, String code) {
-        requireAdmin(userId, tokenVersion);
+        User admin = requireAdmin(userId, tokenVersion);
         var now = clock.instant();
         var state = repository.findByUserId(userId)
                 .filter(s -> s.pendingSecret() != null && now.isBefore(s.pendingExpiresAt()))
@@ -101,6 +107,7 @@ public class TotpService {
         // The users trigger increments the token version in the same update that activates the factor.
         refreshTokens.revokeAllForUser(userId, now);
         audit.record(AuditEvent.succeeded("auth.totp_enabled", "user", userId).by(userId));
+        notifications.enqueue(NotificationRequest.securityAlert(admin.getEmail(), SecurityAlert.TOTP_ENABLED, now));
     }
 
     /** An expired enrollment is not pending: it can no longer be confirmed. */
@@ -130,8 +137,12 @@ public class TotpService {
         if (matched.isPresent() && repository.recordUsedStep(userId, active, matched.getAsLong())) {
             return LoginFactor.PASSED;
         }
-        return repository.recordFailedAttempt(userId, MAX_LOGIN_FAILURES, now.plus(LOGIN_LOCKOUT))
-                ? LoginFactor.LOCKED_OUT : LoginFactor.REJECTED;
+        if (!repository.recordFailedAttempt(userId, MAX_LOGIN_FAILURES, now.plus(LOGIN_LOCKOUT))) {
+            return LoginFactor.REJECTED;
+        }
+        users.findById(userId).ifPresent(user -> notifications.enqueue(
+                NotificationRequest.securityAlert(user.getEmail(), SecurityAlert.TOTP_LOCKED, now)));
+        return LoginFactor.LOCKED_OUT;
     }
 
     private void requirePassword(User user, String currentPassword) {

@@ -14,6 +14,7 @@ import com.example.busbooking.identity.internal.port.TotpProvider;
 import com.example.busbooking.identity.internal.port.TotpRepository;
 import com.example.busbooking.identity.internal.application.TotpService;
 import com.example.busbooking.identity.internal.port.UserRepository;
+import com.example.busbooking.notification.api.NotificationCommands;
 import com.example.busbooking.audit.api.AuditRecorder;
 import com.example.busbooking.platform.api.PayloadCipher;
 import org.springframework.beans.factory.annotation.Value;
@@ -52,8 +53,8 @@ public class AuthConfig {
     @Bean
     public TotpService totpService(UserRepository users, TotpRepository repository, TotpProvider provider,
                                    PasswordHasher passwords, Clock clock, AuditRecorder audit,
-                                   RefreshTokenRepository refreshTokens) {
-        return new TotpService(users, repository, provider, passwords, clock, audit, refreshTokens);
+                                   RefreshTokenRepository refreshTokens, NotificationCommands notifications) {
+        return new TotpService(users, repository, provider, passwords, clock, audit, refreshTokens, notifications);
     }
 
     @Bean

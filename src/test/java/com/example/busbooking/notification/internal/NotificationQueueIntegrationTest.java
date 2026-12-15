@@ -4,10 +4,12 @@ import com.example.busbooking.identity.internal.application.AuthService;
 import com.example.busbooking.identity.internal.application.EmailVerificationService;
 import com.example.busbooking.identity.internal.application.PasswordResetService;
 import com.example.busbooking.identity.internal.application.RegisterCommand;
+import com.example.busbooking.identity.internal.application.UserService;
 import com.example.busbooking.identity.internal.application.VerifyEmailCommand;
 import com.example.busbooking.identity.internal.domain.InvalidVerificationCodeException;
 import com.example.busbooking.notification.api.NotificationCommands;
 import com.example.busbooking.notification.api.NotificationRequest;
+import com.example.busbooking.notification.api.SecurityAlert;
 import com.example.busbooking.platform.api.PayloadCipher;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -59,7 +61,11 @@ class NotificationQueueIntegrationTest {
     @MockitoBean EmailVerificationSender sender;
     @MockitoBean TripCancellationSender cancellationSender;
     @MockitoBean PasswordResetSender resetSender;
+    @MockitoBean SecurityAlertSender alertSender;
+    @Autowired UserService userService;
 
+    // Rows are moved into the past with the database clock but claimed with the JVM clock. The two can differ by
+    // more than a second (Docker Desktop's VM drifts), so "past" means an hour ago, not a second ago.
     final String email = UUID.randomUUID() + "@queue.example";
 
     @AfterEach
@@ -212,7 +218,7 @@ class NotificationQueueIntegrationTest {
         doAnswer(call -> { code.set(call.getArgument(1)); return null; }).when(sender).send(eq(email), anyString(), any(), any());
         worker.dispatch();
 
-        assertThat(code.get()).matches("[0-9]{6}");
+        assertThat(code.get()).matches("[0-9]{8}");
         assertThat(pending()).isZero();
         verification.verify(new VerifyEmailCommand(email, code.get()));
         assertThat(jdbc.queryForObject("SELECT email_verified FROM users WHERE email = ?", Boolean.class, email)).isTrue();
@@ -251,7 +257,8 @@ class NotificationQueueIntegrationTest {
         var first = jobs.claim(Instant.now(), true).orElseThrow();
         boolean received = SmtpTestRelay.receivedContent(null, () -> issue.accept("222222"), smtp -> {
             var delivery = new NotificationDispatcher(new SmtpEmailVerificationSender(smtp, "test@example.com"),
-                    new SmtpPasswordResetSender(smtp, "test@example.com"), cancellationSender);
+                    new SmtpPasswordResetSender(smtp, "test@example.com"), cancellationSender,
+                    new SmtpSecurityAlertSender(smtp, "test@example.com"));
             try (var sending = newWorker(jobs, 1, 1, delivery)) {
                 sending.deliver(first);
             }
@@ -300,10 +307,10 @@ class NotificationQueueIntegrationTest {
         var request = NotificationRequest.passwordReset(1L, email, "123456", Instant.now().plusSeconds(600));
         new TransactionTemplate(transactions).executeWithoutResult(tx -> notifications.enqueue(request));
         var claimed = new NotificationJobs(jdbc).claim(Instant.now(), true).orElseThrow();
-        jdbc.update("UPDATE notification_jobs SET expires_at = now() - interval '1 second'");
+        jdbc.update("UPDATE notification_jobs SET expires_at = now() - interval '1 hour'");
         worker.deliver(claimed);
         verifyNoInteractions(resetSender);
-        jdbc.update("UPDATE notification_jobs SET lease_until = now() - interval '1 second'");
+        jdbc.update("UPDATE notification_jobs SET lease_until = now() - interval '1 hour'");
         worker.cleanUp();
         assertThat(pending()).isZero();
         assertThat(metrics.get("notification.queue.expired").counter().count()).isPositive();
@@ -321,7 +328,7 @@ class NotificationQueueIntegrationTest {
         var claimed = new NotificationJobs(jdbc).claim(Instant.now(), true).orElseThrow();
         jdbc.update("UPDATE password_resets SET failed_attempts = ?, code_hash = ? WHERE user_id = ?",
                 EmailVerificationService.MAX_ATTEMPTS - 1, "0".repeat(64), userId);
-        assertThatThrownBy(() -> passwordReset.reset(email, "000000", "ExamplePass456!"))
+        assertThatThrownBy(() -> passwordReset.reset(email, "00000000", "ExamplePass456!"))
                 .isInstanceOf(InvalidVerificationCodeException.class);
         worker.deliver(claimed);
         verifyNoInteractions(resetSender);
@@ -373,13 +380,13 @@ class NotificationQueueIntegrationTest {
         var first = jobs.claim(Instant.now(), true).orElseThrow();
         try (var interrupted = newWorker(jobs, 1, 1)) {
             assertThatThrownBy(() -> interrupted.deliver(first)).isInstanceOf(IllegalStateException.class);
-            jdbc.update("UPDATE notification_jobs SET lease_until = now() - interval '1 second'");
+            jdbc.update("UPDATE notification_jobs SET lease_until = now() - interval '1 hour'");
             var second = jobs.claim(Instant.now(), true).orElseThrow();
             assertThat(second.deliveryId()).isEqualTo(first.deliveryId());
             worker.deliver(first); // stale attempt cannot send
             assertThatThrownBy(() -> interrupted.deliver(second)).isInstanceOf(IllegalStateException.class);
         }
-        jdbc.update("UPDATE notification_jobs SET lease_until = now() - interval '1 second'");
+        jdbc.update("UPDATE notification_jobs SET lease_until = now() - interval '1 hour'");
         worker.dispatch();
         worker.dispatch();
         verify(cancellationSender, times(2)).send(eq(email), anyString(), anyString(), anyString(),
@@ -416,7 +423,7 @@ class NotificationQueueIntegrationTest {
 
         for (int attempt = 1; attempt <= NotificationJobs.MAX_ATTEMPTS; attempt++) {
             assertThat(exhausted.count()).isEqualTo(before);
-            jdbc.update("UPDATE notification_jobs SET next_attempt_at = now() - interval '1 second'");
+            jdbc.update("UPDATE notification_jobs SET next_attempt_at = now() - interval '1 hour'");
             worker.dispatch();
         }
         verify(sender, times(NotificationJobs.MAX_ATTEMPTS)).send(eq(email), anyString(), any(), any());
@@ -481,7 +488,7 @@ class NotificationQueueIntegrationTest {
         assertThat(resets.count()).isEqualTo(resetsBefore);
         assertThat(notices.count()).isEqualTo(noticesBefore + 2);
         assertThat(pending()).isEqualTo(2);
-        jdbc.update("UPDATE notification_jobs SET lease_until = now() - interval '1 second' WHERE supersede_key = ?",
+        jdbc.update("UPDATE notification_jobs SET lease_until = now() - interval '1 hour' WHERE supersede_key = ?",
                 "password-reset:2");
         worker.cleanUp();
         worker.cleanUp();
@@ -559,6 +566,35 @@ class NotificationQueueIntegrationTest {
             throw new IllegalStateException("business change failed");
         })).isInstanceOf(IllegalStateException.class);
         assertThat(pending()).isZero();
+    }
+
+    @Test
+    void passwordChangeAndResetEachQueueOneSecurityAlert() {
+        long userId = register();
+        var code = new AtomicReference<String>();
+        doAnswer(call -> { code.set(call.getArgument(1)); return null; })
+                .when(sender).send(eq(email), anyString(), any(), any(DeliveryAttempt.class));
+        worker.dispatch();
+        verification.verify(new VerifyEmailCommand(email, code.get()));
+
+        userService.changePassword(userId, "ExamplePass123!", "ExamplePass456!");
+        assertThat(alerts()).isOne();
+
+        doAnswer(call -> { code.set(call.getArgument(1)); return null; })
+                .when(resetSender).send(eq(email), anyString(), any(), any(DeliveryAttempt.class));
+        passwordReset.request(email);
+        worker.dispatch();
+        passwordReset.reset(email, code.get(), "ExamplePass789!");
+        assertThat(alerts()).isEqualTo(2);
+
+        worker.dispatch();
+        verify(alertSender).send(eq(email), eq(SecurityAlert.PASSWORD_CHANGED), any(), any());
+        verify(alertSender).send(eq(email), eq(SecurityAlert.PASSWORD_RESET), any(), any());
+        assertThat(pending()).isZero();
+    }
+
+    private int alerts() {
+        return jdbc.queryForObject("SELECT count(*) FROM notification_jobs WHERE kind = 'SECURITY_ALERT'", Integer.class);
     }
 
     @Test

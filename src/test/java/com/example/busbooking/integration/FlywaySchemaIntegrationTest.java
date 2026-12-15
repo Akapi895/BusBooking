@@ -38,7 +38,7 @@ class FlywaySchemaIntegrationTest {
                     SELECT description FROM flyway_schema_history WHERE success ORDER BY installed_rank
                     """, String.class)).containsExactly("identity", "catalogue", "core", "notification", "audit",
                             "booking cancellation policy", "trip notice recovery", "catalogue revision",
-                            "reservation search indexes", "identity hardening");
+                            "reservation search indexes", "identity hardening", "notification security alert");
             assertThat(sql.queryForList("SELECT name FROM roles", String.class)).containsExactlyInAnyOrder("USER", "ADMIN");
             assertThat(sql.queryForObject("SELECT count(*) FROM users", Long.class)).isZero();
             assertThat(sql.queryForObject("SELECT count(*) FROM trips", Long.class)).isZero();
@@ -221,7 +221,7 @@ class FlywaySchemaIntegrationTest {
                     VALUES ('Existing', 'existing@example.test', 'hash', '0901234567',
                             (SELECT id FROM roles WHERE name = 'ADMIN'), TRUE) RETURNING id
                     """, Long.class);
-            assertThat(configure(source).load().migrate().migrationsExecuted).isOne();
+            assertThat(configure(source).target("10").load().migrate().migrationsExecuted).isOne();
             assertThat(sql.queryForObject("""
                     SELECT totp_failed_attempts = 0 AND totp_locked_until IS NULL FROM users WHERE id = ?
                     """, Boolean.class, id)).isTrue();
@@ -242,7 +242,7 @@ class FlywaySchemaIntegrationTest {
                     RETURNING id
                     """, Long.class);
             var app = configure(source).load();
-            assertThat(app.migrate().migrationsExecuted).isEqualTo(4);
+            assertThat(app.migrate().migrationsExecuted).isEqualTo(5);
             assertThat(sql.queryForList("SELECT * FROM public.retry_trip_notice(?)", id)).isEmpty();
             assertThat(sql.queryForObject("""
                     SELECT failed_at IS NULL AND attempts = 8 AND next_attempt_at > now()

@@ -51,6 +51,11 @@ public record NotificationRequest(NotificationKind kind, String recipient, Map<S
                 "trip-cancelled:" + bookingId, null);
     }
 
+    public static NotificationRequest securityAlert(String email, SecurityAlert alert, Instant at) {
+        return new NotificationRequest(NotificationKind.SECURITY_ALERT, email,
+                Map.of("alert", alert.name(), "at", at.toString()), null, null);
+    }
+
     @Override
     public String toString() {
         return "NotificationRequest[" + kind + ", REDACTED]";

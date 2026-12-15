@@ -29,6 +29,11 @@ class NotificationConfig {
         return new SmtpTripCancellationSender(sender, from);
     }
 
+    @Bean
+    SecurityAlertSender securityAlertSender(JavaMailSender sender, @Value("${auth.mail-from}") String from) {
+        return new SmtpSecurityAlertSender(sender, from);
+    }
+
     @Configuration
     @ConditionalOnProperty(name = "auth.email-outbox.enabled", havingValue = "true", matchIfMissing = true)
     static class Queued {

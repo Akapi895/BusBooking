@@ -18,6 +18,10 @@ import com.example.busbooking.identity.internal.domain.TotpRequiredException;
 import com.example.busbooking.identity.internal.application.TotpService;
 import com.example.busbooking.identity.internal.domain.User;
 import com.example.busbooking.identity.internal.port.UserRepository;
+import com.example.busbooking.notification.api.NotificationCommands;
+import com.example.busbooking.notification.api.NotificationKind;
+import com.example.busbooking.notification.api.NotificationRequest;
+import com.example.busbooking.notification.api.SecurityAlert;
 import com.example.busbooking.identity.internal.domain.UserStatus;
 import com.example.busbooking.platform.api.PayloadCipher;
 import org.junit.jupiter.api.Test;
@@ -53,7 +57,8 @@ class TotpServiceTest {
         var repo = mock(TotpRepository.class);
         var passwords = mock(PasswordHasher.class);
         var provider = new Rfc6238TotpProvider(new PayloadCipher(TEST_AES_KEY), "busbooking");
-        var service = new TotpService(users, repo, provider, passwords, Clock.fixed(Instant.ofEpochSecond(1_800_000_000L), ZoneOffset.UTC), mock(com.example.busbooking.audit.api.AuditRecorder.class), mock(RefreshTokenRepository.class));
+        var service = new TotpService(users, repo, provider, passwords, Clock.fixed(Instant.ofEpochSecond(1_800_000_000L), ZoneOffset.UTC), mock(com.example.busbooking.audit.api.AuditRecorder.class), mock(RefreshTokenRepository.class),
+                mock(NotificationCommands.class));
 
         User regularUser = new User(5L, "Regular", "user@example.com", "hash", "0901234567",
                 new Role(1L, RoleName.USER), UserStatus.ACTIVE, true, null, null);
@@ -74,7 +79,9 @@ class TotpServiceTest {
         Instant now = Instant.ofEpochSecond(1_800_000_000L);
         Clock clock = Clock.fixed(now, ZoneOffset.UTC);
         var provider = new Rfc6238TotpProvider(new PayloadCipher(TEST_AES_KEY), "busbooking");
-        var totpService = new TotpService(users, repo, provider, passwords, clock, mock(com.example.busbooking.audit.api.AuditRecorder.class), mock(RefreshTokenRepository.class));
+        var notifications = mock(NotificationCommands.class);
+        var totpService = new TotpService(users, repo, provider, passwords, clock, mock(com.example.busbooking.audit.api.AuditRecorder.class), mock(RefreshTokenRepository.class),
+                notifications);
         var authService = new AuthService(users, roles, passwords, tokens, verification,
                 mock(RefreshTokenRepository.class), totpService, clock, 604_800L,
                 mock(com.example.busbooking.audit.api.AuditRecorder.class), TransactionOperations.withoutTransaction());
@@ -102,6 +109,7 @@ class TotpServiceTest {
         when(repo.enable(2L, savedSecret.get(), step, now)).thenReturn(true);
         totpService.enable(2L, 0, code);
         verify(repo).enable(2L, savedSecret.get(), step, now);
+        verify(notifications).enqueue(alert("admin@example.com", SecurityAlert.TOTP_ENABLED));
 
         when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(savedSecret.get(), null, null)));
         when(repo.recordUsedStep(2L, savedSecret.get(), step)).thenReturn(true, false);
@@ -115,5 +123,17 @@ class TotpServiceTest {
                 .isEqualTo("access-admin");
         assertThatThrownBy(() -> authService.login(new LoginCommand("admin@example.com", "AdminPass123", code)))
                 .isInstanceOf(InvalidCredentialsException.class);
+        verify(notifications, never()).enqueue(alert("admin@example.com", SecurityAlert.TOTP_LOCKED));
+
+        // The failure that engages the lock tells the owner.
+        when(repo.recordFailedAttempt(eq(2L), anyInt(), any())).thenReturn(true);
+        assertThatThrownBy(() -> authService.login(new LoginCommand("admin@example.com", "AdminPass123", wrongCode)))
+                .isInstanceOf(InvalidCredentialsException.class);
+        verify(notifications).enqueue(alert("admin@example.com", SecurityAlert.TOTP_LOCKED));
+    }
+
+    private static NotificationRequest alert(String email, SecurityAlert alert) {
+        return argThat(request -> request.kind() == NotificationKind.SECURITY_ALERT && email.equals(request.recipient())
+                && alert.name().equals(request.data().get("alert")));
     }
 }
