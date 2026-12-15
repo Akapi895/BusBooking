@@ -10,6 +10,7 @@ import com.example.busbooking.identity.internal.security.ratelimit.RedisAuthRate
 import com.example.busbooking.platform.api.RequestCorrelationFilter;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.*;
@@ -40,7 +41,9 @@ public class SecurityConfig {
         };
     }
 
+    // Not created by the non-web migrate job (app.migrate-only), which has no HttpSecurity and serves no request.
     @Bean
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
     public SecurityFilterChain apiSecurity(HttpSecurity http, JwtService jwt, CurrentUserLoader users,
             ApiErrorWriter errors, AuthRateLimiter limiter, AuthSessionCookies sessionCookies,
             @Value("${springdoc.api-docs.enabled:false}") boolean docsEnabled,

@@ -43,6 +43,10 @@ services:
         sync: false
 
       # Owner of the same database. The runtime DB_USERNAME is a separate LOGIN role.
+      # Accepted risk (security plan WP-03): the free plan has no pre-deploy step, so this service still migrates at
+      # startup and keeps the owner credentials. On a paid plan, run the migrations in
+      # preDeployCommand: java -jar /app/app.jar --app.migrate-only=true
+      # and set SPRING_FLYWAY_ENABLED=false on the service (Compose already does this with its migrate job).
       - key: DB_MIGRATION_USERNAME
         sync: false
       - key: DB_MIGRATION_PASSWORD

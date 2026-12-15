@@ -11,6 +11,52 @@
 # Fixed project name: volumes and networks are busbooking_*, whichever clone folder runs Compose.
 name: busbooking
 
+# Environment shared by the one-shot migrate job and the long-running backend.
+x-backend-environment: &backend-environment
+  # dev seeds demo accounts (known password) and enables Swagger; set SPRING_PROFILES_ACTIVE=prod on a shared server.
+  SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
+  CATALOGUE_SNAPSHOT_TTL: ${CATALOGUE_SNAPSHOT_TTL:-30s}
+  CATALOGUE_REVISION_INTERVAL: ${CATALOGUE_REVISION_INTERVAL:-1s}
+  CATALOGUE_WARMUP_ENABLED: ${CATALOGUE_WARMUP_ENABLED:-true}
+  BOOKING_WARMUP_ENABLED: ${BOOKING_WARMUP_ENABLED:-true}
+  DISCOVERY_COALESCING_WAIT_MS: ${DISCOVERY_COALESCING_WAIT_MS:-500}
+  BOOKING_CANCELLATION_NOTICE_MINUTES: ${BOOKING_CANCELLATION_NOTICE_MINUTES:-30}
+  BOOKING_MAX_IN_FLIGHT_PER_TRIP: ${BOOKING_MAX_IN_FLIGHT_PER_TRIP:-2}
+  BOOKING_MAX_IN_FLIGHT_TOTAL: ${BOOKING_MAX_IN_FLIGHT_TOTAL:-8}
+  BOOKING_MAX_WAITING: ${BOOKING_MAX_WAITING:-160}
+  BOOKING_ADMISSION_WAIT_MS: ${BOOKING_ADMISSION_WAIT_MS:-500}
+
+  DB_URL: jdbc:postgresql://postgres:5432/busbooking_dev_fresh
+  DB_LOCK_TIMEOUT: ${DB_LOCK_TIMEOUT:-3s}
+  DB_USERNAME: busbooking_app
+  DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD_required}
+
+  JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}
+  JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-604800000}
+  JWT_SECRET: ${JWT_SECRET:?JWT_SECRET_required}
+  EMAIL_OTP_SECRET: ${EMAIL_OTP_SECRET:?EMAIL_OTP_SECRET_required}
+  OTP_OUTBOX_SECRET: ${OTP_OUTBOX_SECRET:?OTP_OUTBOX_SECRET_required}
+  EMAIL_OUTBOX_CONCURRENCY: ${EMAIL_OUTBOX_CONCURRENCY:-2}
+  EMAIL_OUTBOX_BATCH_SIZE: ${EMAIL_OUTBOX_BATCH_SIZE:-10}
+  EMAIL_OUTBOX_POLL_MS: ${EMAIL_OUTBOX_POLL_MS:-1000}
+
+  # Defaults deliver to Mailpit; set the SMTP_* values in .env for a real mail provider.
+  SMTP_HOST: ${SMTP_HOST:-mailpit}
+  SMTP_PORT: ${SMTP_PORT:-1025}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_AUTH: ${SMTP_AUTH:-false}
+  SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+  SMTP_FROM: ${SMTP_FROM:-no-reply@busbooking.local}
+
+
+  JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Ho_Chi_Minh"
+  SERVER_FORWARD_HEADERS_STRATEGY: native
+  MANAGEMENT_ADDRESS: 0.0.0.0
+  SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES: "172[.]31[.]241[.]2"
+  SECURITY_AUDIT_LOG_DIR: /var/log/busbooking
+  SECURITY_AUDIT_RETENTION_DAYS: ${SECURITY_AUDIT_RETENTION_DAYS:-90}
+
 services:
   postgres:
     image: postgres:16
@@ -39,6 +85,22 @@ services:
       timeout: 5s
       retries: 10
 
+  # One-shot job: applies the Flyway migrations as the owner role, then exits. Only this container receives the
+  # DB_MIGRATION_* credentials, so a compromised backend cannot alter the schema or the audit triggers.
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: "no"
+    environment:
+      <<: *backend-environment
+      APP_MIGRATE_ONLY: "true"
+      DB_MIGRATION_USERNAME: busbooking_user
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?DB_MIGRATION_PASSWORD_required}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   backend:
     build:
       context: .
@@ -54,52 +116,9 @@ services:
       - "127.0.0.1:8087:8081"
 
     environment:
-      # dev seeds demo accounts (known password) and enables Swagger; set SPRING_PROFILES_ACTIVE=prod on a shared server.
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev}
-      CATALOGUE_SNAPSHOT_TTL: ${CATALOGUE_SNAPSHOT_TTL:-30s}
-      CATALOGUE_REVISION_INTERVAL: ${CATALOGUE_REVISION_INTERVAL:-1s}
-      CATALOGUE_WARMUP_ENABLED: ${CATALOGUE_WARMUP_ENABLED:-true}
-      BOOKING_WARMUP_ENABLED: ${BOOKING_WARMUP_ENABLED:-true}
-      DISCOVERY_COALESCING_WAIT_MS: ${DISCOVERY_COALESCING_WAIT_MS:-500}
-      BOOKING_CANCELLATION_NOTICE_MINUTES: ${BOOKING_CANCELLATION_NOTICE_MINUTES:-30}
-      BOOKING_MAX_IN_FLIGHT_PER_TRIP: ${BOOKING_MAX_IN_FLIGHT_PER_TRIP:-2}
-      BOOKING_MAX_IN_FLIGHT_TOTAL: ${BOOKING_MAX_IN_FLIGHT_TOTAL:-8}
-      BOOKING_MAX_WAITING: ${BOOKING_MAX_WAITING:-160}
-      BOOKING_ADMISSION_WAIT_MS: ${BOOKING_ADMISSION_WAIT_MS:-500}
-
-      DB_URL: jdbc:postgresql://postgres:5432/busbooking_dev_fresh
-      DB_LOCK_TIMEOUT: ${DB_LOCK_TIMEOUT:-3s}
-      DB_USERNAME: busbooking_app
-      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD_required}
-
-      JWT_EXPIRATION_MS: ${JWT_EXPIRATION_MS:-900000}
-      JWT_REFRESH_EXPIRATION_MS: ${JWT_REFRESH_EXPIRATION_MS:-604800000}
-      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET_required}
-      EMAIL_OTP_SECRET: ${EMAIL_OTP_SECRET:?EMAIL_OTP_SECRET_required}
-      OTP_OUTBOX_SECRET: ${OTP_OUTBOX_SECRET:?OTP_OUTBOX_SECRET_required}
-      EMAIL_OUTBOX_CONCURRENCY: ${EMAIL_OUTBOX_CONCURRENCY:-2}
-      EMAIL_OUTBOX_BATCH_SIZE: ${EMAIL_OUTBOX_BATCH_SIZE:-10}
-      EMAIL_OUTBOX_POLL_MS: ${EMAIL_OUTBOX_POLL_MS:-1000}
-
-      DB_MIGRATION_USERNAME: busbooking_user
-      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?DB_MIGRATION_PASSWORD_required}
-
-      # Defaults deliver to Mailpit; set the SMTP_* values in .env for a real mail provider.
-      SMTP_HOST: ${SMTP_HOST:-mailpit}
-      SMTP_PORT: ${SMTP_PORT:-1025}
-      SMTP_USERNAME: ${SMTP_USERNAME:-}
-      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_AUTH: ${SMTP_AUTH:-false}
-      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
-      SMTP_FROM: ${SMTP_FROM:-no-reply@busbooking.local}
-
-
-      JAVA_TOOL_OPTIONS: "-Duser.timezone=Asia/Ho_Chi_Minh"
-      SERVER_FORWARD_HEADERS_STRATEGY: native
-      MANAGEMENT_ADDRESS: 0.0.0.0
-      SERVER_TOMCAT_REMOTEIP_INTERNAL_PROXIES: "172[.]31[.]241[.]2"
-      SECURITY_AUDIT_LOG_DIR: /var/log/busbooking
-      SECURITY_AUDIT_RETENTION_DAYS: ${SECURITY_AUDIT_RETENTION_DAYS:-90}
+      <<: *backend-environment
+      # Flyway runs in the migrate job; the backend holds only the runtime role's credentials.
+      SPRING_FLYWAY_ENABLED: "false"
 
     volumes:
       - audit_logs:/var/log/busbooking
@@ -114,12 +133,14 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-      # Startup includes Flyway; rerunning the demo seed on an existing database took ~90 s.
+      # Flyway (and the ~90 s demo reseed) runs earlier in the migrate job.
       start_period: 180s
 
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       mailpit:
         condition: service_started
 
