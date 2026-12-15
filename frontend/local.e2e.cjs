@@ -19,7 +19,7 @@ test('local backend E2E: ADMIN CRUD, USER holds/reload/cancel, trip cancellation
     for(let i=0;i<30;i++){
       const inbox=await fetch(new URL('/api/v1/messages',mail)).then(r=>r.json());
       for(const item of inbox.messages||[])if(item.To?.some(to=>to.Address===email)){
-        const code=item.Snippet.match(/(?<![0-9])[0-9]{6}(?![0-9])/);
+        const code=item.Snippet.match(/(?<![0-9])[0-9]{8}(?![0-9])/);
         if(code)return code[0];
       }
       await new Promise(r=>setTimeout(r,250));

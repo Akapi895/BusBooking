@@ -59,7 +59,7 @@ class PasswordResetIntegrationTest {
         String oldToken = verifiedLogin();
         reset.request(EMAIL);
         String code = resetCodes.get(EMAIL);
-        String wrong = code.equals("000000") ? "111111" : "000000";
+        String wrong = code.equals("00000000") ? "11111111" : "00000000";
 
         assertThatThrownBy(() -> reset.reset(EMAIL, wrong, "NewPassword456!")).isInstanceOf(InvalidVerificationCodeException.class);
         reset.reset(EMAIL, code, "NewPassword456!");
@@ -76,7 +76,7 @@ class PasswordResetIntegrationTest {
         verifiedLogin();
         reset.request(EMAIL);
         String code = resetCodes.get(EMAIL);
-        String wrong = code.equals("000000") ? "111111" : "000000";
+        String wrong = code.equals("00000000") ? "11111111" : "00000000";
         for (int i = 0; i < 5; i++) {
             assertThatThrownBy(() -> reset.reset(EMAIL, wrong, "NewPassword456!")).isInstanceOf(InvalidVerificationCodeException.class);
         }
@@ -113,7 +113,7 @@ class PasswordResetIntegrationTest {
         }
         verifyNoInteractions(resetSender);
         mvc.perform(post("/api/auth/reset-password").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"reset.phase2.nobody@example.com\",\"code\":\"123456\",\"newPassword\":\"NewPassword456!\"}"))
+                .content("{\"email\":\"reset.phase2.nobody@example.com\",\"code\":\"12345678\",\"newPassword\":\"NewPassword456!\"}"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERIFICATION_CODE"));
     }
 

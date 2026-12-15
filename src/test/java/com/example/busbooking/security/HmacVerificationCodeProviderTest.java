@@ -9,9 +9,9 @@ class HmacVerificationCodeProviderTest {
     private final String key = Base64.getEncoder().encodeToString(new byte[32]);
 
     @Test
-    void generatesSixDigitsAndBindsDigestToEmailAndSecret() {
+    void generatesEightDigitsAndBindsDigestToEmailAndSecret() {
         var provider = new HmacVerificationCodeProvider(key);
-        assertThat(provider.generate()).matches("[0-9]{6}");
+        assertThat(provider.generate()).matches("[0-9]{8}");
         String digest = provider.digest("hoang@example.com", "012345");
         assertThat(digest).matches("[a-f0-9]{64}");
         assertThat(provider.digest("hoang@example.com", "012345")).isEqualTo(digest);

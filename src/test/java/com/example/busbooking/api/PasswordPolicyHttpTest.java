@@ -46,14 +46,14 @@ class PasswordPolicyHttpTest {
     void cleanup() { jdbc.update("DELETE FROM users WHERE id = ?", userId); }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Abcdef!", "abcdefg!", "Abcdefgh", "Abcdefg "})
+    @ValueSource(strings = {"Abcdefg!", "elevenchars", "qwerty123456", "Password1234"})
     void allPasswordCreationEndpointsRejectEachMissingCondition(String password) throws Exception {
         mvc.perform(post("/api/auth/register").contentType(APPLICATION_JSON).content(json.writeValueAsString(
                         Map.of("fullName", "Policy Test", "email", "new_" + email,
                                 "phone", "0901234567", "password", password))))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.password").exists());
         mvc.perform(post("/api/auth/reset-password").contentType(APPLICATION_JSON).content(json.writeValueAsString(
-                        Map.of("email", email, "code", "123456", "newPassword", password))))
+                        Map.of("email", email, "code", "12345678", "newPassword", password))))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.newPassword").exists());
         mvc.perform(put("/api/users/me/password").header("Authorization", "Bearer " + jwt.issue(userId).value())
                         .contentType(APPLICATION_JSON).content(json.writeValueAsString(

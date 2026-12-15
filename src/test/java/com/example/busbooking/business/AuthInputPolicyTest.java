@@ -9,14 +9,14 @@ import static org.assertj.core.api.Assertions.*;
 
 class AuthInputPolicyTest {
     @ParameterizedTest
-    @ValueSource(strings = {"Abcdefg!", "ABCDEFG!", "Abcdefg😀", "MậtKhẩu!", "Abcdefg^", "Abcdefg_"})
-    void acceptsPasswordsMeetingAllThreeRequirements(String password) {
+    @ValueSource(strings = {"twelve chars", "lowercaseonly", "MậtKhẩuDàiHơn", "abcdefghijk😀", "1 2 3 4 5 6 7"})
+    void acceptsAnyTwelveCharacterPasswordWithoutCompositionRules(String password) {
         assertThatCode(() -> AuthInputPolicy.registrationPassword(password)).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Abcdef!", "abcdefg!", "Abcdefgh", "Abcdefg ", "đặtmậtkhẩu!", ""})
-    void rejectsEachMissingRequirement(String password) {
+    @ValueSource(strings = {"elevenchars", "Abcdefg!", "Abcdefghijk", "            ", ""})
+    void rejectsPasswordsShorterThanTwelveCharacters(String password) {
         assertThatThrownBy(() -> AuthInputPolicy.registrationPassword(password))
                 .isInstanceOf(InvalidAuthInputException.class);
     }
@@ -28,14 +28,16 @@ class AuthInputPolicyTest {
                 .isInstanceOf(InvalidAuthInputException.class);
         assertThatThrownBy(() -> AuthInputPolicy.registrationPassword(null))
                 .isInstanceOf(InvalidAuthInputException.class);
+        // Existing short passwords still log in; the policy applies to new passwords only.
         assertThatCode(() -> AuthInputPolicy.loginPassword("matkhau123")).doesNotThrowAnyException();
     }
+
     @Test
     void rejectsCommonPasswordsRegardlessOfCaseButAcceptsOthers() {
-        for (String common : new String[] {"Password123", "PASSWORD1", "12345678", "qwerty123"}) {
+        for (String common : new String[] {"Password1234", "QWERTY123456", "1q2w3e4r5t6y", "administrator", "matkhau123456"}) {
             assertThatThrownBy(() -> AuthInputPolicy.registrationPassword(common))
                     .isInstanceOf(InvalidAuthInputException.class).hasMessageContaining("too common");
         }
-        assertThatCode(() -> AuthInputPolicy.registrationPassword("BusTrip2026!")).doesNotThrowAnyException();
+        assertThatCode(() -> AuthInputPolicy.registrationPassword("BusTrip2026 Ha Noi")).doesNotThrowAnyException();
     }
 }

@@ -818,7 +818,7 @@ onSubmit($('#login-form'), async (d, form) => {
   catch (e) {
     if (e.status === 403 && e.code === 'EMAIL_NOT_VERIFIED') {
       form.reset();
-      showAuth('verify', { email: d.email, notice: 'Tài khoản chưa được kích hoạt. Nhập mã 6 số đã gửi qua email hoặc bấm Gửi lại mã.' });
+      showAuth('verify', { email: d.email, notice: 'Tài khoản chưa được kích hoạt. Nhập mã 8 số đã gửi qua email hoặc bấm Gửi lại mã.' });
       return;
     }
     if (e.status === 403 && e.code === 'TOTP_REQUIRED') {

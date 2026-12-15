@@ -751,7 +751,7 @@ test('shrinking results clamp an invalid current page to the backend last page',
   assert.equal(p.element('#trip-next').disabled, true);
 });
 
-for (const [password, valid] of [['Abcdefg!', true], ['ABCDEFG!', true], ['MậtKhẩu!', true], ['Abcdefg😀', true], ['Abcdef!', false], ['abcdefg!', false], ['Abcdefgh', false], ['Abcdefg ', false], ['', false]]) {
+for (const [password, valid] of [['twelve chars', true], ['lowercaseonly', true], ['MậtKhẩuDàiHơn', true], ['abcdefghijk😀', true], ['elevenchars', false], ['Abcdefg!', false], ['x'.repeat(128), true], ['x'.repeat(129), false], ['', false]]) {
   test(`shared password policy: ${JSON.stringify(password)} -> ${valid}`, async () => {
     const p = await page();
     assert.equal(p.run(`passwordValid(${JSON.stringify(password)})`), valid);
@@ -762,15 +762,15 @@ for (const [formId, inputId, field] of [['register', 'reg-password', 'password']
   test(`${formId}: invalid passwords cannot submit; input edits update the button`, async () => {
     const p = await page();
     const form = p.element(`#${formId}-form`), input = p.element(`#${inputId}`);
-    input.value = 'lowercase!';
+    input.value = 'Short1!';
     input.listeners.get('input')();
     assert.equal(form.querySelector('button.primary').disabled, true);
     form.values = { [field]: input.value };
     const before = p.requests.length;
     await form.listeners.get('submit')({ preventDefault() {} });
     assert.equal(p.requests.length, before);
-    assert.match(form.querySelector('.form-error').textContent, /chữ hoa/);
-    input.value = 'Abcdefg!';
+    assert.match(form.querySelector('.form-error').textContent, /12–128/);
+    input.value = 'a long passphrase';
     input.listeners.get('input')();
     assert.equal(form.querySelector('button.primary').disabled, false);
     assert.equal(input.validationMessage, '');
