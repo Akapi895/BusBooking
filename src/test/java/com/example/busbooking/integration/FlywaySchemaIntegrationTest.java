@@ -38,7 +38,7 @@ class FlywaySchemaIntegrationTest {
                     SELECT description FROM flyway_schema_history WHERE success ORDER BY installed_rank
                     """, String.class)).containsExactly("identity", "catalogue", "core", "notification", "audit",
                             "booking cancellation policy", "trip notice recovery", "catalogue revision",
-                            "reservation search indexes");
+                            "reservation search indexes", "identity hardening");
             assertThat(sql.queryForList("SELECT name FROM roles", String.class)).containsExactlyInAnyOrder("USER", "ADMIN");
             assertThat(sql.queryForObject("SELECT count(*) FROM users", Long.class)).isZero();
             assertThat(sql.queryForObject("SELECT count(*) FROM trips", Long.class)).isZero();
@@ -157,7 +157,7 @@ class FlywaySchemaIntegrationTest {
     void v9AddsAdminIndexesWithoutReplacingPublicSearchIndexes() throws SQLException {
         withNewDatabase(source -> {
             configure(source).target("8").load().migrate();
-            var latest = configure(source).load();
+            var latest = configure(source).target("9").load();
             assertThat(latest.migrate().migrationsExecuted).isOne();
             assertThat(new JdbcTemplate(source).queryForList("""
                     SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
@@ -212,6 +212,26 @@ class FlywaySchemaIntegrationTest {
     }
 
     @Test
+    void v10KeepsExistingAccountsAndStartsTheirTotpCountersAtZero() throws SQLException {
+        withNewDatabase(source -> {
+            configure(source).target("9").load().migrate();
+            var sql = new JdbcTemplate(source);
+            var id = sql.queryForObject("""
+                    INSERT INTO users (full_name, email, password, phone, role_id, email_verified)
+                    VALUES ('Existing', 'existing@example.test', 'hash', '0901234567',
+                            (SELECT id FROM roles WHERE name = 'ADMIN'), TRUE) RETURNING id
+                    """, Long.class);
+            assertThat(configure(source).load().migrate().migrationsExecuted).isOne();
+            assertThat(sql.queryForObject("""
+                    SELECT totp_failed_attempts = 0 AND totp_locked_until IS NULL FROM users WHERE id = ?
+                    """, Boolean.class, id)).isTrue();
+            assertThat(sql.queryForList("""
+                    SELECT tgname FROM pg_trigger WHERE tgrelid = 'public.users'::regclass AND NOT tgisinternal
+                    """, String.class)).contains("trg_users_guard_role", "trg_users_audit_role_change");
+        });
+    }
+
+    @Test
     void migrationAndRestartDoNotRequeueTripNotices() throws SQLException {
         withNewDatabase(source -> {
             configure(source).target("6").load().migrate();
@@ -222,7 +242,7 @@ class FlywaySchemaIntegrationTest {
                     RETURNING id
                     """, Long.class);
             var app = configure(source).load();
-            assertThat(app.migrate().migrationsExecuted).isEqualTo(3);
+            assertThat(app.migrate().migrationsExecuted).isEqualTo(4);
             assertThat(sql.queryForList("SELECT * FROM public.retry_trip_notice(?)", id)).isEmpty();
             assertThat(sql.queryForObject("""
                     SELECT failed_at IS NULL AND attempts = 8 AND next_attempt_at > now()

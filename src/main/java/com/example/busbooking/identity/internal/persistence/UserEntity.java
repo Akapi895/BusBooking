@@ -24,7 +24,8 @@ public class UserEntity {
     private String phone;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "role_id", nullable = false)
+    // Roles change only through deploy/admin-account.sql; the application role has no UPDATE on role_id (V10).
+    @JoinColumn(name = "role_id", nullable = false, updatable = false)
     private RoleEntity role;
 
     @Enumerated(EnumType.STRING)

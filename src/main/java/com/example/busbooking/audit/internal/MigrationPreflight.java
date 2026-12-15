@@ -68,6 +68,10 @@ final class MigrationPreflight implements FlywayMigrationStrategy {
                     SELECT NOT has_table_privilege('audit.audit_log', 'UPDATE, DELETE, TRUNCATE, TRIGGER')
                        AND NOT has_schema_privilege('audit', 'CREATE')
                     """);
+            // Admin rights are granted out of band (ADR-007): the runtime role must not be able to change a role.
+            writer.require("no UPDATE privilege on users.role_id", """
+                    SELECT NOT has_column_privilege('public.users', 'role_id', 'UPDATE')
+                    """);
         }
     }
 
