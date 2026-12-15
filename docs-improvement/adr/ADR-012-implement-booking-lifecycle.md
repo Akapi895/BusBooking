@@ -33,6 +33,12 @@ Giới hạn theo chuyến áp dụng trên từng JVM. Với 1, 2 và 3 JVM, t�
 
 [Phép đo cô lập tài nguyên](../08-verification-and-validation.md#cô-lập-http-kết-nối-và-máy-phát-tải) chưa chứng minh được lợi ích ổn định của virtual thread và pool xác thực riêng trên 1–3 JVM. Giữ Tomcat với platform thread và một pool HikariCP dùng chung cho xác thực và nghiệp vụ.
 
+### Thu hồi ghế hết hạn
+
+Mỗi giao dịch xử lý tối đa 128 chuyến, ưu tiên chuyến có vé quá hạn lâu nhất. Tác vụ khóa chuyến trước khi cập nhật vé và tồn ghế, dùng `SKIP LOCKED` để nhường chuyến đang được giao dịch khác xử lý. Mỗi lượt chạy tiếp tối đa 64 lô và commit riêng từng lô. Khi lô lấy được ít hơn 128 chuyến, tác vụ nhường phần còn lại cho kỳ chạy tiếp theo.
+
+Các giao dịch xác nhận, hủy từng vé và ghi nhận hoàn tiền đọc và khóa các dòng cần thiết qua JDBC rồi cập nhật với `UPDATE ... RETURNING`. Xác nhận và hủy từng vé giữ thứ tự khóa chuyến trước, vé sau. Thời hạn và trạng thái được kiểm tra với dữ liệu đã khóa.
+
 ## Hệ quả (Consequences)
 
 Khi xác nhận hoặc hủy, hệ thống khóa chuyến trước khi khóa vé. [Sức chứa của chuyến](ADR-004-store-trip-seat-capacity.md) là giới hạn khi hoàn ghế. Các giao dịch tranh cùng một chuyến có thể phải chờ nhau. `BookingAdmission` giới hạn yêu cầu đồng thời theo chuyến và tổng trên từng instance. Khi hết chỗ chờ hoặc hết thời gian chờ, API trả `503` kèm `Retry-After`. Giao diện thử lại tối đa một lần với cùng khóa nếu yêu cầu vẫn còn hiệu lực.

@@ -70,7 +70,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 ### Khởi tạo và phân quyền PostgreSQL
 
 - **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống.
-- **Schema** — [Flyway V1–V9](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+- **Schema** — [Flyway V1–V10](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
 
 | Vai trò PostgreSQL | Docker Compose | Yêu cầu trên môi trường production |
 |---|---|---|
@@ -86,6 +86,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 | Migration V5 | Flyway cấp quyền cho `app_role` lấy từ `spring.datasource.username`. |
 | Migration V8 | Cấp `SELECT` trên `public.catalogue_revision` cho `app_role`. Trigger cập nhật phiên bản khi ghi danh mục. |
 | Migration V9 | Tạo năm chỉ mục trên `bookings` và `trips`. Lệnh `CREATE INDEX` chặn ghi trong lúc dựng chỉ mục. Chọn thời điểm ít giao dịch và theo dõi thời gian migration. |
+| Migration V10 | Thay chỉ mục nhận việc trên `notification_jobs`. Chọn thời điểm ít ghi để dựng chỉ mục và theo dõi hàng đợi sau triển khai. |
 | Trước khi phục vụ API | Backend kiểm tra [quyền truy cập nhật ký](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu). |
 
 ### Spring Profiles

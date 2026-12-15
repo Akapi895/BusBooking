@@ -36,9 +36,26 @@ import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.*;
 
-@SpringBootTest
+@SpringBootTest(properties = "auth.login-warmup-enabled=true")
 @ActiveProfiles("test")
 class AuthServiceIntegrationTest {
+    @Autowired
+    @org.springframework.beans.factory.annotation.Qualifier("loginRequestWarmup")
+    private org.springframework.boot.ApplicationRunner loginWarmup;
+
+    @Test
+    void loginWarmupCreatesNoSessionOrAuditEvent() throws Exception {
+        String sessions = "SELECT count(*) FROM refresh_tokens";
+        String audit = "SELECT count(*) FROM audit.audit_log WHERE action = 'auth.login'";
+        Long beforeSessions = jdbc.queryForObject(sessions, Long.class);
+        Long beforeAudit = jdbc.queryForObject(audit, Long.class);
+
+        loginWarmup.run(new org.springframework.boot.DefaultApplicationArguments());
+
+        assertThat(jdbc.queryForObject(sessions, Long.class)).isEqualTo(beforeSessions);
+        assertThat(jdbc.queryForObject(audit, Long.class)).isEqualTo(beforeAudit);
+    }
+
     private static final String EMAIL = "auth.phase1.user@example.com";
     @Autowired private UserRepository users;
     @Autowired private RoleRepository roles;
@@ -263,6 +280,7 @@ class AuthServiceIntegrationTest {
             public Optional<Principal> findActiveVerifiedPrincipal(Long id) { return users.findActiveVerifiedPrincipal(id); }
             @Override public void revokeTokens(Long userId) { users.revokeTokens(userId); }
             @Override public Optional<User> lockForUpdate(Long id) { return users.lockForUpdate(id); }
+            @Override public Optional<User> lockForLogin(Long id) { return users.lockForLogin(id); }
             @Override public boolean changePassword(Long userId, String hash) { return users.changePassword(userId, hash); }
             public Optional<User> findById(Long id) { return users.findById(id); }
             @Override public java.util.Map<Long, String> emailsOf(java.util.Collection<Long> ids) { return users.emailsOf(ids); }

@@ -42,6 +42,14 @@ Ngược lại, nếu chỉ đưa BCrypt ra ngoài transaction thì có khoảng
 | Quá tải | Trả `503 SERVICE_UNAVAILABLE` với `Retry-After: 1` nếu hết chỗ chờ hoặc quá hạn. Giới hạn tần suất theo IP và tài khoản vẫn trả `429`. |
 | Kiểm chứng | [Kết quả A/B](../08-verification-and-validation.md#quản-lý-tài-nguyên-ứng-dụng) và [chỉ số vận hành](../07-deployment-and-operations.md#giám-sát-tài-nguyên-ứng-dụng). |
 
+### Đọc tài khoản trong giao dịch đăng nhập
+
+Identity đọc lại tài khoản bằng JDBC với `FOR NO KEY UPDATE OF u`. Lệnh này lấy trạng thái cần kiểm tra sau khi có khóa dòng. Tài khoản không được đưa vào persistence context của giao dịch cấp phiên. Phát hành phiên, tiêu thụ mã TOTP nếu có và ghi audit tiếp tục diễn ra trong cùng giao dịch.
+
+### Làm nóng đường đăng nhập
+
+Trước readiness, Identity khởi tạo đọc và kiểm tra dữ liệu JSON, truy vấn tài khoản không khớp, BCrypt với hash giả, ký JWT bằng khóa tạm riêng và định dạng cookie làm nóng. Cookie này chỉ được tạo trong bộ nhớ. Bước này không phát hành phiên, ghi audit hay tiêu thụ quota. Có thể tắt bằng `AUTH_LOGIN_WARMUP_ENABLED=false`. Lượt đăng nhập thực vẫn kiểm tra mật khẩu, khóa tài khoản và ghi phiên cùng audit theo luồng hai pha.
+
 ## Hệ quả (Consequences)
 
 - Không giữ kết nối DB trong lúc BCrypt chạy. Khi xác thực JWT ở những yêu cầu tiếp theo, `findActiveVerifiedPrincipal` chỉ đọc các trường cần để [kiểm tra phiên](ADR-011-secure-browser-sessions.md).

@@ -39,7 +39,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 
 > **Nguồn chính xác của schema:**
 >
-> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V9) và `public.flyway_schema_history`.
+> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V10) và `public.flyway_schema_history`.
 > - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
 >   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; chỉ bật ở profile `dev`;
 >   - `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục.
@@ -483,7 +483,7 @@ Các index phục vụ job nền:
 | `idx_booking_idempotency_expiry` (V3) | Xóa khóa idempotency hết hạn |
 | `idx_bookings_hold_expiry` (partial, `status = 'HELD'`, V3) | Job hết hạn giữ chỗ |
 | `idx_refresh_tokens_user_id`, `idx_refresh_tokens_expires_at` (V1) | Thu hồi phiên theo tài khoản, dọn token hết hạn |
-| `idx_notification_jobs_due`, `idx_notification_jobs_supersede`, `idx_notification_jobs_finished` (partial, V4) | Worker gửi email: claim job tới hạn, thay thế job cũ, dọn job đã kết thúc |
+| `idx_notification_jobs_claim_codes` và `idx_notification_jobs_claim_other` (partial, V10), `idx_notification_jobs_supersede` và `idx_notification_jobs_finished` (partial, V4) | Worker gửi email: claim job tới hạn, thay thế job cũ, dọn job đã kết thúc |
 | `idx_audit_log_occurred`, `idx_audit_log_actor`, `idx_audit_log_subject` (V5) | Tra cứu theo thời gian, tác nhân và đối tượng |
 
 ## 4.6. Migration theo module
@@ -501,6 +501,7 @@ Các index phục vụ job nền:
 | [V7 · Notification](../src/main/resources/db/migration/V7__trip_notice_recovery.sql) | `failed_at` đánh dấu thư hủy chuyến chờ xử lý thủ công. Hàm `public.retry_trip_notice(bigint)` xếp lại [một thư đã đối soát](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). |
 | [V8 · Catalogue](../src/main/resources/db/migration/V8__catalogue_revision.sql) | `catalogue_revision` và bốn trigger cập nhật phiên bản trong giao dịch ghi danh mục |
 | [V9 · Reservation](../src/main/resources/db/migration/V9__reservation_search_indexes.sql) | Năm chỉ mục hỗ trợ danh sách quản trị và kiểm tra tham chiếu |
+| [V10 · Notification](../src/main/resources/db/migration/V10__notification_claim_index.sql) | Thay chỉ mục lấy việc đến hạn bằng hai chỉ mục theo nhóm ưu tiên |
 
 ## 4.7. Migration và vận hành schema
 

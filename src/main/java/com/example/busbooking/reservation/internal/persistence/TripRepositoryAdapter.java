@@ -177,7 +177,12 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
 
     @Override
     public Optional<SeatState> lockSeats(Long tripId) {
-        return findByIdForUpdate(tripId).map(this::seatState);
+        return jdbc.query("""
+                SELECT status, departure_time, available_seats, seat_capacity
+                  FROM trips WHERE id = ? FOR NO KEY UPDATE
+                """, (row, index) -> new SeatState(TripStatus.valueOf(row.getString("status")),
+                row.getObject("departure_time", LocalDateTime.class), row.getInt("available_seats"),
+                row.getInt("seat_capacity")), tripId).stream().findFirst();
     }
 
     private SeatState seatState(Trip trip) {
@@ -207,7 +212,10 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
 
     @Override
     public boolean restoreSeats(Long tripId, int quantity) {
-        return quantity > 0 && springDataTripRepository.updateAvailableSeats(tripId, quantity) == 1;
+        return quantity > 0 && jdbc.update("""
+                UPDATE trips SET available_seats = available_seats + ?
+                 WHERE id = ? AND available_seats + ? <= seat_capacity
+                """, quantity, tripId, quantity) == 1;
     }
 
     @Override

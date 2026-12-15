@@ -319,6 +319,29 @@ class CatalogueSnapshotTest {
     }
 
     @Test
+    void localCommitReloadsTheSnapshotOnlyOnceAndRemoteChangesStillInvalidate() {
+        var snapshot = snapshot(Duration.ofMinutes(5));
+        var service = new CatalogueReadService(routes, vehicles, snapshot);
+        when(routes.search(null, null, null)).thenReturn(
+                List.of(route(10L, hanoi, haiphong, "Initial")),
+                List.of(route(10L, hanoi, haiphong, "Local")),
+                List.of(route(10L, hanoi, haiphong, "Remote")));
+        assertThat(service.routeSummaries(List.of(10L)).get(10L).origin()).isEqualTo("Initial");
+
+        when(revisions.read()).thenReturn(new CatalogueRevisions.Revision(1, 0));
+        snapshot.invalidateAfterCommit();
+        assertThat(service.routeSummaries(List.of(10L)).get(10L).origin()).isEqualTo("Local");
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(service.routeSummaries(List.of(10L)).get(10L).origin()).isEqualTo("Local");
+        verify(routes, times(2)).search(null, null, null);
+
+        when(revisions.read()).thenReturn(new CatalogueRevisions.Revision(2, 0));
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(service.routeSummaries(List.of(10L)).get(10L).origin()).isEqualTo("Remote");
+        verify(routes, times(3)).search(null, null, null);
+    }
+
+    @Test
     void aZeroTtlReadsTheDatabaseEveryTime() {
         var service = service(Duration.ZERO);
         when(routes.idsBetween(1L, 2L)).thenReturn(List.of(10L));

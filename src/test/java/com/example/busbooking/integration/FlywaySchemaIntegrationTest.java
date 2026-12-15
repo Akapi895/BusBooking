@@ -38,7 +38,7 @@ class FlywaySchemaIntegrationTest {
                     SELECT description FROM flyway_schema_history WHERE success ORDER BY installed_rank
                     """, String.class)).containsExactly("identity", "catalogue", "core", "notification", "audit",
                             "booking cancellation policy", "trip notice recovery", "catalogue revision",
-                            "reservation search indexes");
+                            "reservation search indexes", "notification claim index");
             assertThat(sql.queryForList("SELECT name FROM roles", String.class)).containsExactlyInAnyOrder("USER", "ADMIN");
             assertThat(sql.queryForObject("SELECT count(*) FROM users", Long.class)).isZero();
             assertThat(sql.queryForObject("SELECT count(*) FROM trips", Long.class)).isZero();
@@ -157,7 +157,7 @@ class FlywaySchemaIntegrationTest {
     void v9AddsAdminIndexesWithoutReplacingPublicSearchIndexes() throws SQLException {
         withNewDatabase(source -> {
             configure(source).target("8").load().migrate();
-            var latest = configure(source).load();
+            var latest = configure(source).target("9").load();
             assertThat(latest.migrate().migrationsExecuted).isOne();
             assertThat(new JdbcTemplate(source).queryForList("""
                     SELECT indexname FROM pg_indexes WHERE schemaname = 'public'
@@ -222,7 +222,13 @@ class FlywaySchemaIntegrationTest {
                     RETURNING id
                     """, Long.class);
             var app = configure(source).load();
-            assertThat(app.migrate().migrationsExecuted).isEqualTo(3);
+            assertThat(app.migrate().migrationsExecuted).isEqualTo(4);
+            assertThat(sql.queryForObject("SELECT to_regclass('public.idx_notification_jobs_claim_codes') IS NOT NULL",
+                    Boolean.class)).isTrue();
+            assertThat(sql.queryForObject("SELECT to_regclass('public.idx_notification_jobs_claim_other') IS NOT NULL",
+                    Boolean.class)).isTrue();
+            assertThat(sql.queryForObject("SELECT to_regclass('public.idx_notification_jobs_due') IS NULL",
+                    Boolean.class)).isTrue();
             assertThat(sql.queryForList("SELECT * FROM public.retry_trip_notice(?)", id)).isEmpty();
             assertThat(sql.queryForObject("""
                     SELECT failed_at IS NULL AND attempts = 8 AND next_attempt_at > now()

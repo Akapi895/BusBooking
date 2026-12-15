@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 
 /** Independent public display data. Seat availability, price and status stay in Reservation. */
@@ -57,6 +58,8 @@ public class CatalogueSnapshot {
     private final Duration checkInterval;
     private final Counter checkFailures;
     private final ReentrantLock checking = new ReentrantLock();
+    private final AtomicLong localChanges = new AtomicLong();
+    private volatile long verifiedLocalChanges;
     private volatile Instant nextCheck = Instant.MIN;
     private volatile Instant verifiedAt;
     private CatalogueRevisions.Revision observed;
@@ -101,21 +104,27 @@ public class CatalogueSnapshot {
     // Never publish uncommitted data or wait for a revision check while holding a database connection.
     private boolean canUseCache() {
         if (!enabled || TransactionSynchronizationManager.isActualTransactionActive()) return false;
-        if (!clock.instant().isBefore(nextCheck)) checkRevision();
+        if (revisionCheckDue(clock.instant())) checkRevision();
         return verifiedAt != null;
     }
 
-    // One query per active instance per interval, shared by both snapshots. No polling while idle.
+    private boolean revisionCheckDue(Instant now) {
+        return localChanges.get() != verifiedLocalChanges || !now.isBefore(nextCheck);
+    }
+
+    // Probe before reloading after a local commit so the next interval sees the same revision.
     private void checkRevision() {
-        // Only cold readers need to wait for the initial baseline. Warm readers can use
-        // the last verified generation while one request checks PostgreSQL.
-        if (verifiedAt == null) checking.lock();
+        // Readers wait for the baseline or a local commit's revision before reloading.
+        if (verifiedAt == null || localChanges.get() != verifiedLocalChanges) checking.lock();
         else if (!checking.tryLock()) return;
         try {
             Instant now = clock.instant();
-            if (now.isBefore(nextCheck)) return;
+            if (!revisionCheckDue(now)) return;
+            long changes = localChanges.get();
             verify(now);
             nextCheck = clock.instant().plus(checkInterval);
+            // Even on failure, keep the polling interval instead of retrying on every read.
+            verifiedLocalChanges = changes;
         } finally {
             checking.unlock();
         }
@@ -148,12 +157,17 @@ public class CatalogueSnapshot {
     }
 
     private void afterCommit(Runnable invalidate) {
+        if (!enabled) return;
+        Runnable committed = () -> {
+            invalidate.run();
+            localChanges.incrementAndGet();
+        };
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() { invalidate.run(); }
+                @Override public void afterCommit() { committed.run(); }
             });
         } else {
-            invalidate.run();
+            committed.run();
         }
     }
 

@@ -24,7 +24,7 @@ package "Backend: modular monolith (Java 21 + Spring Boot 4)" {
     component "Spring Boot Actuator\n(:8081 loopback /actuator)" as actuator
 }
 
-database "PostgreSQL 16\n(public + audit, Flyway V1-V9)" as postgres
+database "PostgreSQL 16\n(public + audit, Flyway V1-V10)" as postgres
 database "Redis 7\n(Optional shared auth rate limit)" as redis
 cloud "SMTP Server / Mailpit\n(OTP, password reset, trip notices)" as smtp
 

@@ -74,23 +74,38 @@ class NotificationJobs {
 
     // Prefer one class, but use the other immediately if all preferred jobs are locked or not due.
     Optional<Job> claim(Instant now, boolean preferCodes) {
+        String codes = "kind IN ('VERIFY_EMAIL', 'PASSWORD_RESET')";
+        String otherMail = "kind NOT IN ('VERIFY_EMAIL', 'PASSWORD_RESET')";
+        String preferred = preferCodes ? codes : otherMail;
+        String fallback = preferCodes ? otherMail : codes;
+        var dueJob = """
+                SELECT id, lease_until IS NOT NULL AS recovered FROM notification_jobs
+                 WHERE finished_at IS NULL AND failed_at IS NULL AND next_attempt_at <= ?
+                   AND (expires_at IS NULL OR expires_at > ?)
+                   AND (lease_until IS NULL OR lease_until <= ?)
+                   AND (kind = 'TRIP_CANCELLED' OR attempts < ?)
+                   AND %s
+                %s
+                 ORDER BY next_attempt_at, id
+                 LIMIT 1 FOR UPDATE SKIP LOCKED
+                """;
+        var time = timestamp(now);
         return jdbc.query("""
-                WITH due AS (
-                    SELECT id, lease_until IS NOT NULL AS recovered FROM notification_jobs
-                     WHERE finished_at IS NULL AND failed_at IS NULL AND next_attempt_at <= ?
-                       AND (expires_at IS NULL OR expires_at > ?)
-                       AND (lease_until IS NULL OR lease_until <= ?)
-                       AND (kind = 'TRIP_CANCELLED' OR attempts < ?)
-                     ORDER BY ((kind IN ('VERIFY_EMAIL', 'PASSWORD_RESET')) = ?) DESC,
-                              next_attempt_at, id
-                     LIMIT 1 FOR UPDATE SKIP LOCKED
+                WITH preferred AS MATERIALIZED (
+                    %s
+                ), fallback AS (
+                    %s
+                ), due AS (
+                    SELECT * FROM preferred UNION ALL SELECT * FROM fallback
                 )
                 UPDATE notification_jobs j SET attempts = j.attempts + 1, lease_until = ?
                   FROM due WHERE j.id = due.id
                 RETURNING j.id, j.kind, j.payload, j.attempts, j.created_at, due.recovered
-                """, (row, index) -> new Job(row.getLong(1), NotificationKind.valueOf(row.getString(2)),
+                """.formatted(dueJob.formatted(preferred, ""),
+                        dueJob.formatted(fallback, "   AND NOT EXISTS (SELECT 1 FROM preferred)")),
+                (row, index) -> new Job(row.getLong(1), NotificationKind.valueOf(row.getString(2)),
                         row.getBytes(3), row.getInt(4), row.getTimestamp(5).toInstant(), row.getBoolean(6)),
-                timestamp(now), timestamp(now), timestamp(now), MAX_ATTEMPTS, preferCodes, timestamp(now.plus(LEASE)))
+                time, time, time, MAX_ATTEMPTS, time, time, time, MAX_ATTEMPTS, timestamp(now.plus(LEASE)))
                 .stream().findFirst();
     }
 

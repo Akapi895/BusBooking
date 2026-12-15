@@ -100,8 +100,8 @@ public class BookingRepositoryAdapter implements BookingRepository {
     public int cancelTripHolds(Long tripId) {
         return repository.cancelTripHolds(tripId);
     }
-    public long expireHolds(java.time.LocalDateTime now) {
-        return repository.expireHolds(now);
+    public long expireHolds(java.time.LocalDateTime now, int tripLimit) {
+        return repository.expireHolds(now, tripLimit);
     }
     public Optional<java.time.LocalDateTime> oldestHoldExpiry() {
         return repository.oldestHoldExpiry();
@@ -134,11 +134,18 @@ public class BookingRepositoryAdapter implements BookingRepository {
         return repository.findById(id).map(mapper::toDomain);
     }
     public Optional<Ownership> findOwnership(Long id) {
-        return repository.findOwnership(id).map(row -> new Ownership(row.getTripId(), row.getUserId()));
+        return jdbc.query("SELECT trip_id, user_id FROM bookings WHERE id = :id",
+                new MapSqlParameterSource("id", id),
+                (row, index) -> new Ownership(row.getLong("trip_id"), row.getLong("user_id")))
+                .stream().findFirst();
     }
 
     public Optional<Booking> findByIdForUpdate(Long id) {
-        return repository.findByIdForUpdate(id).map(mapper::toDomain);
+        return jdbc.query("""
+                SELECT id, booking_code, user_id, trip_id, passenger_name, passenger_phone,
+                       quantity, unit_price, total_amount, status, booked_at, hold_expires_at, cancellation_notice_minutes
+                  FROM bookings WHERE id = :id FOR NO KEY UPDATE
+                """, new MapSqlParameterSource("id", id), (row, index) -> readBooking(row)).stream().findFirst();
     }
     public List<Booking> findByUserId(Long userId) {
         return repository.findAllByUserIdOrderByBookedAtDescIdDesc(userId, Pageable.unpaged())
@@ -206,17 +213,13 @@ public class BookingRepositoryAdapter implements BookingRepository {
                 "status = 'REFUND_PENDING'", new MapSqlParameterSource("refundedAt", java.sql.Timestamp.from(refundedAt)));
     }
 
-    // The service holds the row lock. Flush before JDBC and discard stale managed entities
-    // just as the previous @Modifying(clearAutomatically = true) statements did.
+    // The service holds the row lock. Individual booking transitions use JDBC throughout.
     private Booking transition(Long id, String changes, String expected, MapSqlParameterSource params) {
-        entityManager.flush();
         String sql = "UPDATE bookings SET " + changes + " WHERE id = :id AND " + expected + """
                  RETURNING id, booking_code, user_id, trip_id, passenger_name, passenger_phone,
                     quantity, unit_price, total_amount, status, booked_at, hold_expires_at, cancellation_notice_minutes
                 """;
-        Booking result = jdbc.queryForObject(sql, params.addValue("id", id), (row, index) -> readBooking(row));
-        entityManager.clear();
-        return result;
+        return jdbc.queryForObject(sql, params.addValue("id", id), (row, index) -> readBooking(row));
     }
 
     private static Booking readBooking(ResultSet row) throws SQLException {

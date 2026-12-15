@@ -1,7 +1,6 @@
 package com.example.busbooking.reservation.internal.persistence;
 
 import com.example.busbooking.reservation.internal.booking.BookingStatus;
-import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
@@ -22,10 +21,13 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
     @Query(value = """
         WITH locked_trips AS MATERIALIZED (
             SELECT t.id FROM trips t
-             WHERE t.id IN (
-                 SELECT trip_id FROM bookings WHERE status = 'HELD' AND hold_expires_at <= :now
-             )
-             ORDER BY t.id FOR NO KEY UPDATE SKIP LOCKED
+             JOIN (
+                 SELECT trip_id, min(hold_expires_at) AS oldest
+                   FROM bookings WHERE status = 'HELD' AND hold_expires_at <= :now
+                  GROUP BY trip_id
+             ) due ON due.trip_id = t.id
+             ORDER BY due.oldest, t.id
+             LIMIT :limit FOR NO KEY UPDATE OF t SKIP LOCKED
         ), lapsed AS (
             UPDATE bookings SET status = 'EXPIRED', hold_expires_at = NULL
              WHERE status = 'HELD' AND hold_expires_at <= :now
@@ -38,24 +40,12 @@ public interface SpringDataBookingRepository extends JpaRepository<BookingEntity
               FROM seats s WHERE t.id = s.trip_id
             RETURNING t.id
         )
-        SELECT count(*) FROM lapsed
+        SELECT count(*) FROM locked_trips
         """, nativeQuery = true)
-    long expireHolds(@Param("now") java.time.LocalDateTime now);
+    long expireHolds(@Param("now") java.time.LocalDateTime now, @Param("limit") int tripLimit);
 
     @Query(value = "SELECT min(hold_expires_at) FROM bookings WHERE status = 'HELD'", nativeQuery = true)
     Optional<java.time.LocalDateTime> oldestHoldExpiry();
 
     List<BookingEntity> findAllByUserIdOrderByBookedAtDescIdDesc(Long userId, Pageable page);
-
-    interface BookingOwnership {
-        Long getTripId();
-        Long getUserId();
-    }
-
-    @Query("SELECT b.tripId AS tripId, b.userId AS userId FROM BookingEntity b WHERE b.id = :id")
-    Optional<BookingOwnership> findOwnership(@Param("id") Long id);
-
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("SELECT b FROM BookingEntity b WHERE b.id = :id")
-    Optional<BookingEntity> findByIdForUpdate(@Param("id") Long id);
 }

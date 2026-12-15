@@ -16,6 +16,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class ReservationJobs {
+    private static final int MAX_EXPIRY_BATCHES_PER_RUN = 64;
+
     private final BookingService bookings;
     private final TripService trips;
 
@@ -42,7 +44,12 @@ class ReservationJobs {
 
     @Scheduled(fixedDelayString = "${booking.hold-expiry-interval-ms:15000}")
     void expireHolds() {
-        expiry.run(bookings::expireHolds);
+        expiry.run(() -> {
+            // Each call commits through the BookingService proxy before the next batch.
+            for (int batch = 0; batch < MAX_EXPIRY_BATCHES_PER_RUN; batch++) {
+                if (!bookings.expireHolds()) break;
+            }
+        });
     }
 
     @Scheduled(fixedDelay = 60_000)

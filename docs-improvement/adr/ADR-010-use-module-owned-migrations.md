@@ -36,7 +36,7 @@ V6 bổ sung `bookings.cancellation_notice_minutes` cho Reservation và V7 bổ 
 
 ## Hệ quả (Consequences)
 
-Các module dùng chung giao dịch và lịch triển khai DB. V1–V9 là lịch sử mới, độc lập với V1–V16 và các bản trung gian. Lần cài đầu cần [DB trống và hai tài khoản khi chạy production](../07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql). Khi thêm bảng, migration của module phải cấp quyền tương ứng cho tài khoản ứng dụng.
+Các module dùng chung giao dịch và lịch triển khai DB. V1–V10 là lịch sử mới, độc lập với V1–V16 và các bản trung gian. Lần cài đầu cần [DB trống và hai tài khoản khi chạy production](../07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql). Khi thêm bảng, migration của module phải cấp quyền tương ứng cho tài khoản ứng dụng.
 
 ## Kiểm chứng (Compliance)
 
