@@ -32,6 +32,9 @@ import java.util.Optional;
 
 public class AuthService {
     private static final SecureRandom RANDOM = new SecureRandom();
+    /** Accounts that never verified their email are removed after this period (security plan WP-01). */
+    static final Duration UNVERIFIED_RETENTION = Duration.ofDays(7);
+    private static final int UNVERIFIED_CLEANUP_BATCH = 500;
     private final UserRepository users;
     private final RoleRepository roles;
     private final PasswordHasher passwords;
@@ -252,6 +255,20 @@ public class AuthService {
     @Scheduled(fixedDelayString = "${auth.refresh-cleanup-interval-ms:60000}")
     public void expireRefreshTokens() {
         refreshTokens.deleteExpired(clock.instant());
+    }
+
+    /**
+     * Removes accounts that never verified their email, so an unverified registration cannot hold an address
+     * forever. Such accounts cannot sign in, so they hold no bookings or sessions.
+     */
+    @Scheduled(fixedDelayString = "${auth.unverified-cleanup-interval-ms:3600000}",
+            initialDelayString = "${auth.unverified-cleanup-interval-ms:3600000}")
+    public void deleteStaleUnverifiedAccounts() {
+        int removed = users.deleteStaleUnverified(clock.instant().minus(UNVERIFIED_RETENTION), UNVERIFIED_CLEANUP_BATCH);
+        if (removed > 0) {
+            audit.recordOutcome(AuditEvent.succeeded("auth.unverified_accounts_purged", "account", null)
+                    .with("count", removed));
+        }
     }
 
     private LoginResult issueSession(User user, Instant now, Instant expiresAt) {

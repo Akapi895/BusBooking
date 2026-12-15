@@ -46,7 +46,8 @@ public class PasswordResetService {
         if (reissue.result() == ResendResult.REPLACED) {
             notifications.enqueue(NotificationRequest.passwordReset(reissue.userId(), email, code, expiresAt));
         }
-        // Unknown, unverified and inactive accounts get the same outward response.
+        // Unknown and inactive accounts get the same outward response. Unverified active accounts receive a code
+        // (FR-06): resetting proves the mailbox and verifies the address.
     }
 
     /** A wrong code still commits its attempt count and audit event before the request fails. */

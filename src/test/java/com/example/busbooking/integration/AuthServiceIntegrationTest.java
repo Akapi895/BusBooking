@@ -264,6 +264,9 @@ class AuthServiceIntegrationTest {
             @Override public void revokeTokens(Long userId) { users.revokeTokens(userId); }
             @Override public Optional<User> lockForUpdate(Long id) { return users.lockForUpdate(id); }
             @Override public boolean changePassword(Long userId, String hash) { return users.changePassword(userId, hash); }
+            @Override public int deleteStaleUnverified(java.time.Instant cutoff, int limit) {
+                return users.deleteStaleUnverified(cutoff, limit);
+            }
             public Optional<User> findById(Long id) { return users.findById(id); }
             @Override public java.util.Map<Long, String> emailsOf(java.util.Collection<Long> ids) { return users.emailsOf(ids); }
             public Optional<User> findByEmail(String email) { return users.findByEmail(email); }
