@@ -3,7 +3,7 @@ package com.example.busbooking.reservation.internal.booking;
 import org.springframework.stereotype.Service;
 
 /**
- * The single entry point for placing a hold: admission control first, then the transactional use case.
+ * Entry point for a user's hold, confirm and cancel: admission control first, then the transactional use case.
  * Admission waits outside the transaction, so a request queued behind a busy trip holds no DB connection.
  */
 @Service
@@ -18,7 +18,15 @@ public class BookingHolds {
 
     public Booking hold(Long userId, Long tripId, String passengerName, String passengerPhone, int quantity,
                         String idempotencyKey) {
-        return admission.run(tripId, () -> bookings.create(userId, tripId, passengerName, passengerPhone, quantity,
-                idempotencyKey));
+        return admission.run(tripId, userId, () -> bookings.create(userId, tripId, passengerName, passengerPhone,
+                quantity, idempotencyKey));
+    }
+
+    public Booking confirm(Long userId, boolean admin, Long bookingId) {
+        return admission.runForUser(userId, () -> bookings.confirm(userId, admin, bookingId));
+    }
+
+    public Booking cancel(Long userId, boolean admin, Long bookingId) {
+        return admission.runForUser(userId, () -> bookings.cancel(userId, admin, bookingId));
     }
 }

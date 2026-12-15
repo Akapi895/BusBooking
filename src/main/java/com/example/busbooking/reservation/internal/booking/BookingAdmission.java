@@ -2,6 +2,7 @@ package com.example.busbooking.reservation.internal.booking;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -29,7 +30,9 @@ public class BookingAdmission {
     }
 
     private final ConcurrentHashMap<Long, TripGate> gates = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Long, Integer> userCalls = new ConcurrentHashMap<>();
     private final int limit;
+    private final int userLimit;
     private final Semaphore total;
     private final Semaphore waiting;
     private final long waitMs;
@@ -37,13 +40,21 @@ public class BookingAdmission {
     private final Timer queueTime;
     private final Timer transactionTime;
 
+    public BookingAdmission(int limit, int totalLimit, int maxWaiting, long waitMs, MeterRegistry metrics) {
+        this(limit, totalLimit, maxWaiting, waitMs, 2, metrics);
+    }
+
     // Leave at least half the default capacity available to other trips during a single-trip burst.
+    @Autowired
     public BookingAdmission(@Value("${booking.max-in-flight-per-trip:2}") int limit,
                             @Value("${booking.max-in-flight-total:8}") int totalLimit,
                             @Value("${booking.max-waiting:160}") int maxWaiting,
                             @Value("${booking.admission-wait-ms:500}") long waitMs,
+                            @Value("${booking.max-in-flight-per-user:2}") int userLimit,
                             MeterRegistry metrics) {
         if (limit < 1) throw new IllegalArgumentException("booking.max-in-flight-per-trip must be positive");
+        if (userLimit < 1) throw new IllegalArgumentException("booking.max-in-flight-per-user must be positive");
+        this.userLimit = userLimit;
         if (totalLimit < 1) throw new IllegalArgumentException("booking.max-in-flight-total must be positive");
         if (maxWaiting < 0 || waitMs < 0) throw new IllegalArgumentException("Negative booking queue limit");
         this.limit = limit;
@@ -53,6 +64,31 @@ public class BookingAdmission {
         this.metrics = metrics;
         this.queueTime = metrics.timer("booking.admission.wait");
         this.transactionTime = metrics.timer("booking.hold.transaction");
+    }
+
+    /** A hold: the caller's own limit first, then the trip and global gates. */
+    public <T> T run(long tripId, long userId, Supplier<T> booking) {
+        return runForUser(userId, () -> run(tripId, booking));
+    }
+
+    /**
+     * Rejects a user's call at once while that user already has the limit in flight, so one account cannot fill
+     * the shared queue. Never waits.
+     */
+    public <T> T runForUser(long userId, Supplier<T> command) {
+        boolean[] entered = {false};
+        userCalls.compute(userId, (id, current) -> {
+            int calls = current == null ? 0 : current;
+            if (calls >= userLimit) return current;
+            entered[0] = true;
+            return calls + 1;
+        });
+        if (!entered[0]) throw busy("user_full");
+        try {
+            return command.get();
+        } finally {
+            userCalls.compute(userId, (id, current) -> current == null || current <= 1 ? null : current - 1);
+        }
     }
 
     public <T> T run(long tripId, Supplier<T> booking) {

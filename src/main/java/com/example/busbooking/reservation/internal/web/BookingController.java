@@ -74,16 +74,25 @@ public class BookingController {
     @ApiResponse(responseCode = "409", description = "HOLD_EXPIRED: the hold lapsed before confirmation",
             content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "200", description = "Confirmed booking", content = @Content(schema = @Schema(implementation = BookingResponse.class)))
+    @ApiResponse(responseCode = "503", description = "Too many requests in flight for this account. Retry shortly.",
+            headers = @Header(name = "Retry-After", description = "Retry delay in seconds",
+                    schema = @Schema(type = "integer")),
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public BookingResponse confirm(@PathVariable Long bookingId, Authentication authentication) {
-        return mapper.toResponse(bookingService.confirm(userId(authentication), isAdmin(authentication), bookingId));
+        return mapper.toResponse(holds.confirm(userId(authentication), isAdmin(authentication), bookingId));
     }
 
     @DeleteMapping("/bookings/{bookingId}")
     @Operation(summary = "Cancel a booking",
             description = "Cancellation restores seats once. Repeating it returns the cancelled booking.")
+    @ApiResponse(responseCode = "200", description = "OK", useReturnTypeSchema = true)
+    @ApiResponse(responseCode = "503", description = "Too many requests in flight for this account. Retry shortly.",
+            headers = @Header(name = "Retry-After", description = "Retry delay in seconds",
+                    schema = @Schema(type = "integer")),
+            content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
     public BookingResponse cancel(@PathVariable Long bookingId, Authentication authentication) {
         Long userId = userId(authentication);
-        return mapper.toResponse(bookingService.cancel(userId, isAdmin(authentication), bookingId));
+        return mapper.toResponse(holds.cancel(userId, isAdmin(authentication), bookingId));
     }
 
     @GetMapping("/users/me/bookings")

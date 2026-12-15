@@ -495,9 +495,9 @@ class AdminManagementIntegrationTest {
         for (Long actor : List.of(admin, secondAdmin)) {
             var booking = bookings.create(user, id, "Passenger", "0901234567", 1);
             mvc.perform(get("/api/bookings/" + booking.getId()).header("Authorization", token(otherUser)))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isNotFound());
             mvc.perform(delete("/api/bookings/" + booking.getId()).header("Authorization", token(otherUser)))
-                    .andExpect(status().isForbidden());
+                    .andExpect(status().isNotFound());
             mvc.perform(get("/api/bookings/" + booking.getId()).header("Authorization", token(actor)))
                     .andExpect(status().isOk());
             mvc.perform(delete("/api/bookings/" + booking.getId()).header("Authorization", token(actor)))

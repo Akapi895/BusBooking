@@ -131,4 +131,26 @@ class BookingAdmissionTest {
                 .isInstanceOf(IllegalStateException.class);
         assertThat(admission.run(1, () -> "retry")).isEqualTo("retry");
     }
+
+    @Test
+    void oneUserGetsTwoCallsInFlightWhileOtherUsersAreUnaffected() {
+        var admission = new BookingAdmission(8, 8, 0, 0, 2, metrics);
+        // Nested calls keep the user's earlier requests in flight.
+        String result = admission.run(1, 7, () -> admission.runForUser(7, () -> {
+            assertThatThrownBy(() -> admission.run(2, 7, () -> "third")).isInstanceOf(BookingBusyException.class);
+            assertThatThrownBy(() -> admission.runForUser(7, () -> "cancel")).isInstanceOf(BookingBusyException.class);
+            return admission.run(1, 8, () -> "other user");
+        }));
+        assertThat(result).isEqualTo("other user");
+        assertThat(metrics.get("booking.hold.rejections").tag("reason", "user_full").counter().count()).isEqualTo(2);
+        assertThat(admission.runForUser(7, () -> "released")).isEqualTo("released");
+    }
+
+    @Test
+    void aFailedCallReleasesTheUsersSlot() {
+        var admission = new BookingAdmission(8, 8, 0, 0, 1, metrics);
+        assertThatThrownBy(() -> admission.runForUser(7, () -> { throw new IllegalStateException("boom"); }))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(admission.runForUser(7, () -> "next")).isEqualTo("next");
+    }
 }
