@@ -41,6 +41,8 @@ python load-tests/scripts/run_hotspot_scaling.py --jar target/busbooking-0.0.1-S
 
 Mỗi cấu hình khởi động từ một DB riêng với cùng cách sinh dữ liệu và một chuyến có 40 ghế. Client gửi yêu cầu qua các cổng loopback luân phiên khi chạy hai JVM. File `summary.json` ghi SHA của JAR, p95/p99, số booking mỗi giây, mã phản hồi và kết quả đối soát booking với số ghế. Một lượt chạy chỉ mô tả kịch bản burst trên máy đang đo. Để so sánh ổn định, lặp lại với các thư mục kết quả mới và cùng cấu hình máy.
 
+Trên Windows, lệnh `java` trên PATH có thể là launcher của Oracle (`...\Common Files\Oracle\Java\javapath\java.exe`), launcher này chạy JVM thật dưới dạng tiến trình con. Script dừng và gán CPU cho cả cây tiến trình nên không để sót JVM. Muốn chắc dùng đúng JDK 21, đặt `bin` của JDK đó lên đầu PATH trước khi chạy, ví dụ `$env:Path = "D:\Program Files\Java\jdk-21\bin;" + $env:Path`.
+
 Mặc định mỗi client gửi một lần. Dùng `--bursts 5` để đo riêng đợt khởi động và bốn đợt tiếp theo, mỗi đợt trên chuyến mới. `--backends 1` chỉ chạy một JVM. Bỏ cờ này để so sánh một và hai JVM. Dùng `--backends 1 2 3` để đo thêm ba JVM cùng dùng một PostgreSQL. Giữ nguyên JAR, số client, số đợt và môi trường khi đổi tham số.
 
 ```powershell
