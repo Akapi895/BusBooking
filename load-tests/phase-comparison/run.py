@@ -4,19 +4,21 @@ import argparse
 import asyncio
 import base64
 from collections import Counter, defaultdict
+from contextlib import ExitStack
 from datetime import datetime, timedelta
+import hashlib
+import json
 from pathlib import Path
 import platform
 import secrets
 import subprocess
 import sys
 from time import perf_counter
-from zoneinfo import ZoneInfo
 
 import aiohttp
 import psutil
 
-from environment import CAPACITY, JVM_ARGS, LOCATION_COUNT, PRICE, backend, database, reconcile, seed
+from environment import CAPACITY, JVM_ARGS, LOCATION_COUNT, PRICE, ROUTES, VIETNAM, backend, database, reconcile, seed
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from bbtest.common import digest, jwt, percentile, save, slot_permutation, slot_trip_index
@@ -39,12 +41,21 @@ def points(values):
             "p95_ms": percentile(values, .95), "p99_ms": percentile(values, .99)}
 
 
-async def request(client, method, path, expected, **kwargs):
-    async with client.request(method, path, **kwargs) as response:
+async def request(client, method, path, expected, *, sample=None, **kwargs):
+    if sample is not None:
+        action = "read" if method == "GET" else "create"
+        if path.endswith("/confirm"):
+            action = "confirm"
+        sample.http_calls[action] += 1
+    async with client.request(method, path, allow_redirects=False, **kwargs) as response:
         try:
             body = await response.json()
         except (aiohttp.ContentTypeError, ValueError):
             body = None
+        if sample is not None:
+            sample.http_status[response.status] += 1
+            if perf_counter() < sample.deadline:
+                sample.http_in_window += 1
         if response.status != expected:
             error = body.get("error", "") if isinstance(body, dict) else ""
             failure = InvalidResponse(response.status, error)
@@ -55,10 +66,10 @@ async def request(client, method, path, expected, **kwargs):
         return body
 
 
-async def book(client, phase, trip, user, token, key, hotspot):
+async def book(client, phase, trip, user, token, key, hotspot, sample):
     headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": key}
     try:
-        item = await request(client, "POST", "/api/bookings", 201, headers=headers, json={
+        item = await request(client, "POST", "/api/bookings", 201, sample=sample, headers=headers, json={
             "tripId": trip.id, "quantity": 1, "passengerName": "Benchmark Rider", "passengerPhone": "0901234567",
         })
     except InvalidResponse as failure:
@@ -71,7 +82,8 @@ async def book(client, phase, trip, user, token, key, hotspot):
     booking_id = item["id"]
     if phase == "phase2":
         try:
-            item = await request(client, "POST", f"/api/bookings/{booking_id}/confirm", 200, headers=headers)
+            item = await request(client, "POST", f"/api/bookings/{booking_id}/confirm", 200,
+                                 sample=sample, headers=headers)
         except InvalidResponse as failure:
             failure.retry_after = None  # Only an explicit rejection of the initial booking may be retried.
             raise
@@ -87,19 +99,19 @@ def booking_matches(item, trip_id, status):
     ))
 
 
-async def read(client, kind, trip, expected_search):
+async def read(client, kind, trip, expected_search, sample=None):
     if kind == "detail":
-        item = await request(client, "GET", f"/api/trips/{trip.id}", 200)
+        item = await request(client, "GET", f"/api/trips/{trip.id}", 200, sample=sample)
         if not isinstance(item, dict) or item.get("id") != trip.id:
             raise InvalidResponse("trip_contract", "detail")
-        return
+        return [item]
     if kind == "locations":
-        result = await request(client, "GET", "/api/locations", 200)
+        result = await request(client, "GET", "/api/locations", 200, sample=sample)
         if (not isinstance(result, list) or len(result) != LOCATION_COUNT
                 or any(not isinstance(item, dict) or not item.get("name", "").startswith("Benchmark Station ")
                        for item in result)):
             raise InvalidResponse("location_contract", "locations")
-        return
+        return result
     origin = trip.origin if kind != "destination" else None
     destination = trip.destination if kind != "origin" else None
     params = {"departureDate": trip.date}
@@ -107,16 +119,63 @@ async def read(client, kind, trip, expected_search):
         params["originId"] = origin
     if destination is not None:
         params["destinationId"] = destination
-    result = await request(client, "GET", "/api/trips", 200, params=params)
+    result = await request(client, "GET", "/api/trips", 200, params=params, sample=sample)
     match = expected_search[origin, destination, trip.date]
     if (not isinstance(result, list) or len(result) != len(match)
             or any(not isinstance(item, dict) for item in result)
             or {item.get("id") for item in result} != match):
         raise InvalidResponse("trip_contract", "search_ids")
+    return result
+
+
+def search_index(trips):
+    expected = defaultdict(set)
+    for trip in trips:
+        for origin, destination in ((trip.origin, trip.destination), (trip.origin, None), (None, trip.destination)):
+            expected[origin, destination, trip.date].add(trip.id)
+    return expected
+
+
+def validate_trip(item, trip):
+    expected = {
+        "departureTime": trip.departure.isoformat(),
+        "arrivalTime": (trip.departure + timedelta(hours=2)).isoformat(),
+        "availableSeats": CAPACITY, "price": PRICE, "status": "SCHEDULED",
+    }
+    for field, value in expected.items():
+        if item.get(field) != value:
+            raise ValueError(f"Trip {trip.id} {field}: expected {value}, got {item.get(field)}")
+
+
+async def preflight(url, trips):
+    by_id = {trip.id: trip for trip in trips}
+    index = search_index(trips)
+    # Include every route, both sides of midnight, and the last (possibly partial) day.
+    probes = {0, len(trips) - 1, 5 * ROUTES, 6 * ROUTES}
+    probes.update(range(min(ROUTES, len(trips))))
+    checked = set()
+    async with aiohttp.ClientSession(base_url=url, timeout=aiohttp.ClientTimeout(total=TIMEOUT_SECONDS)) as client:
+        locations = await read(client, "locations", trips[0], index)
+        for position in sorted(probes):
+            if position >= len(trips):
+                continue
+            trip = trips[position]
+            for kind in ("detail", "pair", "origin", "destination"):
+                rows = await read(client, kind, trip, index)
+                for item in rows:
+                    validate_trip(item, by_id[item["id"]])
+                    checked.add(item["id"])
+    return dict(locations=sorted((item["id"], item["name"]) for item in locations),
+                checked_trips=sorted(checked), dates=sorted({by_id[i].date for i in checked}))
 
 
 class Sample:
-    def __init__(self):
+    def __init__(self, deadline=float("inf")):
+        self.deadline = deadline
+        self.http_calls = Counter()
+        self.http_status = Counter()
+        self.http_in_window = 0
+        self.plan = hashlib.sha256()
         self.started = 0
         self.latencies = defaultdict(list)
         self.errors = Counter()
@@ -131,42 +190,48 @@ class Sample:
         sold_out = len(self.latencies.get("sold_out", ()))
         late = sum(lag > 100 for lag in self.lag)
         return dict(offered=offered, started=self.started, success=successes, sold_out=sold_out,
+                    schedule_sha256=self.plan.hexdigest(), seconds=seconds,
+                    business_throughput_ops_s=self.successful_in_window / seconds,
+                    http_throughput_rps=self.http_in_window / seconds,
+                    http_started=self.http_calls.total(), http_completed=self.http_status.total(),
+                    http_completed_in_window=self.http_in_window, http_status=dict(self.http_status),
+                    http_calls=dict(self.http_calls),
                     successful_in_window=self.successful_in_window,
                     successful_operations_per_second=self.successful_in_window / seconds,
                     errors=dict(self.errors), retries_after_initial_503=dict(self.retries),
                     error_ratio=sum(self.errors.values()) / max(1, self.started),
                     latency=counts, scheduler_lag=points(self.lag), late_over_100ms=late, stopped=stopped,
-                    generator_valid=not stopped and self.started == offered and late / max(1, self.started) <= .01)
+                    generator_valid=not stopped and self.started == offered
+                    and successes + sold_out + self.errors.total() == self.started
+                    and late / max(1, self.started) <= .01)
 
 
-async def workload(url, phase, profile, users, trips, key, args):
+async def workload(url, phase, profile, users, trips, key, args, *, control=False):
     read_rate, booking_rate = PROFILES[profile]
     if args.smoke:
         read_rate, booking_rate = min(read_rate, 5), min(booking_rate, 1)
     # The 100 routes alternate between pools. Search results stay comparable when write-only trips sell out.
     read_trips, write_trips = trips[::2], trips[1::2]
-    expected_search = defaultdict(set)
-    for trip in read_trips:
-        for origin, destination in ((trip.origin, trip.destination), (trip.origin, None), (None, trip.destination)):
-            expected_search[origin, destination, trip.date].add(trip.id)
+    expected_search = search_index(read_trips)
     tokens = [jwt(user, key) for user in users]
     permutation = slot_permutation(len(write_trips) * CAPACITY, 27)
     timeout = aiohttp.ClientTimeout(total=TIMEOUT_SECONDS)
     async with aiohttp.ClientSession(base_url=url, timeout=timeout, connector=aiohttp.TCPConnector(limit=0)) as client:
-        async def issue(sample, kind, index, due, deadline=None, *, burst_trip=None, target=None):
+        async def issue(sample, kind, index, start_time, offset, *, target=None, hot=False):
             start = perf_counter()
             sample.started += 1
-            if deadline is not None:
-                sample.lag.append(max(0, (start - due) * 1000))
+            if not hot:
+                sample.lag.append(max(0, (start - start_time - offset) * 1000))
             try:
                 if kind == "booking":
-                    trip = burst_trip or target or write_trips[slot_trip_index(index, len(write_trips), CAPACITY, permutation)]
+                    trip = target or write_trips[slot_trip_index(index, len(write_trips), CAPACITY, permutation)]
                     user = index % len(users)
-                    params = (client, phase, trip, users[user], tokens[user], f"ab-{index}", burst_trip is not None)
+                    sample.plan.update(f"{offset}|{kind}|{users[user]}|{trip.id}|ab-{index}\n".encode())
+                    params = (client, phase, trip, users[user], tokens[user], f"ab-{index}", hot, sample)
                     try:
                         outcome, acknowledgement = await book(*params)
                     except InvalidResponse as failure:
-                        if deadline is not None or not failure.retry_after:
+                        if profile != "hotspot" or not failure.retry_after:
                             raise
                         sample.retries["attempted"] += 1
                         await asyncio.sleep(failure.retry_after + (index % 11) / 100)
@@ -177,7 +242,9 @@ async def workload(url, phase, profile, users, trips, key, args):
                     if outcome == "sold_out":
                         kind = outcome
                 else:
-                    await read(client, kind, read_trips[(index * 7919) % len(read_trips)], expected_search)
+                    trip = read_trips[(index * 7919) % len(read_trips)]
+                    sample.plan.update(f"{offset}|{kind}|{trip.id}|{trip.origin}|{trip.destination}|{trip.date}\n".encode())
+                    await read(client, kind, trip, expected_search, sample)
             except InvalidResponse as failure:
                 sample.errors[f"{kind}:{failure.args[0]}:{failure.args[1]}"] += 1
             except (aiohttp.ClientError, TimeoutError) as failure:
@@ -185,56 +252,53 @@ async def workload(url, phase, profile, users, trips, key, args):
             else:
                 finished = perf_counter()
                 sample.latencies[kind].append((finished - start) * 1000)
-                if kind != "sold_out" and (deadline is None or finished < deadline):
+                if kind != "sold_out" and finished < sample.deadline:
                     sample.successful_in_window += 1
 
         if profile == "hotspot":
-            async def burst(with_contention):
-                regular, hot = Sample(), Sample()
-                index_offset = 0 if with_contention else args.hot_clients + args.regular_clients
-                trip_offset = 1 + (args.regular_clients if with_contention else 0)
-                start = perf_counter()
+            regular, hot = Sample(), Sample()
+            start = perf_counter()
 
-                async def regular_booking(i):
-                    delay = i / args.regular_clients
-                    await asyncio.sleep(max(0, start + delay - perf_counter()))
-                    await issue(regular, "booking", index_offset + args.hot_clients + i, start,
-                                target=write_trips[trip_offset + i])
+            async def regular_booking(i):
+                offset = i / args.regular_clients
+                await asyncio.sleep(max(0, start + offset - perf_counter()))
+                await issue(regular, "booking", args.hot_clients + i, start, offset, target=write_trips[1 + i])
 
-                tasks = [regular_booking(i) for i in range(args.regular_clients)]
-                if with_contention:
-                    tasks.extend(issue(hot, "booking", i, start, burst_trip=write_trips[0])
-                                 for i in range(args.hot_clients))
-                await asyncio.gather(*tasks)
-                elapsed = perf_counter() - start
-                return (regular, regular.summary(args.regular_clients, elapsed, False),
-                        hot, hot.summary(args.hot_clients if with_contention else 0, elapsed, False))
+            async def regular_group():
+                await asyncio.gather(*(regular_booking(i) for i in range(args.regular_clients)))
+                return regular.summary(args.regular_clients, perf_counter() - start, False)
 
-            control, control_report, _, _ = await burst(False)
-            regular, regular_report, hot, report = await burst(True)
-            report.update(filled=len(hot.confirmed) == CAPACITY, regular_alone=control_report,
-                          regular_during_hotspot=regular_report)
-            return report, control.confirmed + regular.confirmed + hot.confirmed
+            async def hot_group():
+                await asyncio.gather(*(issue(hot, "booking", i, start, 0, target=write_trips[0], hot=True)
+                                       for i in range(args.hot_clients)))
+                return hot.summary(args.hot_clients, perf_counter() - start, False)
+
+            if control:
+                return await regular_group(), regular.confirmed
+            regular_report, report = await asyncio.gather(regular_group(), hot_group())
+            report.update(filled=len(hot.confirmed) == CAPACITY, regular_during_hotspot=regular_report)
+            return report, regular.confirmed + hot.confirmed
 
         async def window(seconds, read_offset, booking_offset):
-            sample, pending = Sample(), set()
+            pending = set()
             reads, bookings = read_rate * seconds, booking_rate * seconds
             start = perf_counter()
+            sample = Sample(start + seconds)
             i = j = 0
             stopped = False
             while i < reads or j < bookings:
                 if j == bookings or (i < reads and i * booking_rate <= j * read_rate):
-                    index, due = read_offset + i, start + i / read_rate
+                    index, offset = read_offset + i, i / read_rate
                     kind = READ_MIX[index % len(READ_MIX)]
                     i += 1
                 else:
-                    kind, index, due = "booking", booking_offset + j, start + j / booking_rate
+                    kind, index, offset = "booking", booking_offset + j, j / booking_rate
                     j += 1
-                await asyncio.sleep(max(0, due - perf_counter()))
+                await asyncio.sleep(max(0, start + offset - perf_counter()))
                 if len(pending) >= PENDING_LIMIT:
                     stopped = True
                     break
-                task = asyncio.create_task(issue(sample, kind, index, due, start + seconds))
+                task = asyncio.create_task(issue(sample, kind, index, start, offset))
                 pending.add(task)
                 task.add_done_callback(pending.discard)
             await asyncio.gather(*pending)
@@ -282,7 +346,7 @@ def main():
             or len(args.profile) != len(set(args.profile))
             or ("hotspot" in args.profile and (args.regular_clients < 1 or args.hot_clients <= CAPACITY
                 or args.hot_clients + args.regular_clients > args.users
-                or 1 + 2 * args.regular_clients > args.trips // 2))):
+                or 1 + args.regular_clients > args.trips // 2))):
         parser.error("Check positive settings, unique profiles and enough distinct hotspot users and trips.")
     if any(PROFILES[p][1] * (args.warmup + measurement_seconds(p, args)) > args.trips // 2 * CAPACITY
            for p in args.profile):
@@ -296,7 +360,7 @@ def main():
     if args.client_cpus and not 0 < args.client_cpus < len(affinity):
         parser.error("Leave at least one affinity CPU to the backend.")
     server_cpus = affinity[:-args.client_cpus] if affinity else []
-    first_day = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date() + timedelta(days=30)
+    first_day = datetime.now(VIETNAM).date() + timedelta(days=30)
     args.output.mkdir(parents=True, exist_ok=False)
     java = subprocess.run(["java", "-version"], capture_output=True, text=True, check=True)
     settings = {name: value for name, value in vars(args).items() if name not in ("output", "phase1_jar", "phase2_jar")}
@@ -316,44 +380,100 @@ def main():
          java=java.stderr.strip(), jvm_args=JVM_ARGS, cpu_count=psutil.cpu_count(), server_cpus=server_cpus,
          memory_bytes=psutil.virtual_memory().total, first_departure_date=str(first_day), scenarios=scenarios))
 
-    async def measure(folder, db, jar, phase, profile, key):
-        # Complete migrations and load the fixture before starting the JVM that serves the workload.
-        # This lets both builds warm any startup snapshots from the same populated database.
-        async with backend(jar, db, key, folder / "migration.log", args.startup_seconds, server_cpus):
+    def start_backend(phase, db, log):
+        if digest(jars[phase]) != hashes[phase]:
+            raise RuntimeError(f"{phase} JAR changed since startup")
+        return backend(jars[phase], db, key, log, args.startup_seconds, server_cpus)
+
+    def clone(phase):
+        return database(args.pg_port, args.pg_user, templates[phase]["dbname"])
+
+    async def prepare(phase, db):
+        folder = args.output / "preflight" / phase
+        folder.mkdir(parents=True)
+        async with start_backend(phase, db, folder / "migration.log"):
             pass
         users, trips = seed(db, args.users, args.trips, first_day, phase)
-        async with backend(jar, db, key, folder / "backend.log", args.startup_seconds, server_cpus) as url:
-            if affinity:
-                client.cpu_affinity(affinity[-args.client_cpus:])
-            try:
-                return await workload(url, phase, profile, users, trips, key, args)
-            finally:
-                if affinity:
-                    client.cpu_affinity(affinity)
+        with clone(phase) as (check_db, _):
+            async with start_backend(phase, check_db, folder / "backend.log") as url:
+                evidence = await preflight(url, trips)
+        manifest = json.dumps([users, [vars(t) for t in trips]], default=str, sort_keys=True).encode()
+        evidence["fixture_sha256"] = hashlib.sha256(manifest).hexdigest()
+        return users, trips, evidence
 
-    runs = []
-    for number in range(1, args.rounds + 1):
-        for profile in args.profile:
-            for phase in PHASES if number % 2 else reversed(PHASES):
-                folder = args.output / f"round-{number}" / profile / phase
-                folder.mkdir(parents=True)
-                key = base64.b64encode(secrets.token_bytes(32)).decode()
-                if digest(jars[phase]) != hashes[phase]:
-                    raise RuntimeError(f"{phase} JAR changed since startup")
-                with database(args.pg_port, args.pg_user) as (db, pg_version):
-                    report, ack = asyncio.run(measure(folder, db, jars[phase], phase, profile, key))
-                    oracle = reconcile(db, ack)
-                report.update(round=number, phase=phase, profile=profile, postgres_version=pg_version, oracle=oracle)
-                report["clean_run"] = (oracle["passed"] and report["generator_valid"] and not report["errors"]
-                                       and report.get("filled", True) and not report.get("warmup", {}).get("errors")
-                                       and report.get("warmup", {}).get("generator_valid", True)
-                                       and not report.get("regular_alone", {}).get("errors")
-                                       and not report.get("regular_during_hotspot", {}).get("errors"))
-                runs.append(report)
-                save(folder / "summary.json", report)
-                print(number, profile, phase, "clean" if report["clean_run"] else "check summary", flush=True)
-    save(args.output / "comparison.json", {"runs": runs})
-    return 0 if all(run["clean_run"] for run in runs) else 1
+    async def measure(folder, phase, profile, control=False):
+        folder.mkdir(parents=True, exist_ok=True)
+        with clone(phase) as (db, pg_version):
+            async with start_backend(phase, db, folder / "backend.log") as url:
+                if affinity:
+                    client.cpu_affinity(affinity[-args.client_cpus:])
+                try:
+                    report, ack = await workload(url, phase, profile, users, trips, key, args, control=control)
+                finally:
+                    if affinity:
+                        client.cpu_affinity(affinity)
+            oracle = reconcile(db, ack)
+        report.update(phase=phase, profile=profile, postgres_version=pg_version, oracle=oracle)
+        report["clean_run"] = oracle["passed"] and valid_sample(report) and report.get("filled", True)
+        if "warmup" in report:
+            report["clean_run"] &= valid_sample(report["warmup"])
+        return report
+
+    runs, pairs, templates = [], [], {}
+    key = base64.b64encode(secrets.token_bytes(32)).decode()
+    with ExitStack() as stack:
+        checks = {"passed": False, "phases": {}}
+        try:
+            for phase in PHASES:
+                db, _ = stack.enter_context(database(args.pg_port, args.pg_user))
+                templates[phase] = db
+                users, trips, evidence = asyncio.run(prepare(phase, db))
+                checks["phases"][phase] = evidence
+            if checks["phases"]["phase1"] != checks["phases"]["phase2"]:
+                raise ValueError("Different logical fixture or API results across phases")
+            checks["passed"] = True
+        except Exception as error:
+            checks["failure"] = {"phase": phase, "reason": str(error)}
+            raise
+        finally:
+            save(args.output / "preflight.json", checks)
+        print("API preflight passed", flush=True)
+
+        for number in range(1, args.rounds + 1):
+            for profile in args.profile:
+                schedules = {}
+                for phase in PHASES if number % 2 else reversed(PHASES):
+                    folder = args.output / f"round-{number}" / profile / phase
+                    if profile == "hotspot":
+                        control = asyncio.run(measure(folder / "control", phase, profile, control=True))
+                        save(folder / "control" / "summary.json", control)
+                    report = asyncio.run(measure(folder, phase, profile))
+                    report["round"] = number
+                    if profile == "hotspot":
+                        regular = report["regular_during_hotspot"]
+                        matched = control["schedule_sha256"] == regular["schedule_sha256"]
+                        report.update(regular_alone=control, regular_schedule_match=matched)
+                        report["clean_run"] &= control["clean_run"] and valid_sample(regular) and matched
+                    schedules[phase] = schedule_signatures(report)
+                    runs.append(report)
+                    save(folder / "summary.json", report)
+                    print(number, profile, phase, "clean" if report["clean_run"] else "check summary", flush=True)
+                matched = schedules["phase1"] == schedules["phase2"]
+                pairs.append(dict(round=number, profile=profile, schedule_match=matched))
+                save(args.output / "comparison.json", dict(runs=runs, pairs=pairs))
+    return 0 if all(r["clean_run"] for r in runs) and all(p["schedule_match"] for p in pairs) else 1
+
+
+def valid_sample(sample):
+    return sample["generator_valid"] and not sample["errors"]
+
+
+def schedule_signatures(report):
+    groups = {"measure": report}
+    for name in ("warmup", "regular_alone", "regular_during_hotspot"):
+        if name in report:
+            groups[name] = report[name]
+    return {name: (group["schedule_sha256"], group["offered"], group["started"]) for name, group in groups.items()}
 
 
 if __name__ == "__main__":

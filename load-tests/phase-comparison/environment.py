@@ -4,12 +4,13 @@ import asyncio
 import base64
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
-from datetime import datetime, time
+from datetime import datetime, time, timedelta, timezone
 import os
 import secrets
 import socket
 import subprocess
 from time import monotonic
+from zoneinfo import ZoneInfo
 
 import aiohttp
 import psycopg
@@ -22,15 +23,16 @@ PRICE = 150000
 ROUTES = 100
 LOCATION_COUNT = ROUTES + 1
 JVM_ARGS = ("-Duser.timezone=Asia/Ho_Chi_Minh", "-Xmx512m")
+VIETNAM = ZoneInfo("Asia/Ho_Chi_Minh")
 
 
 @contextmanager
-def database(pg_port, pg_user):
+def database(pg_port, pg_user, template="template0"):
     params = dict(host="127.0.0.1", port=pg_port, user=pg_user,
                   password=os.environ["PGPASSWORD"], dbname="postgres", connect_timeout=5)
     name = "bb_phase_ab_" + secrets.token_hex(8)
     with psycopg.connect(**params, autocommit=True) as admin:
-        admin.execute(sql.SQL("CREATE DATABASE {} TEMPLATE template0").format(sql.Identifier(name)))
+        admin.execute(sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(sql.Identifier(name), sql.Identifier(template)))
         try:
             yield {**params, "dbname": name}, admin.info.server_version
         finally:
@@ -90,7 +92,18 @@ class Trip:
     id: int
     origin: int
     destination: int
-    date: str
+    departure: datetime
+
+    @property
+    def date(self):
+        return self.departure.date().isoformat()
+
+
+def storage_start(first_day, phase):
+    midnight = datetime.combine(first_day, time(), tzinfo=VIETNAM)
+    # Phase 1 Hibernate stores UTC in timestamp columns. Phase 2 stores local wall time.
+    zone = timezone.utc if phase == "phase1" else VIETNAM
+    return midnight.astimezone(zone).replace(tzinfo=None)
 
 
 def seed(db, users, trips, first_day, phase):
@@ -128,12 +141,16 @@ def seed(db, users, trips, first_day, phase):
                          1+(g-1)%%{ROUTES} AS route_index,
                          %s::timestamp+((g-1)/{ROUTES})*interval '4 hours' AS departure
                   FROM generate_series(1,%s) AS g) AS fixture
-            RETURNING id,route_id,departure_time
-        """, (PRICE, CAPACITY, routes, vehicles, datetime.combine(first_day, time()), trips)).fetchall()
+            RETURNING id,route_id
+        """, (PRICE, CAPACITY, routes, vehicles, storage_start(first_day, phase), trips)).fetchall()
         conn.execute("ANALYZE")
     endpoints = dict(zip(routes, zip(locations, locations[1:])))
-    return sorted(principals), [Trip(trip, *endpoints[route], str(departure.date()))
-                                for trip, route, departure in sorted(inserted)]
+    start = datetime.combine(first_day, time())
+    # The expected API schedule is independent of how the database stores it.
+    return sorted(principals), [
+        Trip(trip, *endpoints[route], start + timedelta(hours=4 * (index // ROUTES)))
+        for index, (trip, route) in enumerate(sorted(inserted))
+    ]
 
 
 def reconcile(db, acknowledgements):
