@@ -1,5 +1,7 @@
 package com.example.busbooking.catalogue.internal.application;
 
+import com.example.busbooking.audit.api.AuditEvent;
+import com.example.busbooking.audit.api.AuditRecorder;
 import com.example.busbooking.platform.api.BusinessException;
 import com.example.busbooking.catalogue.internal.domain.DuplicateLocationException;
 import com.example.busbooking.catalogue.internal.domain.Location;
@@ -13,10 +15,12 @@ import java.util.List;
 public class LocationService {
     private final LocationRepository locations;
     private final CatalogueSnapshot snapshot;
+    private final AuditRecorder audit;
 
-    public LocationService(LocationRepository locations, CatalogueSnapshot snapshot) {
+    public LocationService(LocationRepository locations, CatalogueSnapshot snapshot, AuditRecorder audit) {
         this.locations = locations;
         this.snapshot = snapshot;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -37,7 +41,9 @@ public class LocationService {
         Location location = normalize(command, null);
         requireUnique(location, null);
         snapshot.invalidateLocationsAfterCommit();
-        return locations.save(location);
+        Location saved = locations.save(location);
+        audit.record(AuditEvent.succeeded("location.created", "location", saved.id()));
+        return saved;
     }
 
     @Transactional
@@ -50,7 +56,9 @@ public class LocationService {
         Location location = normalize(command, locationId);
         requireUnique(location, locationId);
         snapshot.invalidateLocationsAfterCommit();
-        return locations.save(location);
+        Location saved = locations.save(location);
+        audit.record(AuditEvent.succeeded("location.updated", "location", locationId));
+        return saved;
     }
 
     private void requireUnique(Location location, Long excludedId) {

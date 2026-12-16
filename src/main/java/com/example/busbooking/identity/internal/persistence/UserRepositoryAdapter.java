@@ -13,6 +13,8 @@ import com.example.busbooking.identity.internal.domain.RoleName;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.EntityManager;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -118,6 +120,19 @@ public class UserRepositoryAdapter implements UserRepository {
             return Optional.empty();
         }
         return repository.findById(userId).map(mapper::toDomain);
+    }
+
+    @Override
+    @Transactional
+    public int deleteStaleUnverified(Instant cutoff, int limit) {
+        // SKIP LOCKED: every replica runs this job.
+        return jdbc.update("""
+                DELETE FROM users WHERE id IN (
+                    SELECT id FROM users
+                     WHERE NOT email_verified AND created_at < ?
+                     ORDER BY created_at, id LIMIT ? FOR UPDATE SKIP LOCKED
+                )
+                """, Timestamp.from(cutoff), limit);
     }
 
     @Override

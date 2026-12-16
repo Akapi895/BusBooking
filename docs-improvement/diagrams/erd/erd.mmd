@@ -34,6 +34,8 @@ erDiagram
         bigint totp_last_step
         bytea totp_pending_secret_encrypted
         timestamptz totp_pending_expires_at
+        int totp_failed_attempts
+        timestamptz totp_locked_until
         timestamptz created_at
         timestamptz updated_at
     }

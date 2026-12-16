@@ -1,8 +1,12 @@
 package com.example.busbooking.notification.api;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.util.HexFormat;
 import java.util.Map;
 import java.util.Objects;
 
@@ -38,8 +42,13 @@ public record NotificationRequest(NotificationKind kind, String recipient, Map<S
                 Map.of("code", code, "expiresAt", expiresAt.toString()), codeKey(NotificationKind.PASSWORD_RESET, userId), expiresAt);
     }
 
+    /**
+     * Keyed by a hash of the address, so the queue can send at most one notice per address and day without
+     * storing the address in clear outside the encrypted payload.
+     */
     public static NotificationRequest registrationNotice(String email) {
-        return new NotificationRequest(NotificationKind.REGISTRATION_NOTICE, email, Map.of(), null, null);
+        return new NotificationRequest(NotificationKind.REGISTRATION_NOTICE, email, Map.of(),
+                "registration-notice:" + sha256(email), null);
     }
 
     public static NotificationRequest tripCancelled(long bookingId, String email, String passengerName,
@@ -49,6 +58,20 @@ public record NotificationRequest(NotificationKind kind, String recipient, Map<S
                 "passengerName", passengerName, "origin", origin, "destination", destination,
                 "departure", departure.toString(), "bookingCode", bookingCode, "refund", refund.toPlainString()),
                 "trip-cancelled:" + bookingId, null);
+    }
+
+    public static NotificationRequest securityAlert(String email, SecurityAlert alert, Instant at) {
+        return new NotificationRequest(NotificationKind.SECURITY_ALERT, email,
+                Map.of("alert", alert.name(), "at", at.toString()), null, null);
+    }
+
+    private static String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     @Override

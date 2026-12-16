@@ -8,7 +8,7 @@ public record RegisterRequest(
         @AuthField(AuthField.Kind.FULL_NAME) String fullName,
         @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED, minLength = 1, maxLength = 100)
         @AuthField(AuthField.Kind.EMAIL) String email,
-        @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED, minLength = 8, maxLength = 128, format = "password", accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.WRITE_ONLY, description = "8–128 Unicode code points, at least one A–Z and one punctuation/symbol; common passwords rejected")
+        @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED, minLength = 12, maxLength = 128, format = "password", accessMode = io.swagger.v3.oas.annotations.media.Schema.AccessMode.WRITE_ONLY, description = "12–128 Unicode code points; about 10,000 common passwords rejected")
         @AuthField(AuthField.Kind.REGISTER_PASSWORD) String password,
         @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED, minLength = 1, maxLength = 20)
         @AuthField(AuthField.Kind.PHONE) String phone) {

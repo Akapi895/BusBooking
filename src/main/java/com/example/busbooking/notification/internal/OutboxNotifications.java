@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -22,18 +23,32 @@ class OutboxNotifications implements NotificationCommands {
     private final PayloadCipher cipher;
     private final Clock clock;
 
+    /** Minimum gap between two registration notices to the same address. */
+    static final Duration NOTICE_INTERVAL = Duration.ofHours(24);
+
     private final Counter superseded;
+    private final Counter throttled;
 
     OutboxNotifications(NotificationJobs jobs, PayloadCipher cipher, Clock clock, MeterRegistry registry) {
         this.jobs = jobs;
         this.cipher = cipher;
         this.clock = clock;
         this.superseded = registry.counter("notification.queue.superseded");
+        this.throttled = registry.counter("notification.queue.throttled", "kind", NotificationKind.REGISTRATION_NOTICE.name());
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueue(NotificationRequest request) {
+        // Anyone can trigger a notice by registering someone else's address: one per address and day, so the
+        // owner's mailbox and the SMTP quota (shared with verification codes) cannot be flooded.
+        if (request.kind() == NotificationKind.REGISTRATION_NOTICE
+                && jobs.queuedSince(request.supersedeKey(), clock.instant().minus(NOTICE_INTERVAL))) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { throttled.increment(); }
+            });
+            return;
+        }
         byte[] payload = encrypt(request);
         if (request.supersedeKey() != null) {
             countAfterCommit(jobs.retire(request.supersedeKey(), clock.instant()));

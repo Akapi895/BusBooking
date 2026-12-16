@@ -9,7 +9,7 @@
 | Kiểu API | REST trên HTTP; JSON cho các request/response có body |
 | Prefix | `/api` |
 | URL phát triển tham khảo | `http://localhost:8085` (phụ thuộc cấu hình môi trường) |
-| Xác thực | JWT: `Authorization: Bearer <token>` (15 phút); refresh token trong cookie HttpOnly (7 ngày) |
+| Xác thực | JWT: `Authorization: Bearer <token>` (15 phút); refresh token trong cookie HttpOnly (phiên `USER` 7 ngày; phiên `ADMIN` tối đa 12 giờ, hết sau 30 phút không hoạt động) |
 | Tác nhân | `GUEST`, `USER`, `ADMIN` |
 | Vai trò lưu trong DB | `USER`, `ADMIN` |
 | Công cụ mô tả API | Springdoc OpenAPI / Swagger UI (khi được bật) |
@@ -32,7 +32,7 @@ Cột LC chỉ ra trách nhiệm chính trên đường xử lý HTTP. Các API 
 | 2 | POST | `/api/auth/login` | Authentication | GUEST / USER / ADMIN | Đăng nhập, nhận JWT và refresh cookie | LC-04, LC-07 |
 | 3 | GET | `/api/auth/csrf` | Authentication | GUEST / USER / ADMIN | Lấy CSRF token cho refresh và logout bằng cookie | LC-07 |
 | 4 | POST | `/api/auth/refresh` | Authentication | USER / ADMIN (refresh cookie + CSRF) | Cấp access JWT mới, xoay vòng refresh token | LC-07 |
-| 5 | POST | `/api/auth/verify-email` | Authentication | GUEST / USER / ADMIN | Xác minh email bằng OTP 6 số | LC-02 |
+| 5 | POST | `/api/auth/verify-email` | Authentication | GUEST / USER / ADMIN | Xác minh email bằng OTP 8 số | LC-02 |
 | 6 | POST | `/api/auth/resend-verification` | Authentication | GUEST / USER / ADMIN | Gửi lại OTP xác minh | LC-02 |
 | 7 | POST | `/api/auth/forgot-password` | Authentication | GUEST / USER / ADMIN | Gửi mã đặt lại mật khẩu | LC-08 |
 | 8 | POST | `/api/auth/reset-password` | Authentication | GUEST / USER / ADMIN | Đặt lại mật khẩu bằng mã | LC-08 |
@@ -79,17 +79,17 @@ Cột LC chỉ ra trách nhiệm chính trên đường xử lý HTTP. Các API 
 
 | API | Đầu vào / ý nghĩa | Thành công |
 |---|---|---|
-| `POST /api/auth/register` | `GUEST` gửi `fullName`, `email`, `password` và `phone`. Tài khoản mới có vai trò `USER` và cần xác minh email. | `202 Accepted` với cùng thông báo cho email mới và email đã đăng ký nếu dữ liệu hợp lệ. Phản hồi không chứa JWT hoặc OTP. |
-| `POST /api/auth/login` | JSON gồm `email`, `password` và `totpCode` 6 số nếu `ADMIN` đã bật 2FA. Thiếu kích hoạt email hoặc mã 2FA trả `403 EMAIL_NOT_VERIFIED` hoặc `403 TOTP_REQUIRED` tương ứng | `200`, JSON gồm `token`, `tokenType`, `expiresIn` (giây), `refreshExpiresIn`, `user`. Refresh token nằm trong `Set-Cookie` với `HttpOnly` và `SameSite=Strict`. Production bật `Secure` |
+| `POST /api/auth/register` | `GUEST` gửi `fullName`, `email`, `password` và `phone`. Tài khoản mới có vai trò `USER` và cần xác minh email. | `202 Accepted` với cùng thông báo cho email mới và email đã đăng ký nếu dữ liệu hợp lệ. Phản hồi không chứa JWT hoặc OTP. Với email đã đăng ký, hệ thống không gửi mã mà gửi thư báo `REGISTRATION_NOTICE` (gợi ý dùng quên mật khẩu), tối đa một thư mỗi 24 giờ cho mỗi email để chống spam. |
+| `POST /api/auth/login` | JSON gồm `email`, `password` và `totpCode` 6 số nếu `ADMIN` đã bật 2FA. Thiếu kích hoạt email hoặc mã 2FA trả `403 EMAIL_NOT_VERIFIED` hoặc `403 TOTP_REQUIRED` tương ứng. Mã TOTP sai trả `401`; sai 5 lần liên tiếp thì đăng nhập bằng TOTP bị khóa 1 giờ, trong thời gian đó mã đúng cũng trả `401` | `200`, JSON gồm `token`, `tokenType`, `expiresIn` (giây), `refreshExpiresIn`, `user`. Refresh token nằm trong `Set-Cookie` với `HttpOnly` và `SameSite=Strict`. Production bật `Secure` |
 | `GET /api/auth/csrf` | Gọi từ cùng origin và lưu cookie CSRF do máy chủ cấp | `200`, JSON `{ "token": "…" }` dành cho header `X-XSRF-TOKEN`. Phản hồi có `Cache-Control: no-store` |
-| `POST /api/auth/refresh` | Refresh cookie, CSRF cookie và header `X-XSRF-TOKEN`. Body rỗng | `200`, trả access JWT mới và xoay refresh cookie theo hạn phiên ban đầu. Trả `403` nếu CSRF thiếu hoặc sai, `401` nếu refresh token đã mất hiệu lực |
+| `POST /api/auth/refresh` | Refresh cookie, CSRF cookie và header `X-XSRF-TOKEN`. Body rỗng | `200`, trả access JWT mới và xoay refresh cookie theo hạn phiên ban đầu. Trả `403` nếu CSRF thiếu hoặc sai, `401` nếu refresh token đã mất hiệu lực hoặc phiên `ADMIN` đã quá 30 phút không làm mới |
 | `GET /api/auth/me` | JWT trong header | `200`, `CurrentUserResponse`: `id`, `fullName`, `email`, `phone`, `role`, `emailVerified`, `twoFactorEnabled` |
 | `POST /api/auth/logout` | Nếu có refresh cookie, phải gửi cả CSRF cookie và `X-XSRF-TOKEN`, kể cả khi có Bearer JWT. Khi không có refresh cookie, có thể dùng Bearer JWT riêng. | `204`, xóa refresh cookie và thu hồi mọi phiên của tài khoản. Thiếu hoặc sai CSRF ở luồng cookie trả `403`. |
 | `PUT /api/users/me/password` | JWT; `currentPassword`, `newPassword` | `204`; sai mật khẩu hiện tại trả `400`; tăng `token_version`, mọi token cũ (kể cả token đang dùng) trả `401`; giới hạn theo tài khoản như login |
-| `POST /api/auth/forgot-password` | GUEST / USER / ADMIN · `email` | `202` với cùng thông điệp cho mọi email; chỉ tài khoản ACTIVE đã xác minh nhận mã 6 số (hạn 10 phút, chờ 60 giây giữa hai lần gửi). Trong thời gian chờ vẫn trả `202` và giữ mã cũ. Giới hạn theo IP vẫn có thể trả `429` |
-| `POST /api/auth/reset-password` | GUEST / USER / ADMIN · `email`, `code`, `newPassword` | `204`; mã sai/hết hạn/quá 5 lần trả `400 INVALID_VERIFICATION_CODE`; mã dùng một lần, tăng `token_version` |
-| `POST /api/auth/verify-email` | Bắt buộc `email`, `code` (chuỗi 6 chữ số, có thể bắt đầu bằng `0`) | `204`, không có body |
-| `POST /api/auth/resend-verification` | Bắt buộc `email` hợp lệ | `202`, thông báo chung |
+| `POST /api/auth/forgot-password` | GUEST / USER / ADMIN · `email` | `202` với cùng thông điệp cho mọi email; tài khoản `ACTIVE` nhận mã 8 số, kể cả khi chưa xác minh email (hạn 10 phút, chờ 60 giây giữa hai lần gửi). Trong thời gian chờ vẫn trả `202` và giữ mã cũ. Giới hạn theo IP vẫn có thể trả `429` |
+| `POST /api/auth/reset-password` | GUEST / USER / ADMIN · `email`, `code`, `newPassword` | `204`; mã sai/hết hạn/quá 5 lần trả `400 INVALID_VERIFICATION_CODE`; mã dùng một lần, tăng `token_version`. Đặt lại thành công cũng đánh dấu email đã xác minh và hủy mã xác minh email đang chờ, vì mã đến đúng hộp thư đã chứng minh quyền sở hữu email |
+| `POST /api/auth/verify-email` | Bắt buộc `email`, `code` (chuỗi 8 chữ số, có thể bắt đầu bằng `0`) | `204`, không có body |
+| `POST /api/auth/resend-verification` | Bắt buộc `email` hợp lệ | `202`, thông báo chung, kể cả trong 60 giây chờ giữa hai lần gửi (khi đó không gửi mã mới). Giới hạn theo IP vẫn có thể trả `429` |
 | `GET /api/auth/2fa` | ADMIN | `200`, `enabled` và `setupPending`; không bao giờ trả secret |
 | `POST /api/auth/2fa/setup` | ADMIN. Cần `currentPassword`. Khi thay thiết bị, gửi thêm `code` từ thiết bị hiện tại | `200`, `secret` và `otpauthUri` để thêm vào ứng dụng xác thực. Secret mới chỉ có hiệu lực sau khi xác nhận trong 10 phút |
 | `POST /api/auth/2fa/enable` | ADMIN; `code` 6 số từ secret vừa thiết lập | `204`; thu hồi phiên cũ, xóa refresh cookie và yêu cầu đăng nhập lại bằng mật khẩu và mã mới |
@@ -121,12 +121,13 @@ Content-Type: application/json
 
 **Các quy tắc đã mô tả trong thiết kế triển khai:**
 
-- Đăng ký tạo tài khoản `USER`/`ACTIVE`, `emailVerified=false`; sau xác minh mới có thể đăng nhập. Tài khoản đăng ký không được tự chọn role, trạng thái hoặc `emailVerified`. Email được trim/lowercase, tối đa 100 ký tự (phần trước `@` tối đa 64); họ tên sau trim phải có 1–100 ký tự, không chứa ký tự điều khiển; điện thoại Việt Nam được chuẩn hóa `+84` thành `0`.
-- OTP dài 6 chữ số, dùng một lần, hiệu lực 10 phút kể từ lúc tiếp nhận yêu cầu, tối đa 5 lần nhập sai mỗi mã. Hệ thống lưu HMAC digest để xác minh; email chờ gửi được mã hóa trong hàng đợi `notification_jobs`.
+- Đăng ký tạo tài khoản `USER`/`ACTIVE`, `emailVerified=false`; sau xác minh mới có thể đăng nhập. Tài khoản chưa xác minh sau 7 ngày bị xóa tự động; nếu ai đó đăng ký trước bằng email của người khác, chủ email giành lại tài khoản qua `forgot-password` và mật khẩu của người đăng ký trước mất hiệu lực. Tài khoản đăng ký không được tự chọn role, trạng thái hoặc `emailVerified`. Email được trim/lowercase, tối đa 100 ký tự (phần trước `@` tối đa 64); họ tên sau trim phải có 1–100 ký tự, không chứa ký tự điều khiển; điện thoại Việt Nam được chuẩn hóa `+84` thành `0`.
+- OTP và mã đặt lại dài 8 chữ số, dùng một lần, hiệu lực 10 phút kể từ lúc tiếp nhận yêu cầu, tối đa 5 lần nhập sai mỗi mã. Hệ thống lưu HMAC digest để xác minh; email chờ gửi được mã hóa trong hàng đợi `notification_jobs`.
 - Đăng ký, gửi lại mã và quên mật khẩu ghi challenge cùng job email trong một transaction. Worker gửi sau commit và thử lại khi SMTP tạm lỗi. Mã mới có hiệu lực ngay và làm mã cũ hết hiệu lực. Gửi lại cách ít nhất 60 giây và trả phản hồi chung để hạn chế dò tìm tài khoản.
-- `BCryptPasswordHasher` băm SHA-256 trước BCrypt (`$sha256-bcrypt$`). Phản hồi JSON không chứa hash. `AuthInputPolicy` yêu cầu mật khẩu mới dài 8–128 điểm mã Unicode, ít nhất một chữ hoa A–Z và một ký tự đặc biệt, không thuộc danh sách mật khẩu phổ biến; login chỉ yêu cầu mật khẩu không rỗng, tối đa 128 ký tự. JWT chỉ được cấp khi đăng nhập thành công.
-- Bộ lọc bảo mật xác minh JWT. Quyền, tình trạng tài khoản và `token_version` được kiểm tra theo dữ liệu hiện hành. Access token mặc định sống 15 phút (`JWT_EXPIRATION_MS`), hạn phiên mặc định là 7 ngày kể từ khi đăng nhập (`JWT_REFRESH_EXPIRATION_MS`). Dùng lại token đã xoay vòng, còn hạn và thuộc phiên bản hiện hành của tài khoản hợp lệ sẽ [thu hồi mọi phiên](adr/ADR-011-secure-browser-sessions.md#hệ-quả-consequences).
+- `BCryptPasswordHasher` băm SHA-256 trước BCrypt (`$sha256-bcrypt$`). Phản hồi JSON không chứa hash. `AuthInputPolicy` yêu cầu mật khẩu mới dài 12–128 điểm mã Unicode, không có quy tắc thành phần và không thuộc danh sách khoảng 10.000 mật khẩu phổ biến (`common-passwords.txt`, nạp một lần vào bộ nhớ); login chỉ yêu cầu mật khẩu không rỗng, tối đa 128 ký tự. JWT chỉ được cấp khi đăng nhập thành công.
+- Bộ lọc bảo mật xác minh JWT. Quyền, tình trạng tài khoản và `token_version` được kiểm tra theo dữ liệu hiện hành. Access token mặc định sống 15 phút (`JWT_EXPIRATION_MS`). Phiên `USER` mặc định kéo dài 7 ngày kể từ khi đăng nhập (`JWT_REFRESH_EXPIRATION_MS`). Phiên `ADMIN` kéo dài tối đa 12 giờ kể từ khi đăng nhập (`AUTH_ADMIN_SESSION_ABSOLUTE`) và kết thúc nếu không làm mới trong 30 phút (`AUTH_ADMIN_SESSION_IDLE`), tính từ lần cấp refresh token gần nhất. `refreshExpiresIn` cho biết thời gian còn lại đến hạn tuyệt đối. Dùng lại token đã xoay vòng, còn hạn và thuộc phiên bản hiện hành của tài khoản hợp lệ sẽ [thu hồi mọi phiên](adr/ADR-011-secure-browser-sessions.md#hệ-quả-consequences).
 - Đăng nhập kiểm tra mật khẩu bên ngoài transaction, rồi khóa tài khoản để đối chiếu lại trạng thái và cấp phiên; nếu trạng thái bảo mật vừa đổi, đăng nhập bị từ chối bằng `401`.
+- Mã TOTP được kiểm tra dưới cùng khóa dòng tài khoản. Mỗi lần sai được commit trước khi trả `401`; sai 5 lần liên tiếp thì khóa đăng nhập bằng TOTP 1 giờ và ghi `auth.totp_locked`. Nhập đúng đặt lại bộ đếm. Thiếu mã vẫn trả `403 TOTP_REQUIRED` để giao diện hiển thị ô nhập mã. `deploy/admin-account.sql` (`recover`) gỡ khóa.
 - Theo IP, mỗi endpoint có bộ đếm riêng trong 60 giây. Mặc định `register`, `resend-verification` và `forgot-password` cho phép 5 lượt mỗi endpoint, `login` 10 lượt, `verify-email`, `reset-password` và `refresh` 20 lượt mỗi endpoint.
 - Theo tài khoản, `login` và `PUT /api/users/me/password` có bộ đếm riêng. `2fa/setup` và `2fa/enable` dùng chung một bộ đếm. Mặc định mỗi bộ đếm cho phép 5 lượt trong 60 giây.
 - Đăng ký, đăng nhập, đổi hoặc đặt lại mật khẩu và thiết lập 2FA cùng dùng [giới hạn BCrypt](adr/ADR-009-use-two-phase-authentication.md#giới-hạn-bcrypt). Khi hàng đợi đầy hoặc hết thời gian chờ, API trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Yêu cầu đã qua bước kiểm tra tần suất vẫn tính vào hạn mức.
@@ -157,7 +158,7 @@ Năm danh sách phân trang (`GET /api/trips`, `GET /api/admin/trips`, `GET /api
 | API | Bộ lọc / tham số | Ý nghĩa |
 |---|---|---|
 | `GET /api/locations` | `q` và header `If-None-Match` (tùy chọn) | Danh sách công khai dùng bản sao trong bộ nhớ khi `q` trống. Truy vấn có từ khóa đọc trực tiếp PostgreSQL |
-| `GET /api/trips` | `originId`, `destinationId`, `departureDate`, `page`, `size`, `compact` | Trả mảng chuyến `SCHEDULED` vẫn còn ghế và chưa khởi hành, sắp xếp theo giờ đi rồi ID |
+| `GET /api/trips` | `originId`, `destinationId`, `departureDate`, `page`, `size`, `compact` | Trả mảng chuyến `SCHEDULED` vẫn còn ghế và chưa khởi hành, sắp xếp theo giờ đi rồi ID. `departureDate` phải nằm trong khoảng từ hôm qua đến một năm sau (giờ Việt Nam), ngoài khoảng trả `400 VALIDATION_ERROR` |
 | `GET /api/trips/{tripId}` | `tripId` | Chi tiết một chuyến xe |
 
 - **Địa điểm** — Phản hồi `200` kèm `ETag` và `Cache-Control: no-cache, private`. Client có thể gửi lại ETag qua `If-None-Match` cho cùng URL. Khi nội dung còn khớp, API trả `304 Not Modified` không có thân phản hồi. Khi nội dung đổi, API trả `200` kèm danh sách và ETag mới.
@@ -183,7 +184,7 @@ Hai chế độ dùng cùng bộ lọc, thứ tự và header phân trang. `GET 
 | API | Ý nghĩa | Quy tắc chính |
 |---|---|---|
 | `POST /api/bookings` | Giữ ghế | Chỉ USER. Trip phải là `SCHEDULED`, chưa khởi hành và còn đủ ghế. Mỗi tài khoản được giữ và đặt tối đa 10 ghế (tổng số ghế của booking `HELD` và `CONFIRMED`) trên một chuyến. Booking lưu giá hiện hành, trạng thái `HELD`, `holdExpiresAt` = thời điểm đặt + 10 phút (`booking.hold-minutes`), và giảm ghế trong cùng transaction. |
-| `GET /api/bookings/{bookingId}` | Xem chi tiết | USER chỉ xem Booking của mình; ADMIN có thể xem Booking khác |
+| `GET /api/bookings/{bookingId}` | Xem chi tiết | USER chỉ xem Booking của mình; Booking của tài khoản khác trả `404` như Booking không tồn tại. ADMIN có thể xem Booking khác |
 | `POST /api/bookings/{bookingId}/confirm` | Xác nhận | USER sở hữu vé hoặc ADMIN đã xác thực 2FA. Booking `HELD` còn hạn và chuyến vẫn `SCHEDULED`, chưa khởi hành → `200` với `CONFIRMED`, `holdExpiresAt = null`. Xác nhận lại Booking đã `CONFIRMED` trả nguyên trạng. Hết hạn giữ (kể cả khi job chưa chạy) trả `409 HOLD_EXPIRED`; trạng thái khác trả `400 BUSINESS_ERROR`. |
 | `DELETE /api/bookings/{bookingId}` | Hủy đặt vé | Chỉ hủy vé `HELD` hoặc `CONFIRMED` trên chuyến `SCHEDULED` chưa khởi hành. Chủ vé phải hủy trước hạn đã chốt khi giữ chỗ, mặc định còn hơn 30 phút trước giờ đi. ADMIN có thể hủy đến trước giờ đi. |
 
@@ -214,6 +215,8 @@ Mã chống đặt trùng theo [BR-16](01-overview-and-requirements.md#134-quy-t
 - Tối đa 8 giao dịch giữ ghế, trong đó tối đa 2 giao dịch trên cùng chuyến. Nhóm đã phải chờ lấy suất theo chuyến sử dụng tối đa 6 suất giao dịch.
 - Trong 168 chỗ chờ chung, tối đa 160 yêu cầu được chờ ở bước lấy suất theo chuyến, tính trên tất cả các chuyến. Các bước chờ trước giao dịch dùng chung ngân sách 500 ms.
 - Khi quá tải hoặc DB tạm thời không sẵn sàng, API trả `503 SERVICE_UNAVAILABLE`. Đợi theo `Retry-After` (1 giây) rồi thử lại với cùng khóa và nội dung.
+- Mỗi tài khoản chỉ có tối đa 2 yêu cầu giữ chỗ, xác nhận hoặc hủy vé đang xử lý trên mỗi instance (`BOOKING_MAX_IN_FLIGHT_PER_USER`); yêu cầu thứ ba bị từ chối ngay bằng cùng mã `503` và `Retry-After`, không chiếm chỗ chờ chung.
+- Body đặt vé có trường lạ trả `400 INVALID_REQUEST`.
 
 **Tác động đến số ghế.** Khi giữ chỗ, PostgreSQL trừ ghế và trả giá bằng `UPDATE … RETURNING` trong cùng giao dịch tạo vé. Không đủ ghế trả `409 INSUFFICIENT_SEATS`. Chuyến không nhận đặt trả `400 BUSINESS_ERROR`.
 
@@ -341,13 +344,13 @@ Biển số được chuẩn hóa, là duy nhất; sức chứa phải hợp l�
 
 | HTTP | Tình huống |
 |---:|---|
-| 400 | `VALIDATION_ERROR` khi request/validation sai (kèm `details`), `INVALID_REQUEST` khi body/enum/thời gian không đọc được; `INVALID_VERIFICATION_CODE` khi OTP/mã đặt lại sai; `BUSINESS_ERROR` khi đặt Trip không `SCHEDULED`, xác nhận/hủy Booking sai trạng thái hoặc không thể hoàn ghế |
+| 400 | `VALIDATION_ERROR` khi request/validation sai (kèm `details`), `INVALID_REQUEST` khi body/enum/thời gian không đọc được, ngày vượt miền giá trị hoặc body đặt vé có trường lạ; `INVALID_VERIFICATION_CODE` khi OTP/mã đặt lại sai; `BUSINESS_ERROR` khi đặt Trip không `SCHEDULED`, xác nhận/hủy Booking sai trạng thái hoặc không thể hoàn ghế |
 | 401 | `UNAUTHORIZED`: thiếu/không hợp lệ JWT; thông tin đăng nhập không hợp lệ (kèm `WWW-Authenticate: Bearer`) |
-| 403 | `FORBIDDEN`: không đủ vai trò, bị từ chối quyền sở hữu hoặc thiếu hay sai CSRF khi dùng cookie; `EMAIL_NOT_VERIFIED`: đúng mật khẩu nhưng tài khoản chưa xác minh email; `TOTP_REQUIRED`: đúng mật khẩu nhưng cần mã 2FA 6 số |
-| 404 | `NOT_FOUND`: tài nguyên không tồn tại |
+| 403 | `FORBIDDEN`: không đủ vai trò hoặc thiếu hay sai CSRF khi dùng cookie; `EMAIL_NOT_VERIFIED`: đúng mật khẩu nhưng tài khoản chưa xác minh email; `TOTP_REQUIRED`: đúng mật khẩu nhưng cần mã 2FA 6 số |
+| 404 | `NOT_FOUND`: tài nguyên không tồn tại, hoặc Booking thuộc tài khoản khác (trước đây trả `403`) |
 | 409 | Trùng dữ liệu danh mục (`LOCATION_ALREADY_EXISTS`, `OPERATOR_ALREADY_EXISTS`, `ROUTE_ALREADY_EXISTS`, `VEHICLE_ALREADY_EXISTS`), xung đột danh mục (`OPERATOR_IN_USE`, `ROUTE_IN_USE`, `VEHICLE_IN_USE`, `ROUTE_ENDPOINTS_LOCKED`, `VEHICLE_IDENTITY_LOCKED`, `OPERATOR_INACTIVE`), `TRIP_CONFLICT` khi sửa hoặc hủy chuyến trái điều kiện, `INSUFFICIENT_SEATS` khi thiếu ghế, `HOLD_EXPIRED` khi xác nhận vé hết hạn hoặc `IDEMPOTENCY_CONFLICT` khi dùng lại khóa với nội dung khác |
-| 429 | `RATE_LIMITED`: vượt rate limit xác thực hoặc thời gian chờ gửi lại OTP; có `Retry-After` |
-| 503 | `SERVICE_UNAVAILABLE` (có `Retry-After: 1`): quá tải đặt vé hoặc xử lý mật khẩu, DB tạm lỗi/hết thời gian chờ khóa, Redis rate limit không khả dụng; `EMAIL_DELIVERY_UNAVAILABLE`: chỉ khi tắt hàng đợi email (`auth.email-outbox.enabled=false`) và SMTP lỗi lúc gửi OTP hoặc mã đặt lại |
+| 429 | `RATE_LIMITED`: vượt rate limit xác thực; có `Retry-After`. Thời gian chờ gửi lại OTP không còn trả `429` mà trả `202` |
+| 503 | `SERVICE_UNAVAILABLE` (có `Retry-After: 1`): quá tải đặt vé hoặc xử lý mật khẩu, một tài khoản đã có 2 yêu cầu giữ, xác nhận, hủy vé đang xử lý, DB tạm lỗi/hết thời gian chờ khóa, Redis rate limit không khả dụng; `EMAIL_DELIVERY_UNAVAILABLE`: chỉ khi tắt hàng đợi email (`auth.email-outbox.enabled=false`) và SMTP lỗi lúc gửi OTP hoặc mã đặt lại |
 
 Kết quả lỗi phải được chuẩn hóa bởi exception/security boundary, không để lộ password hash, OTP, JWT hoặc thông tin nội bộ vào response. CORS chỉ cho phép origin theo cấu hình hiện tại; thông số triển khai kiểm tra tại `SecurityConfig`.
 

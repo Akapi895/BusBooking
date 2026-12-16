@@ -13,14 +13,16 @@
 | Chấm lại ngày 15/12/2026 | [Ma trận ASR](#86-ma-trận-kiểm-chứng-asr) | Áp dụng tiêu chí mới cho dữ liệu local đã lưu, giữ nguyên các phép đo gốc |
 | 9 module ngày 14/12/2026 | [Kiểm tra ranh giới 9 module](#kiểm-tra-ranh-giới-9-module) | Tách Dashboard, giữ chung chuyến, tồn ghế và vé |
 | OpenAPI ngày 14/12/2026 | [Hợp đồng xác thực và giới hạn tần suất](#hợp-đồng-openapi-của-luồng-xác-thực) | Đối chiếu đặc tả do Springdoc sinh với bản trong repo và kiểm tra phản hồi của API |
-| Flyway V1–V10 theo module | [Kiểm tra P1](#kiểm-tra-p1-ngày-14122026) và [truy vết yêu cầu](#truy-vết-yêu-cầu-đến-dữ-liệu) | Khởi tạo từ DB trống, seed, ràng buộc dữ liệu, quyền và tra cứu nhật ký |
+| Gia cố bảo mật ngày 15/12/2026 | [Kiểm tra gia cố bảo mật](#gia-cố-bảo-mật-ngày-15122026) | Chiếm trước tài khoản, quyền CSDL của backend, hạn phiên ADMIN, khóa TOTP và migration V11 |
+| Gia cố bảo mật đợt 2 ngày 15/12/2026 | [Kiểm tra gia cố bảo mật đợt 2](#gia-cố-bảo-mật-đợt-2-ngày-15122026) | Giới hạn theo tài khoản, sự kiện bảo mật, thư cảnh báo (V12), lộ thông tin nhỏ, mã 8 số, chính sách mật khẩu, chuỗi cung ứng và cấu hình mặc định |
+| Flyway V1–V13 theo module | [Kiểm tra P1](#kiểm-tra-p1-ngày-14122026) và [truy vết yêu cầu](#truy-vết-yêu-cầu-đến-dữ-liệu) | Khởi tạo từ DB trống, seed, ràng buộc dữ liệu, quyền và tra cứu nhật ký |
 | `dev` tại `48477a5`, schema `V35` | [GitHub Actions](https://github.com/Akapi895/BusBooking/actions/runs/49057546197) | Kiểm tra tự động, đóng gói và cấu hình triển khai |
 | Sau khi tách 8 module, schema `V34` | [Đối chiếu hai phiên bản và chạy JAR](#83-kiến-trúc-và-kiểm-toán) | Hợp đồng API, ranh giới module và ghi nhận sự kiện audit |
 | Đợt 24–25/11/2026 và các kiểm thử tích hợp | [Kịch bản nghiệp vụ](#82-nghiệp-vụ-và-tính-nhất-quán) | Đặt vé đồng thời, hoàn ghế, gửi email và giới hạn tần suất |
 | Mốc local `919bcef` ngày 24/11/2026 | [Dữ liệu đo API](../load-tests/results/phase2-before-after.json) | Mốc kỹ thuật riêng với 50.000 chuyến và tải theo người dùng ảo |
 | Chỉ mục `V22` | [Phép đo SQL độc lập](#kế-hoạch-truy-vấn-sql) | Thời gian thực thi hai truy vấn trên bộ dữ liệu riêng |
 
-Các mốc V22, V34 và V35 thuộc lịch sử Flyway trước khi gộp. [Bộ migration hiện hành](adr/ADR-010-use-module-owned-migrations.md) bắt đầu lại từ V1 và kết thúc ở V10.
+Các mốc V22, V34 và V35 thuộc lịch sử Flyway trước khi gộp. [Bộ migration hiện hành](adr/ADR-010-use-module-owned-migrations.md) bắt đầu lại từ V1 và kết thúc ở V13.
 
 ## 8.2. Nghiệp vụ và tính nhất quán
 
@@ -252,9 +254,9 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 | Yêu cầu | Dữ liệu và cơ chế | Cách đối chiếu |
 |---|---|---|
 | FR-01–FR-04, BR-01–BR-03 | `GUEST` đăng ký `USER`. `users` và `email_verifications` lưu trạng thái xác minh và mã băm. | Đăng ký, nhận OTP qua Mailpit, xác minh rồi đăng nhập. |
-| FR-05–FR-06, FR-08–FR-09, BR-19 | `password_resets` lưu mã băm đặt lại mật khẩu. `token_version` và `refresh_tokens` ràng buộc [phiên](adr/ADR-011-secure-browser-sessions.md) với tài khoản. | Thử lại phiên cũ sau khi đăng xuất, đổi hoặc đặt lại mật khẩu. |
+| FR-05–FR-06, FR-08–FR-09, BR-04, BR-19 | `password_resets` lưu mã băm đặt lại mật khẩu, cấp cho cả tài khoản chưa xác minh; đặt lại thành công thì xác minh email. `token_version` và `refresh_tokens` ràng buộc [phiên](adr/ADR-011-secure-browser-sessions.md) với tài khoản; phiên `ADMIN` có hạn 12 giờ và 30 phút không hoạt động. | Thử lại phiên cũ sau khi đăng xuất, đổi hoặc đặt lại mật khẩu. `PasswordResetIntegrationTest`, `AdminSessionHardeningIntegrationTest`. |
 | FR-07, BR-04 | Cập nhật tên và số điện thoại trên `users`, giữ nguyên email và vai trò. | Đọc lại `GET /api/users/me` sau khi cập nhật. |
-| FR-10, BR-04, BR-15 | `ADMIN` phải xác nhận TOTP và đăng nhập lại. Trigger V1 thu hồi phiên cũ khi thay yếu tố. | `AdminEnrollmentIntegrationTest` và `FlywaySchemaIntegrationTest`. |
+| FR-10, BR-04, BR-15 | `ADMIN` phải xác nhận TOTP và đăng nhập lại. Trigger V1 thu hồi phiên cũ khi thay yếu tố. V11 khóa TOTP sau 5 lần sai, chặn tài khoản ứng dụng cấp ADMIN và ghi audit khi vai trò đổi bằng SQL. | `AdminEnrollmentIntegrationTest`, `FlywaySchemaIntegrationTest`, `MigrationPreflightIntegrationTest`. |
 | FR-11–FR-13 | LC-09 tra địa điểm trong `catalogue`. LC-10 của `discovery` lấy ID tuyến từ `catalogue` và chuyến còn ghế từ `reservation`. | Tra cứu địa điểm, thử tìm chuyến có và không lọc (Q1, Q2), mở chi tiết. |
 | FR-14–FR-16, BR-09–BR-11, BR-16, BR-18 | `booking_idempotency`, `trips.available_seats` và `bookings` thay đổi trong cùng giao dịch. Hết hạn giữ chỗ phải hoàn ghế. | Gửi lại cùng khóa, tranh ghế cuối, kiểm tra rollback và quá hạn (Q4, Q6). |
 | FR-17–FR-18, BR-05, BR-12 | `USER` chỉ thao tác với vé của mình. LC-21 kiểm tra quyền và mốc báo trước trên vé. LC-17 trả ghế đúng một lần. | `TripBookingIntegrationTest`, lịch sử vé (Q3) và số ghế đã lấy (Q4). |
@@ -333,9 +335,40 @@ mvn -B "-Dtest=AuthLiveHttpSmokeIT,SmtpMailpitSmokeIT" "-Dmailpit.burst=true" te
 
 | Bài kiểm thử | Điều kiện được kiểm tra |
 |---|---|
-| [`MigrationPreflightIntegrationTest`](../src/test/java/com/example/busbooking/audit/internal/MigrationPreflightIntegrationTest.java) | Sai mật khẩu runtime, thiếu quyền migration, dùng chung tài khoản ở production và cấp thừa quyền sửa audit đều bị từ chối. |
-| [`FlywaySchemaIntegrationTest`](../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java) | Cài DB trống, chạy lại, từ chối checksum sai và thu hồi phiên khi đổi yếu tố TOTP. |
+| [`MigrationPreflightIntegrationTest`](../src/test/java/com/example/busbooking/audit/internal/MigrationPreflightIntegrationTest.java) | Sai mật khẩu runtime, thiếu quyền migration, dùng chung tài khoản ở production, cấp thừa quyền sửa audit và cấp `UPDATE (role_id)` trên `users` đều bị từ chối. Với role ứng dụng tách biệt, thêm ADMIN và đổi `role_id` bị từ chối, mọi cột ứng dụng cần ghi vẫn cập nhật được, thay đổi vai trò bằng role chủ sở hữu sinh `admin.role_changed`. |
+| [`FlywaySchemaIntegrationTest`](../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java) | Cài DB trống, chạy lại, từ chối checksum sai và thu hồi phiên khi đổi yếu tố TOTP. Nâng cấp V10 lên V11 giữ nguyên tài khoản cũ và đặt bộ đếm TOTP về 0. |
 | [`AdminEnrollmentIntegrationTest`](../src/test/java/com/example/busbooking/integration/AdminEnrollmentIntegrationTest.java) | Cấp quyền, thiết lập lại 2FA, khôi phục và thu hồi quyền phải vô hiệu hóa phiên cũ. Số lần thử thiết lập được giới hạn theo tài khoản. |
+
+### Gia cố bảo mật ngày 15/12/2026
+
+Kiểm tra trên cây làm việc dựa trên `3829ea5`, Java 21 và PostgreSQL 16. `mvnw clean verify` chạy 529 kiểm thử, không lỗi, bỏ qua 1 kiểm thử Redis vì không có `TEST_REDIS_PORT`. `ApiSurfaceTest`, `ErrorContractTest` và các kiểm thử kiến trúc qua mà không phải sửa, vì hợp đồng HTTP không đổi.
+
+| Thay đổi | Bằng chứng | Kết quả |
+|---|---|---|
+| Chặn chiếm trước tài khoản | [`PasswordResetIntegrationTest`](../src/test/java/com/example/busbooking/integration/PasswordResetIntegrationTest.java) | Kẻ tấn công đăng ký trước bằng email nạn nhân. Nạn nhân nhận mã qua `forgot-password`, đặt lại mật khẩu (`204`), email được xác minh, mã xác minh cũ bị xóa. Mật khẩu của kẻ tấn công trả `401`, nạn nhân đăng nhập được. Job dọn chỉ xóa tài khoản chưa xác minh quá 7 ngày. |
+| Khóa vai trò ADMIN ở CSDL | `MigrationPreflightIntegrationTest`, `FlywaySchemaIntegrationTest` | Như [bảng trên](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị). |
+| Tách bước migration | JAR `prod` trên DB tạm có role chủ sở hữu không phải superuser và role ứng dụng riêng | Chế độ `--app.migrate-only=true` áp dụng toàn bộ migration, preflight qua rồi thoát mã `0`, không mở Tomcat hay tác vụ nền. Backend không có credential migration và tắt Flyway vẫn trả `/readyz` `200`. Bằng role ứng dụng, `ALTER`/`DISABLE TRIGGER` và `DROP TRIGGER` trên `audit.audit_log` bị từ chối vì không phải chủ sở hữu, `UPDATE users SET role_id` bị từ chối quyền, thêm ADMIN bị trigger chặn. `docker compose config` hợp lệ với các overlay scale, TLS và profile giám sát; chỉ `migrate` có `DB_MIGRATION_*`. |
+| Hạn phiên ADMIN | [`AdminSessionHardeningIntegrationTest`](../src/test/java/com/example/busbooking/integration/AdminSessionHardeningIntegrationTest.java), `AuthServiceTest` | Cookie phiên ADMIN có `Max-Age` 43.200 giây. Làm mới sau 29 phút thành công và giữ hạn tuyệt đối; thêm 31 phút rảnh trả `401` và ghi `idle_timeout`. Phiên USER giữ hạn 7 ngày và không bị giới hạn thời gian rảnh. |
+| Khóa TOTP | `AdminSessionHardeningIntegrationTest`, `AuthServiceTest` | Sai 4 lần rồi đúng thì bộ đếm về 0. Sai 5 lần thì mã đúng cũng trả `401`, thiếu mã vẫn trả `403 TOTP_REQUIRED`, có sự kiện `auth.totp_locked`. Sau 59 phút vẫn khóa, sau 1 giờ đăng nhập được. |
+
+Chưa chạy trong đợt này: `docker compose up` đầy đủ, hai `*SmokeIT`, kiểm thử frontend (không có thay đổi frontend), `architecture.py` và hồi quy hiệu năng. Thư cảnh báo khi TOTP bị khóa được bổ sung ở [đợt 2](#gia-cố-bảo-mật-đợt-2-ngày-15122026). Một lần chạy toàn bộ có 3 kiểm thử `NotificationQueueIntegrationTest` lỗi chập chờn; chạy riêng hai lần và chạy lại toàn bộ đều qua.
+
+### Gia cố bảo mật đợt 2 ngày 15/12/2026
+
+Kiểm tra trên cây làm việc dựa trên `f2cc32c`, Java 21, PostgreSQL 16 và Spring Boot 4.0.10. `mvnw clean verify` chạy 541 kiểm thử, không lỗi, bỏ qua 1 kiểm thử Redis. Hai `*SmokeIT` qua với Mailpit (bỏ qua hai ca `mailpit.burst` như CI). 82 kiểm thử frontend qua, gồm kiểm thử trình duyệt thật với Playwright 1.65.2. `architecture.py` trên JAR không có vi phạm. `ApiSurfaceTest` giữ nguyên; `ErrorContractTest` và [đặc tả OpenAPI](openapi.json) được cập nhật theo các thay đổi hợp đồng có chủ đích bên dưới.
+
+| Thay đổi | Bằng chứng | Kết quả |
+|---|---|---|
+| Giới hạn đồng thời theo tài khoản | [`BookingAdmissionTest`](../src/test/java/com/example/busbooking/api/BookingAdmissionTest.java) | Khi một tài khoản đã có 2 yêu cầu giữ, xác nhận hoặc hủy đang xử lý, yêu cầu thứ ba bị từ chối ngay (`503`, nhãn `user_full`). Tài khoản khác vẫn được phục vụ. Yêu cầu lỗi vẫn trả lại suất. |
+| Ghi sự kiện bảo mật | [`TripBookingIntegrationTest`](../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java), [`alerts.yml`](../deploy/observability/alerts.yml) | USER xác nhận và hủy vé sinh đúng hai dòng `booking.confirmed`, `booking.cancelled`; gọi lặp lại không sinh thêm. Tạo địa điểm, nhà xe, tuyến, xe và sửa địa điểm có audit. `401`, `403`, `429` và sai OTP email chỉ ghi log kèm IP. `promtool check rules` hợp lệ với 11 luật. |
+| Thư cảnh báo bảo mật | `NotificationQueueIntegrationTest`, `TotpServiceTest`, `FlywaySchemaIntegrationTest` | Đổi mật khẩu và đặt lại mật khẩu mỗi lần xếp đúng một job `SECURITY_ALERT`; worker gửi cả hai. Thiết lập TOTP và lần sai thứ 5 (khóa TOTP) gửi thư cho chủ tài khoản. V12 cài được trên DB trống và nâng cấp từ V11. |
+| Lộ thông tin nhỏ | `TripControllerTest`, `TripBookingIntegrationTest`, `AdminManagementIntegrationTest`, `AuthHttpIntegrationTest` | `departureDate` ngoài khoảng [hôm qua, một năm sau] trả `400`. Vé của tài khoản khác trả `404` cho xem, xác nhận và hủy. Gửi lại OTP trong thời gian chờ trả `202` và không gửi thư. Body đặt vé có `unitPrice` trả `400 INVALID_REQUEST`. |
+| Mã 8 số | `HmacVerificationCodeProviderTest`, `PasswordResetIntegrationTest`, `AuthServiceIntegrationTest` | Mã xác minh và mã đặt lại có 8 chữ số; vẫn hạn 10 phút và 5 lần sai mỗi mã. TOTP giữ 6 số. |
+| Chính sách mật khẩu | [`AuthInputPolicyTest`](../src/test/java/com/example/busbooking/business/AuthInputPolicyTest.java), `PasswordPolicyHttpTest` | Mật khẩu mới cần 12–128 ký tự, không bắt buộc chữ hoa hay ký tự đặc biệt, và bị chặn nếu thuộc 10.000 mật khẩu phổ biến (lấy từ SecLists, chỉ gồm mục từ 12 ký tự). Mật khẩu demo `matkhau123` vẫn đăng nhập được. |
+| Chuỗi cung ứng | `docker build`, Trivy 0.69.3 | Base image ghim theo digest, có Dependabot cho Maven, Docker và GitHub Actions. Lần quét đầu phát hiện 4 lỗ hổng CRITICAL đã có bản vá trong Tomcat 11.0.24, nên nâng Spring Boot 4.0.8 lên 4.0.10 (Tomcat 11.0.27). Sau đó quét file và quét image đều không còn lỗ hổng CRITICAL có bản vá. |
+| Cấu hình mặc định | `SmtpTransportGuardTest`, `ActuatorIntegrationTest`, `docker compose config` | JAR không còn `application-test.properties`. Ngoài `dev`, SMTP từ xa không bật STARTTLS làm backend từ chối khởi động. `env`, `heapdump` và các endpoint nhạy cảm khác không được mở. Cổng `5173` bind `127.0.0.1` trừ khi đặt `FRONTEND_BIND`. |
+
+Chưa chạy trong đợt này: `docker compose up` đầy đủ, CI trên GitHub và hồi quy hiệu năng (`run_acceptance.py`, `run_hotspot_scaling.py`) cho giới hạn theo tài khoản và audit trong khóa chuyến. Kiểm chứng môi trường Render chưa làm. `NotificationQueueIntegrationTest` vẫn có 4 kiểm thử lỗi chập chờn; lỗi này tái hiện cả trên `f2cc32c` chưa có thay đổi.
 
 ### Tính toàn vẹn của nhật ký kiểm toán
 
@@ -958,7 +991,7 @@ Mỗi lượt dùng một chuyến mới có 40 ghế. Mỗi client gửi một 
 
 ## 8.5. Đối chiếu tiêu chuẩn
 
-Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, triển khai và bộ kiểm tải với Flyway V1–V10. Mỗi dòng là một tiêu chí trong phạm vi dự án. **Có căn cứ** nghĩa là nhóm đã chỉ ra cơ chế hoặc phép kiểm tra liên quan. **Một phần** cho biết còn thiếu điều kiện. **Không áp dụng** dành cho tình huống ngoài phạm vi. Kết quả tự đánh giá chỉ áp dụng cho các tiêu chí liệt kê dưới đây. Dự án chưa có kết luận chứng nhận độc lập trong báo cáo này.
+Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, triển khai và bộ kiểm tải với Flyway V1–V13. Mỗi dòng là một tiêu chí trong phạm vi dự án. **Có căn cứ** nghĩa là nhóm đã chỉ ra cơ chế hoặc phép kiểm tra liên quan. **Một phần** cho biết còn thiếu điều kiện. **Không áp dụng** dành cho tình huống ngoài phạm vi. Kết quả tự đánh giá chỉ áp dụng cho các tiêu chí liệt kê dưới đây. Dự án chưa có kết luận chứng nhận độc lập trong báo cáo này.
 
 | Nhóm tiêu chí | Có căn cứ | Một phần | Không áp dụng |
 |---|---:|---:|---:|
@@ -984,7 +1017,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | Interaction Capability | Có căn cứ | Static UI (`frontend/`) covering search, seat holds (HTTP `Date` countdown sync), booking history/cancel, auth + TOTP 2FA, profile update, password change; WCAG 2.1 AA semantics (skip-link, landmarks, `aria-current`, modal ARIA + `role="alert"`, `aria-busy`, `aria-pressed`, `prefers-reduced-motion`, AA contrast); frontend tests in `frontend/app.test.cjs` and browser suites. |
 | Reliability | Có căn cứ | `Idempotency-Key` (`V3`), PostgreSQL GiST schedule exclusion (`V3`), durable email queue `notification_jobs` written in the business transaction and claimed with `FOR UPDATE SKIP LOCKED` + lease (`V4`), cancellation refund workflow (`V3`), seat holds `HELD -> CONFIRMED/EXPIRED` (`V3`); zero seat/revenue drift in oracle check. |
 | Security | Có căn cứ | `202` anti-enumeration registration, 15-min JWTs + 7-day refresh token rotation/reuse revocation (`V1`), per-user seat cap, 128-char Unicode password hashing, transactional audit trail in `audit.audit_log` (`V5`), mandatory TOTP for privileged `ADMIN` operations (`V1`), TLS/header hardening. |
-| Maintainability | Có căn cứ | Modular monolith of 9 Spring Modulith modules with published `api` packages and private `internal` packages; boundaries checked in CI (`ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`); Ports & Adapters inside each module; 10 versioned Flyway migrations (V1–V10); decisions recorded in [`adr/`](adr/); diagrams in [`diagrams/`](diagrams/). |
+| Maintainability | Có căn cứ | Modular monolith of 9 Spring Modulith modules with published `api` packages and private `internal` packages; boundaries checked in CI (`ModularityTests`, `ArchitectureRulesTest`, `GateRejectsViolationsTest`); Ports & Adapters inside each module; 13 versioned Flyway migrations (V1–V13); decisions recorded in [`adr/`](adr/); diagrams in [`diagrams/`](diagrams/). |
 | Flexibility | Có căn cứ | Env-driven config (`.env.example`, `.env.docker.example`), pluggable `local`/`redis` rate-limit backend, Compose overlays (`deploy/compose.scale.yaml`, `deploy/compose.tls.yaml`), `render.yaml`, loopback Actuator port. |
 | Safety | Không áp dụng | Web ticket reservation software; no physical or safety-critical actuation. |
 
@@ -996,7 +1029,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 
 | Tiêu chí | Đánh giá | Căn cứ |
 |---|---|---|
-| API1: Broken Object Level Authorization | Có căn cứ | Ownership checks in `BookingService` (`get`, `confirm`, `cancel`) → `403` (`ForbiddenOperationException`); verified in `TripBookingIntegrationTest`, `BookingServiceTest`. |
+| API1: Broken Object Level Authorization | Có căn cứ | Ownership checks in `BookingService` (`get`, `confirm`, `cancel`) → `404`, same as a missing booking; verified in `TripBookingIntegrationTest`, `BookingServiceTest`. |
 | API2: Broken Authentication | Có căn cứ | HS256 JWT verified against DB state and `token_version` per request (`CurrentUserLoader`, `V1`), per-IP/per-account rate limits, 7-day opaque refresh token rotation + reuse revocation (`V1`), constant-time login comparison, `202` registration anti-enumeration. |
 | API3: Broken Object Property Level Authorization | Có căn cứ | DTOs reject unknown properties (`@JsonAnySetter rejectUnknown`, `additionalProperties = FALSE`); Jackson rejects enum ordinals (`fail-on-numbers-for-enums=true`); no API changes a user's role (`ADMIN` is granted outside the application). |
 | API4: Unrestricted Resource Consumption | Có căn cứ | `PageQuery` max size `100`, `AuthRateLimitFilter` on [seven authentication endpoints](05-api-design.md#531-authentication) including `/api/auth/refresh`, `BookingAdmission` concurrency caps, Nginx `client_max_body_size 1m`. |
@@ -1016,15 +1049,15 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | Tiêu chí | Đánh giá | Căn cứ |
 |---|---|---|
 | V1: Architecture, Design & Threat Modeling | Có căn cứ | Modular monolith with Ports & Adapters inside each module; `ApplicationModules.verify()` and ArchUnit rules (no persistence types in contracts, SQL only on a module's own tables, no nested business transactions, audit outcome exception in ADR-006) run in CI; decisions in [`adr/`](adr/). |
-| V2: Authentication | Có căn cứ | `$sha256-bcrypt$` hashing (`BCryptPasswordHasher`), dummy-hash timing equalization on login, `202` anti-enumeration (`AuthService`, `SmtpEmailVerificationSender`), 6-digit HMAC OTPs (10-min TTL, 5 attempts), mandatory RFC 6238 TOTP for privileged `ADMIN` operations (`V1`). |
-| V3: Session Management | Có căn cứ | 15-min HS256 JWTs + 7-day opaque refresh tokens (`V1`); logout, password change, and reset increment `users.token_version` (`V1`) and revoke all `refresh_tokens`; rotated refresh token reuse revokes all user sessions (`AuthServiceTest`, `JwtAuthIntegrationTest`). |
+| V2: Authentication | Có căn cứ | `$sha256-bcrypt$` hashing (`BCryptPasswordHasher`), dummy-hash timing equalization on login, `202` anti-enumeration (`AuthService`, `SmtpEmailVerificationSender`), 8-digit HMAC email codes (10-min TTL, 5 attempts), mandatory RFC 6238 TOTP for privileged `ADMIN` operations (`V1`) with a 1-hour lockout after 5 consecutive wrong codes (`V11`). Password reset also works for unverified accounts and verifies the mailbox; unverified accounts are purged after 7 days. |
+| V3: Session Management | Có căn cứ | 15-min HS256 JWTs + opaque refresh tokens (`V1`): 7-day absolute lifetime for `USER`; 12-hour absolute and 30-minute idle timeout for `ADMIN`; logout, password change, and reset increment `users.token_version` (`V1`) and revoke all `refresh_tokens`; rotated refresh token reuse revokes all user sessions (`AuthServiceTest`, `JwtAuthIntegrationTest`). |
 | V4: Access Control | Có căn cứ | `CurrentUserLoader` checks active status, verification state, role, and `token_version` per request; deny-by-default `SecurityConfig` and `BookingService` ownership checks. |
 | V5: Validation, Sanitization & Encoding | Có căn cứ | `AuthFieldValidator`, `AuthInputPolicy`, Bean Validation on DTOs, `@JsonAnySetter` unknown-field rejection, parameterized SQL/JPA queries. |
 | V6: Stored Cryptography | Có căn cứ | `SecureRandom` for OTPs/refresh tokens/TOTP seeds; SHA-256 + BCrypt for passwords; HMAC-SHA256 for OTP digests; SHA-256 for refresh tokens; AES-256-GCM (`PayloadCipher`) for queued email payloads and TOTP secrets at rest. |
-| V7: Error Handling & Logging | Có căn cứ | `JdbcAuditRecorder.record` commits events with business changes, including denials for token reuse and invalid reset codes. `recordOutcome` uses a separate transaction for login denials and invalid refresh tokens. The separate runtime role can read and append only. Triggers block updates, truncation and deletion of events up to 90 days old. See [ADR-006](adr/ADR-006-isolate-audit-schema.md) for operational log limitations. |
+| V7: Error Handling & Logging | Có căn cứ | `JdbcAuditRecorder.record` commits events with business changes, including denials for token reuse and invalid reset codes. `recordOutcome` uses a separate transaction for login denials and invalid refresh tokens. The separate runtime role can read and append only. Triggers block updates, truncation and deletion of events up to 90 days old. Frequent denials (`401`, `403`, `429`, wrong email codes) go only to `security-audit.log` with the client IP; database audit rows carry `client_ip`. See [ADR-006](adr/ADR-006-isolate-audit-schema.md) for operational log limitations. |
 | V8: Data Protection | Có căn cứ | `Cache-Control: no-store` on auth responses; `toString()` redaction on auth commands/DTOs/`JwtProperties`; PostgreSQL `logServerErrorDetail=false`. |
 | V9: Communication | Có căn cứ | TLS 1.2/1.3 AEAD, `ssl_session_tickets off`, HSTS `includeSubDomains` (`deploy/nginx/nginx-tls.conf`); SMTP STARTTLS required by default (`spring.mail.properties.mail.smtp.starttls.*=true`). |
-| V10: Malicious Code | Có căn cứ | Pinned base images (`eclipse-temurin:21-jre`, `postgres:16`, `nginx:1.27-alpine`, `grafana/grafana:11.2.0`, `prom/prometheus:v2.54.1`); non-root `USER app` in `Dockerfile`. |
+| V10: Malicious Code | Có căn cứ | Application base images pinned by digest (`maven`, `eclipse-temurin:21-jre`) with Dependabot updates for Maven, Docker and GitHub Actions; CI runs Trivy on the repository and the image and fails on fixable CRITICAL findings; compose images pinned by tag (`postgres:16`, `nginx:1.27-alpine`, `grafana/grafana:11.2.0`, `prom/prometheus:v2.54.1`); non-root `USER app` in `Dockerfile`. |
 | V11: Business Logic | Có căn cứ | `Idempotency-Key` (`V3`), atomic `UPDATE ... RETURNING` seat reservation, `BookingAdmission`, GiST overlap exclusion (`V3`), seat-hold expiration (`V3`), per-user seat cap, refund state machine (`V3`). |
 | V12: Files & Resources | Không áp dụng | No file upload or user-supplied file serving. |
 | V13: API & Web Service | Có căn cứ | `415 Unsupported Media Type` on non-JSON bodies, explicit CORS, `client_max_body_size 1m`, `AuthRateLimitFilter`, [OpenAPI operation inventory](openapi.json). |
@@ -1038,15 +1071,15 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 
 | Tiêu chí | Đánh giá | Căn cứ |
 |---|---|---|
-| Minimum length (≥ 8 chars, no composition rules) | Một phần | `AuthInputPolicy.registrationPassword` enforces 8–128 Unicode code points, including at least one uppercase A–Z letter and one special character. The mandatory character composition rules differ from the referenced NIST recommendation. |
+| Minimum length (≥ 8 chars, no composition rules) | Có căn cứ | `AuthInputPolicy.registrationPassword` enforces 12–128 Unicode code points with no composition rules, for new passwords only (`AuthInputPolicyTest`, `PasswordPolicyHttpTest`). |
 | Long password support (≥ 64 chars, no truncation) | Có căn cứ | Up to 128 Unicode code points (`AuthInputPolicy.MAX_PASSWORD_CODE_POINTS`) via `$sha256-bcrypt$` pre-hash (`BCryptPasswordHasher`, `BCryptPasswordHasherTest`). |
-| Common password blocklist | Có căn cứ | Case-insensitive blocklist (`AuthInputPolicy.COMMON_PASSWORDS`) enforced on register, change, and reset (`AuthInputPolicyTest`). |
+| Common password blocklist | Có căn cứ | Case-insensitive blocklist of 10,000 common passwords of 12+ characters (`common-passwords.txt`, derived from SecLists) loaded once into memory and enforced on register, change, and reset (`AuthInputPolicyTest`). |
 | Salted slow KDF | Có căn cứ | Salted BCrypt (cost 10) with SHA-256 pre-hash (`BCryptPasswordHasher`). |
 | Authentication throttling | Có căn cứ | `AuthRateLimitFilter` đếm riêng mỗi cặp IP và endpoint trên bảy API. Theo tài khoản, đăng nhập và đổi mật khẩu có bộ đếm riêng, hai thao tác thiết lập và xác nhận TOTP dùng chung một bộ đếm. Xem [giới hạn xác thực](05-api-design.md#531-authentication). |
 | No arbitrary password expiration | Có căn cứ | No forced periodic password rotation. |
-| Out-of-band OTP controls | Có căn cứ | 6-digit `SecureRandom` codes, 10-min TTL, max 5 attempts, HMAC-SHA256 digests with constant-time compare (`EmailVerificationRepositoryAdapter`, `PasswordResetRepositoryAdapter`). |
-| MFA (AAL2) for privileged accounts | Một phần | `ADMIN` must enroll in TOTP and sign in again to access privileged APIs. `GUEST` and `USER` cannot use these privileges. TOTP uses six digits, 30-second steps, a ±1 step window, AES-256-GCM storage and a `totp_last_step` replay guard. [Recovery requires an operator](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration). |
-| Session timeouts & TLS transport | Có căn cứ | 15-min access token + 7-day absolute refresh expiry (`V1`) with revocation on logout/reset; TLS 1.2/1.3 + HSTS (`deploy/compose.tls.yaml`). |
+| Out-of-band OTP controls | Có căn cứ | 8-digit `SecureRandom` codes, 10-min TTL, max 5 attempts, HMAC-SHA256 digests with constant-time compare (`EmailVerificationRepositoryAdapter`, `PasswordResetRepositoryAdapter`). |
+| MFA (AAL2) for privileged accounts | Một phần | `ADMIN` must enroll in TOTP and sign in again to access privileged APIs. `GUEST` and `USER` cannot use these privileges. TOTP uses six digits, 30-second steps, a ±1 step window, AES-256-GCM storage, a `totp_last_step` replay guard and a 1-hour lockout after 5 consecutive failures (`V11`). [Recovery requires an operator](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration). |
+| Session timeouts & TLS transport | Có căn cứ | 15-min access token; refresh expiry 7 days absolute for `USER`, 12 hours absolute plus 30 minutes idle for `ADMIN` (AAL2 reauthentication bounds), with revocation on logout/reset; TLS 1.2/1.3 + HSTS (`deploy/compose.tls.yaml`). |
 
 </details>
 
@@ -1060,9 +1093,9 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | Signing key entropy (RFC 7518 / 8725) | Có căn cứ | `JwtProperties.validatedSigningKey` requires Base64 key decoding to ≥ 32 bytes (256 bits) at startup (`JwtPropertiesTest`). |
 | Claim validation (RFC 7519) | Có căn cứ | `JwtService.verify` validates `iss`, positive numeric `sub`, `iat <= now`, and strict `now < exp` (0 clock skew). |
 | Minimal JWT payload (RFC 8725) | Có căn cứ | Claims restricted to `sub`, `iss`, `iat`, `exp`, `ver` (`JwtServiceTest.issuesOnlyIdentityAndRequiredClaimsWithTtlInSeconds`). |
-| Short TTL & revocation (RFC 8725) | Có căn cứ | 15-min default JWT (`jwt.expiration-ms=900000`), `ver` checked against `users.token_version` (`V1`), 7-day rotatable opaque refresh tokens (`V1`, `POST /api/auth/refresh`). |
+| Short TTL & revocation (RFC 8725) | Có căn cứ | 15-min default JWT (`jwt.expiration-ms=900000`), `ver` checked against `users.token_version` (`V1`), rotatable opaque refresh tokens (`V1`, `POST /api/auth/refresh`) lasting 7 days for `USER` and at most 12 hours for `ADMIN`. |
 | Audience `aud` (RFC 7519 / 8725) | Không áp dụng | Single service acts as both issuer and sole resource server. |
-| TOTP (RFC 6238) | Có căn cứ | `Rfc6238TotpProvider` (HMAC-SHA1, 6 digits, 30s step, ±1 window) + atomic `totp_last_step` replay check; verified against Appendix B vectors in `TotpServiceTest`. |
+| TOTP (RFC 6238) | Có căn cứ | `Rfc6238TotpProvider` (HMAC-SHA1, 6 digits, 30s step, ±1 window) + atomic `totp_last_step` replay check, 5-failure lockout (`V11`); verified against Appendix B vectors in `TotpServiceTest`. |
 | HTTP semantics & caching (RFC 9110) | Có căn cứ | Semantic status codes (`200`/`201`/`202`/`204`/`400`/`401`/`403`/`409`/`429`/`503`), `Retry-After` on `429` and on `503` for booking overload, database contention or rate limit store failures, `Date` exposed in CORS, `409` on `Idempotency-Key` payload conflict, `Cache-Control: no-store` on auth responses (`AuthController`). |
 
 </details>
@@ -1091,7 +1124,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | [ASR-03](02-architecture-drivers.md#asr-03--xử-lý-chuyến-nóng) | Đạt trong kịch bản | [Bản chốt](#kết-quả-kiểm-tải-trên-bản-chốt) đạt 9/9 đợt trên 1–3 JVM. 360/360 lượt giữ ghế thường thành công, P95 chạy cùng cao nhất 417,67 ms. P99 nóng 2,18 giây là chỉ số theo dõi. |
 | [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) | Một phần | [Peak trên bản chốt](#kết-quả-kiểm-tải-trên-bản-chốt) đạt SLO độ trễ đọc, giữ ghế và các chu trình có đăng nhập. Đối soát đúng toàn lượt. Peak chuẩn thiếu 2–3 lượt đọc hoàn tất đúng cửa sổ. Chưa đo đủ điều kiện độ mới dữ liệu. |
 | [ASR-05](02-architecture-drivers.md#asr-05--khả-năng-mở-rộng) | Một phần | [Bản chốt](#kết-quả-kiểm-tải-trên-bản-chốt) đã kiểm tra tính đúng đắn khi tranh ghế trên 1–3 JVM. Thông lượng duy trì và mức bão hòa DB ở từng cấu hình chưa được đo riêng. |
-| [ASR-06](02-architecture-drivers.md#asr-06--an-ninh-và-kiểm-soát-truy-cập) | Một phần | Đã thử [thiết lập và khôi phục 2FA](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị) và [hợp đồng xác thực](#hợp-đồng-openapi-của-luồng-xác-thực). Cần đối chiếu quyền, thu hồi phiên và bộ đếm dùng chung trên nhiều instance. |
+| [ASR-06](02-architecture-drivers.md#asr-06--an-ninh-và-kiểm-soát-truy-cập) | Một phần | Đã thử [thiết lập và khôi phục 2FA](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị) và [hợp đồng xác thực](#hợp-đồng-openapi-của-luồng-xác-thực). Đã kiểm tra [khóa TOTP, hạn phiên ADMIN và chặn tự cấp ADMIN ở CSDL](#gia-cố-bảo-mật-ngày-15122026). Chưa có xác thực lại cho thao tác quản trị phá hủy. Cần đối chiếu quyền, thu hồi phiên và bộ đếm dùng chung trên nhiều instance. |
 | [ASR-07](02-architecture-drivers.md#asr-07--tính-sẵn-sàng-và-chịu-lỗi) | Một phần | Đã thử [readiness](#dashboard-kiểm-tra-sẵn-sàng-và-giới-hạn-giữ-ghế) và [dừng JVM, cảnh báo worker](#xử-lý-bất-đồng-bộ-và-phục-hồi). Cần diễn tập mất instance khi có tải và gián đoạn phụ trợ. |
 | [ASR-08](02-architecture-drivers.md#asr-08--xử-lý-bất-đồng-bộ-tin-cậy) | Một phần | [P95 từ HTTP đến Mailpit](#xử-lý-bất-đồng-bộ-và-phục-hồi) đạt 1,117 giây với 20 yêu cầu tuần tự. Đã thử gián đoạn 7 ngày, đối soát và gửi bù. Chưa đo trên SMTP production. |
 | [ASR-09](02-architecture-drivers.md#asr-09--khả-năng-thay-đổi-và-tích-hợp) | Một phần | [Kiểm tra ranh giới](#kiểm-tra-ranh-giới-9-module) và thay đổi chính sách hủy trên cùng chuyến đã đạt. Cần thử thay nhà cung cấp email và ghi nhận phạm vi ảnh hưởng. |
@@ -1108,13 +1141,14 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | Tải kéo dài | Chạy soak 30 phút trên bản module theo [kịch bản kiểm tải](../load-tests/README.md). |
 | Tranh chấp ghế | Tách thời gian thiết lập kết nối, chờ Tomcat và lập lịch CPU. Lặp trên host phát tải riêng khi có điều kiện. |
 | Thiết lập và khôi phục 2FA | Ưu tiên cao. Đối chiếu toàn bộ luồng ADMIN với NIST SP 800-63B (AAL2) và ASVS V2. |
+| Gia cố bảo mật | Chạy `docker compose up` từ volume trống, CI trên GitHub (gồm bước Trivy) và hồi quy hiệu năng (đọc, ghi, chuyến nóng). |
 | Triển khai cloud | Các phép thử `prod` trong báo cáo dùng Docker local. Cần đối chiếu riêng phiên bản đang chạy trên Render và lịch sử Flyway trên Neon. |
 
 ### Các thay đổi cần cân nhắc
 
 | Nhóm | Việc | Ghi chú |
 |---|---|---|
-| Bảo mật | Ghi audit cho request bị giới hạn tần suất theo IP (`429`) | Hiện chỉ giới hạn theo tài khoản mới được ghi |
+| Bảo mật | Ghi log cho `429` theo tài khoản của đổi mật khẩu và 2FA, và cho lần nhập sai mật khẩu hiện tại | `429` theo IP đã ghi vào `security-audit.log`; đăng nhập bị giới hạn theo tài khoản ghi vào nhật ký kiểm toán |
 | Dữ liệu | Backup, PITR, archive, chính sách lưu trữ booking và đối soát định kỳ | Thời hạn lưu booking chưa được chốt |
 | Hiệu năng | Giới hạn đặt vé toàn cụm cho chuyến nóng | `BookingAdmission` hiện tính theo từng instance |
 | Vận hành | Bầu leader cho các job lặp | Hiện mọi instance đều chạy job, an toàn nhờ khóa dòng, `SKIP LOCKED` và lease |
@@ -1122,7 +1156,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 
 ### Chạy lại các kiểm tra tự động
 
-Dùng JDK 21 và PostgreSQL 16 riêng cho profile `test`. [Cấu hình kiểm thử](../src/main/resources/application-test.properties) đọc `TEST_DB_URL`, `TEST_DB_USERNAME` và `TEST_DB_PASSWORD`. Không trỏ bộ kiểm thử vào cơ sở dữ liệu có dữ liệu cần giữ.
+Dùng JDK 21 và PostgreSQL 16 riêng cho profile `test`. [Cấu hình kiểm thử](../src/test/resources/application-test.properties) (chỉ có trong classpath kiểm thử, không đóng gói vào JAR) đọc `TEST_DB_URL`, `TEST_DB_USERNAME` và `TEST_DB_PASSWORD`. Không trỏ bộ kiểm thử vào cơ sở dữ liệu có dữ liệu cần giữ.
 
 ```powershell
 $env:TEST_DB_URL = "jdbc:postgresql://localhost:55433/busbooking_test"

@@ -104,6 +104,55 @@ class MigrationPreflightIntegrationTest {
         assertThatThrownBy(() -> migrate(primary, writerConnection())).hasMessageContaining("append-only");
     }
 
+    /** The runtime role cannot create or promote an ADMIN; owner role changes are audited. */
+    @Test
+    void runtimeCannotGrantAdminAndDirectRoleChangesAreAudited() {
+        migrate(primary, writerConnection());
+        var runtime = new JdbcTemplate(writerConnection());
+        String insert = """
+                INSERT INTO users (full_name, email, password, phone, role_id)
+                VALUES ('Role Test', ?, 'hash', '0901234567', (SELECT id FROM roles WHERE name = ?)) RETURNING id
+                """;
+        Long user = runtime.queryForObject(insert, Long.class, "user@example.test", "USER");
+        assertThatThrownBy(() -> runtime.queryForObject(insert, Long.class, "admin@example.test", "ADMIN"))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class)
+                .rootCause().hasMessageContaining("may only create USER accounts");
+        assertThatThrownBy(() -> runtime.update(
+                "UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'ADMIN') WHERE id = ?", user))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        // Every column the application writes stays writable.
+        assertThat(runtime.update("""
+                UPDATE users SET full_name = 'Renamed', phone = '0907654321', password = 'hash2', email_verified = TRUE,
+                       token_version = token_version + 1, totp_last_step = 1, totp_failed_attempts = 1,
+                       totp_locked_until = now(), totp_pending_secret_encrypted = '\\x01', totp_pending_expires_at = now()
+                WHERE id = ?
+                """, user)).isOne();
+        assertThat(runtime.update("UPDATE users SET totp_enabled = TRUE, totp_secret_encrypted = '\\x02' WHERE id = ?",
+                user)).isOne();
+        // Row locks need UPDATE on at least one column, which the column grants still provide.
+        assertThat(runtime.queryForObject("SELECT id FROM users WHERE id = ? FOR NO KEY UPDATE", Long.class,
+                user)).isEqualTo(user);
+
+        var owner = new JdbcTemplate(primary);
+        owner.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'ADMIN') WHERE id = ?", user);
+        assertThat(owner.queryForObject("""
+                SELECT count(*) FROM audit.audit_log
+                WHERE action = 'admin.role_changed' AND subject_id = ? AND metadata ->> 'new_role' = 'ADMIN'
+                  AND metadata ->> 'old_role' = 'USER' AND metadata ->> 'db_role' = ?
+                """, Integer.class, user.toString(), TEST_USER)).isOne();
+        // deploy/admin-account.sql records its own event (with the change reference), so the trigger stays quiet.
+        new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(primary)).executeWithoutResult(tx -> {
+            owner.queryForObject("SELECT set_config('busbooking.change_ref', 'CHG-1', true)", String.class);
+            owner.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'USER') WHERE id = ?", user);
+        });
+        assertThat(owner.queryForObject("SELECT count(*) FROM audit.audit_log WHERE action = 'admin.role_changed'",
+                Integer.class)).isOne();
+
+        owner.execute("GRANT UPDATE (role_id) ON users TO " + writer);
+        assertThatThrownBy(() -> migrate(primary, writerConnection())).hasMessageContaining("users.role_id");
+    }
+
     @Test
     void retentionIsBoundedAndNeverDeletesProtectedEvents() {
         migrate(primary, writerConnection());

@@ -66,7 +66,7 @@ src/main/java/com/example/busbooking/
 | Thành phần | Công nghệ và cách sử dụng |
 |---|---|
 | Backend | **Java 21, Spring Boot**, build/chạy bằng Maven Wrapper |
-| Database | PostgreSQL 16, Spring Data JPA và Flyway V1–V10. Schema `public` cho nghiệp vụ, `audit` cho nhật ký. Chỉ profile `dev` mặc định nạp dữ liệu demo. |
+| Database | PostgreSQL 16, Spring Data JPA và Flyway V1–V13. Schema `public` cho nghiệp vụ, `audit` cho nhật ký. Chỉ profile `dev` mặc định nạp dữ liệu demo. |
 | Bảo mật | **Spring Security, JWT, BCrypt**, email OTP, [refresh cookie và CSRF](docs-improvement/adr/ADR-011-secure-browser-sessions.md), 2FA cho `ADMIN` |
 | Tích hợp | **SMTP** gửi OTP; **Mailpit** hỗ trợ kiểm tra email khi phát triển |
 | API và kiểm thử | REST/JSON, Springdoc OpenAPI/Swagger, JUnit, Mockito, Locust |

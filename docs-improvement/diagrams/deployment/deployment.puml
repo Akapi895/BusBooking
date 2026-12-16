@@ -10,6 +10,9 @@ node "Local / Self-Hosted (Docker Compose)" {
     node "Backend Container (1..N via deploy/compose.scale.yaml)" as c_be {
         artifact "Spring Boot 4.0.8 / Java 21\nAPI :8085 (127.0.0.1:8086)\nActuator :8081 (127.0.0.1:8087)" as art_be
     }
+    node "Migrate Container (one-shot)" as c_mig {
+        artifact "Same image, APP_MIGRATE_ONLY=true\nFlyway + preflight with DB_MIGRATION_*, then exits" as art_mig
+    }
     database "DB Container\n(PostgreSQL 16, 127.0.0.1:5435)\npublic + audit" as c_db
     storage "Volume (busbooking_data)" as vol_db
     node "Mailpit Container" as c_mail {
@@ -38,7 +41,9 @@ user --> art_rweb : HTTPS static site
 user --> art_rapi : HTTPS (direct API client)
 
 art_fe --> art_be : /api proxy (:8085)
-art_be --> c_db : JDBC :5432
+art_mig --> c_db : JDBC :5432 (owner role)
+art_mig ..> art_be : service_completed_successfully
+art_be --> c_db : JDBC :5432 (app role)
 c_db --- vol_db : mount /var/lib/postgresql/data
 art_be --> art_mail : SMTP :1025
 art_be ..> c_redis : shared auth rate limit (internal network)

@@ -256,8 +256,9 @@ class TripBookingIntegrationTest {
         BookingResponse booking = json.readValue(created.getResponse().getContentAsString(), BookingResponse.class);
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId)).isEqualTo(2);
 
+        // Another user's booking is indistinguishable from a missing one.
         mvc.perform(post("/api/bookings/" + booking.id() + "/confirm").header("Authorization", "Bearer " + jwt.issue(otherUserId).value()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.error").value("NOT_FOUND"));
         mvc.perform(post("/api/bookings/" + booking.id() + "/confirm").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CONFIRMED"))
@@ -268,7 +269,7 @@ class TripBookingIntegrationTest {
         mvc.perform(get("/api/bookings/" + booking.id()).header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.id").value(booking.id()));
         mvc.perform(get("/api/bookings/" + booking.id()).header("Authorization", "Bearer " + jwt.issue(otherUserId).value()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
         mvc.perform(get("/api/bookings/" + booking.id()).header("Authorization", "Bearer " + jwt.issue(adminId).value()))
                 .andExpect(status().isOk());
         mvc.perform(get("/api/users/me/bookings").header("Authorization", "Bearer " + token))
@@ -286,8 +287,13 @@ class TripBookingIntegrationTest {
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
         mvc.perform(delete("/api/bookings/" + booking.id())
                         .header("Authorization", "Bearer " + jwt.issue(otherUserId).value()))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
         assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id = ?", Integer.class, tripId)).isEqualTo(4);
+        // One audit row each for the confirmation and the first cancellation; repeats change nothing.
+        assertThat(jdbc.queryForList("""
+                SELECT action FROM audit.audit_log WHERE subject_type = 'booking' AND subject_id = ? AND actor_id = ?
+                """, String.class, booking.id().toString(), userId))
+                .containsExactlyInAnyOrder("booking.confirmed", "booking.cancelled");
     }
 
     @Test
@@ -456,6 +462,9 @@ class TripBookingIntegrationTest {
         mvc.perform(post("/api/bookings").header("Authorization", "Bearer " + jwt.issue(userId).value())
                         .contentType(APPLICATION_JSON).content(body.replace("\"quantity\":1", "\"quantity\":0")))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+        mvc.perform(post("/api/bookings").header("Authorization", "Bearer " + jwt.issue(userId).value())
+                        .contentType(APPLICATION_JSON).content(body.replace("\"quantity\":1", "\"quantity\":1,\"unitPrice\":1")))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
         String tooMany = body.replace("\"quantity\":1", "\"quantity\":5");
         mvc.perform(post("/api/bookings").header("Authorization", "Bearer " + jwt.issue(userId).value())
                         .contentType(APPLICATION_JSON).content(tooMany))

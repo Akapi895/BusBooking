@@ -43,8 +43,9 @@ public class RefreshTokenRepositoryAdapter implements RefreshTokenRepository {
         var valid = jdbc.query("""
                 UPDATE refresh_tokens SET revoked_at = ?
                 WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ?
-                RETURNING token_version, expires_at
-                """, (row, idx) -> ConsumeResult.valid(row.getInt(1), row.getTimestamp(2).toInstant()),
+                RETURNING token_version, expires_at, created_at
+                """, (row, idx) -> ConsumeResult.valid(row.getInt(1), row.getTimestamp(2).toInstant(),
+                        row.getTimestamp(3).toInstant()),
                 ts, tokenHash, ts);
         if (!valid.isEmpty()) return valid.getFirst();
 

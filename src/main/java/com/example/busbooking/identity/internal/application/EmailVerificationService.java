@@ -1,8 +1,8 @@
 package com.example.busbooking.identity.internal.application;
 
 import com.example.busbooking.identity.internal.domain.InvalidVerificationCodeException;
+import com.example.busbooking.platform.api.SecurityLog;
 import com.example.busbooking.identity.internal.domain.User;
-import com.example.busbooking.identity.internal.domain.VerificationRateLimitException;
 import com.example.busbooking.identity.internal.port.EmailVerificationRepository;
 import com.example.busbooking.identity.internal.port.EmailVerificationRepository.ResendResult;
 import com.example.busbooking.identity.internal.port.VerificationCodeProvider;
@@ -20,6 +20,8 @@ import java.time.Instant;
  */
 public class EmailVerificationService {
     public static final Duration CODE_TTL = Duration.ofMinutes(10);
+    /** Email codes (verification and password reset). TOTP codes stay at six digits. */
+    public static final String CODE_PATTERN = "[0-9]{8}";
     public static final Duration RESEND_COOLDOWN = Duration.ofSeconds(60);
     public static final int MAX_ATTEMPTS = 5;
 
@@ -52,12 +54,13 @@ public class EmailVerificationService {
     }
 
     public void verify(VerifyEmailCommand command) {
-        if (command == null || command.code() == null || !command.code().matches("[0-9]{6}")) {
+        if (command == null || command.code() == null || !command.code().matches(CODE_PATTERN)) {
             throw new InvalidVerificationCodeException();
         }
         String email = AuthInputPolicy.email(command.email());
         // Repository returns an outcome so incorrect-attempt increments commit before throwing.
         if (!repository.verify(email, codes.digest(email, command.code()), clock, MAX_ATTEMPTS)) {
+            SecurityLog.denied("auth.verify_email_rejected");
             throw new InvalidVerificationCodeException();
         }
     }
@@ -69,9 +72,7 @@ public class EmailVerificationService {
         String code = codes.generate();
         Instant expiresAt = now.plus(CODE_TTL);
         var reissue = repository.replace(email, codes.digest(email, code), now, expiresAt, RESEND_COOLDOWN);
-        if (reissue.result() == ResendResult.TOO_SOON) {
-            throw new VerificationRateLimitException();
-        }
+        // A cooldown hit looks like success too, so the response does not reveal a pending account.
         if (reissue.result() == ResendResult.REPLACED) {
             // Supersedes the earlier, undelivered code email for this account.
             notifications.enqueue(NotificationRequest.verifyEmail(reissue.userId(), email, code, expiresAt));

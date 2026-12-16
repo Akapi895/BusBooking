@@ -89,7 +89,7 @@ class AuthLiveHttpSmokeIT {
             for (var message : json.readTree(inbox.body()).get("messages")) {
                 for (var recipient : message.get("To")) {
                     if (email.equals(recipient.get("Address").asString())) {
-                        var matcher = Pattern.compile("(?<![0-9])[0-9]{6}(?![0-9])").matcher(message.get("Snippet").asString());
+                        var matcher = Pattern.compile("(?<![0-9])[0-9]{8}(?![0-9])").matcher(message.get("Snippet").asString());
                         if (matcher.find()) { code = matcher.group(); }
                     }
                 }

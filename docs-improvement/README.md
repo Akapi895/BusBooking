@@ -14,6 +14,7 @@
 | [06 · Tổ chức mã nguồn](06-code-organization.md) | Từ một yêu cầu HTTP, cần tìm đến lớp và kiểm thử nào? |
 | [07 · Triển khai và vận hành](07-deployment-and-operations.md) | Hướng dẫn Local Deployment, Cloud Deployment, giám sát và khôi phục hệ thống |
 | [08 · Kiểm chứng và đánh giá](08-verification-and-validation.md) | Bằng chứng nào hỗ trợ từng yêu cầu và còn thiếu phép đo nào? |
+| [09 · Kiến trúc bảo mật](09-security-architecture.md) | Hệ thống bảo vệ tài sản nào, tin ai đến đâu và còn rủi ro nào? |
 
 ## Quyết định kiến trúc
 
@@ -21,7 +22,7 @@
 
 ## Tài liệu kỹ thuật
 
-- [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture) · [Sơ đồ 27 thành phần](diagrams/logical-components/) · [Các sơ đồ hệ thống](diagrams/README.md)
+- [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture) · [Sơ đồ 27 thành phần](diagrams/logical-components/) · [Các sơ đồ hệ thống](diagrams/README.md) · [Sơ đồ luồng dữ liệu bảo mật](diagrams/security-dfd/)
 - [Đặc tả OpenAPI](openapi.json) và [hướng dẫn đồng bộ](05-api-design.md#đồng-bộ-openapi)
 - [Đối chiếu tiêu chuẩn](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn) và [việc còn mở](08-verification-and-validation.md#87-giới-hạn-và-việc-còn-mở)
 
@@ -32,7 +33,7 @@ Bảng dưới so sánh [mã nguồn gốc](https://github.com/BuiHuy16/Bus-book
 | Hạng mục | Bản gốc `fd6b5f3` | Hiện tại |
 |---|---|---|
 | Backend | Phân lớp theo kỹ thuật | [Modular Monolith](adr/ADR-001-adopt-modular-monolith.md#quyết-định-decision) với Spring Modulith và ArchUnit kiểm tra ranh giới |
-| PostgreSQL | 9 bảng, Flyway V1–V16 | [15 bảng, Flyway V1–V10](adr/ADR-010-use-module-owned-migrations.md) trong cùng DB, gồm 14 bảng `public` và `audit.audit_log` |
+| PostgreSQL | 9 bảng, Flyway V1–V16 | [15 bảng, Flyway V1–V13](adr/ADR-010-use-module-owned-migrations.md) trong cùng DB, gồm 14 bảng `public` và `audit.audit_log` |
 | Đặt vé | Xác nhận hoặc hủy | [Giữ ghế, xác nhận, hết hạn và hoàn tiền](adr/ADR-012-implement-booking-lifecycle.md) |
 | Tài khoản | JWT mặc định 24 giờ | [JWT 15 phút và refresh cookie](adr/ADR-011-secure-browser-sessions.md), [2FA cho ADMIN](adr/ADR-007-manage-admin-privileges-externally.md) |
 | Kiểm thử | 37 lớp `*Test` | [Kiểm thử tích hợp, trình duyệt, kiến trúc và kiểm tải](08-verification-and-validation.md) |

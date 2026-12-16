@@ -1,5 +1,6 @@
 package com.example.busbooking.business;
 
+import com.example.busbooking.audit.api.AuditRecorder;
 import com.example.busbooking.catalogue.api.read.RouteSummary;
 import com.example.busbooking.catalogue.api.read.VehicleSummary;
 import com.example.busbooking.catalogue.internal.application.CatalogueReadService;
@@ -70,13 +71,13 @@ class CatalogueSnapshotTest {
     }
 
     private LocationService locationService(Duration ttl) {
-        return new LocationService(locations, snapshot(ttl));
+        return new LocationService(locations, snapshot(ttl), mock(AuditRecorder.class));
     }
 
     @Test
     void remoteRevisionsAreSharedAcrossLookupsAndInvalidateOnlyAffectedSnapshots() {
         var snapshot = snapshot(Duration.ofMinutes(5));
-        var service = new LocationService(locations, snapshot);
+        var service = new LocationService(locations, snapshot, mock(AuditRecorder.class));
         var catalogue = new CatalogueReadService(routes, vehicles, snapshot);
         when(locations.search("")).thenReturn(List.of(hanoi), List.of(hanoi, danang));
         when(routes.search(null, null, null)).thenReturn(List.of(), List.of(route(12L, hanoi, danang, "Ha Noi")));
@@ -154,9 +155,10 @@ class CatalogueSnapshotTest {
     @Test
     void committedLocationChangesInvalidateBothSnapshots() {
         var snapshot = snapshot(Duration.ofMinutes(1));
-        var service = new LocationService(locations, snapshot);
+        var service = new LocationService(locations, snapshot, mock(AuditRecorder.class));
         var catalogue = new CatalogueReadService(routes, vehicles, snapshot);
         when(locations.search("")).thenReturn(List.of(hanoi), List.of(hanoi, danang));
+        when(locations.save(any())).thenReturn(danang);
         service.publicSearch(null);
         catalogue.routeIdsBetween(1L, null);
         TransactionSynchronizationManager.initSynchronization();

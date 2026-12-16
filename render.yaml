@@ -43,6 +43,8 @@ services:
         sync: false
 
       # Owner of the same database. The runtime DB_USERNAME is a separate LOGIN role.
+      # The free plan has no pre-deploy step, so this service still migrates at startup with these credentials.
+      # On a paid plan: preDeployCommand `java -jar /app/app.jar --app.migrate-only=true`, SPRING_FLYWAY_ENABLED=false.
       - key: DB_MIGRATION_USERNAME
         sync: false
       - key: DB_MIGRATION_PASSWORD

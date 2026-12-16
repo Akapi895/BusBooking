@@ -1,23 +1,21 @@
 package com.example.busbooking.identity.internal.application;
 
 import com.example.busbooking.identity.internal.domain.InvalidAuthInputException;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 public final class AuthInputPolicy {
     // Deliberately a bounded ASCII email format for this application, not full RFC parsing.
     private static final Pattern EMAIL = Pattern.compile("[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+");
     private static final Pattern PHONE = Pattern.compile("0(?:[35789][0-9]{8}|2[0-9]{9})");
-    private static final Pattern UPPERCASE = Pattern.compile("[A-Z]");
-    private static final Pattern SPECIAL = Pattern.compile("[\\p{P}\\p{S}]");
-
-    // shortcut: a short built-in list of the most common 8+ character passwords; load a breach corpus if the threat model grows.
-    private static final java.util.Set<String> COMMON_PASSWORDS = java.util.Set.of(
-            "password", "password1", "password12", "password123", "password1234", "passw0rd", "p@ssw0rd", "p@ssword",
-            "12345678", "123456789", "1234567890", "0123456789", "87654321", "11111111", "00000000", "12341234",
-            "qwertyui", "qwerty12", "qwerty123", "qwertyuiop", "1q2w3e4r", "1qaz2wsx", "zaq12wsx", "asdfghjk",
-            "abc12345", "abcd1234", "iloveyou", "iloveyou1", "admin123", "administrator", "letmein1", "welcome1",
-            "welcome123", "sunshine", "princess", "football", "baseball", "superman", "trustno1", "matkhau123");
+    private static final Set<String> COMMON_PASSWORDS = loadCommonPasswords();
 
     private AuthInputPolicy() { }
 
@@ -49,21 +47,37 @@ public final class AuthInputPolicy {
 
     public static final int MAX_PASSWORD_CODE_POINTS = 128;
 
+    public static final int MIN_PASSWORD_CODE_POINTS = 12;
+
+    /**
+     * Rules for a new password only (register, change, reset). Length and a blocklist, no composition rules;
+     * existing passwords keep working because login only compares hashes.
+     */
     public static void registrationPassword(String password) {
         if (password == null || password.isBlank()) {
-            throw new InvalidAuthInputException("password", "Password requires 8 to 128 characters");
+            throw new InvalidAuthInputException("password", "Password requires 12 to 128 characters");
         }
         int length = password.codePointCount(0, password.length());
-        if (length < 8 || length > MAX_PASSWORD_CODE_POINTS) {
-            throw new InvalidAuthInputException("password", "Password requires 8 to 128 characters");
+        if (length < MIN_PASSWORD_CODE_POINTS || length > MAX_PASSWORD_CODE_POINTS) {
+            throw new InvalidAuthInputException("password", "Password requires 12 to 128 characters");
         }
         if (COMMON_PASSWORDS.contains(password.toLowerCase(Locale.ROOT))) {
             throw new InvalidAuthInputException("password", "Password is too common; choose a less predictable one");
         }
-        if (!UPPERCASE.matcher(password).find() || !SPECIAL.matcher(password).find()) {
-            throw new InvalidAuthInputException("password",
-                    "Password must contain at least one uppercase letter (A-Z) and one special character");
+    }
+
+    private static Set<String> loadCommonPasswords() {
+        var stream = AuthInputPolicy.class.getResourceAsStream("/common-passwords.txt");
+        if (stream == null) throw new IllegalStateException("common-passwords.txt is missing from the classpath");
+        Set<String> passwords = new HashSet<>(16_384);
+        try (var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            for (String line; (line = reader.readLine()) != null; ) {
+                if (!line.isEmpty() && !line.startsWith("#")) passwords.add(line);
+            }
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
         }
+        return Set.copyOf(passwords);
     }
 
     public static void loginPassword(String password) {

@@ -35,6 +35,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return reply(request, 503, "SERVICE_UNAVAILABLE", "Please retry shortly", Map.of(), headers);
     }
 
+    /** Dates that parse but overflow later arithmetic. */
+    @ExceptionHandler(java.time.DateTimeException.class)
+    public ResponseEntity<Object> invalidDate(WebRequest request) {
+        return reply(request, 400, "INVALID_REQUEST", "Request cannot be processed", Map.of(), new HttpHeaders());
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> unexpected(Exception error, WebRequest request) {
         // The client gets a generic body; the cause stays in the server log for operators.

@@ -242,14 +242,14 @@ class AuthHttpIntegrationTest {
     void otpFailureCountCooldownAndResendAreExposedCorrectly() throws Exception {
         register().andExpect(status().isAccepted());
         String correct = otp.get();
-        String wrong = correct.equals("000000") ? "111111" : "000000";
+        String wrong = correct.equals("00000000") ? "11111111" : "00000000";
         for (int i = 0; i < 5; i++) {
             postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", wrong))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERIFICATION_CODE"));
         }
         postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", correct)).andExpect(status().isBadRequest());
-        postJson("/api/auth/resend-verification", Map.of("email", EMAIL)).andExpect(status().isTooManyRequests())
-                .andExpect(header().string("Retry-After", "60"));
+        // The cooldown is silent: same 202 as a fresh code, so the response reveals nothing.
+        postJson("/api/auth/resend-verification", Map.of("email", EMAIL)).andExpect(status().isAccepted());
         jdbc.update("UPDATE email_verifications SET sent_at = sent_at - INTERVAL '61 seconds' WHERE user_id = (SELECT id FROM users WHERE email = ?)", EMAIL);
         postJson("/api/auth/resend-verification", Map.of("email", EMAIL)).andExpect(status().isAccepted());
         postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get())).andExpect(status().isNoContent());

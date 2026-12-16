@@ -16,6 +16,7 @@ import com.example.busbooking.identity.internal.port.UserRepository;
 import com.example.busbooking.identity.internal.port.TotpProvider;
 import com.example.busbooking.identity.internal.port.TotpRepository;
 import com.example.busbooking.identity.internal.security.Rfc6238TotpProvider;
+import com.example.busbooking.notification.api.NotificationCommands;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,6 +62,7 @@ class LoginConcurrencyIntegrationTest {
     @Autowired private TotpRepository totpRepository;
     @Autowired private AuditRecorder audit;
     @Autowired private Clock clock;
+    @Autowired private NotificationCommands notifications;
     @Autowired private PlatformTransactionManager transactionManager;
     @Autowired private JdbcTemplate jdbc;
 
@@ -96,7 +98,7 @@ class LoginConcurrencyIntegrationTest {
                 jdbc.update("UPDATE users SET " + update + " WHERE id = ?", id);
             }, ignored -> { });
             var service = new TotpService(users, totpRepository, totpProvider, hasher, clock, audit, refreshTokens,
-                    new TransactionTemplate(transactionManager));
+                    notifications, new TransactionTemplate(transactionManager));
             assertThatThrownBy(() -> service.setup(id, 0, PASSWORD, null))
                     .isInstanceOf(InvalidCredentialsException.class);
             assertThat(totpRepository.findByUserId(id).orElseThrow().pendingSecret()).isNull();
@@ -172,7 +174,7 @@ class LoginConcurrencyIntegrationTest {
     }
 
     private UserService userService(PasswordHasher hasher) {
-        return new UserService(users, hasher, audit, new TransactionTemplate(transactionManager));
+        return new UserService(users, hasher, audit, new TransactionTemplate(transactionManager), notifications, clock);
     }
 
     private String account() {

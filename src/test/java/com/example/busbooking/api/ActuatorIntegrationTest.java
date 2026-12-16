@@ -63,6 +63,27 @@ class ActuatorIntegrationTest {
         assertThat(get(apiPort, "/actuator/prometheus").statusCode()).isNotEqualTo(200);
     }
 
+    @Test
+    void sensitiveEndpointsStayUnexposed() throws Exception {
+        for (String endpoint : java.util.List.of("env", "heapdump", "threaddump", "configprops", "beans", "loggers",
+                "mappings", "shutdown", "scheduledtasks")) {
+            assertThat(get(managementPort, "/actuator/" + endpoint).statusCode()).as(endpoint).isIn(401, 403, 404);
+        }
+    }
+
+    @Test
+    void shippedProfilesExposeOnlyHealthMetricsAndPrometheus() throws Exception {
+        for (String file : java.util.List.of("application.properties", "application-dev.properties")) {
+            var properties = new java.util.Properties();
+            try (var in = getClass().getClassLoader().getResourceAsStream(file)) {
+                properties.load(in);
+            }
+            String exposed = properties.getProperty("management.endpoints.web.exposure.include");
+            if (exposed == null) continue;
+            assertThat(exposed.split(",")).as(file).allMatch(java.util.Set.of("health", "metrics", "prometheus")::contains);
+        }
+    }
+
     private HttpResponse<String> get(int port, String path) throws Exception {
         return http.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + path)).build(),
                 HttpResponse.BodyHandlers.ofString());

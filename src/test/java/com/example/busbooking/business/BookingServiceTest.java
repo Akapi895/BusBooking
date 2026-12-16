@@ -5,7 +5,6 @@ import com.example.busbooking.reservation.internal.booking.BookingRepository;
 import com.example.busbooking.reservation.internal.booking.BookingService;
 import com.example.busbooking.reservation.internal.booking.BookingStatus;
 import com.example.busbooking.platform.api.BusinessException;
-import com.example.busbooking.platform.api.ForbiddenOperationException;
 import com.example.busbooking.reservation.internal.booking.InsufficientSeatsException;
 import com.example.busbooking.platform.api.ResourceNotFoundException;
 import com.example.busbooking.reservation.internal.inventory.SeatInventory.SeatState;
@@ -175,12 +174,12 @@ class BookingServiceTest {
     }
 
     @Test
-    void get_whenAnotherUserRequestsBooking_shouldThrowForbidden() {
+    void get_whenAnotherUserRequestsBooking_shouldLookMissing() {
         Booking booking = mock(Booking.class);
         when(bookingRepository.findById(BOOKING_ID)).thenReturn(Optional.of(booking));
         when(booking.getUserId()).thenReturn(2L);
 
-        assertThrows(ForbiddenOperationException.class,
+        assertThrows(ResourceNotFoundException.class,
                 () -> bookingService.get(USER_ID, false, BOOKING_ID));
     }
 
@@ -229,11 +228,11 @@ class BookingServiceTest {
     }
 
     @Test
-    void cancel_whenNotOwner_shouldThrowForbiddenAndNotRestoreSeats() {
+    void cancel_whenNotOwner_shouldLookMissingAndNotRestoreSeats() {
 
 
         when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, 2L)));
-        assertThrows(ForbiddenOperationException.class,
+        assertThrows(ResourceNotFoundException.class,
                 () -> bookingService.cancel(USER_ID, false, BOOKING_ID));
         verifyNoInteractions(inventory);
         verify(bookingRepository, never()).updateStatus(anyLong(), any(BookingStatus.class));
@@ -478,7 +477,7 @@ class BookingServiceTest {
     void confirm_whenAnotherUsersHold_shouldThrowForbidden() {
 
         when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, 2L)));
-        assertThrows(ForbiddenOperationException.class, () -> bookingService.confirm(99L, false, BOOKING_ID));
+        assertThrows(ResourceNotFoundException.class, () -> bookingService.confirm(99L, false, BOOKING_ID));
         verify(bookingRepository, never()).confirm(anyLong());
     }
 

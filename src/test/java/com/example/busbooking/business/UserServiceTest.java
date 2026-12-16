@@ -9,7 +9,9 @@ import com.example.busbooking.identity.internal.domain.User;
 import com.example.busbooking.identity.internal.port.UserRepository;
 import com.example.busbooking.identity.internal.application.UserService;
 import com.example.busbooking.identity.internal.domain.UserStatus;
+import com.example.busbooking.notification.api.NotificationCommands;
 import org.junit.jupiter.api.Test;
+import java.time.Clock;
 import java.util.Optional;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -17,7 +19,8 @@ import static org.mockito.Mockito.*;
 class UserServiceTest {
     private final UserRepository users = mock(UserRepository.class);
     private final UserService service = new UserService(users, mock(com.example.busbooking.identity.internal.port.PasswordHasher.class), mock(com.example.busbooking.audit.api.AuditRecorder.class),
-            org.springframework.transaction.support.TransactionOperations.withoutTransaction());
+            org.springframework.transaction.support.TransactionOperations.withoutTransaction(),
+            mock(NotificationCommands.class), Clock.systemUTC());
 
     @Test
     void updatesOnlyNameAndPhoneThroughTheDedicatedPort() {

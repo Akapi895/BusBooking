@@ -20,11 +20,13 @@ public class TotpRepositoryAdapter implements TotpRepository {
     public Optional<TotpState> findByUserId(Long userId) {
         return jdbc.query("""
                 SELECT CASE WHEN totp_enabled THEN totp_secret_encrypted END,
-                       totp_pending_secret_encrypted, totp_pending_expires_at
+                       totp_pending_secret_encrypted, totp_pending_expires_at, totp_locked_until
                 FROM users WHERE id = ?
                 """, (row, idx) -> {
             Timestamp expiry = row.getTimestamp(3);
-            return new TotpState(row.getBytes(1), row.getBytes(2), expiry == null ? null : expiry.toInstant());
+            Timestamp locked = row.getTimestamp(4);
+            return new TotpState(row.getBytes(1), row.getBytes(2), expiry == null ? null : expiry.toInstant(),
+                    locked == null ? null : locked.toInstant());
         }, userId).stream().findFirst();
     }
 
@@ -53,10 +55,25 @@ public class TotpRepositoryAdapter implements TotpRepository {
     @Override
     public boolean recordUsedStep(Long userId, byte[] activeSecret, long step) {
         return jdbc.update("""
-                UPDATE users SET totp_last_step = ?
+                UPDATE users SET totp_last_step = ?, totp_failed_attempts = 0
                 WHERE id = ? AND totp_enabled AND totp_secret_encrypted = ?
                   AND (totp_last_step IS NULL OR totp_last_step < ?)
                 """, step, userId, activeSecret, step) == 1;
+    }
+
+    @Override
+    public boolean recordFailedAttempt(Long userId, int maxAttempts, Instant lockUntil) {
+        var locked = jdbc.query("""
+                UPDATE users
+                   SET totp_failed_attempts = CASE WHEN totp_failed_attempts + 1 >= ? THEN 0
+                                                   ELSE totp_failed_attempts + 1 END,
+                       totp_locked_until = CASE WHEN totp_failed_attempts + 1 >= ? THEN ?
+                                                ELSE totp_locked_until END
+                 WHERE id = ?
+                RETURNING totp_locked_until IS NOT DISTINCT FROM CAST(? AS timestamptz)
+                """, (row, idx) -> row.getBoolean(1),
+                maxAttempts, maxAttempts, Timestamp.from(lockUntil), userId, Timestamp.from(lockUntil));
+        return !locked.isEmpty() && locked.getFirst();
     }
 
 }

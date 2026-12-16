@@ -19,7 +19,6 @@ import com.example.busbooking.identity.internal.domain.User;
 import com.example.busbooking.identity.internal.port.UserRepository;
 import com.example.busbooking.identity.internal.domain.UserStatus;
 import com.example.busbooking.identity.internal.port.VerificationCodeProvider;
-import com.example.busbooking.identity.internal.domain.VerificationRateLimitException;
 import com.example.busbooking.identity.internal.application.VerifyEmailCommand;
 import org.junit.jupiter.api.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -110,7 +109,7 @@ class AuthServiceIntegrationTest {
     void wrongAttemptsPersistAndFiveFailuresBlockEvenCorrectCode() {
         auth.register(command(EMAIL));
         String code = deliveries.getFirst().code();
-        String wrong = code.equals("000000") ? "111111" : "000000";
+        String wrong = code.equals("00000000") ? "11111111" : "00000000";
         for (int attempt = 1; attempt <= 5; attempt++) {
             assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, wrong)))
                     .isInstanceOf(InvalidVerificationCodeException.class);
@@ -166,11 +165,11 @@ class AuthServiceIntegrationTest {
     void resendingHasCooldownAndInvalidatesPreviousChallenge() {
         auth.register(command(EMAIL));
         String oldCode = deliveries.getFirst().code();
-        assertThatThrownBy(() -> verification.resend(EMAIL)).isInstanceOf(VerificationRateLimitException.class);
+        verification.resend(EMAIL);
         assertThat(deliveries).hasSize(1);
         clock.advance(Duration.ofSeconds(60));
         // Deterministic replacement guarantees this test never flakes on a random OTP collision.
-        String replacement = oldCode.equals("000000") ? "111111" : "000000";
+        String replacement = oldCode.equals("00000000") ? "11111111" : "00000000";
         VerificationCodeProvider replacementCodes = new VerificationCodeProvider() {
             public String generate() { return replacement; }
             public String digest(String email, String code) { return codes.digest(email, code); }
@@ -187,7 +186,7 @@ class AuthServiceIntegrationTest {
     @Test
     void resendingAfterLockoutRestoresAttemptsButNotBeforeCooldown() {
         auth.register(command(EMAIL));
-        String wrong = deliveries.getFirst().code().equals("000000") ? "111111" : "000000";
+        String wrong = deliveries.getFirst().code().equals("00000000") ? "11111111" : "00000000";
         for (int i = 0; i < 5; i++) {
             assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, wrong)))
                     .isInstanceOf(InvalidVerificationCodeException.class);
@@ -225,7 +224,7 @@ class AuthServiceIntegrationTest {
     void unverifiedUserWithoutChallengeCanRequestOne() {
         users.save(new User(null, "Hoang", EMAIL, passwords.hash("BusTrip2026!"), "0901234567",
                 roles.findByName(RoleName.USER).orElseThrow(), UserStatus.ACTIVE, null, null));
-        assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, "012345")))
+        assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, "01234567")))
                 .isInstanceOf(InvalidVerificationCodeException.class);
         verification.resend(EMAIL);
         assertThat(deliveries).hasSize(1);
@@ -240,10 +239,10 @@ class AuthServiceIntegrationTest {
         CyclicBarrier start = new CyclicBarrier(2);
         var outcomes = parallel(() -> {
             await(start);
-            try { verification.resend(EMAIL); return "sent"; }
-            catch (VerificationRateLimitException limited) { return "limited"; }
+            verification.resend(EMAIL);
+            return "accepted";
         });
-        assertThat(outcomes).containsExactlyInAnyOrder("sent", "limited");
+        assertThat(outcomes).containsExactly("accepted", "accepted");
         assertThat(deliveries).hasSize(2);
     }
 
@@ -282,6 +281,9 @@ class AuthServiceIntegrationTest {
             @Override public Optional<User> lockForUpdate(Long id) { return users.lockForUpdate(id); }
             @Override public Optional<User> lockForLogin(Long id) { return users.lockForLogin(id); }
             @Override public boolean changePassword(Long userId, String hash) { return users.changePassword(userId, hash); }
+            @Override public int deleteStaleUnverified(java.time.Instant cutoff, int limit) {
+                return users.deleteStaleUnverified(cutoff, limit);
+            }
             public Optional<User> findById(Long id) { return users.findById(id); }
             @Override public java.util.Map<Long, String> emailsOf(java.util.Collection<Long> ids) { return users.emailsOf(ids); }
             public Optional<User> findByEmail(String email) { return users.findByEmail(email); }

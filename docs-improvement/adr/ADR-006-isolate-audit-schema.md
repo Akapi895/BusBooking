@@ -55,7 +55,7 @@ Trigger chặn `UPDATE` và `TRUNCATE` ở mọi thời điểm. Chỉ tài kho�
 
 ## Hệ quả (Consequences)
 
-Có thể [tra cứu trong Admin Dashboard hoặc bằng SQL](../07-deployment-and-operations.md#tra-cứu-nhật-ký-kiểm-toán) ngay sau commit. Ghi trực tiếp loại bỏ hàng đợi chuyển nhật ký, nhưng nghiệp vụ và nhật ký cùng chịu ảnh hưởng khi PostgreSQL gặp sự cố hoặc được phục hồi. Chủ sở hữu vẫn có thể thay đổi bảng và trigger.
+Có thể [tra cứu trong Admin Dashboard hoặc bằng SQL](../07-deployment-and-operations.md#tra-cứu-nhật-ký-kiểm-toán) ngay sau commit. Ghi trực tiếp loại bỏ hàng đợi chuyển nhật ký, nhưng nghiệp vụ và nhật ký cùng chịu ảnh hưởng khi PostgreSQL gặp sự cố hoặc được phục hồi. Chủ sở hữu vẫn có thể thay đổi bảng và trigger. Trong Compose, credential chủ sở hữu chỉ cấp cho service `migrate` chạy một lần rồi thoát, nên tiến trình backend phục vụ API không giữ quyền này (xem [07 §7.2](../07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql)). Render gói miễn phí vẫn chạy Flyway trong backend, là rủi ro chấp nhận cho môi trường demo.
 
 Logger `security.audit` phục vụ chẩn đoán. Java phát log sau `INSERT`, trước commit, nên giao dịch rollback vẫn có thể để lại dòng log. Script SQL không đi qua logger này. [Chính sách xoay file](../../deploy/observability/README.md) độc lập với thời hạn bảo vệ dữ liệu trong PostgreSQL.
 

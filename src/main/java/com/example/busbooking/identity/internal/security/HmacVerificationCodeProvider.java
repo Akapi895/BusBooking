@@ -28,7 +28,7 @@ public final class HmacVerificationCodeProvider implements VerificationCodeProvi
 
     @Override
     public String generate() {
-        return String.format(Locale.ROOT, "%06d", random.nextInt(1_000_000));
+        return String.format(Locale.ROOT, "%08d", random.nextInt(100_000_000));
     }
 
     @Override

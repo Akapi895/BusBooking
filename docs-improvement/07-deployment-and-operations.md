@@ -28,7 +28,7 @@
 | Nhóm | Biến môi trường | Quy tắc |
 |---|---|---|
 | Kết nối ứng dụng | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | Tài khoản chỉ có quyền cần thiết để chạy ứng dụng |
-| Flyway | `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` | Tài khoản sở hữu đối tượng trong cùng cơ sở dữ liệu |
+| Flyway | `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` | Tài khoản sở hữu đối tượng trong cùng cơ sở dữ liệu. Trong Compose, chỉ service `migrate` nhận hai biến này |
 | Ký JWT | `JWT_SECRET` | Khóa Base64, tối thiểu 32 byte sau giải mã |
 | Xác minh OTP qua email | `EMAIL_OTP_SECRET` | Khóa Base64 độc lập, tối thiểu 32 byte sau giải mã |
 | Mã hóa dữ liệu | `OTP_OUTBOX_SECRET` | Khóa Base64 độc lập, đúng 32 byte sau giải mã |
@@ -41,7 +41,10 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 | Biến môi trường | Mặc định | Ý nghĩa |
 |---|---|---|
 | `JWT_EXPIRATION_MS` | `900000` (15 phút) | Thời hạn của access token. |
-| `JWT_REFRESH_EXPIRATION_MS` | `604800000` (7 ngày) | Thời hạn của refresh token. |
+| `JWT_REFRESH_EXPIRATION_MS` | `604800000` (7 ngày) | Thời hạn phiên `USER`, tính từ lúc đăng nhập. Mỗi lần làm mới giữ nguyên hạn này. |
+| `AUTH_ADMIN_SESSION_IDLE` | `30m` | Phiên `ADMIN` kết thúc khi không làm mới trong khoảng này. Đo từ lần cấp refresh token gần nhất. Giao diện chỉ làm mới khi access token (15 phút) hết hạn, nên trên thực tế ADMIN bị đăng xuất sau khoảng 15–30 phút không thao tác. |
+| `AUTH_ADMIN_SESSION_ABSOLUTE` | `12h` | Thời hạn tối đa của phiên `ADMIN` kể từ khi đăng nhập, không vượt `JWT_REFRESH_EXPIRATION_MS`. Phải lớn hơn hoặc bằng `AUTH_ADMIN_SESSION_IDLE`. |
+| `APP_MIGRATE_ONLY` | `false` | `true`: chạy Flyway và preflight rồi thoát, không mở cổng HTTP và không chạy tác vụ nền. Dùng cho service `migrate` hoặc bước tiền triển khai. |
 | `AUTH_BCRYPT_MAX_CONCURRENT` | `0` (tự động) | Số phép BCrypt chạy đồng thời trên mỗi JVM. Tự động dùng số bộ xử lý JVM nhận diện trừ 1, tối thiểu 1. Giá trị dương đặt giới hạn cố định. [Cơ chế chờ](adr/ADR-009-use-two-phase-authentication.md#giới-hạn-bcrypt). |
 | `DB_CONNECTION_TIMEOUT_MS` | 500 ms | Thời gian chờ lấy kết nối từ HikariCP của DB chính, áp dụng cho cả các API khác. |
 | `DB_LOCK_TIMEOUT` | `3s` | Hạn chờ khóa mặc định. Giao dịch giữ ghế đặt riêng 200 ms cho khóa và 400 ms cho từng câu SQL sau bước kiểm tra ghế. Spring đặt timeout giao dịch 1 giây. |
@@ -57,6 +60,7 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 | `BOOKING_MAX_IN_FLIGHT_PER_TRIP` | 2 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa cho một chuyến trên mỗi JVM. |
 | `BOOKING_MAX_IN_FLIGHT_TOTAL` | 8 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa trên mỗi JVM. |
 | `BOOKING_MAX_WAITING` | 168 yêu cầu | Chỗ chờ tiếp nhận giao dịch trên mỗi JVM. Mặc định tối đa 160 yêu cầu được chờ ở bước lấy suất theo chuyến, tính chung tất cả chuyến. |
+| `BOOKING_MAX_IN_FLIGHT_PER_USER` | 2 yêu cầu | Số yêu cầu giữ chỗ, xác nhận và hủy vé của một tài khoản được xử lý đồng thời trên mỗi JVM. Vượt mức thì trả ngay `503` kèm `Retry-After`, không chờ. |
 | `BOOKING_ADMISSION_WAIT_MS` | 500 ms | Ngân sách chung cho bước chờ theo chuyến và bước chờ suất giao dịch. Thời gian xác thực và thực thi SQL được đo riêng. |
 
 Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc định trong [application.properties](../src/main/resources/application.properties) và [compose.yaml](../compose.yaml).
@@ -70,7 +74,14 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 ### Khởi tạo và phân quyền PostgreSQL
 
 - **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống.
-- **Schema** — [Flyway V1–V10](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+- **Schema** — [Flyway V1–V13](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+- **Tách bước migration** — Migration chạy trong một tiến trình riêng với credential của role chủ sở hữu, rồi thoát. Backend phục vụ API chỉ dùng tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`. Nhờ vậy, chiếm được backend cũng không sửa hay tắt được trigger audit, không xóa được nhật ký và không tự cấp ADMIN.
+
+```powershell
+# Chạy riêng bước migration (ngoài Compose), cùng JAR với backend
+$env:APP_MIGRATE_ONLY = "true"   # hoặc: java -jar app.jar --app.migrate-only=true
+java -jar target/busbooking-0.0.1-SNAPSHOT.jar
+```
 
 | Vai trò PostgreSQL | Docker Compose | Yêu cầu trên môi trường production |
 |---|---|---|
@@ -87,6 +98,9 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 | Migration V8 | Cấp `SELECT` trên `public.catalogue_revision` cho `app_role`. Trigger cập nhật phiên bản khi ghi danh mục. |
 | Migration V9 | Tạo năm chỉ mục trên `bookings` và `trips`. Lệnh `CREATE INDEX` chặn ghi trong lúc dựng chỉ mục. Chọn thời điểm ít giao dịch và theo dõi thời gian migration. |
 | Migration V10 | Thay chỉ mục nhận việc trên `notification_jobs`. Chọn thời điểm ít ghi để dựng chỉ mục và theo dõi hàng đợi sau triển khai. |
+| Migration V11 | Thêm hai cột khóa TOTP vào `users`. Khi hai tài khoản tách riêng, thu hồi `UPDATE` trên cả bảng `users` của `app_role` và cấp lại theo cột, không gồm `role_id`. Thêm trigger chặn tài khoản ứng dụng tạo hoặc nâng ADMIN và trigger ghi audit khi vai trò đổi bằng SQL trực tiếp. |
+| Migration V12 | Mở rộng ràng buộc `kind` của `notification_jobs` cho thư `SECURITY_ALERT`. Không đổi quyền. |
+| Sau migration | Preflight từ chối nếu `app_role` còn quyền `UPDATE` trên `users.role_id`. |
 | Trước khi phục vụ API | Backend kiểm tra [quyền truy cập nhật ký](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu). |
 
 ### Spring Profiles
@@ -111,13 +125,13 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
    if (-not (Test-Path .env)) { Copy-Item .env.docker.example .env }
    ```
 
-2. Kiểm tra cấu hình. Khi lệnh kiểm tra thành công, khởi động bốn dịch vụ `postgres`, `mailpit`, `backend` và `frontend`.
+2. Kiểm tra cấu hình. Khi lệnh kiểm tra thành công, khởi động các dịch vụ `postgres`, `mailpit`, `migrate`, `backend` và `frontend`. `migrate` chạy Flyway với `DB_MIGRATION_*` rồi thoát với mã `0` (trạng thái `Exited (0)` là bình thường). `backend` chỉ khởi động sau đó, tắt Flyway và không có `DB_MIGRATION_*`.
 
    ```powershell
    docker compose config --quiet
    docker compose up -d --build
    docker compose ps
-   docker compose logs --tail 100 backend
+   docker compose logs --tail 100 migrate backend
    ```
 
 3. Mở [giao diện](http://localhost:5173), [Mailpit](http://localhost:8026) và thực hiện [kiểm tra sau triển khai](#75-giám-sát-và-xác-minh-monitoring-and-verification).
@@ -127,7 +141,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 | USER | `demo@busbooking.local` | `matkhau123` | Đăng nhập |
 | ADMIN | `admin@busbooking.local` | `matkhau123` | [thiết lập 2FA](#76-quản-trị-hệ-thống-system-administration) và đăng nhập lại |
 
-> Cổng `5173` lắng nghe trên mọi giao diện mạng. Chỉ dùng tài khoản demo trong môi trường cô lập.
+> Cổng `5173` mặc định chỉ lắng nghe trên `127.0.0.1`. Đặt `FRONTEND_BIND=0.0.0.0` để máy khác truy cập, và khi đó dùng `SPRING_PROFILES_ACTIVE=prod` vì profile `dev` có tài khoản demo với mật khẩu đã biết.
 
 - **Dừng hệ thống** — `docker compose down` giữ dữ liệu. Tùy chọn `-v` xóa volume.
 - **Phạm vi** — Các bản sao kho mã nguồn cùng dùng tên dự án Compose `busbooking` theo mặc định.
@@ -167,7 +181,7 @@ docker compose -f compose.yaml -f deploy/compose.scale.yaml restart frontend
 |---|---|
 | `DB_URL` | `jdbc:postgresql://<direct-host>/<database>?sslmode=require` |
 | `DB_USERNAME`, `DB_PASSWORD` | Thông tin đăng nhập của ứng dụng |
-| `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` | Thông tin đăng nhập của Flyway |
+| `DB_MIGRATION_USERNAME`, `DB_MIGRATION_PASSWORD` | Thông tin đăng nhập của Flyway. Gói miễn phí của Render chưa có bước tiền triển khai, nên `busbooking-api` vẫn tự chạy Flyway khi khởi động và giữ hai biến này. Đây là rủi ro chấp nhận cho môi trường demo. Với gói trả phí, đặt `preDeployCommand: java -jar /app/app.jar --app.migrate-only=true`, `SPRING_FLYWAY_ENABLED=false` và chỉ cấp `DB_MIGRATION_*` cho bước tiền triển khai |
 | `SMTP_PASSWORD`, `SMTP_FROM` | Khóa API Resend và địa chỉ gửi đã xác minh. Blueprint dùng `smtp.resend.com:2587` với STARTTLS |
 
 #### Tích hợp và triển khai liên tục (CI/CD)
@@ -202,7 +216,7 @@ flowchart LR
 | Sau khi CI thành công | Đối chiếu commit, xác nhận cả hai dịch vụ ở trạng thái `Live` và thực hiện [kiểm tra sau triển khai](#75-giám-sát-và-xác-minh-monitoring-and-verification). |
 | Khi tăng số bản sao | Kiểm tra tổng số kết nối tối đa của các pool PostgreSQL và cấu hình Redis dùng chung cho giới hạn tần suất xác thực. |
 
-- **Redis** — Dùng `AUTH_RATE_LIMIT_BACKEND=redis`, `SPRING_DATA_REDIS_*` và cùng `AUTH_RATE_REDIS_PREFIX`.
+- **Redis** — Dùng `AUTH_RATE_LIMIT_BACKEND=redis`, `SPRING_DATA_REDIS_*` và cùng `AUTH_RATE_REDIS_PREFIX`. Đặt `maxmemory-policy volatile-ttl` như `deploy/compose.scale.yaml`: mọi khóa giới hạn đều có TTL, nên khi đầy bộ nhớ Redis bỏ cửa sổ sắp hết hạn thay vì báo lỗi ghi (API xác thực sẽ trả `503`). Bản trong bộ nhớ (`local`) giữ tối đa `AUTH_RATE_MAX_KEYS` (mặc định 100.000) cửa sổ; khi đầy thì bỏ cửa sổ cũ nhất và ghi `auth.rate_limit_table_full` vào `security-audit.log`.
 - **Blueprint hiện tại** — Chưa cấu hình Redis hoặc tự động điều chỉnh số bản sao (*autoscaling*).
 
 ### Self-hosted Deployment
@@ -211,7 +225,7 @@ flowchart LR
 
 - **Khởi tạo** — Dùng máy chủ riêng với volume trống cho lần cài đầu. Tạo `.env` từ [.env.docker.example](../.env.docker.example) và điền [mật khẩu, khóa bí mật](#biến-môi-trường).
 - **Backend** — Đặt `SPRING_PROFILES_ACTIVE=prod`.
-- **Email** — Cấu hình `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_AUTH=true` và `SMTP_STARTTLS=true`.
+- **Email** — Cấu hình `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_AUTH=true` và `SMTP_STARTTLS=true`. Ngoài profile `dev`, backend từ chối khởi động nếu `SMTP_HOST` không phải loopback hay `mailpit` mà `SMTP_STARTTLS=false`, để mã OTP không đi qua mạng ở dạng rõ.
 - **Chứng chỉ** — `deploy/certs/fullchain.pem`
 - **Khóa riêng** — `deploy/certs/privkey.pem`
 
@@ -318,6 +332,7 @@ Tính tỷ lệ hit hoặc miss bằng số lượt tương ứng chia cho tổn
 - **Hết lượt thử** — Dùng `sum by (kind) (increase(notification_queue_exhausted_total[5m]))` để xem mức tăng trong 5 phút trên toàn cụm. Nếu chỉ số tăng, kiểm tra lỗi SMTP và hạn mức gửi. Thư hủy chuyến được theo dõi riêng qua `notification.queue.failed`.
 - **Theo dõi worker** — Lọc theo `worker=mail_delivery` hoặc `worker=hold_expiry`. Bộ giám sát chạy độc lập mỗi 15 giây, ghi `WORKER_STALLED` sau 180 giây chưa có lượt thành công và `WORKER_RECOVERED` khi phục hồi. Một lượt thành công có thể gồm thư đang chờ thử lại.
 - **Cảnh báo trong log** — `NOTIFICATION_CODE_DELAYED` khi OTP chờ từ 60 giây, `HOLD_EXPIRY_DELAYED` khi ghế quá hạn trên 60 giây, `TRIP_NOTICE_DELIVERY_FAILED` khi cần đối soát.
+- **Sự kiện bảo mật** — Các lần bị từ chối nhiều (`401`, `403`, `429` của API xác thực, sai OTP email) chỉ được ghi vào `security-audit.log` dạng `event=… outcome=DENIED ip=…`, không ghi DB. Prometheus cảnh báo `AuthFailureSpike` (hơn 1 lần `401`/giây), `AccessDeniedSpike` (hơn 1 lần `403` mỗi 2 giây) và `RateLimitSpike` (hơn 1 lần `429` mỗi 5 giây) kéo dài 5 phút; tra IP nguồn trong log. Các dòng `audit.audit_log` ghi trong request có thêm `client_ip` trong `metadata`.
 - **Hạn mức SMTP** — Điều chỉnh số luồng, kích thước lô và khoảng nghỉ theo [ADR-005](adr/ADR-005-use-transactional-email-outbox.md). Ví dụ, với một instance, lô 2 thư và khoảng nghỉ 1.000 ms cho phép tối đa hai lần gửi mỗi giây. Tính cả các instance khác dùng chung tài khoản SMTP.
 
 #### Giám sát khi kiểm tải
@@ -352,7 +367,9 @@ psql -X "service=busbooking-prod" --set=action=grant --set=account_email=operato
 | `revoke` | ADMIN | Chuyển về USER |
 | `recover` | ADMIN đang `ACTIVE`, đã xác minh email và đã bật 2FA | Giữ quyền ADMIN, yêu cầu thiết lập lại 2FA |
 
-Cả ba thao tác đều thu hồi phiên, xóa cấu hình TOTP cũ và ghi nhật ký kiểm toán.
+Cả ba thao tác đều thu hồi phiên, xóa cấu hình TOTP cũ, gỡ khóa TOTP và ghi nhật ký kiểm toán.
+
+Từ V11, tài khoản ứng dụng không đổi được `users.role_id` và không tạo được tài khoản ADMIN. Script phải chạy bằng role chủ sở hữu bảng `users`. Nếu ai đó đổi vai trò bằng SQL mà không qua script, trigger ghi sự kiện `admin.role_changed` với `metadata.source = direct_sql`, vai trò cũ, vai trò mới và `db_role` đã thực hiện.
 
 ### Xác thực hai yếu tố (2FA)
 
@@ -361,6 +378,7 @@ Cả ba thao tác đều thu hồi phiên, xóa cấu hình TOTP cũ và ghi nh�
 | Thiết lập lần đầu | Mở **Quản trị → Tài khoản & bảo mật**, nhập mật khẩu và thêm khóa vào ứng dụng xác thực. | Xác nhận mã TOTP sáu chữ số rồi đăng nhập lại bằng mã mới. |
 | Thay thiết bị | Chọn **Thay thiết bị xác thực**, nhập mật khẩu và mã chưa dùng từ thiết bị cũ. | Thiết bị cũ còn hiệu lực đến khi xác nhận mã trên thiết bị mới. Sau đó hệ thống thu hồi phiên. |
 | Mất thiết bị | Xác minh chủ tài khoản qua kênh đã biết. Nếu nghi lộ mật khẩu, yêu cầu đổi mật khẩu trước khi chạy `recover` với mã yêu cầu mới. | Thông báo qua kênh đã xác minh, yêu cầu thiết lập lại 2FA và đăng nhập lại. |
+| TOTP bị khóa | Sai mã 5 lần liên tiếp thì đăng nhập bằng TOTP bị khóa 1 giờ, kể cả với mã đúng, và có sự kiện `auth.totp_locked`. Mật khẩu đã bị dùng đúng trong cả 5 lần, nên coi như mật khẩu đã lộ: liên hệ chủ tài khoản qua kênh đã biết và yêu cầu đổi mật khẩu sau khi hết khóa. Nếu cần mở khóa sớm, chạy `recover`. | Đăng nhập lại thành công sau khi hết khóa hoặc sau khi thiết lập lại 2FA. |
 
 ### Tra cứu nhật ký kiểm toán
 
@@ -384,12 +402,23 @@ ORDER BY occurred_at DESC, id DESC
 LIMIT 20;
 ```
 
+Thay đổi vai trò ngoài script không có `change_ref`. Rà định kỳ bằng truy vấn sau. Mọi dòng trả về đều cần giải trình.
+
+```sql
+SELECT occurred_at, subject_id, metadata->>'old_role' AS old_role,
+       metadata->>'new_role' AS new_role, metadata->>'db_role' AS db_role
+FROM audit.audit_log
+WHERE action = 'admin.role_changed'
+ORDER BY occurred_at DESC, id DESC;
+```
+
 ## 7.7. Xử lý sự cố và khôi phục (Troubleshooting and Recovery)
 
 ### Chẩn đoán sự cố
 
 | Hiện tượng | Kiểm tra và xử lý | Xác minh |
 |---|---|---|
+| `backend` không khởi động, `migrate` ở trạng thái `Exited` khác `0` | Xem `docker compose logs migrate`. Thường do preflight phát hiện quyền thừa hoặc Flyway báo lỗi, xử lý theo các dòng dưới rồi chạy lại `docker compose up -d` | `migrate` thoát với mã `0`, `backend` khỏe |
 | PostgreSQL từ chối kết nối | Kiểm tra `DB_URL`. Dùng `postgres:5432` trong Compose, `localhost:5435` từ máy chủ. Nếu lỗi múi giờ, đặt `-Duser.timezone=Asia/Ho_Chi_Minh` | Nhật ký có `Database migration preflight passed` |
 | Flyway báo sai checksum | Đối chiếu `public.flyway_schema_history`, phiên bản ứng dụng và cơ sở dữ liệu đích. Không tự động xóa dữ liệu hoặc chạy `repair` để bỏ qua khác biệt | Flyway xác thực thành công |
 | Thiếu quyền kiểm toán | Kiểm tra hai tài khoản, quyền `USAGE` trên `audit`, `INSERT` và `SELECT` trên `audit.audit_log` | Backend hoàn tất kiểm tra quyền |

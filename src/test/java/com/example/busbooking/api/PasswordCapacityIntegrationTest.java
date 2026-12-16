@@ -51,7 +51,7 @@ class PasswordCapacityIntegrationTest {
         double before = rejected.count();
         try (var executor = Executors.newSingleThreadExecutor()) {
             var reset = executor.submit(() -> {
-                assertThatThrownBy(() -> resets.reset("capacity@example.test", "123456", "BusTrip2026!"))
+                assertThatThrownBy(() -> resets.reset("capacity@example.test", "12345678", "BusTrip2026!"))
                         .isInstanceOf(InvalidVerificationCodeException.class);
             });
             try {

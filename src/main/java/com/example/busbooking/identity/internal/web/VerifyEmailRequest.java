@@ -7,7 +7,7 @@ public record VerifyEmailRequest(
         @io.swagger.v3.oas.annotations.media.Schema(requiredMode = io.swagger.v3.oas.annotations.media.Schema.RequiredMode.REQUIRED, minLength = 1, maxLength = 100)
         @AuthField(AuthField.Kind.EMAIL) String email,
         @jakarta.validation.constraints.NotNull
-        @jakarta.validation.constraints.Pattern(regexp = "[0-9]{6}", message = "Code must contain six digits") String code) {
+        @jakarta.validation.constraints.Pattern(regexp = "[0-9]{8}", message = "Code must contain eight digits") String code) {
     @JsonAnySetter
     public void rejectUnknown(String name, Object value) {
         throw new IllegalArgumentException("Unsupported request field");

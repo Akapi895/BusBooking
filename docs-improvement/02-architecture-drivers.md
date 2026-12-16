@@ -204,7 +204,7 @@ P95 và P99 lần lượt là phân vị 95 và 99 của thời gian phản hồ
 | Cách kiểm chứng | Kiểm thử ma trận quyền, xác minh email, TOTP, đổi và thu hồi phiên giữa các instance. Đo chi phí xác thực và đối chiếu OWASP ASVS Level 2 trong phạm vi dự án. |
 | Nghiệp vụ | Chỉ tài khoản hợp lệ đã xác minh email mới được đăng nhập. Kiểm tra quyền trên từng vé. ADMIN phải hoàn tất 2FA, xác thực lại khi cần và đổi hoặc khôi phục thiết bị theo FR-10. Thu hồi mọi phiên theo BR-19. |
 | Nghiệp vụ | OTP dùng một lần theo BR-03, mặc định 10 phút, tối đa 5 lần sai, gửi lại cách nhau ít nhất 60 giây. |
-| Kiến trúc | Băm mật khẩu, giá trị đối chiếu OTP và refresh token. Mã hóa OTP chờ gửi. Xoay refresh token và kiểm tra hiệu lực phiên trên mọi instance. Access token mặc định 15 phút. Chia sẻ bộ đếm giới hạn IP và tài khoản khi chạy nhiều instance theo [cấu hình Redis](07-deployment-and-operations.md). |
+| Kiến trúc | Băm mật khẩu, giá trị đối chiếu OTP và refresh token. Mã hóa OTP chờ gửi. Xoay refresh token và kiểm tra hiệu lực phiên trên mọi instance. Access token mặc định 15 phút. Phiên `USER` tối đa 7 ngày; phiên `ADMIN` tối đa 12 giờ và kết thúc sau 30 phút không làm mới. Chia sẻ bộ đếm giới hạn IP và tài khoản khi chạy nhiều instance theo [cấu hình Redis](07-deployment-and-operations.md). |
 | Theo dõi | Đo P95 xác thực để phân tích độ trễ toàn luồng. Phạm vi hiện tại không giới hạn số phiên đồng thời theo vai trò. |
 
 #### ASR-07 · Tính sẵn sàng và chịu lỗi

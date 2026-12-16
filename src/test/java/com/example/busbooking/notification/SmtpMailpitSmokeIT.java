@@ -106,7 +106,7 @@ class SmtpMailpitSmokeIT {
     @Test
     void sendsOnlyToTheLocalMailpitInbox() throws Exception {
         String recipient = "smtp.smoke." + UUID.randomUUID() + "@example.com";
-        String code = "012345";
+        String code = "01234567";
         transactions.executeWithoutResult(tx -> notifications.enqueue(
                 NotificationRequest.verifyEmail(1, recipient, code, Instant.now().plusSeconds(600))));
         try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {

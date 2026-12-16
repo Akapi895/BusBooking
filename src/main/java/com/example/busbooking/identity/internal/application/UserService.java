@@ -2,6 +2,9 @@ package com.example.busbooking.identity.internal.application;
 
 import com.example.busbooking.audit.api.AuditEvent;
 import com.example.busbooking.audit.api.AuditRecorder;
+import com.example.busbooking.notification.api.NotificationCommands;
+import com.example.busbooking.notification.api.NotificationRequest;
+import com.example.busbooking.notification.api.SecurityAlert;
 import org.springframework.transaction.support.TransactionOperations;
 
 import com.example.busbooking.identity.internal.domain.InvalidAuthInputException;
@@ -10,6 +13,7 @@ import com.example.busbooking.identity.internal.port.PasswordHasher;
 import com.example.busbooking.identity.internal.port.UserRepository;
 import com.example.busbooking.identity.internal.domain.User;
 import com.example.busbooking.identity.internal.domain.UserStatus;
+import java.time.Clock;
 import java.util.Objects;
 
 public class UserService {
@@ -17,10 +21,13 @@ public class UserService {
     private final PasswordHasher passwords;
     private final AuditRecorder audit;
     private final TransactionOperations transactions;
+    private final NotificationCommands notifications;
+    private final Clock clock;
 
     public UserService(UserRepository users, PasswordHasher passwords, AuditRecorder audit,
-                       TransactionOperations transactions) {
+                       TransactionOperations transactions, NotificationCommands notifications, Clock clock) {
         this.users = users; this.passwords = passwords; this.audit = audit; this.transactions = transactions;
+        this.notifications = notifications; this.clock = clock;
     }
 
     public AuthenticatedUser getProfile(Long userId) {
@@ -70,6 +77,8 @@ public class UserService {
             }
             if (!users.changePassword(userId, newHash)) { throw new InvalidCredentialsException(); }
             audit.record(AuditEvent.succeeded("auth.password_changed", "user", userId).by(userId));
+            notifications.enqueue(NotificationRequest.securityAlert(current.getEmail(), SecurityAlert.PASSWORD_CHANGED,
+                    clock.instant()));
         });
     }
 }

@@ -49,7 +49,7 @@ class AuthServiceTest {
     void setUp() {
         when(passwords.hash(anyString())).thenReturn("hash-fixture");
         auth = auth(refreshTokens, Clock.systemUTC());
-        when(totp.verifyLogin(eq(10L), any())).thenReturn(true);
+        when(totp.verifyLogin(eq(10L), any())).thenReturn(TotpService.LoginFactor.PASSED);
         when(roles.findByName(RoleName.USER)).thenReturn(Optional.of(role));
         // Unless a test says otherwise, the account row is unchanged when login locks it in its second phase.
         when(users.lockForLogin(10L)).thenAnswer(call -> users.findByEmail("hoang@example.com"));
@@ -253,6 +253,74 @@ class AuthServiceTest {
 
         sessionAuth.logout(10L);
         verify(refreshRepo, times(2)).revokeAllForUser(10L, fixedClock.instant());
+    }
+
+    @Test
+    void adminSessionsLastTwelveHoursWhileUserSessionsKeepTheRefreshLifetime() {
+        var refreshRepo = mock(RefreshTokenRepository.class);
+        var fixedClock = Clock.fixed(Instant.parse("2026-12-08T00:00:00Z"), ZoneOffset.UTC);
+        var sessionAuth = auth(refreshRepo, fixedClock);
+        when(passwords.matches("BusTrip2026!", "hash-fixture")).thenReturn(true);
+        when(tokens.issue(10L, 0)).thenReturn(new IssuedToken("access", 900));
+
+        when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(admin()));
+        var adminLogin = sessionAuth.login(new LoginCommand("hoang@example.com", "BusTrip2026!"));
+        assertThat(adminLogin.refreshToken().expiresInSeconds()).isEqualTo(12 * 3600L);
+        verify(refreshRepo).save(anyString(), eq(10L), eq(0), eq(fixedClock.instant()),
+                eq(fixedClock.instant().plus(java.time.Duration.ofHours(12))));
+
+        when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(user(UserStatus.ACTIVE, true)));
+        var userLogin = sessionAuth.login(new LoginCommand("hoang@example.com", "BusTrip2026!"));
+        assertThat(userLogin.refreshToken().expiresInSeconds()).isEqualTo(604_800L);
+    }
+
+    @Test
+    void adminRefreshIsRefusedAfterThirtyIdleMinutesButUserRefreshIsNot() {
+        var refreshRepo = mock(RefreshTokenRepository.class);
+        var now = Instant.parse("2026-12-08T10:00:00Z");
+        var sessionAuth = auth(refreshRepo, Clock.fixed(now, ZoneOffset.UTC));
+        when(refreshRepo.lockOwner(anyString())).thenReturn(Optional.of(10L));
+        when(tokens.issue(10L, 0)).thenReturn(new IssuedToken("access", 900));
+        var absolute = now.plus(java.time.Duration.ofHours(2));
+
+        when(users.findById(10L)).thenReturn(Optional.of(admin()));
+        when(refreshRepo.consume(anyString(), eq(now))).thenReturn(RefreshTokenRepository.ConsumeResult.valid(
+                0, absolute, now.minus(java.time.Duration.ofMinutes(29))));
+        assertThat(sessionAuth.refresh("token-recent").refreshToken().expiresInSeconds()).isEqualTo(7200L);
+
+        when(refreshRepo.consume(anyString(), eq(now))).thenReturn(RefreshTokenRepository.ConsumeResult.valid(
+                0, absolute, now.minus(java.time.Duration.ofMinutes(31))));
+        assertThatThrownBy(() -> sessionAuth.refresh("token-idle"))
+                .isInstanceOf(InvalidCredentialsException.class).hasMessage("Invalid email or password");
+        verify(audit).recordOutcome(argThat(event -> "idle_timeout".equals(event.metadata().get("reason"))));
+        verify(users, never()).revokeTokens(10L);
+
+        when(users.findById(10L)).thenReturn(Optional.of(user(UserStatus.ACTIVE, true)));
+        assertThat(sessionAuth.refresh("token-user").user().id()).isEqualTo(10L);
+    }
+
+    @Test
+    void rejectedOrLockedTotpCodesFailWithTheSame401AndAuditTheReason() {
+        when(users.findByEmail("hoang@example.com")).thenReturn(Optional.of(admin()));
+        when(passwords.matches("BusTrip2026!", "hash-fixture")).thenReturn(true);
+        var factors = new TotpService.LoginFactor[] {TotpService.LoginFactor.REJECTED,
+                TotpService.LoginFactor.LOCKED_OUT, TotpService.LoginFactor.LOCKED};
+        var reasons = new String[] {"totp_invalid", "totp_locked_out", "totp_locked"};
+        for (int i = 0; i < factors.length; i++) {
+            when(totp.verifyLogin(eq(10L), any())).thenReturn(factors[i]);
+            assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "BusTrip2026!", "123456")))
+                    .isInstanceOf(InvalidCredentialsException.class).hasMessage("Invalid email or password");
+            String reason = reasons[i];
+            verify(audit).recordOutcome(argThat(event -> reason.equals(event.metadata().get("reason"))));
+        }
+        // The lockout itself is recorded in the transaction that counted the attempt.
+        verify(audit).record(argThat(event -> event.action().equals("auth.totp_locked")));
+        verifyNoInteractions(tokens, refreshTokens);
+    }
+
+    private User admin() {
+        return new User(10L, "Hoang", "hoang@example.com", "hash-fixture", "0901234567",
+                new Role(2L, RoleName.ADMIN), UserStatus.ACTIVE, true, null, null);
     }
 
     private AuthService auth(RefreshTokenRepository sessions, Clock clock) {

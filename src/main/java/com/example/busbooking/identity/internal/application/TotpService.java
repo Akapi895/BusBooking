@@ -2,6 +2,9 @@ package com.example.busbooking.identity.internal.application;
 
 import com.example.busbooking.audit.api.AuditEvent;
 import com.example.busbooking.audit.api.AuditRecorder;
+import com.example.busbooking.notification.api.NotificationCommands;
+import com.example.busbooking.notification.api.NotificationRequest;
+import com.example.busbooking.notification.api.SecurityAlert;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.example.busbooking.platform.api.BusinessException;
@@ -20,10 +23,26 @@ import com.example.busbooking.identity.internal.domain.UserStatus;
 import org.springframework.transaction.support.TransactionOperations;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Objects;
 
 public class TotpService {
     private static final Duration SETUP_WINDOW = Duration.ofMinutes(10);
+    /** Consecutive wrong codes that lock TOTP login for {@link #LOGIN_LOCKOUT}. */
+    static final int MAX_LOGIN_FAILURES = 5;
+    static final Duration LOGIN_LOCKOUT = Duration.ofHours(1);
+
+    /** Result of the second factor at login. Only {@link #PASSED} lets the login continue. */
+    public enum LoginFactor {
+        /** No active factor, or a fresh valid code. */
+        PASSED,
+        /** Wrong or replayed code; the failure was counted. */
+        REJECTED,
+        /** Wrong or replayed code that reached the limit and locked TOTP logins. */
+        LOCKED_OUT,
+        /** TOTP logins are locked; the code was not checked. */
+        LOCKED
+    }
 
     public record SetupResult(String secret, String otpauthUri) {
         @Override
@@ -40,12 +59,14 @@ public class TotpService {
     private final TransactionOperations transactions;
     private final AuditRecorder audit;
     private final RefreshTokenRepository refreshTokens;
+    private final NotificationCommands notifications;
 
     public TotpService(UserRepository users, TotpRepository repository, TotpProvider provider,
                        PasswordHasher passwords, Clock clock, AuditRecorder audit, RefreshTokenRepository refreshTokens,
-                       TransactionOperations transactions) {
+                       NotificationCommands notifications, TransactionOperations transactions) {
         this.transactions = transactions;
         this.audit = audit;
+        this.notifications = notifications;
         this.refreshTokens = refreshTokens;
         this.users = users;
         this.repository = repository;
@@ -88,7 +109,7 @@ public class TotpService {
 
     @Transactional
     public void enable(Long userId, int tokenVersion, String code) {
-        requireAdmin(userId, tokenVersion);
+        User admin = requireAdmin(userId, tokenVersion);
         var now = clock.instant();
         var state = repository.findByUserId(userId)
                 .filter(s -> s.pendingSecret() != null && now.isBefore(s.pendingExpiresAt()))
@@ -102,6 +123,7 @@ public class TotpService {
         // The users trigger increments the token version in the same update that activates the factor.
         refreshTokens.revokeAllForUser(userId, now);
         audit.record(AuditEvent.succeeded("auth.totp_enabled", "user", userId).by(userId));
+        notifications.enqueue(NotificationRequest.securityAlert(admin.getEmail(), SecurityAlert.TOTP_ENABLED, now));
     }
 
     /** An expired enrollment is not pending: it can no longer be confirmed. */
@@ -115,13 +137,28 @@ public class TotpService {
                 .orElse(new Status(false, false));
     }
 
-    public boolean verifyLogin(Long userId, String code) {
-        var active = repository.findByUserId(userId).map(TotpRepository.TotpState::activeSecret);
-        if (active.isEmpty()) return true;
+    /**
+     * The caller must hold the account row lock. A failed attempt is written here, so the caller must commit it
+     * before failing the request.
+     */
+    public LoginFactor verifyLogin(Long userId, String code) {
+        var state = repository.findByUserId(userId).filter(s -> s.activeSecret() != null);
+        if (state.isEmpty()) return LoginFactor.PASSED;
         if (code == null || code.isBlank()) throw new TotpRequiredException();
-        String secret = provider.decryptSecret(userId, active.get());
-        var matched = provider.verifyCode(secret, code, clock.instant());
-        return matched.isPresent() && repository.recordUsedStep(userId, active.get(), matched.getAsLong());
+        var now = clock.instant();
+        Instant lockedUntil = state.get().lockedUntil();
+        if (lockedUntil != null && now.isBefore(lockedUntil)) return LoginFactor.LOCKED;
+        byte[] active = state.get().activeSecret();
+        var matched = provider.verifyCode(provider.decryptSecret(userId, active), code, now);
+        if (matched.isPresent() && repository.recordUsedStep(userId, active, matched.getAsLong())) {
+            return LoginFactor.PASSED;
+        }
+        if (!repository.recordFailedAttempt(userId, MAX_LOGIN_FAILURES, now.plus(LOGIN_LOCKOUT))) {
+            return LoginFactor.REJECTED;
+        }
+        users.findById(userId).ifPresent(user -> notifications.enqueue(
+                NotificationRequest.securityAlert(user.getEmail(), SecurityAlert.TOTP_LOCKED, now)));
+        return LoginFactor.LOCKED_OUT;
     }
 
     private void requirePassword(User user, String currentPassword) {

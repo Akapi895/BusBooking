@@ -14,6 +14,7 @@ import com.example.busbooking.identity.internal.port.TotpProvider;
 import com.example.busbooking.identity.internal.port.TotpRepository;
 import com.example.busbooking.identity.internal.application.TotpService;
 import com.example.busbooking.identity.internal.port.UserRepository;
+import com.example.busbooking.notification.api.NotificationCommands;
 import com.example.busbooking.audit.api.AuditRecorder;
 import com.example.busbooking.platform.api.PayloadCipher;
 import org.springframework.beans.factory.annotation.Value;
@@ -25,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Base64;
 
 @Configuration
@@ -51,8 +53,9 @@ public class AuthConfig {
     @Bean
     public TotpService totpService(UserRepository users, TotpRepository repository, TotpProvider provider,
                                    PasswordHasher passwords, Clock clock, AuditRecorder audit,
-                                   RefreshTokenRepository refreshTokens, PlatformTransactionManager transactions) {
-        return new TotpService(users, repository, provider, passwords, clock, audit, refreshTokens,
+                                   RefreshTokenRepository refreshTokens, NotificationCommands notifications,
+                                   PlatformTransactionManager transactions) {
+        return new TotpService(users, repository, provider, passwords, clock, audit, refreshTokens, notifications,
                 new TransactionTemplate(transactions));
     }
 
@@ -61,9 +64,12 @@ public class AuthConfig {
                                    TokenProvider tokens, EmailVerificationService verification,
                                    RefreshTokenRepository refreshTokens, TotpService totp,
                                    Clock clock, JwtProperties jwtProperties, AuditRecorder audit,
-                                   PlatformTransactionManager transactions) {
+                                   PlatformTransactionManager transactions,
+                                   @Value("${auth.admin-session.idle:30m}") Duration adminIdle,
+                                   @Value("${auth.admin-session.absolute:12h}") Duration adminAbsolute) {
         return new AuthService(users, roles, passwords, tokens, verification, refreshTokens, totp, clock,
-                jwtProperties.getRefreshExpirationMs() / 1000, audit, new TransactionTemplate(transactions));
+                jwtProperties.getRefreshExpirationMs() / 1000, audit, new TransactionTemplate(transactions),
+                adminIdle, adminAbsolute);
     }
 
     private static PayloadCipher deriveTotpCipher(JwtProperties jwtProperties) {

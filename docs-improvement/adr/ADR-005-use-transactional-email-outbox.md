@@ -13,11 +13,11 @@ Gửi email đồng bộ kéo dài giao dịch. Nếu worker tự ghép dữ li�
 - **Hợp đồng enqueue:**
   - `notification.api.NotificationCommands.enqueue(NotificationRequest)` dùng `MANDATORY`: yêu cầu gửi được ghi trong transaction của bên gọi, nên rollback thì không có email nào được gửi.
   - Khi hủy chuyến, Reservation lấy danh sách vé vừa chuyển sang `REFUND_PENDING` bằng `UPDATE ... RETURNING`. `enqueueTripCancellations` ghi tối đa 128 thông báo mỗi lô trong cùng giao dịch. Mỗi booking có một payload mã hóa riêng.
-  - Mỗi loại có factory riêng: `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED`.
+  - Mỗi loại có factory riêng: `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED`, `SECURITY_ALERT` (V12).
   - `supersedeKey` (ví dụ `verify-email:<userId>`) kết thúc các job cùng key còn chờ.
 - **Lưu trữ:** bảng `notification_jobs` (V4) lưu loại thư và thông tin điều phối ở dạng rõ. Người nhận và nội dung được mã hóa AES-256-GCM bằng `OTP_OUTBOX_SECRET`, với dữ liệu liên kết là `kind`.
 - **Gửi:**
-  - Mỗi instance ưu tiên `VERIFY_EMAIL` và `PASSWORD_RESET` trong ba lượt lấy thư, sau đó ưu tiên `REGISTRATION_NOTICE` và `TRIP_CANCELLED` một lượt. Nếu nhóm ưu tiên trống, lấy ngay từ nhóm còn lại. Trong từng nhóm, chọn theo `next_attempt_at` rồi `id`.
+  - Mỗi instance ưu tiên `VERIFY_EMAIL` và `PASSWORD_RESET` trong ba lượt lấy thư, sau đó ưu tiên các loại còn lại (`REGISTRATION_NOTICE`, `TRIP_CANCELLED`, `SECURITY_ALERT`) một lượt. Nếu nhóm ưu tiên trống, lấy ngay từ nhóm còn lại. Trong từng nhóm, chọn theo `next_attempt_at` rồi `id`.
   - [Hai chỉ mục V10](../../src/main/resources/db/migration/V10__notification_claim_index.sql) hỗ trợ lấy việc theo nhóm và thứ tự đến hạn. Một câu SQL thử nhóm ưu tiên trước rồi thử nhóm còn lại khi chưa lấy được việc.
   - Bộ đếm lượt được giữ qua các lô. Mỗi luồng chỉ nhận một thư khi sẵn sàng gửi. Mặc định mỗi instance có hai luồng gửi, xử lý tối đa 10 thư mỗi lô và nghỉ một giây sau lô. Thứ tự hoàn tất phụ thuộc vào SMTP.
   - Các instance cùng lấy job bằng `SKIP LOCKED`, lease 60 giây. OTP và cảnh báo đăng ký thử tối đa 8 lần, giãn cách từ 5 đến 120 giây.

@@ -17,6 +17,7 @@ from threading import Barrier
 from zipfile import ZipFile
 import time
 
+import psutil
 import psycopg
 from psycopg import sql
 import requests
@@ -95,8 +96,7 @@ def backend(jar, dsn, key, log_path, admission, management_port=0, *, cpu_ids=No
         )
     try:
         if cpu_ids:
-            import psutil
-            psutil.Process(process.pid).cpu_affinity(cpu_ids)
+            pin(process, cpu_ids)
         deadline = time.monotonic() + 75
         with requests.Session() as probe:
             probe.trust_env = False
@@ -111,15 +111,47 @@ def backend(jar, dsn, key, log_path, admission, management_port=0, *, cpu_ids=No
                 time.sleep(0.2)
             else:
                 raise RuntimeError(f"Backend did not become ready. See {log_path}.")
+        if cpu_ids:
+            pin(process, cpu_ids)  # again, now that a launcher has certainly started the JVM
         yield url
     finally:
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=10)
+        stop_tree(process)
+
+
+def process_tree(process):
+    """The started process and its descendants. On Windows, ``java`` on PATH may be a launcher
+    (Oracle's ``javapath``) that runs the real JVM as a child process."""
+    try:
+        root = psutil.Process(process.pid)
+        return [root, *root.children(recursive=True)]
+    except psutil.NoSuchProcess:
+        return []
+
+
+def pin(process, cpu_ids):
+    for member in process_tree(process):
+        try:
+            member.cpu_affinity(cpu_ids)
+        except psutil.NoSuchProcess:
+            pass
+
+
+def stop_tree(process):
+    """Stops the JVM, not only a launcher in front of it, so no JVM keeps its database sessions open."""
+    members = process_tree(process)
+    for member in members:
+        try:
+            member.terminate()
+        except psutil.NoSuchProcess:
+            pass
+    _, alive = psutil.wait_procs(members, timeout=10)
+    for member in alive:
+        try:
+            member.kill()
+        except psutil.NoSuchProcess:
+            pass
+    psutil.wait_procs(alive, timeout=10)
+    process.wait(timeout=10)
 
 
 def attempt(client, address, payload, headers):

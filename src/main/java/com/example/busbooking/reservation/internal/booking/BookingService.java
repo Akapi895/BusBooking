@@ -2,7 +2,6 @@ package com.example.busbooking.reservation.internal.booking;
 
 import com.example.busbooking.platform.api.RequestTiming;
 import com.example.busbooking.platform.api.BusinessException;
-import com.example.busbooking.platform.api.ForbiddenOperationException;
 import com.example.busbooking.platform.api.PageQuery;
 import com.example.busbooking.platform.api.PageResult;
 import com.example.busbooking.platform.api.ResourceNotFoundException;
@@ -129,7 +128,7 @@ public class BookingService {
     public Booking get(Long userId, boolean admin, Long bookingId) {
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
-        verifyAccess(userId, admin, booking.getUserId());
+        verifyAccess(userId, admin, booking.getUserId(), bookingId);
         return booking;
     }
 
@@ -185,7 +184,12 @@ public class BookingService {
         if (trip.status() != TripStatus.SCHEDULED || !trip.departureTime().isAfter(now)) {
             throw new BusinessException("Trip is not available for booking");
         }
-        return bookingRepository.confirm(bookingId);
+        Booking confirmed = bookingRepository.confirm(bookingId);
+        var event = AuditEvent.succeeded("booking.confirmed", "booking", bookingId)
+                .with("trip_id", booking.getTripId()).with("seats", booking.getQuantity());
+        // An admin confirming someone else's hold is the case worth singling out.
+        audit.record(admin && !booking.getUserId().equals(userId) ? event.with("on_behalf", true) : event);
+        return confirmed;
     }
 
     @Transactional
@@ -216,10 +220,8 @@ public class BookingService {
             throw new BusinessException("Unable to restore available seats");
         }
         Booking cancelled = bookingRepository.updateStatus(bookingId, BookingStatus.CANCELLED);
-        if (admin) {
-            audit.record(AuditEvent.succeeded("booking.cancelled_by_admin", "booking", bookingId)
-                    .with("trip_id", booking.getTripId()).with("seats", booking.getQuantity()));
-        }
+        audit.record(AuditEvent.succeeded(admin ? "booking.cancelled_by_admin" : "booking.cancelled", "booking",
+                bookingId).with("trip_id", booking.getTripId()).with("seats", booking.getQuantity()));
         return cancelled;
     }
 
@@ -240,7 +242,7 @@ public class BookingService {
         // Read immutable IDs without loading a Booking entity into the persistence context.
         var owner = bookingRepository.findOwnership(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
-        verifyAccess(userId, admin, owner.userId());
+        verifyAccess(userId, admin, owner.userId(), bookingId);
         return inventory.lockSeats(owner.tripId())
                 .orElseThrow(() -> new ResourceNotFoundException("Trip not found with id: " + owner.tripId()));
     }
@@ -250,9 +252,10 @@ public class BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
     }
 
-    private void verifyAccess(Long userId, boolean admin, Long ownerId) {
+    /** Someone else's booking looks the same as a missing one, so booking IDs cannot be probed. */
+    private void verifyAccess(Long userId, boolean admin, Long ownerId, Long bookingId) {
         if (!admin && !ownerId.equals(userId)) {
-            throw new ForbiddenOperationException("You do not have access to this booking");
+            throw new ResourceNotFoundException("Booking not found with id: " + bookingId);
         }
     }
 

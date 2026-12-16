@@ -54,7 +54,8 @@ BEGIN
     UPDATE users
        SET role_id = next_role_id, token_version = token_version + 1,
            totp_enabled = false, totp_secret_encrypted = NULL, totp_last_step = NULL,
-           totp_pending_secret_encrypted = NULL, totp_pending_expires_at = NULL
+           totp_pending_secret_encrypted = NULL, totp_pending_expires_at = NULL,
+           totp_failed_attempts = 0, totp_locked_until = NULL
      WHERE id = account.id;
     DELETE FROM refresh_tokens WHERE user_id = account.id;
 

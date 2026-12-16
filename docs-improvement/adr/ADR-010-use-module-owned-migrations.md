@@ -26,7 +26,7 @@ Số liệu đối chiếu trên PostgreSQL 16 cho hai DB khởi tạo độc l�
 | Chỉ mục, kể cả chỉ mục do ràng buộc tạo | 18 | 40 |
 | Trigger do ứng dụng định nghĩa | 1 | 4 |
 
-V6 bổ sung `bookings.cancellation_notice_minutes` cho Reservation và V7 bổ sung `notification_jobs.failed_at` cho Notification. Mỗi migration thêm một cột và một ràng buộc CHECK. V7 còn tạo hàm `public.retry_trip_notice(bigint)` để người vận hành [xếp lại thư sau khi đối soát](../07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). V8 bổ sung `catalogue_revision` và bốn trigger cho [đồng bộ cache](ADR-008-cache-catalogue-snapshots.md). V9 bổ sung năm chỉ mục trên `trips` và `bookings` cho truy vấn quản trị. DB ở V5 chạy tiếp bốn migration và giữ nguyên dữ liệu.
+V6 bổ sung `bookings.cancellation_notice_minutes` cho Reservation và V7 bổ sung `notification_jobs.failed_at` cho Notification. Mỗi migration thêm một cột và một ràng buộc CHECK. V7 còn tạo hàm `public.retry_trip_notice(bigint)` để người vận hành [xếp lại thư sau khi đối soát](../07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). V8 bổ sung `catalogue_revision` và bốn trigger cho [đồng bộ cache](ADR-008-cache-catalogue-snapshots.md). V9 bổ sung năm chỉ mục trên `trips` và `bookings` cho truy vấn quản trị. V10 của Notification thay chỉ mục lấy việc đến hạn bằng hai chỉ mục theo nhóm ưu tiên. V11 của Identity bổ sung hai cột khóa TOTP, quyền `UPDATE` theo cột trên `users` và hai trigger bảo vệ vai trò. Trigger audit của V11 ghi sang schema `audit`, tương tự tiền lệ ở V5. V12 của Notification thêm loại thư `SECURITY_ALERT` vào ràng buộc `kind`. V13 của Notification thêm index `(supersede_key, created_at)` để mỗi địa chỉ nhận tối đa một thư báo đăng ký mỗi 24 giờ. DB ở V5 chạy tiếp tám migration và giữ nguyên dữ liệu.
 
 Ở mốc V5, năm bảng mới gồm `password_resets` và `refresh_tokens` cho [tài khoản và phiên](ADR-011-secure-browser-sessions.md), `booking_idempotency` cho [yêu cầu đặt vé lặp](ADR-012-implement-booking-lifecycle.md), `notification_jobs` cho [email](ADR-005-use-transactional-email-outbox.md) và `audit.audit_log` cho nhật ký. [Thiết kế DB](../04-database-design.md#41-tổng-quan) liệt kê module sở hữu từng bảng.
 
@@ -36,7 +36,7 @@ V6 bổ sung `bookings.cancellation_notice_minutes` cho Reservation và V7 bổ 
 
 ## Hệ quả (Consequences)
 
-Các module dùng chung giao dịch và lịch triển khai DB. V1–V10 là lịch sử mới, độc lập với V1–V16 và các bản trung gian. Lần cài đầu cần [DB trống và hai tài khoản khi chạy production](../07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql). Khi thêm bảng, migration của module phải cấp quyền tương ứng cho tài khoản ứng dụng.
+Các module dùng chung giao dịch và lịch triển khai DB. V1–V13 là lịch sử mới, độc lập với V1–V16 và các bản trung gian. Lần cài đầu cần [DB trống và hai tài khoản khi chạy production](../07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql). Khi thêm bảng, migration của module phải cấp quyền tương ứng cho tài khoản ứng dụng.
 
 ## Kiểm chứng (Compliance)
 

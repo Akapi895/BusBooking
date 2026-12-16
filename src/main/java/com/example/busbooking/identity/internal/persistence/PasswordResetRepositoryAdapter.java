@@ -63,15 +63,21 @@ public class PasswordResetRepositoryAdapter implements PasswordResetRepository {
             }
             return false;
         }
-        jdbc.update("UPDATE users SET password = ?, token_version = token_version + 1 WHERE id = ?", passwordHash, userId);
+        // The code proves the mailbox, so the reset also verifies the email and drops any pending verification.
+        jdbc.update("""
+                UPDATE users SET password = ?, token_version = token_version + 1, email_verified = TRUE WHERE id = ?
+                """, passwordHash, userId);
         jdbc.update("DELETE FROM password_resets WHERE user_id = ?", userId);
+        jdbc.update("DELETE FROM email_verifications WHERE user_id = ?", userId);
         notifications.retireCode(NotificationKind.PASSWORD_RESET, userId);
+        notifications.retireCode(NotificationKind.VERIFY_EMAIL, userId);
         return true;
     }
 
+    /** Active accounts, verified or not. */
     private Long lockEligible(String email) {
         var ids = jdbc.query("""
-                SELECT id FROM users WHERE email = ? AND status = 'ACTIVE' AND email_verified = TRUE FOR UPDATE
+                SELECT id FROM users WHERE email = ? AND status = 'ACTIVE' FOR UPDATE
                 """, (row, index) -> row.getLong("id"), email);
         return ids.isEmpty() ? null : ids.getFirst();
     }

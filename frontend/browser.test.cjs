@@ -185,12 +185,12 @@ test('real browser: validation feedback and responsive views have no horizontal 
   const p = await browserPage(t);
   await p.page.evaluate(() => showAuth('register'));
   const input = p.page.locator('#reg-password');
-  await input.fill('lowercase!');
+  await input.fill('Short1!');
   assert.equal(await p.page.locator('#register-form button.primary').isDisabled(), true);
-  assert.equal(await p.page.locator('#register-form [data-rule="uppercase"]').getAttribute('class'), null);
-  await input.fill('Abcdefg!');
+  assert.equal(await p.page.locator('#register-form [data-rule="length"]').getAttribute('class'), null);
+  await input.fill('a long passphrase');
   assert.equal(await p.page.locator('#register-form button.primary').isDisabled(), false);
-  assert.equal(await p.page.locator('#register-form .password-rules .met').count(), 3);
+  assert.equal(await p.page.locator('#register-form .password-rules .met').count(), 1);
   for (const width of [320, 390, 768, 1280]) {
     const height = width === 320 ? 568 : width === 390 ? 844 : 900;
     await p.page.setViewportSize({ width, height });

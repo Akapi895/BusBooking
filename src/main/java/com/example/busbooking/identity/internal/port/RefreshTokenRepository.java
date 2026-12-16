@@ -6,15 +6,19 @@ import java.util.Optional;
 public interface RefreshTokenRepository {
     enum Status { VALID, REUSED, INVALID }
 
-    record ConsumeResult(Status status, int tokenVersion, Instant expiresAt) {
+    /** {@code createdAt}: when the consumed token was issued, if known. */
+    record ConsumeResult(Status status, int tokenVersion, Instant expiresAt, Instant createdAt) {
         public static ConsumeResult valid(int tokenVersion, Instant expiresAt) {
-            return new ConsumeResult(Status.VALID, tokenVersion, expiresAt);
+            return valid(tokenVersion, expiresAt, null);
+        }
+        public static ConsumeResult valid(int tokenVersion, Instant expiresAt, Instant createdAt) {
+            return new ConsumeResult(Status.VALID, tokenVersion, expiresAt, createdAt);
         }
         public static ConsumeResult reused(int tokenVersion) {
-            return new ConsumeResult(Status.REUSED, tokenVersion, null);
+            return new ConsumeResult(Status.REUSED, tokenVersion, null, null);
         }
         public static ConsumeResult invalid() {
-            return new ConsumeResult(Status.INVALID, 0, null);
+            return new ConsumeResult(Status.INVALID, 0, null, null);
         }
     }
 

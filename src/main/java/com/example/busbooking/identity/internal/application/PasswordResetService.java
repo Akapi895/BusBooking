@@ -9,6 +9,7 @@ import com.example.busbooking.audit.api.AuditEvent;
 import com.example.busbooking.audit.api.AuditRecorder;
 import com.example.busbooking.notification.api.NotificationCommands;
 import com.example.busbooking.notification.api.NotificationRequest;
+import com.example.busbooking.notification.api.SecurityAlert;
 import org.springframework.transaction.annotation.Transactional;
 
 import org.springframework.transaction.support.TransactionOperations;
@@ -49,13 +50,13 @@ public class PasswordResetService {
         if (reissue.result() == ResendResult.REPLACED) {
             notifications.enqueue(NotificationRequest.passwordReset(reissue.userId(), email, code, expiresAt));
         }
-        // Unknown, unverified and inactive accounts get the same outward response.
+        // Unknown and inactive accounts get the same response. Unverified accounts get a code too.
     }
 
     /** A wrong code still commits its attempt count and audit event before the request fails. */
     public void reset(String rawEmail, String code, String newPassword) {
         String account = AccountRef.of(rawEmail);
-        if (code == null || !code.matches("[0-9]{6}")) {
+        if (code == null || !code.matches(EmailVerificationService.CODE_PATTERN)) {
             audit.recordOutcome(AuditEvent.denied("auth.password_reset", "account", account).with("reason", "invalid_code"));
             throw new InvalidVerificationCodeException();
         }
@@ -67,6 +68,11 @@ public class PasswordResetService {
             boolean accepted = repository.reset(email, digest, hash, clock, EmailVerificationService.MAX_ATTEMPTS);
             audit.record(accepted ? AuditEvent.succeeded("auth.password_reset", "account", account)
                     : AuditEvent.denied("auth.password_reset", "account", account).with("reason", "invalid_code"));
+            // The alert is queued only with the committed reset.
+            if (accepted) {
+                notifications.enqueue(NotificationRequest.securityAlert(email, SecurityAlert.PASSWORD_RESET,
+                        clock.instant()));
+            }
             return accepted;
         });
         if (!changed) throw new InvalidVerificationCodeException();
