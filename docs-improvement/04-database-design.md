@@ -39,7 +39,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 
 > **Nguồn chính xác của schema:**
 >
-> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V12) và `public.flyway_schema_history`.
+> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V13) và `public.flyway_schema_history`.
 > - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
 >   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; chỉ bật ở profile `dev`;
 >   - `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục.
@@ -236,7 +236,7 @@ Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` l�
 | `email` | VARCHAR(100) | Email đăng nhập, duy nhất, lưu dạng chữ thường đã trim |
 | `password` | VARCHAR(255) | `$sha256-bcrypt$`, BCrypt trên Base64 của SHA-256 mật khẩu UTF-8 |
 | `phone` | VARCHAR(20) | Số điện thoại |
-| `role_id` | BIGINT | FK → `roles.id`. Từ V10, tài khoản ứng dụng không có quyền `UPDATE` cột này và chỉ được thêm tài khoản `USER` (trigger `trg_users_guard_role`). Thay đổi trực tiếp bằng SQL được trigger `trg_users_audit_role_change` ghi vào `audit.audit_log` |
+| `role_id` | BIGINT | FK → `roles.id`. Từ V11, tài khoản ứng dụng không có quyền `UPDATE` cột này và chỉ được thêm tài khoản `USER` (trigger `trg_users_guard_role`). Thay đổi trực tiếp bằng SQL được trigger `trg_users_audit_role_change` ghi vào `audit.audit_log` |
 | `status` | VARCHAR(20) | Trạng thái tài khoản: `ACTIVE`, `INACTIVE` (mặc định `ACTIVE`) |
 | `email_verified` | BOOLEAN | `NOT NULL DEFAULT FALSE`, độc lập với `status`. Chuyển thành `TRUE` khi xác minh OTP hoặc khi đặt lại mật khẩu thành công. Tài khoản chưa xác minh quá 7 ngày bị job định kỳ xóa |
 | `token_version` | INT | `NOT NULL DEFAULT 0`, `>= 0`; tăng khi đăng xuất, đặt lại hoặc đổi mật khẩu; JWT mang phiên bản cũ bị từ chối (V1) |
@@ -244,8 +244,8 @@ Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` l�
 | `totp_enabled` | BOOLEAN | `NOT NULL DEFAULT FALSE`; bật thì đăng nhập phải kèm mã TOTP (V1) |
 | `totp_last_step` | BIGINT | Bước thời gian 30 giây của mã đã dùng gần nhất, chống dùng lại mã (V1) |
 | `totp_pending_secret_encrypted`, `totp_pending_expires_at` | BYTEA, TIMESTAMPTZ | Secret mới đang chờ xác nhận khi thiết lập hoặc thay thiết bị; hai cột cùng có hoặc cùng `NULL` (V1) |
-| `totp_failed_attempts` | INT | `NOT NULL DEFAULT 0`, `>= 0`. Số lần nhập sai mã TOTP liên tiếp khi đăng nhập; về 0 khi nhập đúng hoặc khi bắt đầu khóa (V10) |
-| `totp_locked_until` | TIMESTAMPTZ | Sai 5 lần liên tiếp thì khóa đăng nhập bằng TOTP đến mốc này (1 giờ). Trong thời gian khóa, mã đúng cũng bị từ chối (V10) |
+| `totp_failed_attempts` | INT | `NOT NULL DEFAULT 0`, `>= 0`. Số lần nhập sai mã TOTP liên tiếp khi đăng nhập; về 0 khi nhập đúng hoặc khi bắt đầu khóa (V11) |
+| `totp_locked_until` | TIMESTAMPTZ | Sai 5 lần liên tiếp thì khóa đăng nhập bằng TOTP đến mốc này (1 giờ). Trong thời gian khóa, mã đúng cũng bị từ chối (V11) |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Mốc thời gian tạo/cập nhật; trigger `trg_users_updated_at` giữ nguyên `created_at` và cập nhật `updated_at` mỗi lần UPDATE |
 
 **`email_verifications`**
@@ -402,7 +402,7 @@ Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ kh�
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
 | `id` | BIGINT | PK, identity |
-| `kind` | VARCHAR(40) | `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED`, `SECURITY_ALERT` (từ V11); là dữ liệu liên kết khi mã hóa payload |
+| `kind` | VARCHAR(40) | `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED`, `SECURITY_ALERT` (từ V12); là dữ liệu liên kết khi mã hóa payload |
 | `supersede_key` | VARCHAR(100) | Ví dụ `verify-email:<userId>`; job mới cùng key kết thúc job cũ còn chờ |
 | `payload` | BYTEA | Người nhận và nội dung email, mã hóa AES-GCM bằng `OTP_OUTBOX_SECRET`; đặt rỗng khi job kết thúc |
 | `attempts` | INT | Số lần worker đã nhận việc. Các thư ngoài `TRIP_CANCELLED` có tối đa 8 lượt. Xem [chỉ số hết lượt thử](07-deployment-and-operations.md#giám-sát-tác-vụ-nền). |
@@ -446,8 +446,8 @@ Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ kh�
 | Giữ chỗ (V3) | V3 yêu cầu `hold_expires_at` có giá trị đúng khi vé là `HELD`. `refunded_at` chỉ có và bắt buộc khi `REFUNDED`, sau lúc đặt theo giờ Việt Nam. Tổng tiền phải bằng đơn giá nhân số lượng. |
 | Sức chứa chuyến (V3) | `ck_trips_seat_capacity`: `seat_capacity > 0 AND available_seats <= seat_capacity` |
 | TOTP chờ xác nhận (V1) | `ck_users_totp_pending_pair`: secret chờ và hạn của nó cùng có hoặc cùng `NULL` |
-| Khóa TOTP (V10) | `ck_users_totp_failed_attempts`: `totp_failed_attempts >= 0` |
-| Vai trò tài khoản (V10) | Tài khoản ứng dụng chỉ có `UPDATE` theo cột trên `users`, không gồm `role_id`, `email`, `status`. Trigger `trg_users_guard_role` từ chối (SQLSTATE `42501`) việc thêm tài khoản khác `USER` hoặc đổi `role_id` khi người thực hiện không thuộc role chủ sở hữu bảng. Trigger `trg_users_audit_role_change` (SECURITY DEFINER) ghi `admin.role_changed` kèm `session_user` cho mọi thay đổi vai trò không đi qua `deploy/admin-account.sql` |
+| Khóa TOTP (V11) | `ck_users_totp_failed_attempts`: `totp_failed_attempts >= 0` |
+| Vai trò tài khoản (V11) | Tài khoản ứng dụng chỉ có `UPDATE` theo cột trên `users`, không gồm `role_id`, `email`, `status`. Trigger `trg_users_guard_role` từ chối (SQLSTATE `42501`) việc thêm tài khoản khác `USER` hoặc đổi `role_id` khi người thực hiện không thuộc role chủ sở hữu bảng. Trigger `trg_users_audit_role_change` (SECURITY DEFINER) ghi `admin.role_changed` kèm `session_user` cho mọi thay đổi vai trò không đi qua `deploy/admin-account.sql` |
 | Refresh token (V1) | `token_hash` không rỗng, `token_version >= 0`, `expires_at > created_at` |
 | Hàng đợi email (V4) | `kind` thuộc bốn loại hợp lệ, `attempts >= 0` |
 | Audit | `audit.audit_log.outcome` thuộc `SUCCEEDED`/`DENIED`/`FAILED`. Trigger luôn chặn `UPDATE` và `TRUNCATE`, chỉ cho phép xóa sự kiện quá 90 ngày. |
@@ -491,8 +491,8 @@ Các index phục vụ job nền:
 | `idx_booking_idempotency_expiry` (V3) | Xóa khóa idempotency hết hạn |
 | `idx_bookings_hold_expiry` (partial, `status = 'HELD'`, V3) | Job hết hạn giữ chỗ |
 | `idx_refresh_tokens_user_id`, `idx_refresh_tokens_expires_at` (V1) | Thu hồi phiên theo tài khoản, dọn token hết hạn |
-| `idx_notification_jobs_due`, `idx_notification_jobs_supersede`, `idx_notification_jobs_finished` (partial, V4) | Worker gửi email: claim job tới hạn, thay thế job cũ, dọn job đã kết thúc |
-| `idx_notification_jobs_key_created` (partial, V12) | Kiểm tra đã xếp thư báo đăng ký cho cùng địa chỉ trong 24 giờ chưa, kể cả thư đã gửi |
+| `idx_notification_jobs_claim_codes` và `idx_notification_jobs_claim_other` (partial, V10), `idx_notification_jobs_supersede` và `idx_notification_jobs_finished` (partial, V4) | Worker gửi email: claim job tới hạn, thay thế job cũ, dọn job đã kết thúc |
+| `idx_notification_jobs_key_created` (partial, V13) | Kiểm tra đã xếp thư báo đăng ký cho cùng địa chỉ trong 24 giờ chưa, kể cả thư đã gửi |
 | `idx_audit_log_occurred`, `idx_audit_log_actor`, `idx_audit_log_subject` (V5) | Tra cứu theo thời gian, tác nhân và đối tượng |
 
 ## 4.6. Migration theo module
@@ -510,9 +510,10 @@ Các index phục vụ job nền:
 | [V7 · Notification](../src/main/resources/db/migration/V7__trip_notice_recovery.sql) | `failed_at` đánh dấu thư hủy chuyến chờ xử lý thủ công. Hàm `public.retry_trip_notice(bigint)` xếp lại [một thư đã đối soát](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). |
 | [V8 · Catalogue](../src/main/resources/db/migration/V8__catalogue_revision.sql) | `catalogue_revision` và bốn trigger cập nhật phiên bản trong giao dịch ghi danh mục |
 | [V9 · Reservation](../src/main/resources/db/migration/V9__reservation_search_indexes.sql) | Năm chỉ mục hỗ trợ danh sách quản trị và kiểm tra tham chiếu |
-| [V10 · Identity](../src/main/resources/db/migration/V10__identity_hardening.sql) | `totp_failed_attempts`, `totp_locked_until`; quyền `UPDATE` theo cột trên `users`; trigger chặn tự cấp ADMIN và trigger ghi audit khi đổi vai trò |
-| [V11 · Notification](../src/main/resources/db/migration/V11__notification_security_alert.sql) | Mở rộng `ck_notification_jobs_kind` thêm `SECURITY_ALERT` (thư cảnh báo đổi mật khẩu, đặt lại mật khẩu, thiết lập và khóa TOTP) |
-| [V12 · Notification](../src/main/resources/db/migration/V12__notification_notice_throttle.sql) | Index `(supersede_key, created_at)` để mỗi địa chỉ nhận tối đa một thư báo đăng ký mỗi 24 giờ |
+| [V10 · Notification](../src/main/resources/db/migration/V10__notification_claim_index.sql) | Thay chỉ mục lấy việc đến hạn bằng hai chỉ mục theo nhóm ưu tiên |
+| [V11 · Identity](../src/main/resources/db/migration/V11__identity_hardening.sql) | `totp_failed_attempts`, `totp_locked_until`; quyền `UPDATE` theo cột trên `users`; trigger chặn tự cấp ADMIN và trigger ghi audit khi đổi vai trò |
+| [V12 · Notification](../src/main/resources/db/migration/V12__notification_security_alert.sql) | Mở rộng `ck_notification_jobs_kind` thêm `SECURITY_ALERT` (thư cảnh báo đổi mật khẩu, đặt lại mật khẩu, thiết lập và khóa TOTP) |
+| [V13 · Notification](../src/main/resources/db/migration/V13__notification_notice_throttle.sql) | Index `(supersede_key, created_at)` để mỗi địa chỉ nhận tối đa một thư báo đăng ký mỗi 24 giờ |
 
 ## 4.7. Migration và vận hành schema
 

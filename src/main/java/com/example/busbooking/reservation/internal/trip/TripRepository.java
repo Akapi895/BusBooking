@@ -16,7 +16,11 @@ public interface TripRepository {
 
     Trip save(Trip trip);
 
-    /** @param routeIds routes to include, or {@code null} for every route */
+    /** The first page and exact total share one statement snapshot. */
+    PageResult<TripSnapshot> firstBookable(Collection<Long> routeIds, LocalDate departureDate,
+                                           LocalDateTime now, int size);
+
+    /** Later pages use the closer end of the index. Null route IDs include every route. */
     PageResult<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate,
                                             LocalDateTime now, PageQuery page);
 

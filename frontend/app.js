@@ -277,6 +277,7 @@ async function loadTrips(page = tripPage) {
   const params = new URLSearchParams(Object.entries(formData($('#search-form'))).filter(([, v]) => v));
   params.set('page', page);
   params.set('size', pageSize);
+  params.set('compact', 'true');
   try {
     const result = await apiPage('/trips?' + params);
     if (request !== tripRequest) return;

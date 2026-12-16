@@ -68,6 +68,22 @@ class DiscoveryModuleTest {
     }
 
     @Test
+    void historyKeepsDepartureWhenCatalogueDataIsMissingAndSkipsAbsentTrips() {
+        var departure = LocalDate.of(2032, 1, 1).atStartOfDay();
+        when(trips.findTrips(List.of(1L))).thenReturn(List.of(
+                new TripSnapshot(1L, 20L, 22L, departure, departure.plusHours(1), null, 0, TripStatus.CANCELLED)));
+        var summary = views.summaries(List.of(1L)).get(1L);
+        assertThat(summary.departureTime()).isEqualTo(departure);
+        assertThat(summary.origin()).isNull();
+        assertThat(summary.destination()).isNull();
+        assertThat(summary.operatorName()).isNull();
+        verify(catalogue).routeSummaries(List.of(20L));
+        verify(catalogue).vehicleSummaries(List.of(22L));
+        assertThat(views.summaries(List.of(99L))).isEmpty();
+        verifyNoMoreInteractions(catalogue);
+    }
+
+    @Test
     void anUnknownTripIsNotFound() {
         when(trips.findTrip(42L)).thenReturn(Optional.empty());
 

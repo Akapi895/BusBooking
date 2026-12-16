@@ -55,7 +55,7 @@ src/
 │   └── resources/
 │       ├── application.properties, application-dev.properties, common-passwords.txt
 │       └── db/
-│           ├── migration/                  # Flyway V1–V12 (public + audit)
+│           ├── migration/                  # Flyway V1–V13 (public + audit)
 │           ├── catalogue/                  # R__demo_catalogue.sql (danh mục và chuyến demo, chỉ profile dev)
 │           └── seed/                       # R__dev_seed_data.sql (tài khoản demo, chỉ profile dev)
 └── test/java/com/example/busbooking/
@@ -118,7 +118,7 @@ src/
 | Package | Nội dung chính |
 |---|---|
 | `api.read` | `TripReadQueries` (tìm chuyến còn bán, xem một chuyến, danh sách cho quản trị), `TripSnapshot`, `TripStatus` |
-| `api.commands` | `TripCommands` (tạo, sửa, hủy, khóa chuyến), `SaveTripCommand`, `AssignedVehicle`, `TripCancellation` |
+| `api.commands` | `TripCommands` (tạo, sửa, hủy chuyến), `SaveTripCommand`, `AssignedVehicle`, `TripCancellation` |
 | `api.coordination` | `TripUsageQueries`: xe hoặc tuyến có còn chuyến hay không |
 | `api.reporting` | `BookingStatistics` cung cấp số chuyến và vé theo trạng thái cho Dashboard. `JdbcBookingStatistics` trong `internal.persistence` thực hiện truy vấn. |
 | `internal.booking` | `BookingService` (giữ, xác nhận, hủy, hoàn tiền, hết hạn, idempotency), `BookingHolds` + `BookingAdmission` (hàng đợi đầy hoặc hết hạn chờ gây `BookingBusyException` → 503), `PassengerDetailsPolicy`, port `BookingRepository`, `BookingIdempotencyRepository` |
@@ -132,19 +132,20 @@ src/
 
 - **`application`:**
   - `LocationService`, `OperatorService`, `RouteService`, `VehicleService`: CRUD và luật "đang được dùng";
-  - `CatalogueReadService`: hiện thực `CatalogueQueries` và `TripResources`;
-  - `CatalogueSnapshot` quản lý hai bản sao độc lập cho danh sách địa điểm và thông tin tuyến, xe. `JdbcCatalogueRevisions` đọc phiên bản chung từ PostgreSQL. `LocalSnapshot` xử lý TTL, đồng bộ khi nạp lại và ghi chỉ số Micrometer.
+  - `CatalogueReadService` hiện thực `CatalogueQueries` để đọc theo lô.
+  - `CatalogueSnapshot` quản lý hai bản sao độc lập cho danh sách địa điểm và thông tin tuyến, xe. Chỉ mục theo điểm đi, điểm đến và cặp điểm được dựng lại cùng dữ liệu tuyến. `JdbcCatalogueRevisions` đọc phiên bản chung từ PostgreSQL. `LocalSnapshot` xử lý TTL, đồng bộ khi nạp lại và ghi chỉ số Micrometer.
   - các command `Save*Command`.
 - **`domain`:** `Location`, `Operator`, `Route`, `Vehicle`, enum trạng thái, exception (`Duplicate*`, `*InUseException`, `VehicleIdentityLockedException`…).
 - **`port` / `persistence` / `web`:** repository port và adapter JPA; `LocationController` công khai; các `Admin*Controller` cùng DTO.
+- `internal.persistence.TripResourceLocks` hiện thực `TripResources`, chỉ đọc ID, trạng thái và sức chứa cần thiết khi khóa tuyến và xe.
 - `api.read.CatalogueStatistics` cung cấp số lượng địa điểm, nhà xe, tuyến và phương tiện. `internal.persistence.JdbcCatalogueStatistics` thực hiện truy vấn.
 
 ### Discovery
 
 - `TripDiscovery` hiện thực `TripViews` để ghép `TripSnapshot` của Reservation với `RouteSummary` và `VehicleSummary` của Catalogue theo lô.
-- `BookingTripViews` thuộc `reservation::read`. `TripDiscovery` hiện thực hợp đồng này để trả thông tin chuyến theo ID cho trang lịch sử vé.
+- `BookingTripViews` thuộc `reservation::read`. `TripDiscovery` ánh xạ trực tiếp sang `BookingTripSummary` cho lịch sử vé, bỏ qua bước tạo `TripView`.
 - `PublicReadWarmup` gọi API đọc công khai qua loopback trước khi Spring Boot báo sẵn sàng.
-- `TripController` phục vụ `GET /api/trips` và `GET /api/trips/{tripId}`.
+- `TripController` phục vụ `GET /api/trips` và `GET /api/trips/{tripId}`. Danh sách với `compact=true` dùng `TripListItem` sau khi chia sẻ kết quả truy vấn.
 
 ### Identity
 
@@ -161,7 +162,7 @@ src/
 ### Notification
 
 - `NotificationCommands` có hai hiện thực, chọn theo `auth.email-outbox.enabled`:
-  - `OutboxNotifications` (mặc định): ghi `notification_jobs` qua `NotificationJobs`;
+  - `OutboxNotifications` (mặc định) ghi `notification_jobs` qua `NotificationJobs`, gom thông báo hủy chuyến theo lô trong cùng giao dịch.
   - `DirectNotifications` (profile test): gửi ngay sau commit.
 - `NotificationDeliveryWorker` claim job và gọi `NotificationDispatcher`.
 - `NotificationDispatcher` chọn sender SMTP theo loại: `SmtpEmailVerificationSender`, `SmtpPasswordResetSender`, `SmtpTripCancellationSender`.
@@ -180,7 +181,7 @@ src/
 |---|---|
 | [`AdminTripController`](../src/main/java/com/example/busbooking/workflows/internal/web/AdminTripController.java) | Nhận yêu cầu tại `/api/admin/trips`. Đọc danh sách qua `TripReadQueries`, chuyển lệnh ghi cho `TripScheduling` và dùng `TripViews` để bổ sung thông tin tuyến, xe cho phản hồi. |
 | [`TripRequest`](../src/main/java/com/example/busbooking/workflows/internal/web/TripRequest.java) | Chuyển dữ liệu tạo hoặc sửa chuyến thành `SaveTripCommand`. |
-| [`TripScheduling`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java) | Mở giao dịch cho từng lệnh tạo, sửa hoặc hủy chuyến. Phối hợp khóa tài nguyên, gọi `TripCommands`, ghi nhật ký và xếp thư khi hủy chuyến. |
+| [`TripScheduling`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java) | Mở giao dịch cho từng lệnh tạo, sửa hoặc hủy chuyến. Khi sửa, `TripCommands.update` khóa chuyến một lần rồi gọi hàm phân công để khóa tuyến và xe. Khi hủy, ghi nhật ký và xếp thư theo lô. |
 | [`TripBackedUsageGuard`](../src/main/java/com/example/busbooking/workflows/internal/catalogue/TripBackedUsageGuard.java) | Hiện thực `CatalogueUsageGuard` bằng cách gọi `TripUsageQueries`. `catalogue` quyết định có cho phép sửa danh mục hay không. |
 
 Xem [thứ tự khóa và ranh giới điều phối](adr/ADR-003-enforce-catalogue-usage-rules.md#quyết-định-decision).

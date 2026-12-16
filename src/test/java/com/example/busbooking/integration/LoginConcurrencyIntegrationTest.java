@@ -13,6 +13,8 @@ import com.example.busbooking.identity.internal.port.RefreshTokenRepository;
 import com.example.busbooking.identity.internal.port.RoleRepository;
 import com.example.busbooking.identity.internal.port.TokenProvider;
 import com.example.busbooking.identity.internal.port.UserRepository;
+import com.example.busbooking.identity.internal.port.TotpProvider;
+import com.example.busbooking.identity.internal.port.TotpRepository;
 import com.example.busbooking.identity.internal.security.Rfc6238TotpProvider;
 import com.example.busbooking.notification.api.NotificationCommands;
 import org.junit.jupiter.api.AfterEach;
@@ -42,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Login checks the password with no transaction and no pooled connection, then completes in a short transaction
  * that locks the account row and re-checks its security state. Password change follows the same pattern.
  */
-@SpringBootTest
+@SpringBootTest(properties = "auth.bcrypt.max-concurrent=2")
 @ActiveProfiles("test")
 class LoginConcurrencyIntegrationTest {
     // SHA-256 + BCrypt hash of "matkhau123", the password of the development seed accounts.
@@ -56,6 +58,8 @@ class LoginConcurrencyIntegrationTest {
     @Autowired private EmailVerificationService verification;
     @Autowired private RefreshTokenRepository refreshTokens;
     @Autowired private TotpService totp;
+    @Autowired private TotpProvider totpProvider;
+    @Autowired private TotpRepository totpRepository;
     @Autowired private AuditRecorder audit;
     @Autowired private Clock clock;
     @Autowired private NotificationCommands notifications;
@@ -82,6 +86,23 @@ class LoginConcurrencyIntegrationTest {
         change.changePassword(id, PASSWORD, "BusTrip2026x!");
 
         assertThat(clean).hasSize(3).containsOnly(true);
+    }
+
+    @Test
+    void enrollmentChecksPasswordWithoutHoldingDbResourcesAndRejectsStaleProof() {
+        for (String update : List.of("password = 'changed'", "token_version = token_version + 1", "status = 'INACTIVE'")) {
+            Long id = idOf(account());
+            var hasher = new HookedHasher(passwords, matched -> {
+                assertThat(matched).isTrue();
+                assertThat(holdsNothing()).isTrue();
+                jdbc.update("UPDATE users SET " + update + " WHERE id = ?", id);
+            }, ignored -> { });
+            var service = new TotpService(users, totpRepository, totpProvider, hasher, clock, audit, refreshTokens,
+                    notifications, new TransactionTemplate(transactionManager));
+            assertThatThrownBy(() -> service.setup(id, 0, PASSWORD, null))
+                    .isInstanceOf(InvalidCredentialsException.class);
+            assertThat(totpRepository.findByUserId(id).orElseThrow().pendingSecret()).isNull();
+        }
     }
 
     @Test

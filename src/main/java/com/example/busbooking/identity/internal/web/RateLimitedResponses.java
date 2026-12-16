@@ -19,8 +19,8 @@ import org.springframework.http.HttpHeaders;
                 headers = @Header(name = HttpHeaders.RETRY_AFTER, description = "Seconds before retrying",
                         schema = @Schema(type = "integer")),
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-        @ApiResponse(responseCode = "503", description = "SERVICE_UNAVAILABLE: rate limit store unavailable",
-                headers = @Header(name = HttpHeaders.RETRY_AFTER, description = "Seconds before retrying when the rate limit store is unavailable",
+        @ApiResponse(responseCode = "503", description = "SERVICE_UNAVAILABLE: temporary overload or rate limit store unavailable",
+                headers = @Header(name = HttpHeaders.RETRY_AFTER, description = "Seconds before retrying",
                         schema = @Schema(type = "integer")),
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
 })

@@ -22,6 +22,8 @@ public interface UserRepository {
      * password, token version, status and 2FA cannot change underneath it. Must run inside a transaction.
      */
     Optional<User> lockForUpdate(Long id);
+    /** Lock and read the current login state without loading a managed entity. */
+    Optional<User> lockForLogin(Long id);
     /** Stores a new hash and revokes earlier tokens; false when the account is no longer active and verified. */
     boolean changePassword(Long userId, String passwordHash);
     /** Deletes up to {@code limit} accounts never verified and created before {@code cutoff}; returns the count. */

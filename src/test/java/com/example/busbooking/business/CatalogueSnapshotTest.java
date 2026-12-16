@@ -89,6 +89,8 @@ class CatalogueSnapshotTest {
         assertThat(catalogue.routeIdsBetween(1L, 3L)).isEmpty();
         clock.advance(Duration.ofMillis(1));
         assertThat(catalogue.routeIdsBetween(1L, 3L)).containsExactly(12L);
+        assertThat(catalogue.routeIdsBetween(1L, null)).containsExactly(12L);
+        assertThat(catalogue.routeIdsBetween(null, 3L)).containsExactly(12L);
         assertThat(service.publicSearch(null)).containsOnly(hanoi);
         verify(locations).search("");
         when(revisions.read()).thenReturn(new CatalogueRevisions.Revision(2, 1));
@@ -254,6 +256,11 @@ class CatalogueSnapshotTest {
             assertThat(service.routeIdsBetween(null, 3L)).containsExactlyInAnyOrder(11L, 12L);
             assertThat(service.routeIdsBetween(1L, 2L)).containsExactly(10L);
             assertThat(service.routeIdsBetween(3L, 1L)).isEmpty();
+            assertThat(service.routeIdsBetween(null, null)).containsExactlyInAnyOrder(10L, 11L, 12L);
+            assertThat(service.routeIdsBetween(3L, null)).isEmpty();
+            assertThat(service.routeIdsBetween(null, 1L)).isEmpty();
+            assertThatThrownBy(() -> service.routeIdsBetween(1L, null).clear())
+                    .isInstanceOf(UnsupportedOperationException.class);
             assertThat(service.routeSummaries(List.of(10L, 10L, 12L)))
                     .containsEntry(10L, new RouteSummary("Ha Noi", "Hai Phong", 120))
                     .containsEntry(12L, new RouteSummary("Hai Phong", "Da Nang", 120));
@@ -311,6 +318,29 @@ class CatalogueSnapshotTest {
         TransactionSynchronizationUtils.invokeAfterCommit(TransactionSynchronizationManager.getSynchronizations());
         TransactionSynchronizationManager.clearSynchronization();
         assertThat(service.routeSummaries(List.of(10L)).get(10L).origin()).isEqualTo("Thu do Ha Noi");
+    }
+
+    @Test
+    void localCommitReloadsTheSnapshotOnlyOnceAndRemoteChangesStillInvalidate() {
+        var snapshot = snapshot(Duration.ofMinutes(5));
+        var service = new CatalogueReadService(routes, vehicles, snapshot);
+        when(routes.search(null, null, null)).thenReturn(
+                List.of(route(10L, hanoi, haiphong, "Initial")),
+                List.of(route(10L, hanoi, haiphong, "Local")),
+                List.of(route(10L, hanoi, haiphong, "Remote")));
+        assertThat(service.routeSummaries(List.of(10L)).get(10L).origin()).isEqualTo("Initial");
+
+        when(revisions.read()).thenReturn(new CatalogueRevisions.Revision(1, 0));
+        snapshot.invalidateAfterCommit();
+        assertThat(service.routeSummaries(List.of(10L)).get(10L).origin()).isEqualTo("Local");
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(service.routeSummaries(List.of(10L)).get(10L).origin()).isEqualTo("Local");
+        verify(routes, times(2)).search(null, null, null);
+
+        when(revisions.read()).thenReturn(new CatalogueRevisions.Revision(2, 0));
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(service.routeSummaries(List.of(10L)).get(10L).origin()).isEqualTo("Remote");
+        verify(routes, times(3)).search(null, null, null);
     }
 
     @Test

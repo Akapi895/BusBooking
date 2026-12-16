@@ -45,6 +45,16 @@ class OpenApiConsoleContractTest {
     }
 
     @Test
+    void tripSearchDocumentsFullAndCompactObjects() throws Exception {
+        var operation = generatedSpec().at("/paths/~1api~1trips/get");
+        assertThat(operation.get("parameters").toString()).contains("compact");
+        var items = operation.at("/responses/200/content/application~1json/schema/items");
+        assertThat(items.get("type").asString()).isEqualTo("object");
+        assertThat(items.get("anyOf").toString()).contains("#/components/schemas/TripView",
+                "#/components/schemas/TripListItem");
+    }
+
+    @Test
     void publicLocationsDocumentValidatorsAndBodylessRevalidation() throws Exception {
         var operation = generatedSpec().at("/paths/~1api~1locations/get");
         assertThat(operation.get("parameters").toString()).contains("If-None-Match");

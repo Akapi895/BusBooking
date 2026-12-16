@@ -45,7 +45,9 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 | `AUTH_ADMIN_SESSION_IDLE` | `30m` | Phiên `ADMIN` kết thúc khi không làm mới trong khoảng này. Đo từ lần cấp refresh token gần nhất. Giao diện chỉ làm mới khi access token (15 phút) hết hạn, nên trên thực tế ADMIN bị đăng xuất sau khoảng 15–30 phút không thao tác. |
 | `AUTH_ADMIN_SESSION_ABSOLUTE` | `12h` | Thời hạn tối đa của phiên `ADMIN` kể từ khi đăng nhập, không vượt `JWT_REFRESH_EXPIRATION_MS`. Phải lớn hơn hoặc bằng `AUTH_ADMIN_SESSION_IDLE`. |
 | `APP_MIGRATE_ONLY` | `false` | `true`: chạy Flyway và preflight rồi thoát, không mở cổng HTTP và không chạy tác vụ nền. Dùng cho service `migrate` hoặc bước tiền triển khai. |
-| `DB_LOCK_TIMEOUT` | `3s` | Thời gian chờ lấy khóa trong PostgreSQL. |
+| `AUTH_BCRYPT_MAX_CONCURRENT` | `0` (tự động) | Số phép BCrypt chạy đồng thời trên mỗi JVM. Tự động dùng số bộ xử lý JVM nhận diện trừ 1, tối thiểu 1. Giá trị dương đặt giới hạn cố định. [Cơ chế chờ](adr/ADR-009-use-two-phase-authentication.md#giới-hạn-bcrypt). |
+| `DB_CONNECTION_TIMEOUT_MS` | 500 ms | Thời gian chờ lấy kết nối từ HikariCP của DB chính, áp dụng cho cả các API khác. |
+| `DB_LOCK_TIMEOUT` | `3s` | Hạn chờ khóa mặc định. Giao dịch giữ ghế đặt riêng 200 ms cho khóa và 400 ms cho từng câu SQL sau bước kiểm tra ghế. Spring đặt timeout giao dịch 1 giây. |
 | `CATALOGUE_SNAPSHOT_TTL` | `30s` | Thời hạn dự phòng tính từ lần nạp hoặc xác minh gần nhất. Khi phiên bản không đổi, chỉ gia hạn. Đặt `0s` để tắt cả hai bản sao và kiểm tra phiên bản. |
 | `CATALOGUE_REVISION_INTERVAL` | `1s` | Khoảng thời gian giữa hai lần kiểm tra phiên bản danh mục khi có lượt đọc. Phải lớn hơn 0. |
 | `CATALOGUE_WARMUP_ENABLED` | `true` | Làm nóng các API đọc công khai trước khi báo sẵn sàng. Đặt `false` để bỏ qua bước này. |
@@ -57,9 +59,9 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 | `BOOKING_CANCELLATION_NOTICE_MINUTES` | 30 phút trong Compose | Thời gian báo trước tối thiểu khi hủy vé. Áp dụng cho lượt giữ chỗ mới. Dùng cùng giá trị trên mọi bản sao backend. |
 | `BOOKING_MAX_IN_FLIGHT_PER_TRIP` | 2 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa cho một chuyến trên mỗi JVM. |
 | `BOOKING_MAX_IN_FLIGHT_TOTAL` | 8 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa trên mỗi JVM. |
-| `BOOKING_MAX_WAITING` | 160 yêu cầu | Số yêu cầu giữ chỗ được phép chờ tối đa trên mỗi JVM. |
+| `BOOKING_MAX_WAITING` | 168 yêu cầu | Chỗ chờ tiếp nhận giao dịch trên mỗi JVM. Mặc định tối đa 160 yêu cầu được chờ ở bước lấy suất theo chuyến, tính chung tất cả chuyến. |
 | `BOOKING_MAX_IN_FLIGHT_PER_USER` | 2 yêu cầu | Số yêu cầu giữ chỗ, xác nhận và hủy vé của một tài khoản được xử lý đồng thời trên mỗi JVM. Vượt mức thì trả ngay `503` kèm `Retry-After`, không chờ. |
-| `BOOKING_ADMISSION_WAIT_MS` | 500 ms | Thời gian tối đa một yêu cầu giữ chỗ chờ được tiếp nhận. |
+| `BOOKING_ADMISSION_WAIT_MS` | 500 ms | Ngân sách chung cho bước chờ theo chuyến và bước chờ suất giao dịch. Thời gian xác thực và thực thi SQL được đo riêng. |
 
 Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc định trong [application.properties](../src/main/resources/application.properties) và [compose.yaml](../compose.yaml).
 
@@ -72,7 +74,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 ### Khởi tạo và phân quyền PostgreSQL
 
 - **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống.
-- **Schema** — [Flyway V1–V12](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+- **Schema** — [Flyway V1–V13](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
 - **Tách bước migration** — Migration chạy trong một tiến trình riêng với credential của role chủ sở hữu, rồi thoát. Backend phục vụ API chỉ dùng tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`. Nhờ vậy, chiếm được backend cũng không sửa hay tắt được trigger audit, không xóa được nhật ký và không tự cấp ADMIN.
 
 ```powershell
@@ -95,8 +97,9 @@ java -jar target/busbooking-0.0.1-SNAPSHOT.jar
 | Migration V5 | Flyway cấp quyền cho `app_role` lấy từ `spring.datasource.username`. |
 | Migration V8 | Cấp `SELECT` trên `public.catalogue_revision` cho `app_role`. Trigger cập nhật phiên bản khi ghi danh mục. |
 | Migration V9 | Tạo năm chỉ mục trên `bookings` và `trips`. Lệnh `CREATE INDEX` chặn ghi trong lúc dựng chỉ mục. Chọn thời điểm ít giao dịch và theo dõi thời gian migration. |
-| Migration V10 | Thêm hai cột khóa TOTP vào `users`. Khi hai tài khoản tách riêng, thu hồi `UPDATE` trên cả bảng `users` của `app_role` và cấp lại theo cột, không gồm `role_id`. Thêm trigger chặn tài khoản ứng dụng tạo hoặc nâng ADMIN và trigger ghi audit khi vai trò đổi bằng SQL trực tiếp. |
-| Migration V11 | Mở rộng ràng buộc `kind` của `notification_jobs` cho thư `SECURITY_ALERT`. Không đổi quyền. |
+| Migration V10 | Thay chỉ mục nhận việc trên `notification_jobs`. Chọn thời điểm ít ghi để dựng chỉ mục và theo dõi hàng đợi sau triển khai. |
+| Migration V11 | Thêm hai cột khóa TOTP vào `users`. Khi hai tài khoản tách riêng, thu hồi `UPDATE` trên cả bảng `users` của `app_role` và cấp lại theo cột, không gồm `role_id`. Thêm trigger chặn tài khoản ứng dụng tạo hoặc nâng ADMIN và trigger ghi audit khi vai trò đổi bằng SQL trực tiếp. |
+| Migration V12 | Mở rộng ràng buộc `kind` của `notification_jobs` cho thư `SECURITY_ALERT`. Không đổi quyền. |
 | Sau migration | Preflight từ chối nếu `app_role` còn quyền `UPDATE` trên `users.role_id`. |
 | Trước khi phục vụ API | Backend kiểm tra [quyền truy cập nhật ký](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu). |
 
@@ -283,6 +286,15 @@ Invoke-RestMethod http://localhost:5173/api/locations
 - **Actuator** — Chỉ mở `health`, `metrics` và `prometheus` trong mạng nội bộ.
 - **Redis** — Đặt `MANAGEMENT_HEALTH_REDIS=true` để đưa Redis vào trạng thái sức khỏe tổng thể.
 
+#### Giám sát tài nguyên ứng dụng
+
+| Tài nguyên | Chỉ số Actuator | Cách đọc |
+|---|---|---|
+| BCrypt | `auth.bcrypt.active`, `auth.bcrypt.limit`, `auth.bcrypt.waiting`, `auth.bcrypt.rejected` | So sánh số phép đang chạy với giới hạn, số luồng đang chờ và mức tăng bộ đếm từ chối. Đối chiếu với CPU và P95 đăng nhập. |
+| Kết nối DB | `hikaricp.connections.active`, `hikaricp.connections.max`, `hikaricp.connections.pending`, `hikaricp.connections.timeout` | Khi thời gian chờ tăng, kiểm tra giao dịch giữ kết nối lâu và khóa DB trước khi đổi kích thước pool. |
+| Luồng và CPU | `jvm.threads.live`, `process.cpu.usage` | Đối chiếu số luồng JVM và tải CPU với P95 từng API. Số luồng JVM bao gồm cả tác vụ nền. |
+| JVM Heap | `jvm.memory.used`, `jvm.gc.pause` | Lọc bộ nhớ theo `tag=area:heap`. So sánh mức dùng sau nhiều chu kỳ GC dưới tải ổn định và thời gian tạm dừng. |
+
 #### Giám sát bộ nhớ đệm
 
 Lọc `/actuator/metrics/{tên chỉ số}` theo `tag=cache:locations` (địa điểm) hoặc `tag=cache:trips` (tuyến và xe).
@@ -357,7 +369,7 @@ psql -X "service=busbooking-prod" --set=action=grant --set=account_email=operato
 
 Cả ba thao tác đều thu hồi phiên, xóa cấu hình TOTP cũ, gỡ khóa TOTP và ghi nhật ký kiểm toán.
 
-Từ V10, tài khoản ứng dụng không đổi được `users.role_id` và không tạo được tài khoản ADMIN. Script phải chạy bằng role chủ sở hữu bảng `users`. Nếu ai đó đổi vai trò bằng SQL mà không qua script, trigger ghi sự kiện `admin.role_changed` với `metadata.source = direct_sql`, vai trò cũ, vai trò mới và `db_role` đã thực hiện.
+Từ V11, tài khoản ứng dụng không đổi được `users.role_id` và không tạo được tài khoản ADMIN. Script phải chạy bằng role chủ sở hữu bảng `users`. Nếu ai đó đổi vai trò bằng SQL mà không qua script, trigger ghi sự kiện `admin.role_changed` với `metadata.source = direct_sql`, vai trò cũ, vai trò mới và `db_role` đã thực hiện.
 
 ### Xác thực hai yếu tố (2FA)
 

@@ -102,6 +102,28 @@ class BookingAdmissionTest {
     }
 
     @Test
+    void tripBacklogLeavesRoomForAnUnrelatedWaiter() throws Exception {
+        var admission = new BookingAdmission(1, 1, 4, 5000, metrics);
+        var waiters = new java.util.ArrayList<Thread>();
+        var completed = new java.util.concurrent.atomic.AtomicInteger();
+        admission.run(1, () -> {
+            for (int i = 0; i < 3; i++) {
+                waiters.add(Thread.startVirtualThread(() -> admission.run(1, completed::incrementAndGet)));
+            }
+            org.awaitility.Awaitility.await().atMost(3, TimeUnit.SECONDS).until(() ->
+                    waiters.stream().allMatch(t -> t.getState() == Thread.State.TIMED_WAITING));
+            assertThatThrownBy(() -> admission.run(1, () -> "extra")).isInstanceOf(BookingBusyException.class);
+            Thread regular = Thread.startVirtualThread(() -> admission.run(2, completed::incrementAndGet));
+            waiters.add(regular);
+            org.awaitility.Awaitility.await().atMost(3, TimeUnit.SECONDS)
+                    .until(() -> regular.getState() == Thread.State.TIMED_WAITING);
+            return "released";
+        });
+        for (Thread waiter : waiters) waiter.join(6000);
+        assertThat(completed.get()).isEqualTo(4);
+    }
+
+    @Test
     void databaseFailuresAreCountedSeparatelyAndPropagated() {
         var admission = new BookingAdmission(1, 1, 0, 0, metrics);
         var failures = java.util.Map.of(

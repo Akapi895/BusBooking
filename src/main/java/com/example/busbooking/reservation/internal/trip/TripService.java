@@ -14,10 +14,11 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.util.function.Supplier;
 
 /**
- * Trip mutations. Callers (Workflows) lock the catalogue rows they depend on before calling, so a concurrent
- * route/vehicle deactivation waits for, or is seen by, this transaction.
+ * Workflows locks catalogue rows before creation and inside the assignment callback for updates.
+ * Reservation owns the trip lock throughout the update.
  */
 @Service
 public class TripService implements TripCommands {
@@ -33,12 +34,6 @@ public class TripService implements TripCommands {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public void lockChangeableTrip(long tripId) {
-        requireScheduled(lockedTrip(tripId));
-    }
-
-    @Override
-    @Transactional(propagation = Propagation.MANDATORY)
     public TripSnapshot create(SaveTripCommand command, AssignedVehicle vehicle) {
         command.validate();
         requireAvailableVehicle(null, command);
@@ -49,10 +44,13 @@ public class TripService implements TripCommands {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public TripSnapshot update(long tripId, SaveTripCommand command, AssignedVehicle vehicle) {
+    public TripSnapshot update(long tripId, SaveTripCommand command, Supplier<AssignedVehicle> assignVehicle) {
         Trip current = lockedTrip(tripId);
         requireScheduled(current);
         command.validate();
+        AssignedVehicle vehicle = assignVehicle.get();
+        // Waiting for the catalogue locks can take us past departure.
+        requireScheduled(current);
         boolean itineraryChanged = !current.getRouteId().equals(command.routeId())
                 || !current.getDepartureTime().equals(command.departureTime())
                 || !current.getArrivalTime().equals(command.arrivalTime());

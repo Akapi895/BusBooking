@@ -1,11 +1,17 @@
 package com.example.busbooking.reservation.internal.booking;
 
+import com.example.busbooking.platform.api.PageQuery;
+import com.example.busbooking.platform.api.PageResult;
 import com.example.busbooking.reservation.internal.inventory.SeatCommitments;
 
 import java.util.List;
 import java.util.Optional;
 
 public interface BookingRepository extends SeatCommitments {
+    /** Applies transaction-local DB timeouts and checks for a shortage without blocking potential replays. */
+    boolean hasInsufficientSeatsForNewHold(long tripId, int quantity, long userId, String key,
+                                           java.time.LocalDateTime now);
+
     record Ownership(Long tripId, Long userId) { }
 
     List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status);
@@ -19,12 +25,11 @@ public interface BookingRepository extends SeatCommitments {
     Optional<Booking> findByIdForUpdate(Long bookingId);
     List<Booking> findByUserId(Long userId);
     List<Booking> findByUserId(Long userId, int page, int size);
-    List<Booking> findByUserId(Long userId, BookingStatus status, int page, int size);
-    long countByUserId(Long userId, BookingStatus status);
+    PageResult<Booking> historyPage(Long userId, BookingStatus status, PageQuery page);
     Booking updateStatus(Long bookingId, BookingStatus status);
     Booking markRefunded(Long bookingId, java.time.Instant refundedAt);
     Booking confirm(Long bookingId);
-    /** Moves lapsed holds to EXPIRED and returns their seats to the trips, in one statement. */
-    long expireHolds(java.time.LocalDateTime now);
+    /** Expires holds and restores seats atomically. Returns the number of trips locked in this batch. */
+    long expireHolds(java.time.LocalDateTime now, int tripLimit);
     Optional<java.time.LocalDateTime> oldestHoldExpiry();
 }

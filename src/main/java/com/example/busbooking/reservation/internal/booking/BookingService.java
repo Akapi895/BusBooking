@@ -1,5 +1,6 @@
 package com.example.busbooking.reservation.internal.booking;
 
+import com.example.busbooking.platform.api.RequestTiming;
 import com.example.busbooking.platform.api.BusinessException;
 import com.example.busbooking.platform.api.PageQuery;
 import com.example.busbooking.platform.api.PageResult;
@@ -54,23 +55,30 @@ public class BookingService {
         this.audit = audit;
     }
 
-    @Transactional
+    @Transactional(timeout = 1)
     public Booking create(Long userId, Long tripId, String passengerName,
                           String passengerPhone, int quantity) {
         return create(userId, tripId, passengerName, passengerPhone, quantity, null);
     }
 
-    @Transactional
+    @Transactional(timeout = 1)
     public Booking create(Long userId, Long tripId, String passengerName,
                           String passengerPhone, int quantity, String key) {
+        RequestTiming.phase("validate");
         if (quantity <= 0) throw new BusinessException("Quantity must be greater than zero");
         if (maxSeatsPerUserPerTrip > 0 && quantity > maxSeatsPerUserPerTrip) {
             throw new BusinessException("Maximum " + maxSeatsPerUserPerTrip + " seats per account for a single trip");
         }
         String name = PassengerDetailsPolicy.fullName(passengerName);
         String phone = PassengerDetailsPolicy.phone(passengerPhone);
+        if (key != null) PassengerDetailsPolicy.idempotencyKey(key);
+        RequestTiming.phase("precheck");
+        if (bookingRepository.hasInsufficientSeatsForNewHold(tripId, quantity, userId, key,
+                TravelTime.now(clock))) {
+            throw new InsufficientSeatsException("Not enough available seats");
+        }
         if (key != null) {
-            PassengerDetailsPolicy.idempotencyKey(key);
+            RequestTiming.phase("idempotency");
             String hash = hash(tripId, name, phone, quantity);
             var replay = idempotency.reserve(userId, key, hash, clock.instant());
             if (replay != null) {
@@ -79,6 +87,7 @@ public class BookingService {
                 return bookingRepository.findById(replay.bookingId()).orElseThrow();
             }
         }
+        RequestTiming.phase("inventory");
         String code = "BK-" + UUID.randomUUID().toString().replace("-", "").substring(0, 20);
         var reservation = inventory.reserveSeats(tripId, quantity, TravelTime.now(clock))
                 .orElseGet(() -> reserveAfterRechecking(tripId, quantity));
@@ -87,13 +96,16 @@ public class BookingService {
         if (!reservation.departureTime().isAfter(now)) {
             throw new BusinessException("Trip is not available for booking");
         }
+        RequestTiming.phase("insert");
         BigDecimal total = reservation.price().multiply(BigDecimal.valueOf(quantity));
         Booking booking = new Booking(null, code, userId, tripId,
                 name, phone, quantity, reservation.price(), total, BookingStatus.HELD, now, now.plusMinutes(holdMinutes),
                 cancellationNoticeMinutes);
-        return bookingRepository.insertHold(booking, maxSeatsPerUserPerTrip, key)
+        var held = bookingRepository.insertHold(booking, maxSeatsPerUserPerTrip, key)
                 .orElseThrow(() -> new BusinessException(
                         "Maximum " + maxSeatsPerUserPerTrip + " seats per account for a single trip"));
+        RequestTiming.phase("commit");
+        return held;
     }
 
     private SeatInventory.SeatReservation reserveAfterRechecking(Long tripId, int quantity) {
@@ -130,13 +142,9 @@ public class BookingService {
         return bookingRepository.findByUserId(userId, page, size);
     }
 
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public PageResult<Booking> historyPage(
             Long userId, BookingStatus status, int page, int size) {
-        new PageQuery(page, size);
-        return new PageResult<>(
-                bookingRepository.findByUserId(userId, status, page, size), page, size,
-                bookingRepository.countByUserId(userId, status));
+        return bookingRepository.historyPage(userId, status, new PageQuery(page, size));
     }
 
     @Transactional(readOnly = true)
@@ -261,10 +269,11 @@ public class BookingService {
         }
     }
 
-    /** Returns the seats of lapsed holds; safe to run on every instance at once. */
+    /** Releases lapsed holds in one transaction. A full batch warrants another pass. */
     @Transactional
-    public void expireHolds() {
-        bookingRepository.expireHolds(TravelTime.now(clock));
+    public boolean expireHolds() {
+        int tripLimit = 128;
+        return bookingRepository.expireHolds(TravelTime.now(clock), tripLimit) == tripLimit;
     }
 
     public double holdExpiryLagSeconds() {

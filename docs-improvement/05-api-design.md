@@ -16,7 +16,7 @@
 
 `GUEST` là trạng thái chưa đăng nhập. API công khai dùng được cho cả `GUEST`, `USER` và `ADMIN`. API nghiệp vụ được bảo vệ yêu cầu JWT hợp lệ và tài khoản đủ điều kiện. Quy tắc riêng cho refresh và logout được mô tả ở [mục 5.3.1](#531-authentication). `ADMIN` phải xác nhận 2FA và đăng nhập lại trước khi gọi API quản trị hoặc dùng quyền quản trị trên API booking. Người vận hành cấp quyền bằng [script SQL](../deploy/admin-account.sql). `GET /api/auth/me` trả `twoFactorEnabled` để giao diện hiển thị trạng thái thiết lập. Thiết lập và xác nhận 2FA dùng chung giới hạn theo tài khoản, với ngưỡng `AUTH_RATE_LOGIN_ACCOUNT_LIMIT`. Quyền sở hữu Booking vẫn được kiểm tra tại tầng nghiệp vụ. Bearer token không hợp lệ nếu được gửi tới endpoint public có thể bị chặn theo cấu hình bảo mật hiện tại.
 
-Các mã HTTP thường gặp: `200` (đọc/cập nhật/xác nhận/hủy mềm thành công), `201` (tạo), `202` (tiếp nhận yêu cầu), `204` (thành công không body), `400` (đầu vào không hợp lệ), `401` (chưa xác thực), `403` (không đủ quyền), `404` (không tìm thấy), `409` (xung đột nghiệp vụ), `429` (vượt giới hạn tần suất, có `Retry-After`), `503` (tạm thời không phục vụ được: quá tải đặt vé, DB/Redis tạm lỗi — có `Retry-After`; hoặc dịch vụ email không khả dụng). Mã và body cụ thể phải theo controller/handler; Xem [đặc tả OpenAPI](#55-openapi-swagger).
+Các mã HTTP thường gặp: `200` (đọc/cập nhật/xác nhận/hủy mềm thành công), `201` (tạo), `202` (tiếp nhận yêu cầu), `204` (thành công không body), `400` (đầu vào không hợp lệ), `401` (chưa xác thực), `403` (không đủ quyền), `404` (không tìm thấy), `409` (xung đột nghiệp vụ), `429` (vượt giới hạn tần suất, có `Retry-After`), `503` (tạm thời không phục vụ được: quá tải đặt vé hoặc xử lý mật khẩu, DB/Redis tạm lỗi — có `Retry-After`; hoặc dịch vụ email không khả dụng). Mã và body cụ thể phải theo controller/handler; Xem [đặc tả OpenAPI](#55-openapi-swagger).
 
 Các phản hồi của `/api/auth/**` và `PUT /api/users/me/password` có `Cache-Control: no-store`. `POST /api/bookings` nhận header tùy chọn `Idempotency-Key` (mục 5.3.4). CORS cho phép client gửi `Authorization`, `Content-Type`, `Idempotency-Key` và `X-Request-Id`. Trình duyệt được đọc các header phản hồi `Retry-After`, `Date` (đồng bộ đếm ngược giữ chỗ), `X-Request-Id`, `X-Page`, `X-Page-Size`, `X-Total-Count` và `X-Total-Pages`.
 
@@ -130,6 +130,7 @@ Content-Type: application/json
 - Mã TOTP được kiểm tra dưới cùng khóa dòng tài khoản. Mỗi lần sai được commit trước khi trả `401`; sai 5 lần liên tiếp thì khóa đăng nhập bằng TOTP 1 giờ và ghi `auth.totp_locked`. Nhập đúng đặt lại bộ đếm. Thiếu mã vẫn trả `403 TOTP_REQUIRED` để giao diện hiển thị ô nhập mã. `deploy/admin-account.sql` (`recover`) gỡ khóa.
 - Theo IP, mỗi endpoint có bộ đếm riêng trong 60 giây. Mặc định `register`, `resend-verification` và `forgot-password` cho phép 5 lượt mỗi endpoint, `login` 10 lượt, `verify-email`, `reset-password` và `refresh` 20 lượt mỗi endpoint.
 - Theo tài khoản, `login` và `PUT /api/users/me/password` có bộ đếm riêng. `2fa/setup` và `2fa/enable` dùng chung một bộ đếm. Mặc định mỗi bộ đếm cho phép 5 lượt trong 60 giây.
+- Đăng ký, đăng nhập, đổi hoặc đặt lại mật khẩu và thiết lập 2FA cùng dùng [giới hạn BCrypt](adr/ADR-009-use-two-phase-authentication.md#giới-hạn-bcrypt). Khi hàng đợi đầy hoặc hết thời gian chờ, API trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Yêu cầu đã qua bước kiểm tra tần suất vẫn tính vào hạn mức.
 - Mười API trên trả `429 RATE_LIMITED` khi vượt giới hạn. Nếu dùng Redis để chia sẻ bộ đếm giữa các instance (`AUTH_RATE_LIMIT_BACKEND=redis`) và Redis gặp lỗi, API trả `503 SERVICE_UNAVAILABLE`. Cả hai phản hồi có `Retry-After`. Bộ giới hạn này không áp dụng cho `logout` và các yêu cầu `GET`.
 
 ### 5.3.2. User Profile, Booking History
@@ -157,7 +158,7 @@ Năm danh sách phân trang (`GET /api/trips`, `GET /api/admin/trips`, `GET /api
 | API | Bộ lọc / tham số | Ý nghĩa |
 |---|---|---|
 | `GET /api/locations` | `q` và header `If-None-Match` (tùy chọn) | Danh sách công khai dùng bản sao trong bộ nhớ khi `q` trống. Truy vấn có từ khóa đọc trực tiếp PostgreSQL |
-| `GET /api/trips` | `originId`, `destinationId`, `departureDate`, `page`, `size` | Trả mảng chuyến `SCHEDULED` vẫn còn ghế và chưa khởi hành, sắp xếp theo giờ đi rồi ID. `departureDate` phải nằm trong khoảng từ hôm qua đến một năm sau (giờ Việt Nam), ngoài khoảng trả `400 VALIDATION_ERROR` |
+| `GET /api/trips` | `originId`, `destinationId`, `departureDate`, `page`, `size`, `compact` | Trả mảng chuyến `SCHEDULED` vẫn còn ghế và chưa khởi hành, sắp xếp theo giờ đi rồi ID. `departureDate` phải nằm trong khoảng từ hôm qua đến một năm sau (giờ Việt Nam), ngoài khoảng trả `400 VALIDATION_ERROR` |
 | `GET /api/trips/{tripId}` | `tripId` | Chi tiết một chuyến xe |
 
 - **Địa điểm** — Phản hồi `200` kèm `ETag` và `Cache-Control: no-cache, private`. Client có thể gửi lại ETag qua `If-None-Match` cho cùng URL. Khi nội dung còn khớp, API trả `304 Not Modified` không có thân phản hồi. Khi nội dung đổi, API trả `200` kèm danh sách và ETag mới.
@@ -169,7 +170,14 @@ Ví dụ:
 GET /api/trips?originId=1&destinationId=2&departureDate=2026-11-10
 ```
 
-Ngày có dạng `YYYY-MM-DD` theo giờ Việt Nam. Phân trang mặc định `page=0&size=20`, với `size` từ 1 đến 100. Kết quả tăng dần theo giờ khởi hành rồi đến ID. [Quy tắc phân trang](adr/ADR-002-compose-trip-read-models.md#phân-trang-tìm-chuyến) giữ tổng chính xác kể cả khi yêu cầu vượt trang cuối. Cấu trúc phản hồi theo `TripView` trong [OpenAPI](openapi.json).
+Ngày có dạng `YYYY-MM-DD` theo giờ Việt Nam. Phân trang mặc định `page=0&size=20`, với `size` từ 1 đến 100. Kết quả tăng dần theo giờ khởi hành rồi đến ID. [Quy tắc phân trang](adr/ADR-002-compose-trip-read-models.md#phân-trang-tìm-chuyến) giữ tổng chính xác kể cả khi yêu cầu vượt trang cuối.
+
+| Tham số | Phản hồi theo [OpenAPI](openapi.json) |
+|---|---|
+| Mặc định hoặc `compact=false` | `TripView` gồm thông tin chi tiết của tuyến và xe. |
+| `compact=true` | `TripListItem` cho danh sách tìm chuyến của GUEST và USER. Giữ các trường hiển thị ở cấp gốc, bỏ `route`, `vehicle`, `routeId` và `vehicleId`. |
+
+Hai chế độ dùng cùng bộ lọc, thứ tự và header phân trang. `GET /api/trips/{tripId}` và API quản trị vẫn trả về `TripView`.
 
 ### 5.3.4. Booking
 
@@ -202,7 +210,13 @@ Tạo thành công trả `201 Created` với booking `HELD` (các trường `id`
 
 Mã chống đặt trùng theo [BR-16](01-overview-and-requirements.md#134-quy-tắc-nghiệp-vụ-business-rules) được gửi qua header tùy chọn `Idempotency-Key`, dài 1–128 ký tự ASCII hiển thị và có hiệu lực 24 giờ theo từng tài khoản. Khi thử lại cùng nội dung đã chuẩn hóa, API trả `201` với vé đã tạo ban đầu, kèm trạng thái hiện tại của vé (ví dụ `CANCELLED` nếu vé đã bị hủy sau đó). Dùng lại cùng key với nội dung khác trả `409 IDEMPOTENCY_CONFLICT`.
 
-**Giới hạn giữ ghế.** Mỗi instance mặc định xử lý tối đa 8 yêu cầu cùng lúc, trong đó tối đa 2 yêu cầu cho cùng một chuyến. Toàn instance có tối đa 160 yêu cầu chờ. Hai bước chờ theo chuyến và chờ suất chung chia sẻ hạn 500 ms trước khi mở giao dịch. Khi hết chỗ chờ, quá hạn chờ hoặc DB tạm thời không sẵn sàng, API trả `503 SERVICE_UNAVAILABLE`. Đợi theo `Retry-After` (1 giây) rồi thử lại với cùng khóa và nội dung. Ngoài ra, mỗi tài khoản chỉ có tối đa 2 yêu cầu giữ chỗ, xác nhận hoặc hủy vé đang xử lý trên mỗi instance (`BOOKING_MAX_IN_FLIGHT_PER_USER`); yêu cầu thứ ba bị từ chối ngay bằng cùng mã `503` và `Retry-After`, không chiếm chỗ chờ chung. Body đặt vé có trường lạ trả `400 INVALID_REQUEST`.
+**Giới hạn giữ ghế trên mỗi JVM**
+
+- Tối đa 8 giao dịch giữ ghế, trong đó tối đa 2 giao dịch trên cùng chuyến. Nhóm đã phải chờ lấy suất theo chuyến sử dụng tối đa 6 suất giao dịch.
+- Trong 168 chỗ chờ chung, tối đa 160 yêu cầu được chờ ở bước lấy suất theo chuyến, tính trên tất cả các chuyến. Các bước chờ trước giao dịch dùng chung ngân sách 500 ms.
+- Khi quá tải hoặc DB tạm thời không sẵn sàng, API trả `503 SERVICE_UNAVAILABLE`. Đợi theo `Retry-After` (1 giây) rồi thử lại với cùng khóa và nội dung.
+- Mỗi tài khoản chỉ có tối đa 2 yêu cầu giữ chỗ, xác nhận hoặc hủy vé đang xử lý trên mỗi instance (`BOOKING_MAX_IN_FLIGHT_PER_USER`); yêu cầu thứ ba bị từ chối ngay bằng cùng mã `503` và `Retry-After`, không chiếm chỗ chờ chung.
+- Body đặt vé có trường lạ trả `400 INVALID_REQUEST`.
 
 **Tác động đến số ghế.** Khi giữ chỗ, PostgreSQL trừ ghế và trả giá bằng `UPDATE … RETURNING` trong cùng giao dịch tạo vé. Không đủ ghế trả `409 INSUFFICIENT_SEATS`. Chuyến không nhận đặt trả `400 BUSINESS_ERROR`.
 
@@ -239,7 +253,7 @@ Ví dụ tạo/cập nhật Trip:
 - Route và Vehicle phải tồn tại và đang hoạt động. Giờ đi phải nằm trong tương lai, giờ đến sau giờ đi. Hai chuyến trên cùng một xe có thể nối tiếp nhưng không được chồng giờ. Chuyến đã hủy được loại khỏi kiểm tra lịch.
 - Chuyến có ghế đã được đặt (booking `CONFIRMED` hoặc `HELD`) giữ nguyên tuyến và giờ đi/đến. Vé quá hạn vẫn chiếm ghế khi còn ở trạng thái `HELD` cho đến khi giao dịch giải phóng ghế hoàn tất. Có thể đổi xe nếu đủ sức chứa hoặc đổi giá cho lượt đặt sau. Các booking đã tạo giữ nguyên đơn giá.
 - Chỉ hủy chuyến còn `SCHEDULED` và chưa tới giờ đi; trạng thái khác trả `409 TRIP_CONFLICT`. Hủy lặp chuyến đã `CANCELLED` trả lại trạng thái hiện tại.
-- Khi hủy, mọi booking `CONFIRMED` chuyển sang `REFUND_PENDING`, mọi booking `HELD` chuyển sang `CANCELLED` trong cùng transaction và ghế được trả lại. Mỗi booking cần hoàn tiền có một job email `TRIP_CANCELLED` trong `notification_jobs`, gửi sau commit, thử lại tối đa 8 lần với khoảng chờ tăng dần từ 5 giây đến 2 phút. `USER` không tự hủy được vé `REFUND_PENDING`.
+- Khi hủy, mọi booking `CONFIRMED` chuyển sang `REFUND_PENDING`, mọi booking `HELD` chuyển sang `CANCELLED` trong cùng transaction và ghế được trả lại. Mỗi booking vừa chuyển sang `REFUND_PENDING` có một job email `TRIP_CANCELLED` trong `notification_jobs`. Worker gửi sau commit và xử lý lỗi theo [ADR-005](adr/ADR-005-use-transactional-email-outbox.md). `USER` không tự hủy được vé `REFUND_PENDING`.
 - Job chuyển chuyến từ `SCHEDULED` sang `IN_PROGRESS` khi đến giờ đi và sang `COMPLETED` khi đến giờ đến. Nếu job chạy trễ, chuyến đã qua giờ đến được chuyển thẳng sang `COMPLETED`.
 - **Không có** API riêng cho `ADMIN` xem booking theo ID hoặc sửa tùy ý trạng thái Booking: dùng `GET /api/bookings/{bookingId}` và `DELETE /api/bookings/{bookingId}` có sẵn, để không bypass nghiệp vụ hoàn ghế.
 - Chưa có cổng thanh toán: hệ thống chỉ ghi nhận khoản cần hoàn (`total_amount`), `ADMIN` thực hiện chuyển tiền thủ công.
@@ -336,7 +350,7 @@ Biển số được chuẩn hóa, là duy nhất; sức chứa phải hợp l�
 | 404 | `NOT_FOUND`: tài nguyên không tồn tại, hoặc Booking thuộc tài khoản khác (trước đây trả `403`) |
 | 409 | Trùng dữ liệu danh mục (`LOCATION_ALREADY_EXISTS`, `OPERATOR_ALREADY_EXISTS`, `ROUTE_ALREADY_EXISTS`, `VEHICLE_ALREADY_EXISTS`), xung đột danh mục (`OPERATOR_IN_USE`, `ROUTE_IN_USE`, `VEHICLE_IN_USE`, `ROUTE_ENDPOINTS_LOCKED`, `VEHICLE_IDENTITY_LOCKED`, `OPERATOR_INACTIVE`), `TRIP_CONFLICT` khi sửa hoặc hủy chuyến trái điều kiện, `INSUFFICIENT_SEATS` khi thiếu ghế, `HOLD_EXPIRED` khi xác nhận vé hết hạn hoặc `IDEMPOTENCY_CONFLICT` khi dùng lại khóa với nội dung khác |
 | 429 | `RATE_LIMITED`: vượt rate limit xác thực; có `Retry-After`. Thời gian chờ gửi lại OTP không còn trả `429` mà trả `202` |
-| 503 | `SERVICE_UNAVAILABLE` (có `Retry-After: 1`): quá tải đặt vé hoặc một tài khoản đã có 2 yêu cầu giữ, xác nhận, hủy vé đang xử lý, DB tạm lỗi/hết thời gian chờ khóa, Redis rate limit không khả dụng; `EMAIL_DELIVERY_UNAVAILABLE`: chỉ khi tắt hàng đợi email (`auth.email-outbox.enabled=false`) và SMTP lỗi lúc gửi OTP hoặc mã đặt lại |
+| 503 | `SERVICE_UNAVAILABLE` (có `Retry-After: 1`): quá tải đặt vé hoặc xử lý mật khẩu, một tài khoản đã có 2 yêu cầu giữ, xác nhận, hủy vé đang xử lý, DB tạm lỗi/hết thời gian chờ khóa, Redis rate limit không khả dụng; `EMAIL_DELIVERY_UNAVAILABLE`: chỉ khi tắt hàng đợi email (`auth.email-outbox.enabled=false`) và SMTP lỗi lúc gửi OTP hoặc mã đặt lại |
 
 Kết quả lỗi phải được chuẩn hóa bởi exception/security boundary, không để lộ password hash, OTP, JWT hoặc thông tin nội bộ vào response. CORS chỉ cho phép origin theo cấu hình hiện tại; thông số triển khai kiểm tra tại `SecurityConfig`.
 

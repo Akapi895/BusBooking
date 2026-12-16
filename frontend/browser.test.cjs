@@ -155,7 +155,8 @@ test('real browser: page numbers, previous and next change the actual requested 
   await page.locator('#trip-pages [data-page="10"]').click();
   await page.waitForFunction(() => document.querySelector('#trip-next').disabled);
   assert.equal(await page.locator('#trips [data-book]').count(), 1);
-  assert.ok(state.requests.some((r) => r.path === '/api/trips' && r.query.includes('page=10')));
+  assert.ok(state.requests.some((r) => r.path === '/api/trips' && r.query.includes('page=10')
+    && new URLSearchParams(r.query).get('compact') === 'true'));
 });
 
 test('real browser: native password select-all, partial deletion and reveal remain usable', options, async (t) => {

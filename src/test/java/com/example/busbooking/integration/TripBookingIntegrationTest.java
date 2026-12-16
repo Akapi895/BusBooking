@@ -200,6 +200,22 @@ class TripBookingIntegrationTest {
         TripView[] trips = json.readValue(result.getResponse().getContentAsString(), TripView[].class);
         assertThat(trips[0].routeId()).isEqualTo(routeId);
         assertThat(trips[0].vehicleId()).isEqualTo(vehicleId);
+
+        mvc.perform(get("/api/trips").param("compact", "true").param("size", "1")
+                        .param("originId", originId.toString()).param("destinationId", destinationId.toString())
+                        .param("departureDate", day.toString()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("X-Total-Count", "2"))
+                .andExpect(header().string("X-Total-Pages", "2"))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(trips[0].id()))
+                .andExpect(jsonPath("$[0].origin").value(trips[0].origin()))
+                .andExpect(jsonPath("$[0].operatorName").value(trips[0].operatorName()))
+                .andExpect(jsonPath("$[0].availableSeats").value(trips[0].availableSeats()))
+                .andExpect(jsonPath("$[0].route").doesNotExist())
+                .andExpect(jsonPath("$[0].vehicle").doesNotExist())
+                .andExpect(jsonPath("$[0].routeId").doesNotExist())
+                .andExpect(jsonPath("$[0].vehicleId").doesNotExist());
     }
 
     @Test
@@ -329,6 +345,36 @@ class TripBookingIntegrationTest {
                 .isEqualTo(4);
     }
 
+    @Test
+    void expiryCommitsABoundedBatchAndDrainsTheRemainder() {
+        jdbc.update("""
+                WITH created AS (
+                    INSERT INTO trips (route_id, vehicle_id, departure_time, arrival_time, price,
+                                       available_seats, seat_capacity, status)
+                    SELECT ?, ?, ?::timestamp + i * interval '3 hours', ?::timestamp + i * interval '3 hours',
+                           150000, 8, 10, 'SCHEDULED' FROM generate_series(1, 130) i
+                    RETURNING id
+                )
+                INSERT INTO bookings (booking_code, user_id, trip_id, passenger_name, passenger_phone,
+                                      quantity, unit_price, total_amount, status, booked_at, hold_expires_at)
+                SELECT 'expiry-batch-' || id || '-' || ticket, ?, id, 'Expired Passenger', '0901234567',
+                       1, 150000, 150000, 'HELD', LOCALTIMESTAMP - interval '2 hours',
+                       LOCALTIMESTAMP - interval '1 hour'
+                  FROM created CROSS JOIN generate_series(1, 2) ticket
+                """, routeId, vehicleId, day.plusDays(2).atStartOfDay(), day.plusDays(2).atTime(2, 0), userId);
+
+        assertThat(bookingService.expireHolds()).isTrue();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM bookings WHERE user_id = ? AND status = 'HELD'
+                """, Integer.class, userId)).isEqualTo(4);
+        assertThat(bookingService.expireHolds()).isFalse();
+        assertThat(bookingService.expireHolds()).isFalse();
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM bookings b JOIN trips t ON t.id = b.trip_id
+                WHERE b.user_id = ? AND b.status = 'EXPIRED' AND t.available_seats = t.seat_capacity
+                """, Integer.class, userId)).isEqualTo(260);
+    }
+
     /**
      * The expiry job runs on every replica with no leader. Three "instances" run it at once while owners try
      * to confirm holds on both sides of their deadline. Every hold must end either CONFIRMED (seat kept) or EXPIRED
@@ -446,12 +492,13 @@ class TripBookingIntegrationTest {
                                 .header("Idempotency-Key", "locked").contentType(APPLICATION_JSON).content(body))
                         .andExpect(status().isServiceUnavailable()).andExpect(header().string("Retry-After", "1"))
                         .andExpect(jsonPath("$.error").value("SERVICE_UNAVAILABLE"));
+                assertThat(jdbc.queryForObject("SELECT count(*) FROM booking_idempotency WHERE user_id=?",
+                        Long.class, userId)).isZero();
             } finally {
                 lock.rollback();
             }
         }
         assertThat(counter.count()).isEqualTo(before + 1);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM booking_idempotency WHERE user_id=?", Long.class, userId)).isZero();
         mvc.perform(post("/api/bookings").header("Authorization", token)
                         .header("Idempotency-Key", "locked").contentType(APPLICATION_JSON).content(body))
                 .andExpect(status().isCreated());
@@ -593,6 +640,37 @@ class TripBookingIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT sum(quantity) FROM bookings WHERE trip_id=?", Long.class, tripId)).isEqualTo(10);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM booking_idempotency WHERE user_id=?", Long.class, userId)).isOne();
         assertThat(jdbc.queryForObject("SELECT count(booking_id) FROM booking_idempotency WHERE user_id=?", Long.class, userId)).isOne();
+    }
+
+    @Test
+    void soldOutRecheckPreservesReplayAndAcceptsAnotherHoldAfterCancellation() {
+        var last = bookingService.create(userId, tripId, "Final Rider", "0901234567", 4, "final-key");
+        var replay = bookingService.create(userId, tripId, "Final Rider", "0901234567", 4, "final-key");
+        assertThat(replay.getId()).isEqualTo(last.getId());
+        assertThatThrownBy(() -> bookingService.create(otherUserId, tripId, "New Rider", "0901234567", 1, "new-key"))
+                .isInstanceOf(com.example.busbooking.reservation.internal.booking.InsufficientSeatsException.class);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM booking_idempotency WHERE user_id = ?",
+                Long.class, otherUserId)).isZero();
+        bookingService.cancel(userId, false, last.getId());
+        assertThat(bookingService.create(otherUserId, tripId, "New Rider", "0901234567", 1, "new-key")
+                .getStatus()).isEqualTo(BookingStatus.HELD);
+    }
+
+    @Test
+    void expiredKeyIsReusableAndConcurrentRenewalsOnlyCreateOneNewHold() throws Exception {
+        var old = bookingService.create(userId, tripId, "Rider", "0901234567", 1, "renew");
+        jdbc.update("UPDATE booking_idempotency SET expires_at = now() - interval '1 minute' WHERE user_id=?", userId);
+        var start = new CyclicBarrier(2);
+        Callable<Long> create = () -> {
+            start.await(5, TimeUnit.SECONDS);
+            return bookingService.create(userId, tripId, "Rider", "0901234567", 1, "renew").getId();
+        };
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var one = pool.submit(create);
+            var two = pool.submit(create);
+            assertThat(one.get(10, TimeUnit.SECONDS)).isNotEqualTo(old.getId()).isEqualTo(two.get(10, TimeUnit.SECONDS));
+        }
+        assertThat(jdbc.queryForObject("SELECT available_seats FROM trips WHERE id=?", Integer.class, tripId)).isEqualTo(2);
     }
 
     @Test
@@ -748,6 +826,14 @@ class TripBookingIntegrationTest {
         mvc.perform(get("/api/users/me/bookings").header("Authorization", bearer).param("size", "1").param("page", "1"))
                 .andExpect(status().isOk()).andExpect(header().string("X-Total-Pages", "2"))
                 .andExpect(header().string("X-Total-Count", "2"));
+        mvc.perform(get("/api/users/me/bookings").header("Authorization", bearer)
+                        .param("size", "1").param("page", "2"))
+                .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "2"))
+                .andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(get("/api/users/me/bookings").header("Authorization", bearer)
+                        .param("status", "CONFIRMED").param("size", "1").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(header().string("X-Total-Count", "1"))
+                .andExpect(jsonPath("$.length()").value(0));
         jdbc.update("UPDATE bookings SET hold_expires_at = hold_expires_at - interval '1 hour' WHERE id = ?", held.getId());
         bookingService.expireHolds();
         bookingService.expireHolds();

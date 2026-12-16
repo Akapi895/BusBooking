@@ -55,7 +55,8 @@ class WorkflowsModuleTest {
         when(catalogue.routeSummaries(List.of(2L))).thenReturn(Map.of(2L, new RouteSummary("A", "B", 60)));
         scheduling.cancel(1L);
         verify(audit).record(failure(11, "missing_email"));
-        verify(notifications).enqueue(argThat(request -> request.supersedeKey().equals("trip-cancelled:12")));
+        verify(notifications).enqueueTripCancellations(argThat(batch -> batch.size() == 1
+                && batch.getFirst().supersedeKey().equals("trip-cancelled:12")));
         verifyNoMoreInteractions(notifications);
     }
 

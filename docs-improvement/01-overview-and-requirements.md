@@ -115,19 +115,19 @@ Xem [API quản trị](05-api-design.md#535-admin-trip-và-booking) để đối
 
 ### 1.3.3. Yêu cầu phi chức năng (Non-functional Requirements)
 
-Bảy đặc tính dưới đây xác định mức chất lượng cần đạt ở Phase 2. Các ngưỡng là mục tiêu nghiệm thu. [Chương 02](02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) mô tả điều kiện đo cho từng ASR. [Chương 08](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) ghi kết quả kiểm chứng thực tế.
+Bảy đặc tính dưới đây chi phối thiết kế Phase 2. Các quy tắc nghiệp vụ luôn phải đúng. Mục tiêu chất lượng dịch vụ (SLO) được đánh giá theo từng kịch bản và môi trường đo. [Chương 02](02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) mô tả điều kiện đo cho từng ASR. [Chương 08](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) ghi kết quả kiểm chứng thực tế.
 
 | Đặc tính | Ưu tiên | Mục tiêu chính | Yêu cầu kiến trúc |
 |---|---|---|---|
 | Data integrity | Rất cao | Không bán vượt số ghế, tạo vé trùng hay ghi dở giao dịch. Vé đã lưu thành công phải được bảo toàn khi một instance API gặp sự cố hoặc PostgreSQL khởi động lại. | ASR&#8209;01,&nbsp;ASR&#8209;02 |
-| Responsiveness | Rất cao | P95 tra cứu chuyến ≤ 300 ms, giữ chỗ chuyến thường ≤ 500 ms. Khi có tranh ghế, P95 chuyến thường tăng tối đa 20% và P99 giữ chỗ chuyến nóng ≤ 2 giây. | ASR&#8209;03,&nbsp;ASR&#8209;04 |
-| Scalability | Rất cao | Khi cơ sở dữ liệu chưa bão hòa, tăng từ 1 lên 3 instance API phải tăng thông lượng đáp ứng mục tiêu chất lượng ít nhất 2,1 lần. | ASR&#8209;05 |
+| Responsiveness | Rất cao | P95 tra cứu ≤ 300 ms. P95 giữ chỗ chuyến thường, xác nhận, hủy vé và đăng nhập ≤ 500 ms. Giữ cùng giới hạn cho chuyến thường khi có tranh ghế. | ASR&#8209;03,&nbsp;ASR&#8209;04 |
+| Scalability | Rất cao | Các instance xử lý nhất quán trên cùng dữ liệu. Đo thông lượng duy trì được trong giới hạn SLO khi tăng số instance. | ASR&#8209;05 |
 | Modularity | Rất cao | Thay đổi hạn giữ chỗ qua cấu hình. Có thể thay nhà cung cấp email mà vẫn giữ nguyên mã xử lý đặt vé và lớp tiếp nhận yêu cầu. | ASR&#8209;09 |
 | Security | Cao | Kiểm tra quyền trên từng vé, bắt buộc 2FA cho quản trị, thu hồi phiên trên mọi instance và bảo vệ nhật ký kiểm toán tối thiểu 90 ngày. | ASR&#8209;06,&nbsp;ASR&#8209;10 |
 | Fault tolerance | Cao | Duy trì tra cứu và đặt vé khi SMTP gián đoạn. Giữ công việc gửi thư hủy chuyến ít nhất 7 ngày để có thể gửi bù. Tạm dừng nhận đặt vé khi không thể xác minh tồn ghế. | ASR&#8209;07,&nbsp;ASR&#8209;08 |
-| Simplicity | Cao | Khởi chạy cục bộ bằng một lệnh. Quy trình CI hoàn thành trong tối đa 15 phút và có thể quay lại bản trước trong tối đa 5 phút. | ASR&#8209;11 |
+| Simplicity | Cao | Khởi chạy cục bộ bằng một lệnh sau khi cấu hình. Tự động kiểm thử, chỉ tự triển khai khi CI thành công và có quy trình quay lui. | ASR&#8209;11 |
 
-P95 và P99 là các ngưỡng thời gian mà lần lượt 95% và 99% số yêu cầu hoàn tất trong giới hạn đó.
+P95 là thời gian mà ít nhất 95% yêu cầu hoàn tất trong giới hạn đó. Theo dõi thêm P99 để phát hiện các yêu cầu chậm ở cuối phân bố.
 
 ### 1.3.4. Quy tắc nghiệp vụ (Business Rules)
 
@@ -352,13 +352,17 @@ flowchart TD
 
 ### 1.4.1. Điều kiện vận hành
 
-BusBooking phục vụ người dùng qua giao diện web và REST API. Phase 2 chưa có số liệu sử dụng thực tế, nên các mức tải dưới đây là giả định để xây dựng kịch bản kiểm thử.
+Phase 2 chưa có số liệu sử dụng thực tế. [Bộ kiểm tải](../load-tests/ACCEPTANCE.md#các-mức-tải-phase-2) dùng các giả định sau để so sánh trên cùng cấu hình.
 
-| Tình huống | Điều kiện vận hành | Yêu cầu vận hành |
+| Kịch bản | Tải giả định | Mục đích |
 |---|---|---|
-| Ngày thường | Mỗi giây, hệ thống tiếp nhận 20–50 yêu cầu đọc dữ liệu và khoảng 1 yêu cầu giữ chỗ. Một người có thể tra cứu nhiều lần. | Thời gian phản hồi P95 khi tra cứu chuyến không vượt quá 300 ms và khi giữ chỗ không vượt quá 500 ms. |
-| Mở bán dịp lễ, Tết | Hàng trăm người có thể cùng đặt vé cho một chuyến có số ghế cố định. | Tổng số ghế đang giữ và đã xác nhận không vượt quá sức chứa. Người đặt các chuyến khác vẫn có thể tra cứu và giữ chỗ trong giới hạn thời gian phản hồi ở [mục 1.3.3](#133-yêu-cầu-phi-chức-năng-non-functional-requirements). |
-| Hủy chuyến khi dịch vụ email gián đoạn | Đơn vị vận hành vẫn phải theo dõi và ghi nhận việc hoàn tiền cho từng vé. | `ADMIN` có thể phân biệt vé chờ hoàn tiền với vé đã hoàn tiền. Việc gửi bù thông báo khi dịch vụ email phục hồi diễn ra độc lập với việc hoàn tiền. |
+| Normal Load | 50 lượt đọc/s và 1 lượt giữ ghế/s | Mô phỏng ngày thường ở đầu trên của khoảng dự kiến 20–50 lượt đọc/s. |
+| High Load | 200 lượt đọc/s và 10 lượt giữ ghế/s | Đo năng lực khi nhu cầu tăng. |
+| Peak Load | 500 lượt đọc/s và 10 lượt giữ ghế/s | Mô phỏng cao điểm với lượt giữ ghế trên các chuyến khác nhau. |
+| Stress Test | Tăng tải từng bước | Tìm mức tải cao nhất còn đạt SLO và quan sát cách xử lý quá tải. |
+| Hotspot Test | 160 yêu cầu tranh 40 ghế, thêm 20 yêu cầu trên 20 chuyến khác | Kiểm tra tồn ghế và khả năng phục vụ chuyến thường khi có tranh chấp. |
+
+**Khi SMTP gián đoạn**, `ADMIN` vẫn theo dõi và ghi nhận hoàn tiền cho từng vé. Hệ thống xử lý gửi bù độc lập khi dịch vụ email phục hồi.
 
 Cấu hình demo và kiểm tải tuân theo [ràng buộc hạ tầng AC&#8209;03](02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints).
 

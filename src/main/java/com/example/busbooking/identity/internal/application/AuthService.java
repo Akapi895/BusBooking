@@ -117,6 +117,14 @@ public class AuthService {
         return AuthenticatedUser.from(user);
     }
 
+    /** Prepare login's queries and password verification before the API accepts traffic. */
+    public void warmUpLogin() {
+        users.findByEmail("");
+        passwords.matches("warm-up", null);
+        transactions.executeWithoutResult(status -> users.lockForLogin(0L));
+        RANDOM.nextBytes(new byte[32]);
+    }
+
     /**
      * Two phases, so no database connection is held while BCrypt runs (it only needs CPU):
      * <ol>
@@ -179,7 +187,7 @@ public class AuthService {
 
     /** Phase 2, inside the login transaction. */
     private LoginOutcome completeLogin(User checked, String totpCode) {
-        User current = users.lockForUpdate(checked.getId()).orElseThrow(SecurityStateChangedException::new);
+        User current = users.lockForLogin(checked.getId()).orElseThrow(SecurityStateChangedException::new);
         if (!sameSecurityState(checked, current)) {
             // Password, token version (password change/reset, logout everywhere) or status changed meanwhile.
             throw new SecurityStateChangedException();

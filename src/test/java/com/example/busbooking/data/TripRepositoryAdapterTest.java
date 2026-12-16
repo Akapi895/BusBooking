@@ -24,6 +24,7 @@ class TripRepositoryAdapterTest {
     @Mock EntityManager em;
     @Mock(answer = Answers.RETURNS_SELF) TypedQuery<TripSnapshot> page;
     @Mock TypedQuery<Long> count;
+    @Mock(answer = Answers.RETURNS_SELF) TypedQuery<Object[]> firstPage;
     @Mock TripSnapshot first;
     @Mock TripSnapshot second;
     private final TripRepositoryAdapter adapter = new TripRepositoryAdapter(null, null, null);
@@ -36,13 +37,16 @@ class TripRepositoryAdapterTest {
     }
 
     @Test
-    void shortFirstPageSkipsCountAndOmitsUnusedFilters() {
-        when(em.createQuery(anyString(), eq(TripSnapshot.class))).thenReturn(page);
-        when(page.getResultList()).thenReturn(List.of(first));
-        var result = adapter.searchBookable(null, null, now, new PageQuery(0, 20));
+    void firstPageSharesOneStatementWithItsCountAndOmitsUnusedFilters() {
+        when(em.createQuery(anyString(), eq(Object[].class))).thenReturn(firstPage);
+        when(firstPage.getResultList()).thenReturn(List.<Object[]>of(new Object[]{first, 22L}));
+        var result = adapter.firstBookable(null, null, now, 1);
 
-        assertThat(result.totalElements()).isOne();
-        verify(em).createQuery(argThat((String s) -> !s.contains(":routeIds") && !s.contains(":start")), eq(TripSnapshot.class));
+        assertThat(result.totalElements()).isEqualTo(22);
+        assertThat(result.items()).containsExactly(first);
+        verify(firstPage).setMaxResults(1);
+        verify(em).createQuery(argThat((String s) -> s.contains("COUNT(t)")
+                && !s.contains(":routeIds") && !s.contains(":start")), eq(Object[].class));
         verifyNoMoreInteractions(em);
     }
 

@@ -52,7 +52,7 @@ class AuthServiceTest {
         when(totp.verifyLogin(eq(10L), any())).thenReturn(TotpService.LoginFactor.PASSED);
         when(roles.findByName(RoleName.USER)).thenReturn(Optional.of(role));
         // Unless a test says otherwise, the account row is unchanged when login locks it in its second phase.
-        when(users.lockForUpdate(10L)).thenAnswer(call -> users.findByEmail("hoang@example.com"));
+        when(users.lockForLogin(10L)).thenAnswer(call -> users.findByEmail("hoang@example.com"));
     }
 
     @Test
@@ -138,7 +138,7 @@ class AuthServiceTest {
                 role, UserStatus.ACTIVE, true, null, null, 1);
         for (var changed : java.util.List.of(Optional.<User>empty(), Optional.of(passwordChanged), Optional.of(revoked),
                 Optional.of(user(UserStatus.INACTIVE, true)), Optional.of(user(UserStatus.ACTIVE, false)))) {
-            doReturn(changed).when(users).lockForUpdate(10L);
+            doReturn(changed).when(users).lockForLogin(10L);
             assertThatThrownBy(() -> auth.login(new LoginCommand("hoang@example.com", "BusTrip2026!")))
                     .isInstanceOf(InvalidCredentialsException.class).hasMessage("Invalid email or password");
         }

@@ -1,7 +1,7 @@
 package com.example.busbooking.catalogue.api.coordination;
 
 /**
- * Locks the catalogue rows a trip is assigned to (SELECT ... FOR UPDATE) for the caller's transaction, so a
+ * Locks the catalogue rows a trip is assigned to (SELECT ... FOR NO KEY UPDATE) for the caller's transaction, so a
  * concurrent deactivation or capacity change either waits or is seen. Must run inside a transaction.
  */
 public interface TripResources {

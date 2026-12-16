@@ -240,11 +240,11 @@ D6 khi dùng Redis không có xác thực và nằm trong mạng nội bộ, nê
 - **A15:** mật khẩu mới 12–128 ký tự, không ép thành phần; mã email từ 6 lên 8 số; gửi lại mã luôn trả `202`. P4 có thêm tác vụ xóa tài khoản chưa xác minh quá 7 ngày.
 - **A16, A27:** phiên ADMIN có hạn tuyệt đối 12 giờ và hết sau 30 phút không làm mới; sai TOTP 5 lần thì khóa 1 giờ.
 - **A17:** giới hạn 2 yêu cầu đặt vé đồng thời mỗi tài khoản; giới hạn khoảng `departureDate`; vé của người khác trả `404` thay vì `403`; `BookingRequest` từ chối trường lạ.
-- **B1:** thêm thư `SECURITY_ALERT` (V11); mỗi địa chỉ nhận tối đa một thư báo đăng ký mỗi ngày (V12). Đặt lại mật khẩu được cho cả tài khoản chưa xác minh và đánh dấu email đã xác minh.
+- **B1:** thêm thư `SECURITY_ALERT` (V12); mỗi địa chỉ nhận tối đa một thư báo đăng ký mỗi ngày (V13). Đặt lại mật khẩu được cho cả tài khoản chưa xác minh và đánh dấu email đã xác minh.
 - **B4, B5:** thêm sự kiện audit cho xác nhận, hủy vé của USER, tạo danh mục và sửa địa điểm.
 - **B6:** thêm kiểm tra STARTTLS khi khởi động (`SmtpTransportGuard`).
 - **B10, D5:** sự kiện có `client_ip`.
-- **B16, Z4:** V10 thu hồi `UPDATE (role_id)` của role ứng dụng, chặn tạo hoặc nâng ADMIN và ghi `admin.role_changed` khi đổi vai trò ngoài script.
+- **B16, Z4:** V11 thu hồi `UPDATE (role_id)` của role ứng dụng, chặn tạo hoặc nâng ADMIN và ghi `admin.role_changed` khi đổi vai trò ngoài script.
 - **B18, B19 (mới):** lần bị từ chối được ghi vào D7 kèm IP qua `SecurityLog`.
 - **Z7:** migration tách thành service `migrate` một lần; backend trong Compose không còn giữ credential chủ sở hữu.
 

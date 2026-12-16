@@ -355,6 +355,16 @@ class AdminManagementIntegrationTest {
                 .isEqualTo(takenSeats);
     }
 
+    @Test @Tag("concurrency") void priceUpdateHoldsBothCatalogueLocksUntilCommit() throws Exception {
+        Long id = createTrip();
+        assertThat(compete(() -> trips.update(id, command(vehicle)),
+                () -> jdbc.queryForObject("SELECT id FROM routes WHERE id = ? FOR NO KEY UPDATE", Long.class, route)))
+                .isNull();
+        assertThat(compete(() -> trips.update(id, command(vehicle)),
+                () -> jdbc.queryForObject("SELECT id FROM vehicles WHERE id = ? FOR NO KEY UPDATE", Long.class, vehicle)))
+                .isNull();
+    }
+
     @Test @Tag("concurrency") void bookingWaitsForVehicleChangeAndCannotOversellNewCapacity() throws Exception {
         Long id = createTrip();
         bookings.create(user, id, "First", "0901234567", 3);
@@ -418,6 +428,22 @@ class AdminManagementIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT status FROM trips WHERE id = ?", String.class, id)).isEqualTo("CANCELLED");
         // An unconfirmed hold was never paid for, so it is cancelled rather than refunded.
         assertThat(jdbc.queryForObject("SELECT status FROM bookings WHERE trip_id = ?", String.class, id)).isEqualTo("CANCELLED");
+        assertSeatInvariant(id, 10, 0);
+    }
+
+    @Test void cancellationReturnsOnlyNewRefundsInBookingOrder() throws Exception {
+        Long id = createTrip();
+        var previous = bookings.confirm(user, false, bookings.create(user, id, "Old", "0901234567", 1).getId());
+        jdbc.update("UPDATE bookings SET status = 'REFUND_PENDING' WHERE id = ?", previous.getId());
+        jdbc.update("UPDATE trips SET available_seats = available_seats + 1 WHERE id = ?", id);
+        var first = bookings.confirm(user, false, bookings.create(user, id, "First", "0901234567", 2).getId());
+        var second = bookings.confirm(otherUser, false, bookings.create(otherUser, id, "Second", "0901234567", 3).getId());
+
+        var refunds = trips.cancel(id).refunds();
+        assertThat(refunds).extracting(refund -> refund.bookingId()).containsExactly(first.getId(), second.getId());
+        assertThat(refunds.getFirst().amount()).isEqualByComparingTo(first.getTotalAmount());
+        assertThat(refunds.getLast().bookingCode()).isEqualTo(second.getBookingCode());
+        assertThat(trips.cancel(id).refunds()).isEmpty();
         assertSeatInvariant(id, 10, 0);
     }
 

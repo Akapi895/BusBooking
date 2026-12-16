@@ -20,29 +20,31 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 
 /** Independent public display data. Seat availability, price and status stay in Reservation. */
 @Component
 public class CatalogueSnapshot {
-    record RouteEntry(long originId, long destinationId, RouteSummary summary) { }
     record Endpoints(long originId, long destinationId) { }
 
-    record State(Map<Long, RouteEntry> routes, Map<Long, VehicleSummary> vehicles,
-                 Map<Endpoints, Long> byEndpoints) {
+    record State(Map<Long, RouteSummary> routes, Map<Long, VehicleSummary> vehicles,
+                 Map<Endpoints, Long> byEndpoints, Map<Long, List<Long>> byOrigin,
+                 Map<Long, List<Long>> byDestination) {
         List<Long> routeIdsBetween(Long originId, Long destinationId) {
             if (originId != null && destinationId != null) {
                 Long id = byEndpoints.get(new Endpoints(originId, destinationId));
                 return id == null ? List.of() : List.of(id);
             }
-            return routes.entrySet().stream()
-                    .filter(route -> originId == null || route.getValue().originId() == originId)
-                    .filter(route -> destinationId == null || route.getValue().destinationId() == destinationId)
-                    .map(Map.Entry::getKey).toList();
+            if (originId != null) return byOrigin.getOrDefault(originId, List.of());
+            if (destinationId != null) return byDestination.getOrDefault(destinationId, List.of());
+            return List.copyOf(routes.keySet());
         }
     }
 
@@ -56,6 +58,8 @@ public class CatalogueSnapshot {
     private final Duration checkInterval;
     private final Counter checkFailures;
     private final ReentrantLock checking = new ReentrantLock();
+    private final AtomicLong localChanges = new AtomicLong();
+    private volatile long verifiedLocalChanges;
     private volatile Instant nextCheck = Instant.MIN;
     private volatile Instant verifiedAt;
     private CatalogueRevisions.Revision observed;
@@ -100,21 +104,27 @@ public class CatalogueSnapshot {
     // Never publish uncommitted data or wait for a revision check while holding a database connection.
     private boolean canUseCache() {
         if (!enabled || TransactionSynchronizationManager.isActualTransactionActive()) return false;
-        if (!clock.instant().isBefore(nextCheck)) checkRevision();
+        if (revisionCheckDue(clock.instant())) checkRevision();
         return verifiedAt != null;
     }
 
-    // One query per active instance per interval, shared by both snapshots. No polling while idle.
+    private boolean revisionCheckDue(Instant now) {
+        return localChanges.get() != verifiedLocalChanges || !now.isBefore(nextCheck);
+    }
+
+    // Probe before reloading after a local commit so the next interval sees the same revision.
     private void checkRevision() {
-        // Only cold readers need to wait for the initial baseline. Warm readers can use
-        // the last verified generation while one request checks PostgreSQL.
-        if (verifiedAt == null) checking.lock();
+        // Readers wait for the baseline or a local commit's revision before reloading.
+        if (verifiedAt == null || localChanges.get() != verifiedLocalChanges) checking.lock();
         else if (!checking.tryLock()) return;
         try {
             Instant now = clock.instant();
-            if (now.isBefore(nextCheck)) return;
+            if (!revisionCheckDue(now)) return;
+            long changes = localChanges.get();
             verify(now);
             nextCheck = clock.instant().plus(checkInterval);
+            // Even on failure, keep the polling interval instead of retrying on every read.
+            verifiedLocalChanges = changes;
         } finally {
             checking.unlock();
         }
@@ -147,29 +157,45 @@ public class CatalogueSnapshot {
     }
 
     private void afterCommit(Runnable invalidate) {
+        if (!enabled) return;
+        Runnable committed = () -> {
+            invalidate.run();
+            localChanges.incrementAndGet();
+        };
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override public void afterCommit() { invalidate.run(); }
+                @Override public void afterCommit() { committed.run(); }
             });
         } else {
-            invalidate.run();
+            committed.run();
         }
     }
 
     private State load() {
-        Map<Long, RouteEntry> routeEntries = new HashMap<>();
+        Map<Long, RouteSummary> routeEntries = new HashMap<>();
+        Map<Long, List<Long>> byOrigin = new HashMap<>();
+        Map<Long, List<Long>> byDestination = new HashMap<>();
         Map<Endpoints, Long> byEndpoints = new HashMap<>();
         for (var route : routes.search(null, null, null)) {
             // V2 enforces one route for each ordered pair, including inactive routes.
             byEndpoints.put(new Endpoints(route.origin().id(), route.destination().id()), route.id());
-            routeEntries.put(route.id(), new RouteEntry(route.origin().id(), route.destination().id(),
-                    new RouteSummary(route.origin().name(), route.destination().name(), route.estimatedDurationMinutes())));
+            byOrigin.computeIfAbsent(route.origin().id(), ignored -> new ArrayList<>()).add(route.id());
+            byDestination.computeIfAbsent(route.destination().id(), ignored -> new ArrayList<>()).add(route.id());
+            routeEntries.put(route.id(), new RouteSummary(route.origin().name(), route.destination().name(),
+                    route.estimatedDurationMinutes()));
         }
         Map<Long, VehicleSummary> vehicleEntries = new HashMap<>();
         for (var vehicle : vehicles.search("", null, null)) {
             vehicleEntries.put(vehicle.id(), new VehicleSummary(vehicle.vehicleType(), vehicle.seatCapacity(),
                     vehicle.operator().name()));
         }
-        return new State(Map.copyOf(routeEntries), Map.copyOf(vehicleEntries), Map.copyOf(byEndpoints));
+        // Keep the HashMap buckets for dense endpoint pairs. No mutable reference escapes this load.
+        return new State(Map.copyOf(routeEntries), Map.copyOf(vehicleEntries), Collections.unmodifiableMap(byEndpoints),
+                freeze(byOrigin), freeze(byDestination));
+    }
+
+    private static Map<Long, List<Long>> freeze(Map<Long, List<Long>> index) {
+        index.replaceAll((id, routes) -> List.copyOf(routes));
+        return Map.copyOf(index);
     }
 }

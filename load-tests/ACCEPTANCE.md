@@ -91,7 +91,27 @@ Chỉnh các tham số của **harness** trong `config/acceptance.yaml`, hoặc 
 - Có ngân sách discovery/workload/tổng để không vượt phiên Kaggle. Ngân sách hết, generator bão hòa hoặc fixture hết nghĩa là **chưa tìm xong giới hạn**, không phải backend đã đạt công suất tối đa.
 - Spike/soak chỉ được neo vào một mức low đã xác nhận. Không có mức đó thì ghi UNKNOWN thay vì chọn đại 400 VU.
 
-**SLO khởi đầu:** mỗi endpoint GET p95 ≤300 ms; ghi p95 ≤500 ms; lỗi ngoài dự kiến ≤0,1%; mọi vi phạm dữ liệu/response contract đều fail. Đây là tiêu chí cấu hình của thí nghiệm, không phải một SLA đã được các bên chấp thuận.
+### Các mức tải Phase 2
+
+Các mức tải là giả định kiểm thử theo [chương 01](../docs-improvement/01-overview-and-requirements.md#141-điều-kiện-vận-hành). [Chương 02](../docs-improvement/02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) quy định tiêu chí và phạm vi kiểm chứng.
+
+| Kịch bản | Lịch gửi | Công cụ |
+|---|---|---|
+| Normal Load | 50 đọc/s + 1 giữ ghế/s | `run_read_mix.py --read-rate 50` |
+| High Load | 200 đọc/s + 10 giữ ghế/s | `run_read_mix.py --read-rate 200` |
+| Peak Load | 500 đọc/s + 10 giữ ghế/s | `run_read_mix.py --read-rate 500` |
+| Stress Test | Tăng tải đến khi vượt SLO, xác nhận lại hai đầu | `run_acceptance.py` |
+| Hotspot Test | 160 yêu cầu tranh 40 ghế, so sánh 20 chuyến thường trước và trong đợt tranh ghế | [Đo và chấm ASR-03](README.md#chấm-các-đợt-tranh-ghế-theo-asr-03) |
+
+| Phạm vi | Cách đánh giá |
+|---|---|
+| Toàn vẹn | Mọi vi phạm dữ liệu hoặc hợp đồng phản hồi đều làm phép thử thất bại. Phân biệt thiếu dữ liệu đo với sai nghiệp vụ. |
+| SLO nội bộ | Dùng chung [acceptance.yaml](config/acceptance.yaml) cho P95 đọc ≤ 300 ms, ghi thông thường và đăng nhập ≤ 500 ms. Lỗi ngoài dự kiến ≤ 0,1% trong bộ thử tìm ngưỡng. Báo cáo P99 riêng. |
+| ASR-03 | Chuyến thường phải giữ ghế thành công và có P95 ≤ 500 ms ở cả hai nhóm. Đối soát từng vé với người đặt, chuyến và khóa gửi lại. Nếu có 409 hết ghế, tồn cuối đợt phải bằng 0 trong bài thử một ghế mỗi yêu cầu, không hủy hay hết hạn. Ghi riêng chênh lệch P95, P99 nóng, thời gian giữ đủ ghế và các lần từ chối. |
+| ASR-04 | Chấm P95 từng thao tác. Kiểm tra đủ mẫu thành công, không lỗi, đối soát đúng và thông lượng hoàn tất của từng cửa sổ trong phép thử cố định. Thiếu thông lượng vẫn được báo riêng khi P95 đạt. |
+| ASR-05 | Đo thông lượng duy trì đạt SLO ở 1, 2, 3 JVM trên tải rải đều, giữ nguyên cấu hình mỗi JVM và DB. Báo cáo hiệu suất mở rộng, tài nguyên và điểm bão hòa. Không suy ra hệ số mở rộng từ 40 ghế hữu hạn. |
+
+Bộ thử tìm ngưỡng dùng các workload bên dưới. Các lượt `hotspot` trong bộ này dùng để tìm giới hạn tải. Phép đo theo cặp của ASR-03 dùng kịch bản riêng.
 
 ### Workload
 
@@ -174,4 +194,4 @@ Notebook tạo venv riêng không dùng ensurepip, chạy unit checks trước k
 
 ## Hợp đồng hiện tại
 
-Bộ kiểm tải dùng DB trống với Flyway V1–V9. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/05-api-design.md) có 44 thao tác. Bộ kiểm thử đo độ bao phủ của cả 44 thao tác, bao gồm `GET /api/auth/csrf`, `GET /api/admin/dashboard/summary` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.
+Bộ kiểm tải dùng DB trống với Flyway V1–V13. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/05-api-design.md) có 44 thao tác. Bộ kiểm thử đo độ bao phủ của cả 44 thao tác, bao gồm `GET /api/auth/csrf`, `GET /api/admin/dashboard/summary` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.

@@ -35,6 +35,8 @@ public class BookingAdmission {
     private final int userLimit;
     private final Semaphore total;
     private final Semaphore waiting;
+    private final Semaphore tripWaiting;
+    private final Semaphore contested;
     private final long waitMs;
     private final MeterRegistry metrics;
     private final Timer queueTime;
@@ -48,7 +50,7 @@ public class BookingAdmission {
     @Autowired
     public BookingAdmission(@Value("${booking.max-in-flight-per-trip:2}") int limit,
                             @Value("${booking.max-in-flight-total:8}") int totalLimit,
-                            @Value("${booking.max-waiting:160}") int maxWaiting,
+                            @Value("${booking.max-waiting:168}") int maxWaiting,
                             @Value("${booking.admission-wait-ms:500}") long waitMs,
                             @Value("${booking.max-in-flight-per-user:2}") int userLimit,
                             MeterRegistry metrics) {
@@ -60,6 +62,10 @@ public class BookingAdmission {
         this.limit = limit;
         this.total = new Semaphore(totalLimit, true);
         this.waiting = new Semaphore(maxWaiting);
+        // Waiters blocked by a trip may not consume the entire shared queue.
+        this.tripWaiting = new Semaphore(maxWaiting - Math.min(totalLimit, maxWaiting / 4));
+        // Leave a quarter of the transaction slots for trips without a local backlog.
+        this.contested = new Semaphore(totalLimit - totalLimit / 4, true);
         this.waitMs = waitMs;
         this.metrics = metrics;
         this.queueTime = metrics.timer("booking.admission.wait");
@@ -98,22 +104,39 @@ public class BookingAdmission {
             return current;
         });
         boolean admitted = false;
+        boolean queued = false;
         try {
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs);
-            acquire(gate.permits, deadline, "trip_full", "queue_timeout");
-            admitted = true;
+            if (!gate.permits.tryAcquire(0, TimeUnit.MILLISECONDS)) {
+                if (waitMs == 0) throw busy("trip_full");
+                if (!tripWaiting.tryAcquire()) throw busy("queue_full");
+                try {
+                    acquire(gate.permits, deadline, "trip_full", "queue_timeout");
+                } finally {
+                    tripWaiting.release();
+                }
+                admitted = true;
+                acquire(contested, deadline, "global_full", "global_timeout");
+                queued = true;
+            } else {
+                admitted = true;
+            }
             // Short spikes on unrelated trips share the remaining wait budget, never a second timeout.
             acquire(total, deadline, "global_full", "global_timeout");
             try {
                 return transactionTime.record(booking);
             } catch (UncategorizedSQLException failure) {
                 // The default JDBC translator leaves PostgreSQL lock_timeout uncategorized.
-                if (!"55P03".equals(failure.getSQLException().getSQLState())) throw failure;
+                String state = failure.getSQLException().getSQLState();
+                if ("57014".equals(state)) throw busy("db_timeout");
+                if (!"55P03".equals(state)) throw failure;
                 reject("db_lock");
                 throw new CannotAcquireLockException("Booking lock unavailable", failure);
             } catch (PessimisticLockingFailureException failure) {
                 reject("db_lock");
                 throw failure;
+            } catch (org.springframework.transaction.TransactionTimedOutException failure) {
+                throw busy("db_timeout");
             } catch (QueryTimeoutException failure) {
                 reject("db_timeout");
                 throw failure;
@@ -127,6 +150,7 @@ public class BookingAdmission {
             Thread.currentThread().interrupt();
             throw busy("interrupted");
         } finally {
+            if (queued) contested.release();
             if (admitted) gate.permits.release();
             gates.compute(tripId, (id, current) -> --current.users == 0 ? null : current);
         }

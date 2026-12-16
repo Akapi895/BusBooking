@@ -30,6 +30,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -190,6 +192,55 @@ class NotificationQueueIntegrationTest {
         }
         assertThat(pending()).isZero();
         for (int i = 0; i < 40; i++) verify(sender).sendDuplicateNotice(eq(i + email), any(DeliveryAttempt.class));
+    }
+
+    private NotificationRequest cancellation(int bookingId) {
+        return NotificationRequest.tripCancelled(bookingId, email, "Rider", "A", "B",
+                java.time.LocalDateTime.of(2032, 1, 1, 10, 0), "BK-" + bookingId, java.math.BigDecimal.TEN);
+    }
+
+    @Test
+    void batchReplacesOnlyMatchingJobsAndDeliversEachEncryptedNotice() {
+        var tx = new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status -> notifications.enqueue(cancellation(1)));
+        var superseded = metrics.counter("notification.queue.superseded");
+        double before = superseded.count();
+        tx.executeWithoutResult(status -> {
+            notifications.enqueueTripCancellations(List.of(cancellation(1), cancellation(2)));
+            assertThat(superseded.count()).isEqualTo(before);
+        });
+        assertThat(superseded.count()).isEqualTo(before + 1);
+        assertThat(pending()).isEqualTo(2);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM notification_jobs
+                 WHERE finished_at IS NOT NULL AND octet_length(payload) = 0
+                """, Integer.class)).isEqualTo(1);
+        try (var delivery = newWorker(1, 2)) {
+            delivery.dispatch();
+        }
+        for (int id : List.of(1, 2)) {
+            verify(cancellationSender).send(eq(email), eq("Rider"), eq("A"), eq("B"), any(),
+                    eq("BK-" + id), eq(java.math.BigDecimal.TEN), any());
+        }
+        assertThat(pending()).isZero();
+    }
+
+    @Test
+    void cancellationChunksShareOneTransactionAndRollBackReplacements() {
+        var tx = new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status -> notifications.enqueue(cancellation(1)));
+        var batch = new ArrayList<NotificationRequest>();
+        for (int i = 1; i <= 129; i++) batch.add(cancellation(i));
+        var superseded = metrics.counter("notification.queue.superseded");
+        double before = superseded.count();
+        tx.executeWithoutResult(status -> {
+            notifications.enqueueTripCancellations(batch);
+            assertThat(pending()).isEqualTo(129);
+            status.setRollbackOnly();
+        });
+        assertThat(superseded.count()).isEqualTo(before);
+        assertThat(pending()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM notification_jobs", Integer.class)).isEqualTo(1);
     }
 
     @Test

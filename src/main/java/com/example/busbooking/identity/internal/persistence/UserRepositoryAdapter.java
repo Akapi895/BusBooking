@@ -1,6 +1,7 @@
 package com.example.busbooking.identity.internal.persistence;
 
 import com.example.busbooking.identity.internal.domain.DuplicateEmailException;
+import com.example.busbooking.identity.internal.domain.Role;
 import com.example.busbooking.identity.internal.domain.User;
 import com.example.busbooking.identity.internal.port.UserRepository;
 import com.example.busbooking.identity.internal.domain.UserStatus;
@@ -86,6 +87,24 @@ public class UserRepositoryAdapter implements UserRepository {
         entityManager.flush();
         entityManager.clear();
         return repository.findById(id).map(mapper::toDomain);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<User> lockForLogin(Long id) {
+        // Login writes through JDBC. Leave the account outside the persistence context at commit.
+        return jdbc.query("""
+                SELECT u.id, u.full_name, u.email, u.password, u.phone, r.id AS role_id, r.name AS role_name,
+                       u.status, u.email_verified, u.created_at, u.updated_at, u.token_version
+                  FROM users u JOIN roles r ON r.id = u.role_id
+                 WHERE u.id = ? FOR NO KEY UPDATE OF u
+                """, (row, index) -> new User(
+                row.getLong("id"), row.getString("full_name"), row.getString("email"),
+                row.getString("password"), row.getString("phone"),
+                new Role(row.getLong("role_id"), RoleName.valueOf(row.getString("role_name"))),
+                UserStatus.valueOf(row.getString("status")), row.getBoolean("email_verified"),
+                row.getTimestamp("created_at").toInstant(), row.getTimestamp("updated_at").toInstant(),
+                row.getInt("token_version")), id).stream().findFirst();
     }
 
     @Override

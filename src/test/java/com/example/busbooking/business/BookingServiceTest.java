@@ -108,7 +108,7 @@ class BookingServiceTest {
 
         assertThrows(ResourceNotFoundException.class,
                 () -> bookingService.create(USER_ID, TRIP_ID, "A", "0901234567", 1));
-        verifyNoInteractions(bookingRepository);
+        verify(bookingRepository, never()).insertHold(any(), anyInt(), any());
     }
 
     @Test
@@ -120,7 +120,7 @@ class BookingServiceTest {
         assertThrows(BusinessException.class,
                 () -> bookingService.create(USER_ID, TRIP_ID, "A", "0901234567", 1));
         verify(inventory, never()).restoreSeats(anyLong(), anyInt());
-        verifyNoInteractions(bookingRepository);
+        verify(bookingRepository, never()).insertHold(any(), anyInt(), any());
     }
 
     @Test
@@ -134,7 +134,7 @@ class BookingServiceTest {
         assertThrows(InsufficientSeatsException.class,
                 () -> bookingService.create(USER_ID, TRIP_ID, "A", "0901234567", 2));
         verify(inventory, never()).restoreSeats(anyLong(), anyInt());
-        verifyNoInteractions(bookingRepository);
+        verify(bookingRepository, never()).insertHold(any(), anyInt(), any());
     }
 
     @Test
@@ -161,7 +161,7 @@ class BookingServiceTest {
 
         assertThrows(BusinessException.class,
                 () -> bookingService.create(USER_ID, TRIP_ID, "A", "0901234567", 2));
-        verifyNoInteractions(bookingRepository);
+        verify(bookingRepository, never()).insertHold(any(), anyInt(), any());
     }
 
     @Test

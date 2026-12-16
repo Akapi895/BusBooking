@@ -29,11 +29,33 @@ Ngược lại, nếu chỉ đưa BCrypt ra ngoài transaction thì có khoảng
 - So mật khẩu hiện tại và băm mật khẩu mới bên ngoài transaction.
 - Transaction khóa dòng tài khoản, chỉ lưu khi hash và `token_version` vẫn là bản vừa kiểm tra, rồi tăng `token_version` và ghi audit.
 
+**Đặt lại mật khẩu** (`PasswordResetService.reset`) băm mật khẩu trước khi mở giao dịch. Sau khi khóa tài khoản, hệ thống kiểm tra mã, hạn dùng và số lần nhập sai. Khi sai mã, bộ đếm và sự kiện audit được commit trước khi API trả lỗi.
+
+**Thiết lập 2FA** (`TotpService.setup`) kiểm tra mật khẩu ADMIN ngoài giao dịch. Sau khi khóa dòng tài khoản, hệ thống kiểm tra lại vai trò, trạng thái, xác minh email, `token_version` và hash mật khẩu. Nếu thay thế 2FA đang bật, hệ thống xác nhận mã TOTP hiện hành dưới cùng khóa trước khi lưu khóa mới chờ kích hoạt.
+
+### Giới hạn BCrypt
+
+| Quyết định | Giá trị và phạm vi |
+|---|---|
+| Phạm vi | [BCryptPasswordHasher](../../src/main/java/com/example/busbooking/identity/internal/security/BCryptPasswordHasher.java) dùng chung giới hạn cho mọi phép băm và so khớp trong một JVM, kể cả so khớp với hash giả. |
+| Số phép chạy đồng thời | Khi `AUTH_BCRYPT_MAX_CONCURRENT=0`, đặt `N = max(1, availableProcessors − 1)`. Có thể đặt N trực tiếp bằng số nguyên dương. Giới hạn số phép đồng thời không đảm bảo dành riêng một lõi CPU. |
+| Hàng đợi | Tối đa `min(2 × N, 16)` luồng HTTP chờ. Mỗi phép chờ tối đa 300 ms, theo thứ tự vào hàng. Không tạo executor riêng. |
+| Quá tải | Trả `503 SERVICE_UNAVAILABLE` với `Retry-After: 1` nếu hết chỗ chờ hoặc quá hạn. Giới hạn tần suất theo IP và tài khoản vẫn trả `429`. |
+| Kiểm chứng | [Kết quả A/B](../08-verification-and-validation.md#quản-lý-tài-nguyên-ứng-dụng) và [chỉ số vận hành](../07-deployment-and-operations.md#giám-sát-tài-nguyên-ứng-dụng). |
+
+### Đọc tài khoản trong giao dịch đăng nhập
+
+Identity đọc lại tài khoản bằng JDBC với `FOR NO KEY UPDATE OF u`. Lệnh này lấy trạng thái cần kiểm tra sau khi có khóa dòng. Tài khoản không được đưa vào persistence context của giao dịch cấp phiên. Phát hành phiên, tiêu thụ mã TOTP nếu có và ghi audit tiếp tục diễn ra trong cùng giao dịch.
+
+### Làm nóng đường đăng nhập
+
+Trước readiness, Identity khởi tạo đọc và kiểm tra dữ liệu JSON, truy vấn tài khoản không khớp, BCrypt với hash giả, ký JWT bằng khóa tạm riêng và định dạng cookie làm nóng. Cookie này chỉ được tạo trong bộ nhớ. Bước này không phát hành phiên, ghi audit hay tiêu thụ quota. Có thể tắt bằng `AUTH_LOGIN_WARMUP_ENABLED=false`. Lượt đăng nhập thực vẫn kiểm tra mật khẩu, khóa tài khoản và ghi phiên cùng audit theo luồng hai pha.
+
 ## Hệ quả (Consequences)
 
 - Không giữ kết nối DB trong lúc BCrypt chạy. Khi xác thực JWT ở những yêu cầu tiếp theo, `findActiveVerifiedPrincipal` chỉ đọc các trường cần để [kiểm tra phiên](ADR-011-secure-browser-sessions.md).
 - Không có khoảng hở nào cho phép cấp phiên dựa trên trạng thái cũ. Trong hai lần đổi mật khẩu song song, đúng một lần thành công.
-- Có thể giới hạn số phép BCrypt chạy đồng thời để dành CPU cho các yêu cầu khác.
+- Đăng ký, đăng nhập, đổi và đặt lại mật khẩu, thiết lập 2FA dùng chung giới hạn CPU. Đổi mật khẩu có hai phép BCrypt nối tiếp. Hạn chờ áp dụng cho từng phép, không phải toàn bộ yêu cầu.
 - Khóa TOTP dùng chung khóa dòng đã có nên không thêm truy vấn hay độ trễ. Kẻ đã biết mật khẩu có thể cố ý khóa 2FA của ADMIN trong 1 giờ; đổi lại, xác suất dò trúng mã giảm từ khoảng 2%/ngày xuống khoảng 0,04%/ngày.
 - Unit test giả lập trạng thái thay đổi giữa hai giai đoạn. Test tích hợp làm ba việc:
   - xen thay đổi thật giữa hai giai đoạn;

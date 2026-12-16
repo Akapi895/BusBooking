@@ -200,10 +200,10 @@
             }
           },
           "503": {
-            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "description": "SERVICE_UNAVAILABLE: temporary overload or rate limit store unavailable",
             "headers": {
               "Retry-After": {
-                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "description": "Seconds before retrying",
                 "style": "simple",
                 "schema": {
                   "type": "integer"
@@ -715,10 +715,10 @@
             }
           },
           "503": {
-            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "description": "SERVICE_UNAVAILABLE: temporary overload or rate limit store unavailable",
             "headers": {
               "Retry-After": {
-                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "description": "Seconds before retrying",
                 "style": "simple",
                 "schema": {
                   "type": "integer"
@@ -807,10 +807,10 @@
             }
           },
           "503": {
-            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "description": "SERVICE_UNAVAILABLE: temporary overload or rate limit store unavailable",
             "headers": {
               "Retry-After": {
-                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "description": "Seconds before retrying",
                 "style": "simple",
                 "schema": {
                   "type": "integer"
@@ -900,10 +900,10 @@
             }
           },
           "503": {
-            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "description": "SERVICE_UNAVAILABLE: temporary overload or rate limit store unavailable",
             "headers": {
               "Retry-After": {
-                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "description": "Seconds before retrying",
                 "style": "simple",
                 "schema": {
                   "type": "integer"
@@ -1000,10 +1000,10 @@
             }
           },
           "503": {
-            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "description": "SERVICE_UNAVAILABLE: temporary overload or rate limit store unavailable",
             "headers": {
               "Retry-After": {
-                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "description": "Seconds before retrying",
                 "style": "simple",
                 "schema": {
                   "type": "integer"
@@ -1119,10 +1119,10 @@
             }
           },
           "503": {
-            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "description": "SERVICE_UNAVAILABLE: temporary overload or rate limit store unavailable",
             "headers": {
               "Retry-After": {
-                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "description": "Seconds before retrying",
                 "style": "simple",
                 "schema": {
                   "type": "integer"
@@ -1309,10 +1309,10 @@
             }
           },
           "503": {
-            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "description": "SERVICE_UNAVAILABLE: temporary overload or rate limit store unavailable",
             "headers": {
               "Retry-After": {
-                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "description": "Seconds before retrying",
                 "style": "simple",
                 "schema": {
                   "type": "integer"
@@ -1399,10 +1399,10 @@
             }
           },
           "503": {
-            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "description": "SERVICE_UNAVAILABLE: temporary overload or rate limit store unavailable",
             "headers": {
               "Retry-After": {
-                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "description": "Seconds before retrying",
                 "style": "simple",
                 "schema": {
                   "type": "integer"
@@ -1509,10 +1509,10 @@
             }
           },
           "503": {
-            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "description": "SERVICE_UNAVAILABLE: temporary overload or rate limit store unavailable",
             "headers": {
               "Retry-After": {
-                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "description": "Seconds before retrying",
                 "style": "simple",
                 "schema": {
                   "type": "integer"
@@ -1603,10 +1603,10 @@
             }
           },
           "503": {
-            "description": "SERVICE_UNAVAILABLE: rate limit store unavailable",
+            "description": "SERVICE_UNAVAILABLE: temporary overload or rate limit store unavailable",
             "headers": {
               "Retry-After": {
-                "description": "Seconds before retrying when the rate limit store is unavailable",
+                "description": "Seconds before retrying",
                 "style": "simple",
                 "schema": {
                   "type": "integer"
@@ -2324,11 +2324,20 @@
               "maximum": 100,
               "minimum": 1
             }
+          },
+          {
+            "name": "compact",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "OK",
+            "description": "TripView by default, TripListItem when compact=true.",
             "headers": {
               "X-Page": {
                 "description": "Pagination metadata; page index is zero-based",
@@ -2360,11 +2369,19 @@
               }
             },
             "content": {
-              "*/*": {
+              "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/TripView"
+                    "type": "object",
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/TripView"
+                      },
+                      {
+                        "$ref": "#/components/schemas/TripListItem"
+                      }
+                    ]
                   }
                 }
               }
@@ -3960,6 +3977,51 @@
           },
           "operatorName": {
             "type": "string"
+          }
+        }
+      },
+      "TripListItem": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "origin": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "vehicleType": {
+            "type": "string"
+          },
+          "operatorName": {
+            "type": "string"
+          },
+          "departureTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "arrivalTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "price": {
+            "type": "number"
+          },
+          "availableSeats": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SCHEDULED",
+              "IN_PROGRESS",
+              "COMPLETED",
+              "CANCELLED"
+            ]
           }
         }
       },
