@@ -25,7 +25,7 @@ Sau khi giữ được khóa dòng chuyến bằng `UPDATE … RETURNING`, Reser
 
 Giữ phương án A theo [kết quả chấm lại ASR-03](../08-verification-and-validation.md#chấm-lại-asr-03-ngày-15122026). Cả hai bản đạt SLO của chuyến thường. Bản A có ít phản hồi 503 lần đầu hơn trong phép đo chính và cơ chế tiếp nhận đơn giản hơn.
 
-Sau xác thực, [BookingAdmission](../../src/main/java/com/example/busbooking/reservation/internal/booking/BookingAdmission.java) cấp suất theo chuyến trước khi cấp suất giao dịch. Trên mỗi JVM, các chuyến dùng chung tối đa 160 chỗ chờ theo chuyến trong tổng số 168 chỗ chờ. Nhóm đã phải chờ theo chuyến dùng tối đa 6 trong 8 suất giao dịch. Các bước chờ dùng chung hạn 500 ms.
+Sau xác thực, [BookingAdmission](../../src/main/java/com/example/busbooking/reservation/internal/booking/BookingAdmission.java) cấp suất theo chuyến trước khi cấp suất giao dịch. Trên mỗi JVM, các chuyến dùng chung tối đa 160 chỗ chờ theo chuyến trong tổng số 168 chỗ chờ. Nhóm đã phải chờ theo chuyến dùng tối đa 6 trong 8 suất giao dịch. Tổng thời gian chờ tối đa là 2 giây, trong đó các bước chờ suất giao dịch chung chiếm tối đa 500 ms. Yêu cầu đang xếp hàng chưa lấy kết nối DB.
 
 Trước khi ghi, Reservation kiểm tra nhanh số ghế trên chuyến còn mở bán. Nếu thiếu ghế và chưa có khóa idempotency tương ứng, trả `409` sớm. Nếu đã có khóa, xử lý gửi lại trước khi quyết định trừ ghế. Câu lệnh cập nhật có điều kiện quyết định việc trừ ghế. Hạn mức tài khoản được kiểm tra sau khi khóa dòng chuyến.
 

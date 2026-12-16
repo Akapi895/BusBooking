@@ -11,8 +11,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
+import java.util.regex.Pattern;
 
 public final class JwtService implements TokenProvider {
+    private static final Pattern USER_ID = Pattern.compile("[1-9][0-9]*");
     private final SecretKey key;
     private final long ttlSeconds;
     private final String issuer;
@@ -24,16 +26,20 @@ public final class JwtService implements TokenProvider {
         this.ttlSeconds = properties.getExpirationMs() / 1000;
         this.issuer = properties.getIssuer();
         this.clock = clock;
+        this.parser = parserFor(key, clock);
+    }
+
+    private JwtParser parserFor(SecretKey verificationKey, Clock time) {
         var builder = Jwts.parser();
         var algorithms = builder.sig();
         // JJWT 0.12.6 rejects an empty registry immediately; retain HS256 while removing others.
         Jwts.SIG.get().values().stream()
                 .filter(algorithm -> !"HS256".equals(algorithm.getId()))
                 .forEach(algorithms::remove);
-        this.parser = builder
-                .verifyWith(key)
+        return builder
+                .verifyWith(verificationKey)
                 .requireIssuer(issuer)
-                .clock(() -> Date.from(clock.instant()))
+                .clock(() -> Date.from(time.instant()))
                 .clockSkewSeconds(0)
                 .build();
     }
@@ -49,9 +55,13 @@ public final class JwtService implements TokenProvider {
         return new IssuedToken(sign(userId, tokenVersion, key), ttlSeconds);
     }
 
-    /** Prepare the signer with a separate key and an invalid account ID. */
-    public void warmUpSigning() {
-        sign(0L, 0, Jwts.SIG.HS256.key().build());
+    /** Load signing and parsing providers before concurrent requests, with an isolated throwaway key. */
+    public void warmUpTokenCodec() {
+        SecretKey temporary = Jwts.SIG.HS256.key().build();
+        Clock fixed = Clock.fixed(clock.instant(), clock.getZone());
+        var codec = parserFor(temporary, fixed);
+        String probe = sign(0L, 0, temporary);
+        for (int i = 0; i < 32; i++) codec.parseSignedClaims(probe);
     }
 
     private String sign(long userId, int tokenVersion, SecretKey signingKey) {
@@ -75,7 +85,7 @@ public final class JwtService implements TokenProvider {
             String subject = claims.getSubject();
             Date issuedAt = claims.getIssuedAt();
             Date expiresAt = claims.getExpiration();
-            if (subject == null || !subject.matches("[1-9][0-9]*") || issuedAt == null || expiresAt == null) {
+            if (subject == null || !USER_ID.matcher(subject).matches() || issuedAt == null || expiresAt == null) {
                 throw new JwtAuthenticationException();
             }
             long userId = Long.parseLong(subject);

@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 
 // Built by SecurityConfig inside the security filter chain; not a bean, so the servlet container does not run it twice.
 public final class JwtAuthenticationFilter extends OncePerRequestFilter {
+    private static final Pattern BEARER_SCHEME = Pattern.compile("(?is)Bearer(?:\\s.*)?");
     private static final Pattern BEARER = Pattern.compile("Bearer ([^\\s]+)", Pattern.CASE_INSENSITIVE);
     private final JwtService jwt;
     private final CurrentUserLoader users;
@@ -40,7 +41,7 @@ public final class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (!headers.isEmpty()) {
                 String header = headers.getFirst();
                 String candidate = header.stripLeading();
-                if (candidate.matches("(?is)Bearer(?:\\s.*)?")) {
+                if (BEARER_SCHEME.matcher(candidate).matches()) {
                     var bearer = BEARER.matcher(header);
                     if (!bearer.matches()) { throw new JwtAuthenticationException(); }
                     RequestTiming.phase("jwt");

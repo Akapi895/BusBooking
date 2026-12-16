@@ -119,6 +119,7 @@ public class AuthService {
 
     /** Prepare login's queries and password verification before the API accepts traffic. */
     public void warmUpLogin() {
+        users.findActiveVerifiedPrincipal(0L);
         users.findByEmail("");
         passwords.matches("warm-up", null);
         transactions.executeWithoutResult(status -> users.lockForLogin(0L));

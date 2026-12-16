@@ -55,6 +55,13 @@ public class BookingService {
         this.audit = audit;
     }
 
+    /** Prime validation and the read-only precheck without creating keys, holds or audit events. */
+    @Transactional(readOnly = true)
+    public void warmUpHold(String name, String phone) {
+        hash(0L, PassengerDetailsPolicy.fullName(name), PassengerDetailsPolicy.phone(phone), 1);
+        bookingRepository.hasInsufficientSeatsForNewHold(0L, 1, 0L, "warmup", TravelTime.now(clock));
+    }
+
     @Transactional(timeout = 1)
     public Booking create(Long userId, Long tripId, String passengerName,
                           String passengerPhone, int quantity) {

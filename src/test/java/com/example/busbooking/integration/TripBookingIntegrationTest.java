@@ -178,6 +178,24 @@ class TripBookingIntegrationTest {
     }
 
     @Test
+    void routeDayFirstPageCountsOnlyBookableTripsAndMatchesLaterPages() {
+        insertTrip(day.atTime(11, 0), 0, "SCHEDULED");
+        insertTrip(day.atTime(14, 0), 4, "CANCELLED");
+        var last = insertTrip(day.atTime(17, 0), 3, "SCHEDULED");
+        insertTrip(day.plusDays(1).atStartOfDay(), 4, "SCHEDULED");
+
+        var first = tripReads.searchBookable(List.of(routeId), day, 0, 1);
+        var next = tripReads.searchBookable(List.of(routeId), day, 1, 1);
+        assertThat(first.totalElements()).isEqualTo(2);
+        assertThat(next.totalElements()).isEqualTo(first.totalElements());
+        assertThat(first.items()).containsExactly(tripReads.findTrip(tripId).orElseThrow());
+        assertThat(next.items()).containsExactly(tripReads.findTrip(last).orElseThrow());
+        var empty = tripReads.searchBookable(List.of(routeId), day.plusDays(2), 0, 1);
+        assertThat(empty.items()).isEmpty();
+        assertThat(empty.totalElements()).isZero();
+    }
+
+    @Test
     @Order(1)
     void tripSearchSupportsFiltersWholeDateAndDetailedResponse() throws Exception {
         insertTrip(day.atTime(23, 59), 3, "SCHEDULED");

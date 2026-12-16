@@ -23,9 +23,6 @@ public interface SpringDataTripRepository
         """;
     String SNAPSHOT = PROJECTION + " FROM TripEntity t ";
 
-    @Query(SNAPSHOT + " WHERE t.id = :id")
-    Optional<TripSnapshot> findSnapshotById(Long id);
-
     @Query(SNAPSHOT + " WHERE t.id IN :ids")
     List<TripSnapshot> findSnapshotsByIdIn(Collection<Long> ids);
 

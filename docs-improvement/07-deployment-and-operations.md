@@ -47,11 +47,12 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 | `APP_MIGRATE_ONLY` | `false` | `true`: chạy Flyway và preflight rồi thoát, không mở cổng HTTP và không chạy tác vụ nền. Dùng cho service `migrate` hoặc bước tiền triển khai. |
 | `AUTH_BCRYPT_MAX_CONCURRENT` | `0` (tự động) | Số phép BCrypt chạy đồng thời trên mỗi JVM. Tự động dùng số bộ xử lý JVM nhận diện trừ 1, tối thiểu 1. Giá trị dương đặt giới hạn cố định. [Cơ chế chờ](adr/ADR-009-use-two-phase-authentication.md#giới-hạn-bcrypt). |
 | `DB_CONNECTION_TIMEOUT_MS` | 500 ms | Thời gian chờ lấy kết nối từ HikariCP của DB chính, áp dụng cho cả các API khác. |
+| `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` | 10 kết nối | Trên mỗi JVM, tìm chuyến và xem chi tiết dùng chung tối đa 60% kích thước pool, làm tròn xuống và tối thiểu 1 suất. Chờ tối đa 1 giây trước khi lấy kết nối. |
 | `DB_LOCK_TIMEOUT` | `3s` | Hạn chờ khóa mặc định. Giao dịch giữ ghế đặt riêng 200 ms cho khóa và 400 ms cho từng câu SQL sau bước kiểm tra ghế. Spring đặt timeout giao dịch 1 giây. |
 | `CATALOGUE_SNAPSHOT_TTL` | `30s` | Thời hạn dự phòng tính từ lần nạp hoặc xác minh gần nhất. Khi phiên bản không đổi, chỉ gia hạn. Đặt `0s` để tắt cả hai bản sao và kiểm tra phiên bản. |
 | `CATALOGUE_REVISION_INTERVAL` | `1s` | Khoảng thời gian giữa hai lần kiểm tra phiên bản danh mục khi có lượt đọc. Phải lớn hơn 0. |
-| `CATALOGUE_WARMUP_ENABLED` | `true` | Làm nóng các API đọc công khai trước khi báo sẵn sàng. Đặt `false` để bỏ qua bước này. |
-| `BOOKING_WARMUP_ENABLED` | `true` | Trước khi báo sẵn sàng, đọc và kiểm tra dữ liệu mẫu của yêu cầu giữ ghế trong bộ nhớ. Không đăng nhập, tạo vé hay ghi vào DB. |
+| `CATALOGUE_WARMUP_ENABLED` | `true` | Làm nóng API đọc trước khi báo sẵn sàng. Khi có chuyến và điểm đi phù hợp, phát thêm tối đa 96 truy vấn tìm chuyến tuần tự qua HTTP loopback. Dừng phát sau 1 giây hoặc khi có lỗi. |
+| `BOOKING_WARMUP_ENABLED` | `true` | Kiểm tra yêu cầu mẫu, chạy truy vấn chỉ đọc và tạo JSON phản hồi giữ ghế. Không đăng nhập, tạo vé hay ghi vào DB. |
 | `DISCOVERY_COALESCING_WAIT_MS` | 500 ms | Thời gian tối đa một yêu cầu chờ kết quả tìm chuyến dùng chung. Phải lớn hơn 0. Hết hạn trả `503` và `Retry-After: 1`. |
 | `EMAIL_OUTBOX_CONCURRENCY` | 2 | Số luồng gửi SMTP đồng thời trên mỗi instance, từ 1 đến 32. |
 | `EMAIL_OUTBOX_BATCH_SIZE` | 10 | Số lần gửi tối đa mỗi lô trên mỗi instance, từ 1 đến 1.000. Tính cả lần thử lại. |
@@ -61,7 +62,8 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 | `BOOKING_MAX_IN_FLIGHT_TOTAL` | 8 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa trên mỗi JVM. |
 | `BOOKING_MAX_WAITING` | 168 yêu cầu | Chỗ chờ tiếp nhận giao dịch trên mỗi JVM. Mặc định tối đa 160 yêu cầu được chờ ở bước lấy suất theo chuyến, tính chung tất cả chuyến. |
 | `BOOKING_MAX_IN_FLIGHT_PER_USER` | 2 yêu cầu | Số yêu cầu giữ chỗ, xác nhận và hủy vé của một tài khoản được xử lý đồng thời trên mỗi JVM. Vượt mức thì trả ngay `503` kèm `Retry-After`, không chờ. |
-| `BOOKING_ADMISSION_WAIT_MS` | 500 ms | Ngân sách chung cho bước chờ theo chuyến và bước chờ suất giao dịch. Thời gian xác thực và thực thi SQL được đo riêng. |
+| `BOOKING_ADMISSION_WAIT_MS` | 2.000 ms | Tổng thời gian chờ tối đa trước khi mở giao dịch giữ ghế, gồm thời gian xếp hàng theo chuyến. |
+| `BOOKING_GLOBAL_WAIT_MS` | 500 ms | Giới hạn riêng cho các bước chờ suất giao dịch chung, nằm trong thời gian chờ còn lại của `BOOKING_ADMISSION_WAIT_MS`. |
 
 Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc định trong [application.properties](../src/main/resources/application.properties) và [compose.yaml](../compose.yaml).
 
@@ -249,7 +251,7 @@ docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d --build
 | Actuator | `127.0.0.1:8087` | Nội bộ |
 | Hộp thư thử nghiệm | `http://localhost:8026` | Hộp thư của người nhận |
 
-Compose và Render dùng `GET /readyz` để kiểm tra Spring Boot và kết nối PostgreSQL. Khi bật làm nóng, API chỉ báo sẵn sàng sau khi [PublicReadWarmup](../src/main/java/com/example/busbooking/discovery/internal/web/PublicReadWarmup.java) hoàn tất. Nếu yêu cầu nội bộ lỗi, ứng dụng dừng khởi động. Kiểm tra log, kết nối HTTP loopback và PostgreSQL trước khi thử lại.
+Compose và Render dùng `GET /readyz` để kiểm tra Spring Boot và kết nối PostgreSQL. Khi bật làm nóng, API chỉ báo sẵn sàng sau khi [PublicReadWarmup](../src/main/java/com/example/busbooking/discovery/internal/web/PublicReadWarmup.java) hoàn tất. Lỗi khi gọi API đọc bắt buộc sẽ dừng khởi động. Lỗi HTTP hoặc hết thời gian chờ ở bước tìm chuyến bổ sung chỉ dừng bước đó. Kiểm tra log, kết nối HTTP loopback và PostgreSQL trước khi thử lại.
 
 - HTTP `200` với `{"status":"UP"}` — Sẵn sàng phục vụ.
 - HTTP `503` — Chưa sẵn sàng phục vụ.
@@ -292,6 +294,7 @@ Invoke-RestMethod http://localhost:5173/api/locations
 |---|---|---|
 | BCrypt | `auth.bcrypt.active`, `auth.bcrypt.limit`, `auth.bcrypt.waiting`, `auth.bcrypt.rejected` | So sánh số phép đang chạy với giới hạn, số luồng đang chờ và mức tăng bộ đếm từ chối. Đối chiếu với CPU và P95 đăng nhập. |
 | Kết nối DB | `hikaricp.connections.active`, `hikaricp.connections.max`, `hikaricp.connections.pending`, `hikaricp.connections.timeout` | Khi thời gian chờ tăng, kiểm tra giao dịch giữ kết nối lâu và khóa DB trước khi đổi kích thước pool. |
+| Tìm kiếm và chi tiết chuyến | `trip.read.queue.timeouts` | Số yêu cầu hết hạn chờ suất đọc trước khi lấy kết nối DB. Đối chiếu mức tăng với số phản hồi 503 và `hikaricp.connections.timeout` trên cùng JVM. |
 | Luồng và CPU | `jvm.threads.live`, `process.cpu.usage` | Đối chiếu số luồng JVM và tải CPU với P95 từng API. Số luồng JVM bao gồm cả tác vụ nền. |
 | JVM Heap | `jvm.memory.used`, `jvm.gc.pause` | Lọc bộ nhớ theo `tag=area:heap`. So sánh mức dùng sau nhiều chu kỳ GC dưới tải ổn định và thời gian tạm dừng. |
 

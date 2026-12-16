@@ -19,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -89,6 +92,9 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
     public PageResult<TripSnapshot> firstBookable(Collection<Long> routeIds, LocalDate date,
                                                   LocalDateTime now, int size) {
         if (routeIds != null && routeIds.isEmpty()) return new PageResult<>(List.of(), 0, size, 0);
+        if (date != null && routeIds != null && routeIds.size() == 1) {
+            return firstRouteDay(routeIds.iterator().next(), date, now, size);
+        }
         var search = new BookableSearch(routeIds, date, now);
         // An uncorrelated scalar subquery lets PostgreSQL count once and use a separate ordered index scan.
         String from = " FROM TripEntity t" + search.filter;
@@ -120,9 +126,38 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
         return new PageResult<>(items, number, size, total);
     }
 
+    private static final String SNAPSHOT_COLUMNS =
+            "id, route_id, vehicle_id, departure_time, arrival_time, price, available_seats, status";
+
+    // A route/day has a small index range. Read the exact total and page in one statement, without
+    // a second index scan or a persistence context. Broad searches retain their separate count plan.
+    private PageResult<TripSnapshot> firstRouteDay(long route, LocalDate date, LocalDateTime now, int size) {
+        return jdbc.query("SELECT " + SNAPSHOT_COLUMNS + """
+                , COUNT(*) OVER () AS total FROM trips
+                WHERE route_id = ? AND status = 'SCHEDULED' AND available_seats > 0
+                  AND departure_time > ? AND departure_time >= ? AND departure_time < ?
+                ORDER BY departure_time, id LIMIT ?
+                """, rows -> {
+            var items = new ArrayList<TripSnapshot>();
+            long total = 0;
+            while (rows.next()) {
+                total = rows.getLong("total");
+                items.add(snapshot(rows));
+            }
+            return new PageResult<>(items, 0, size, total);
+        }, route, now, date.atStartOfDay(), date.plusDays(1).atStartOfDay(), size);
+    }
+
     @Override
     public Optional<TripSnapshot> findSnapshotById(Long tripId) {
-        return springDataTripRepository.findSnapshotById(tripId);
+        return jdbc.query("SELECT " + SNAPSHOT_COLUMNS + " FROM trips WHERE id = ?",
+                (row, index) -> snapshot(row), tripId).stream().findFirst();
+    }
+
+    private static TripSnapshot snapshot(ResultSet row) throws SQLException {
+        return new TripSnapshot(row.getLong("id"), row.getLong("route_id"), row.getLong("vehicle_id"),
+                row.getObject("departure_time", LocalDateTime.class), row.getObject("arrival_time", LocalDateTime.class),
+                row.getBigDecimal("price"), row.getInt("available_seats"), TripStatus.valueOf(row.getString("status")));
     }
 
     private final class BookableSearch {
