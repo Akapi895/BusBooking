@@ -329,6 +329,9 @@
       $('#totp-current').hidden = !totp.enabled;
       $('#totp-current-code').required = totp.enabled;
       $('#totp-current-code').disabled = !totp.enabled;
+      $('#totp-setup-code-field').hidden = totp.enabled;
+      $('#totp-setup-code').required = !totp.enabled;
+      $('#totp-setup-code').disabled = totp.enabled;
       $('#totp-setup').textContent = totp.enabled ? 'Thay thiết bị xác thực' : 'Thiết lập 2FA';
       $('#totp-enable-form').hidden = !totp.setupPending;
       status();
@@ -365,7 +368,12 @@
     const form = event.currentTarget;
     const request = generation;
     void submit(form, async (data) => {
-      const setup = await api('/auth/2fa/setup', { method: 'POST', body: data });
+      let setup;
+      try { setup = await api('/auth/2fa/setup', { method: 'POST', body: data }); }
+      catch (error) {
+        if (error.code !== 'INVALID_VERIFICATION_CODE' || !data.setupCode) throw error;
+        throw new Error('Mã thiết lập không đúng hoặc đã hết hạn. Liên hệ người vận hành để được cấp lại.');
+      }
       form.reset();
       if (request !== generation || view !== 'account') return;
       $('#totp-secret-value').value = setup.secret;

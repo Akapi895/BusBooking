@@ -4,6 +4,8 @@ Chạy một lần từ `upstream-loadtest` hoặc `dev` với cả hai JAR. Run
 
 ## Kiểm tra trước khi phát tải
 
+Mỗi lần mở JVM, runner chờ Phase 1 trả HTTP 200 tại `/api/locations` và Phase 2 trả HTTP 200 kèm `status=UP` tại `/readyz`. Phase 1 chưa có readiness probe. Phase 2 phải hoàn tất các bước khởi động và kiểm tra DB trước khi phát tải. Thời gian chờ này nằm ngoài cửa sổ warm-up và đo.
+
 1. Tạo database mẫu cho từng JAR theo cùng lịch khởi hành ở múi giờ `Asia/Ho_Chi_Minh`. Phase 1 lưu thời gian UTC theo cấu hình Hibernate. Phase 2 lưu giờ địa phương. Ví dụ, chuyến 00:00 ngày 15/01 ở Việt Nam tương ứng với 17:00 UTC ngày 14/01.
 2. So sánh SHA-256 của danh sách người dùng và lịch chuyến theo giờ Việt Nam. Kiểm tra API địa điểm, chi tiết và ba bộ lọc tìm kiếm trên bản sao riêng. Mẫu gồm các tuyến, chuyến ở hai phía của mốc nửa đêm nếu có và ngày cuối. Đối chiếu ID, giờ đi, giờ đến, số ghế, giá và trạng thái.
 3. Đọc `preflight.json`. Runner chỉ phát tải khi cả hai pha vượt qua kiểm tra. Các lượt gọi kiểm tra tách khỏi số liệu đo.
@@ -82,6 +84,9 @@ Mặc định chạy Normal, High, Peak và Hotspot, mỗi bài 3 vòng. Với t
 | `dispatch_span_ms`, `reused_connections` | Khoảng cách giữa lần phát đầu và cuối của nhóm, số lần tạo vé đầu tiên dùng kết nối có sẵn. |
 | `first_http_status`, `unexpected_regular_503` | Mã phản hồi POST đầu và số lần chuyến thường bị từ chối với 503 ngay lần đầu. |
 | `latency_first_attempt` | Hotspot đo từ lịch gửi đến kết quả lần thử đầu, gồm xác nhận khi giữ ghế thành công. |
+| `hold_latency` | Chỉ Phase 2. Từ lịch gửi gốc tới khi đọc và kiểm tra xong phản hồi `201 HELD`, gồm thời gian chờ thử lại. Vẫn ghi nhận nếu xác nhận sau đó lỗi. Đánh giá cùng số lượt giữ thành công, lỗi và đối soát DB. |
+| `confirm_latency` | Chỉ Phase 2. Từ lúc nhận và kiểm tra xong `HELD` tới khi kiểm tra xong `CONFIRMED`. Không cộng hai P95 để suy ra P95 toàn trình. |
+| `all_seats_held_ms` | Thời gian đến khi nhận đủ 40 lượt giữ ghế trên chuyến nóng của Phase 2. Chỉ xuất khi giữ đủ. |
 | `latency_all` | Từ lịch gửi đến kết quả cuối cùng. P50/P95/P99 và số mẫu theo loại thao tác, gồm lỗi, timeout, hết ghế, thời gian chờ và thử lại. Mỗi thao tác tính một lần kể cả khi hoàn tất sau cửa sổ đo. |
 | `latency` | Phân vị thao tác thành công theo loại. Trường `sold_out` thống kê riêng các lượt hết ghế. |
 | `oracle.capacity_source` | Phase 1 dùng `vehicles.seat_capacity`, Phase 2 dùng `trips.seat_capacity`. Kiểm tra sức chứa theo mẫu 40 ghế và tổng tồn cộng số ghế đã sử dụng. |

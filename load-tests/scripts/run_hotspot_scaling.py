@@ -97,7 +97,11 @@ def backend(jar, dsn, key, log_path, admission, management_port=0, *, cpu_ids=No
     try:
         if cpu_ids:
             pin(process, cpu_ids)
-        deadline = time.monotonic() + 75
+        # Managed CPU sessions can take longer to reach readiness before any load is sent.
+        startup_timeout = int(os.environ.get("BUSBOOKING_TEST_STARTUP_SECONDS", "75"))
+        if startup_timeout <= 0:
+            raise ValueError("BUSBOOKING_TEST_STARTUP_SECONDS must be positive")
+        deadline = time.monotonic() + startup_timeout
         with requests.Session() as probe:
             probe.trust_env = False
             while time.monotonic() < deadline:
@@ -342,12 +346,12 @@ def group_report(connection, results):
     report = summarize(rows, max(item["finished"] for item in results),
                        sum(inventory.values()), [b[0] for b in bookings], CAPACITY * len(trips))
     report["request_bindings_verified"] = persisted == acknowledged
-    report["pass"] &= (
+    report["inventory_verified"] = (
         len(inventory) == len(trips)
         and all(by_trip[trip] + seats == CAPACITY and seats >= 0 for trip, seats in inventory.items())
         and all(qty == 1 for _, _, qty, _, _ in bookings)
-        and report["request_bindings_verified"]
     )
+    report["pass"] &= report["inventory_verified"] and report["request_bindings_verified"]
     if len(trips) > 1 and any(item["row"][0] == 409 for item in results):
         # Regular requests each have their own fresh trip.
         report["pass"] = False
@@ -465,7 +469,7 @@ def scenario(jar, root, admin, clients, backend_count, bursts, admission, *, ret
         return {"pass": all(run["pass"] for run in results), "bursts": results}
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
@@ -484,7 +488,7 @@ def main():
     parser.add_argument("--isolate", action="store_true", help="Separate JVM, hot and regular generator CPUs.")
     parser.add_argument("--request-timing", action="store_true", help="Trace regular holds under the request-timing profile.")
     parser.add_argument("--warm-regular", action="store_true", help="Probe regular HTTP sessions before each timed burst.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.warm_regular and not args.request_timing:
         parser.error("--warm-regular requires --request-timing")
     layout = None

@@ -315,6 +315,12 @@
               required></label>
           <label>Mã xác minh <input id="verify-code" class="otp" name="code" inputmode="numeric" pattern="[0-9]{8}"
               maxlength="8" autocomplete="one-time-code" spellcheck="false" placeholder="00000000" required></label>
+          <div class="field">
+            <label for="verify-password">Mật khẩu đã đặt khi đăng ký</label>
+            <span class="pw"><input id="verify-password" type="password" name="password" maxlength="128"
+                autocomplete="current-password" required><button type="button" class="pw-toggle" data-toggle-pw
+                aria-pressed="false" aria-label="Hiện mật khẩu">Hiện</button></span>
+          </div>
           <button class="primary">Kích hoạt</button>
           <div class="auth-alt">
             <p>Không nhận được mã? <button type="button" id="resend" class="link">Gửi lại mã</button></p>

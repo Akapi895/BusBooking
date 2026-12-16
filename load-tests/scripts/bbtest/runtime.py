@@ -1,5 +1,6 @@
 """Owned Linux/Kaggle processes only. Never attaches to an existing database/app."""
 import base64
+from contextlib import ExitStack
 import os
 from pathlib import Path
 import platform
@@ -73,6 +74,22 @@ class Runtime:
         self.split_cpus()
         for port in (self.app_port, self.pg_port, 1025, 8025):
             self.free_port(port)  # Never re-use another person's service.
+        self.start_postgres()
+        with self.admin() as conn:
+            conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
+                sql.Identifier(self.role), sql.Literal(self.password)))
+            conn.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(
+                sql.Identifier(self.db), sql.Identifier(self.role)))
+        self.install_java()
+        self.install_mailpit()
+        self.start_mail()
+        self.start_app()
+        self.manifest()
+
+    def start_postgres(self):
+        if platform.system() != "Linux":
+            raise RuntimeError("The owned PostgreSQL runtime requires Linux")
+        self.free_port(self.pg_port)
         if self.config["runtime"].get("pg_bin"):
             self.pgbin = Path(self.config["runtime"]["pg_bin"]).resolve()
             if not (self.pgbin / "initdb").is_file():
@@ -98,16 +115,6 @@ class Runtime:
                          "-o", f"-p {self.pg_port} -h 127.0.0.1 -k {self.pgdir}", "-w", "start"],
                         stdout=subprocess.DEVNULL)
         self.pg_started = True
-        with self.admin() as conn:
-            conn.execute(sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(
-                sql.Identifier(self.role), sql.Literal(self.password)))
-            conn.execute(sql.SQL("CREATE DATABASE {} OWNER {}").format(
-                sql.Identifier(self.db), sql.Identifier(self.role)))
-        self.install_java()
-        self.install_mailpit()
-        self.start_mail()
-        self.start_app()
-        self.manifest()
 
     def admin(self):
         return psycopg.connect(host="127.0.0.1", port=self.pg_port, dbname="postgres", user="postgres",
@@ -250,8 +257,12 @@ class Runtime:
         save(self.root / "environment.json", manifest)
 
     def close(self):
-        self.stop(self.app)
-        self.stop(self.mail)
+        with ExitStack() as cleanup:
+            cleanup.callback(self.stop_postgres)
+            cleanup.callback(self.stop, self.mail)
+            cleanup.callback(self.stop, self.app)
+
+    def stop_postgres(self):
         if self.pg_started:
             try:
                 shutil.copy2(self.pgdir / "server.log", self.logs / "postgres.log")

@@ -53,7 +53,8 @@ class SmokeTest(unittest.TestCase):
         validation = Path(os.environ.get("BB_VALIDATION_DIR", ROOT / ".validation"))
         validation.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=validation) as temp:
-            root = Path(temp)
+            # archive() writes a sibling ZIP. Keep both outputs under the temporary directory.
+            root = Path(temp) / "run"
             save(root / "config.json", select(ROOT / "config", "smoke"))
             save(root / "architecture.json", {"status": "PASS"})
             save(root / "acceptance.json", [{"name": name, "status": "PASS"}
@@ -62,6 +63,9 @@ class SmokeTest(unittest.TestCase):
             stages = [{"workload": name, "vu": 1, "label": "smoke", "status": "PASS", "stats": {"complete": True, "completed_rps": 1}}
                       for name in ("read", "write", "mixed", "open-write")]
             save(root / "stages.json", stages)
+            self.assertEqual(build(root)["cleanup_status"], "UNKNOWN")
+            self.assertNotEqual(build(root)["overall_status"], "SMOKE_PASS")
+            save(root / "cleanup.json", {"status": "PASS"})
             result = build(root)
             self.assertEqual(result["overall_status"], "SMOKE_PASS")
             self.assertFalse(result["full_acceptance_profile"])

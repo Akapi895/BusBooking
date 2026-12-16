@@ -21,6 +21,11 @@ import com.example.busbooking.identity.internal.domain.User;
 import com.example.busbooking.identity.internal.port.UserRepository;
 import com.example.busbooking.identity.internal.domain.UserStatus;
 import org.springframework.transaction.support.TransactionOperations;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.Locale;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -75,7 +80,8 @@ public class TotpService {
         this.clock = clock;
     }
 
-    public SetupResult setup(Long userId, int tokenVersion, String currentPassword, String currentCode) {
+    public SetupResult setup(Long userId, int tokenVersion, String currentPassword, String currentCode,
+                             String setupCode) {
         if (userId == null || userId <= 0) throw new InvalidCredentialsException();
         User checked = validateAdmin(users.findById(userId).orElseThrow(InvalidCredentialsException::new), tokenVersion);
         requirePassword(checked, currentPassword);
@@ -85,17 +91,19 @@ public class TotpService {
             if (!Objects.equals(admin.getPasswordHash(), checked.getPasswordHash())) {
                 throw new InvalidCredentialsException();
             }
-            return beginEnrollment(admin, currentCode);
+            return beginEnrollment(admin, currentCode, setupCode);
         });
     }
 
-    private SetupResult beginEnrollment(User admin, String currentCode) {
+    private SetupResult beginEnrollment(User admin, String currentCode, String setupCode) {
         Long userId = admin.getId();
         var state = repository.findByUserId(userId).orElseThrow(InvalidCredentialsException::new);
         byte[] active = state.activeSecret();
         Long authorizedStep = null;
         if (active != null) {
             authorizedStep = currentStep(userId, active, currentCode);
+        } else {
+            requireSetupCode(userId, state, setupCode);
         }
         String secret = provider.generateSecret();
         if (!repository.savePendingSecret(userId, active, authorizedStep, provider.encryptSecret(userId, secret),
@@ -164,6 +172,31 @@ public class TotpService {
     private void requirePassword(User user, String currentPassword) {
         if (currentPassword == null || !passwords.matches(currentPassword, user.getPasswordHash())) {
             throw new InvalidCredentialsException();
+        }
+    }
+
+    /**
+     * The first factor needs the code issued with the ADMIN role (deploy/admin-account.sql): a password, or the
+     * mailbox that can reset it, must not be enough to bind an authenticator.
+     */
+    private void requireSetupCode(Long userId, TotpRepository.TotpState state, String setupCode) {
+        boolean valid = setupCode != null && state.setupCodeHash() != null
+                && clock.instant().isBefore(state.setupCodeExpiresAt())
+                && MessageDigest.isEqual(sha256(setupCode.toUpperCase(Locale.ROOT)).getBytes(StandardCharsets.US_ASCII),
+                        state.setupCodeHash().getBytes(StandardCharsets.US_ASCII));
+        if (!valid) {
+            audit.recordOutcome(AuditEvent.denied("auth.totp_setup", "user", userId).by(userId)
+                    .with("reason", "setup_code"));
+            throw new InvalidVerificationCodeException();
+        }
+    }
+
+    private static String sha256(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
         }
     }
 

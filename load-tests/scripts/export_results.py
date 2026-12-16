@@ -1,7 +1,9 @@
 """Rebuild a partial/full evidence report and ZIP without restarting any service."""
 import argparse
+import json
 from pathlib import Path
 
+from bbtest import fixed
 from bbtest.report import archive, build
 
 
@@ -11,5 +13,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not args.run.is_dir() or not (args.run / "config.json").is_file():
         parser.error("Select an existing acceptance run directory with config.json")
-    print("STATUS:", build(args.run)["overall_status"])
+    config = json.loads((args.run / "config.json").read_text(encoding="utf-8"))
+    build_report = fixed.build if config.get("execution_mode") == "fixed" else build
+    print("STATUS:", build_report(args.run)["overall_status"])
     print("ARCHIVE:", archive(args.run))

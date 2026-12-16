@@ -38,6 +38,7 @@ public class BookingAdmission {
     private final Semaphore tripWaiting;
     private final Semaphore contested;
     private final long waitMs;
+    private final long globalWaitMs;
     private final MeterRegistry metrics;
     private final Timer queueTime;
     private final Timer transactionTime;
@@ -46,19 +47,25 @@ public class BookingAdmission {
         this(limit, totalLimit, maxWaiting, waitMs, 2, metrics);
     }
 
+    public BookingAdmission(int limit, int totalLimit, int maxWaiting, long waitMs, int userLimit,
+                            MeterRegistry metrics) {
+        this(limit, totalLimit, maxWaiting, waitMs, waitMs, userLimit, metrics);
+    }
+
     // Leave at least half the default capacity available to other trips during a single-trip burst.
     @Autowired
     public BookingAdmission(@Value("${booking.max-in-flight-per-trip:2}") int limit,
                             @Value("${booking.max-in-flight-total:8}") int totalLimit,
                             @Value("${booking.max-waiting:168}") int maxWaiting,
-                            @Value("${booking.admission-wait-ms:500}") long waitMs,
+                            @Value("${booking.admission-wait-ms:2000}") long waitMs,
+                            @Value("${booking.global-wait-ms:500}") long globalWaitMs,
                             @Value("${booking.max-in-flight-per-user:2}") int userLimit,
                             MeterRegistry metrics) {
         if (limit < 1) throw new IllegalArgumentException("booking.max-in-flight-per-trip must be positive");
         if (userLimit < 1) throw new IllegalArgumentException("booking.max-in-flight-per-user must be positive");
         this.userLimit = userLimit;
         if (totalLimit < 1) throw new IllegalArgumentException("booking.max-in-flight-total must be positive");
-        if (maxWaiting < 0 || waitMs < 0) throw new IllegalArgumentException("Negative booking queue limit");
+        if (maxWaiting < 0 || waitMs < 0 || globalWaitMs < 0) throw new IllegalArgumentException("Negative booking queue limit");
         this.limit = limit;
         this.total = new Semaphore(totalLimit, true);
         this.waiting = new Semaphore(maxWaiting);
@@ -67,6 +74,7 @@ public class BookingAdmission {
         // Leave a quarter of the transaction slots for trips without a local backlog.
         this.contested = new Semaphore(totalLimit - totalLimit / 4, true);
         this.waitMs = waitMs;
+        this.globalWaitMs = globalWaitMs;
         this.metrics = metrics;
         this.queueTime = metrics.timer("booking.admission.wait");
         this.transactionTime = metrics.timer("booking.hold.transaction");
@@ -104,10 +112,11 @@ public class BookingAdmission {
             return current;
         });
         boolean admitted = false;
-        boolean queued = false;
+        boolean contestedAcquired = false;
         try {
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs);
-            if (!gate.permits.tryAcquire(0, TimeUnit.MILLISECONDS)) {
+            boolean queued = !gate.permits.tryAcquire(0, TimeUnit.MILLISECONDS);
+            if (queued) {
                 if (waitMs == 0) throw busy("trip_full");
                 if (!tripWaiting.tryAcquire()) throw busy("queue_full");
                 try {
@@ -115,14 +124,17 @@ public class BookingAdmission {
                 } finally {
                     tripWaiting.release();
                 }
-                admitted = true;
-                acquire(contested, deadline, "global_full", "global_timeout");
-                queued = true;
-            } else {
-                admitted = true;
             }
-            // Short spikes on unrelated trips share the remaining wait budget, never a second timeout.
-            acquire(total, deadline, "global_full", "global_timeout");
+            admitted = true;
+            // Only the per-trip FIFO gets the longer burst budget. Both global gates share
+            // the shorter cap and may never extend the original admission deadline.
+            long now = System.nanoTime();
+            long globalDeadline = now + Math.min(deadline - now, TimeUnit.MILLISECONDS.toNanos(globalWaitMs));
+            if (queued) {
+                acquire(contested, globalDeadline, "global_full", "global_timeout");
+                contestedAcquired = true;
+            }
+            acquire(total, globalDeadline, "global_full", "global_timeout");
             try {
                 return transactionTime.record(booking);
             } catch (UncategorizedSQLException failure) {
@@ -150,7 +162,7 @@ public class BookingAdmission {
             Thread.currentThread().interrupt();
             throw busy("interrupted");
         } finally {
-            if (queued) contested.release();
+            if (contestedAcquired) contested.release();
             if (admitted) gate.permits.release();
             gates.compute(tripId, (id, current) -> --current.users == 0 ? null : current);
         }

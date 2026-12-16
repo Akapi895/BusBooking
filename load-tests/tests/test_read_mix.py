@@ -74,7 +74,8 @@ class ReadMixTest(unittest.TestCase):
         samples["lag"][0] = -1
         self.assertFalse(report()["generator_valid"])
         samples["lag"][0] = 1
-        self.assertFalse(report(499)["throughput_pass"])
+        self.assertTrue(report(499)["passed"])
+        self.assertFalse(report(499)["wall_clock_throughput_pass"])
         self.assertFalse(summarize(samples, {}, 1, 500, 10, ("pair",), 45, 510)["passed"])
         more = dict(samples, pair=[12] * 306, locations=[5] * 102, detail=[6] * 102, lag=[1] * 520)
         self.assertTrue(summarize(more, {}, 1, 505, 10, ("pair",), 45, 510)["passed"])
@@ -85,6 +86,8 @@ class ReadMixTest(unittest.TestCase):
         self.assertEqual(report()["metrics"]["pair"]["p99"], 810)
         samples["pair"][:16] = [301] * 16
         self.assertFalse(report()["latency_pass"])
+        samples["pair"].pop()
+        self.assertFalse(report()["throughput_pass"])
 
     def test_profile_counts_and_p95_are_independent_of_p99(self):
         for reads, holds in [(50, 1), (200, 10), (500, 10)]:
@@ -93,12 +96,51 @@ class ReadMixTest(unittest.TestCase):
             def check(count):
                 return summarize(samples, {}, 1, reads, count, ("pair",), 10, reads)
             self.assertTrue(check(holds)["passed"])
-            self.assertFalse(check(holds - 1)["throughput_pass"])
+            self.assertTrue(check(holds - 1)["throughput_pass"])
+            self.assertFalse(check(holds - 1)["wall_clock_throughput_pass"])
             samples["hold"][0] = 501
             self.assertFalse(check(holds)["latency_pass"])
 
+    def test_fixed_response_time_after_boundary_counts_in_arrival_cohort(self):
+        for read_rate, completed in ((200, 5999), (500, 14998)):
+            with self.subTest(read_rate=read_rate):
+                reads = read_rate * 30
+                samples = dict(pair=[5] * (reads * 3 // 5), locations=[5] * (reads // 5),
+                               detail=[5] * (reads // 5), hold=[5] * 300, lag=[0] * (reads + 300))
+                summary = summarize(samples, {}, 30, completed, 300, ("pair",), 10, read_rate)
+                self.assertTrue(summary["passed"])
+                self.assertEqual(summary["successful_reads"], reads)
+                self.assertEqual(summary["completed_reads"], completed)
+                self.assertFalse(summary["wall_clock_throughput_pass"])
+
 
 class PacingTest(unittest.IsolatedAsyncioTestCase):
+    async def test_overload_stops_dispatch_and_keeps_both_windows(self):
+        from aiohttp import web
+        from run_read_mix import measure
+        import time
+
+        async def busy(request):
+            return web.Response(status=503)
+
+        app = web.Application()
+        app.router.add_route("*", "/{path:.*}", busy)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        self.addAsyncCleanup(runner.cleanup)
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        url = f"http://127.0.0.1:{runner.addresses[0][1]}"
+        reports, acks, _ = await measure(url, [(1, "Bearer test")] * 150,
+                                        date(2026, 12, 31), 120, ("pair",), time.perf_counter(), 50)
+        abort = reports["abort"]
+        self.assertTrue(abort["errors_at_stop"] > 100 or abort["in_flight"] > 2000)
+        self.assertFalse(reports["cold"]["passed"])
+        self.assertFalse(reports["steady"]["passed"])
+        self.assertLess(reports["cold"]["started_reads"], reports["cold"]["offered_reads"])
+        self.assertEqual(reports["steady"]["started_reads"], 0)
+        self.assertEqual(acks, [])
+
     async def test_timer_waking_before_deadline_is_rearmed(self):
         from run_read_mix import wait_until
         with patch("run_read_mix.CLOCK", side_effect=[1, 1.5, 2]), \

@@ -14,6 +14,19 @@ class BookingAdmissionTest {
     private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
 
     @Test
+    void longerTripBudgetDoesNotExtendTheGlobalQueue() {
+        var admission = new BookingAdmission(1, 1, 4, 2000, 10, 2, metrics);
+        admission.run(1, () -> {
+            org.junit.jupiter.api.Assertions.assertTimeout(java.time.Duration.ofSeconds(1), () ->
+                    assertThatThrownBy(() -> admission.run(2, () -> "blocked"))
+                            .isInstanceOf(BookingBusyException.class));
+            return "done";
+        });
+        assertThat(admission.run(2, () -> "free")).isEqualTo("free");
+        assertThat(metrics.get("booking.hold.rejections").tag("reason", "global_timeout").counter().count()).isEqualTo(1);
+    }
+
+    @Test
     void totalCapRejectsAnotherTripOnceHotTripsHoldEveryPermit() {
         var admission = new BookingAdmission(8, 2, 0, 0, metrics);
         // Nested calls keep the outer bookings in flight, like two trips waiting on their row locks.

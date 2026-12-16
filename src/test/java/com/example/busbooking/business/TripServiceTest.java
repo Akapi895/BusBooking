@@ -28,18 +28,35 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class TripServiceTest {
     @Mock TripRepository tripRepository;
+    private final io.micrometer.core.instrument.simple.SimpleMeterRegistry metrics =
+            new io.micrometer.core.instrument.simple.SimpleMeterRegistry();
     final Clock clock = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
     final LocalDateTime now = LocalDateTime.of(2026, 1, 1, 7, 0);
     TripQueryService queries;
 
     @BeforeEach void wire() {
-        queries = new TripQueryService(tripRepository, clock);
+        queries = new TripQueryService(tripRepository, clock, 10, metrics);
     }
 
     Trip trip(long id) {
         LocalDateTime departure = LocalDateTime.of(2026, 10, 25, 8, 0);
         return new Trip(id, 1L, 2L, departure, departure.plusHours(2), new BigDecimal("150000"), 12, 40,
                 TripStatus.SCHEDULED);
+    }
+
+    @Test
+    void searchAndDetailsShareCapacityAndReleaseItAfterFailure() {
+        var limited = new TripQueryService(tripRepository, clock, 2, metrics);
+        when(tripRepository.findSnapshotById(10L)).thenAnswer(call -> {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> limited.searchBookable(null, null, 0, 20))
+                    .isInstanceOf(org.springframework.dao.QueryTimeoutException.class);
+            throw new IllegalStateException("read failed");
+        });
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> limited.findTrip(10L))
+                .isInstanceOf(IllegalStateException.class);
+        verify(tripRepository, never()).firstBookable(any(), any(), any(), anyInt());
+        assertThat(limited.findTrip(11L)).isEmpty();
+        assertThat(metrics.get("trip.read.queue.timeouts").counter().count()).isEqualTo(1);
     }
 
     @Test

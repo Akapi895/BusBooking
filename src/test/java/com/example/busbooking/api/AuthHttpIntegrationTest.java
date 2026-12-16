@@ -84,7 +84,7 @@ class AuthHttpIntegrationTest {
                 .andExpect(jsonPath("$.error").value("UNAUTHORIZED"));
         postJson("/api/auth/login", loginBody()).andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error").value("EMAIL_NOT_VERIFIED"));
-        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get()))
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get(), "password", "BusTrip2026!"))
                 .andExpect(status().isNoContent()).andExpect(content().string(""));
         var login = postJson("/api/auth/login", loginBody()).andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
@@ -101,14 +101,14 @@ class AuthHttpIntegrationTest {
                 .andExpect(header().doesNotExist("Set-Cookie")).andReturn();
         assertThat(me.getRequest().getSession(false)).isNull();
         assertThat(jwt.verify(token).userId()).isPositive();
-        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get()))
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get(), "password", "BusTrip2026!"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERIFICATION_CODE"));
     }
 
     @Test
     void rotatesHttpOnlyCookieAndLogsOutWithCsrfWithoutAnAccessToken() throws Exception {
         register().andExpect(status().isAccepted());
-        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get())).andExpect(status().isNoContent());
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get(), "password", "BusTrip2026!")).andExpect(status().isNoContent());
         var login = postJson("/api/auth/login", loginBody()).andExpect(status().isOk())
                 .andExpect(cookie().httpOnly(REFRESH_COOKIE, true))
                 .andExpect(cookie().secure(REFRESH_COOKIE, true))
@@ -165,7 +165,7 @@ class AuthHttpIntegrationTest {
     @Test
     void allowsExplicitBearerLogoutWithoutCookie() throws Exception {
         register().andExpect(status().isAccepted());
-        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get())).andExpect(status().isNoContent());
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get(), "password", "BusTrip2026!")).andExpect(status().isNoContent());
         var login = postJson("/api/auth/login", loginBody()).andExpect(status().isOk()).andReturn();
         String access = json.readTree(login.getResponse().getContentAsString()).get("token").asString();
         mvc.perform(post("/api/auth/logout").header("Authorization", "Bearer " + access)).andExpect(status().isNoContent());
@@ -195,7 +195,7 @@ class AuthHttpIntegrationTest {
         var body = changed("email", " HTTP.PHASE3.HOANG@EXAMPLE.COM ");
         body.put("password", "ắ".repeat(24) + "A!");
         postJson("/api/auth/register", body).andExpect(status().isAccepted());
-        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get())).andExpect(status().isNoContent());
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get(), "password", "ắ".repeat(24) + "A!")).andExpect(status().isNoContent());
         postJson("/api/auth/login", Map.of("email", EMAIL, "password", "ắ".repeat(24) + "A!")).andExpect(status().isOk());
     }
 
@@ -207,8 +207,23 @@ class AuthHttpIntegrationTest {
                 .andExpect(status().isBadRequest());
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_XML).content("<login/>"))
                 .andExpect(status().isUnsupportedMediaType()).andExpect(jsonPath("$.error").value("UNSUPPORTED_MEDIA_TYPE"));
-        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", "12345"))
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", "12345", "password", "BusTrip2026!"))
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.code").exists());
+    }
+
+    @Test
+    void someoneElsesPreRegistrationCannotBeActivatedByTheMailboxOwner() throws Exception {
+        var attacker = changed("password", "AttackerPass2026!");
+        postJson("/api/auth/register", attacker).andExpect(status().isAccepted());
+        // The owner registers, gets no code, asks for a new one and types it with their own password.
+        register().andExpect(status().isAccepted());
+        jdbc.update("UPDATE email_verifications SET sent_at = sent_at - INTERVAL '61 seconds' WHERE user_id = (SELECT id FROM users WHERE email = ?)", EMAIL);
+        postJson("/api/auth/resend-verification", Map.of("email", EMAIL)).andExpect(status().isAccepted());
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get(), "password", "BusTrip2026!"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERIFICATION_CODE"));
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get()))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.details.password").exists());
+        assertThat(jdbc.queryForObject("SELECT email_verified FROM users WHERE email = ?", Boolean.class, EMAIL)).isFalse();
     }
 
     @Test
@@ -244,15 +259,15 @@ class AuthHttpIntegrationTest {
         String correct = otp.get();
         String wrong = correct.equals("00000000") ? "11111111" : "00000000";
         for (int i = 0; i < 5; i++) {
-            postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", wrong))
+            postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", wrong, "password", "BusTrip2026!"))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error").value("INVALID_VERIFICATION_CODE"));
         }
-        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", correct)).andExpect(status().isBadRequest());
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", correct, "password", "BusTrip2026!")).andExpect(status().isBadRequest());
         // The cooldown is silent: same 202 as a fresh code, so the response reveals nothing.
         postJson("/api/auth/resend-verification", Map.of("email", EMAIL)).andExpect(status().isAccepted());
         jdbc.update("UPDATE email_verifications SET sent_at = sent_at - INTERVAL '61 seconds' WHERE user_id = (SELECT id FROM users WHERE email = ?)", EMAIL);
         postJson("/api/auth/resend-verification", Map.of("email", EMAIL)).andExpect(status().isAccepted());
-        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get())).andExpect(status().isNoContent());
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get(), "password", "BusTrip2026!")).andExpect(status().isNoContent());
         postJson("/api/auth/resend-verification", Map.of("email", "http.phase3.missing@example.com"))
                 .andExpect(status().isAccepted()).andExpect(jsonPath("$.message").exists());
     }
@@ -270,7 +285,7 @@ class AuthHttpIntegrationTest {
         jdbc.update("UPDATE email_verifications SET sent_at = sent_at - INTERVAL '11 minutes', expires_at = expires_at - INTERVAL '11 minutes' WHERE user_id = (SELECT id FROM users WHERE email = ?)", EMAIL);
         postJson("/api/auth/resend-verification", Map.of("email", EMAIL)).andExpect(status().isAccepted());
         jdbc.update("UPDATE email_verifications SET sent_at = sent_at - INTERVAL '11 minutes', expires_at = expires_at - INTERVAL '11 minutes' WHERE user_id = (SELECT id FROM users WHERE email = ?)", EMAIL);
-        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get()))
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get(), "password", "BusTrip2026!"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -411,7 +426,7 @@ class AuthHttpIntegrationTest {
     }
     private String verifiedToken() throws Exception {
         register().andExpect(status().isAccepted());
-        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get())).andExpect(status().isNoContent());
+        postJson("/api/auth/verify-email", Map.of("email", EMAIL, "code", otp.get(), "password", "BusTrip2026!")).andExpect(status().isNoContent());
         var result = postJson("/api/auth/login", loginBody()).andExpect(status().isOk()).andReturn();
         return json.readTree(result.getResponse().getContentAsString()).get("token").asString();
     }

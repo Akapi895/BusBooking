@@ -15,6 +15,13 @@ class JwtServiceTest {
     private final JwtService jwt = new JwtService(properties(), CLOCK);
 
     @Test
+    void warmingUpWithATemporaryKeyDoesNotChangeLiveTokenVerification() {
+        var before = jwt.issue(12L, 3);
+        jwt.warmUpTokenCodec();
+        assertThat(jwt.verify(before.value())).isEqualTo(new VerifiedToken(12L, NOW, NOW.plusSeconds(3600), 3));
+    }
+
+    @Test
     void issuesOnlyIdentityAndRequiredClaimsWithTtlInSeconds() {
         var result = jwt.issue(42L);
         assertThat(result.expiresInSeconds()).isEqualTo(3600);

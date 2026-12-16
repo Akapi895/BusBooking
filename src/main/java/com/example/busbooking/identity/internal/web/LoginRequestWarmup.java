@@ -46,7 +46,7 @@ class LoginRequestWarmup implements ApplicationRunner {
         if (errors.hasErrors()) throw new IllegalStateException("Login request warm-up failed validation");
 
         auth.warmUpLogin();
-        jwt.warmUpSigning();
+        jwt.warmUpTokenCodec();
         sessionCookies.issueRefresh(new IssuedToken("warm-up", 1)).toString();
         var user = new UserResponse(0L, "", "", "", RoleName.USER, false);
         json.writeValueAsBytes(new LoginResponse("", "Bearer", 0, 0L, user));

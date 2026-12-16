@@ -40,7 +40,10 @@ def database(pg_port, pg_user, template="template0"):
 
 
 @asynccontextmanager
-async def backend(jar, db, key, log, startup_seconds, server_cpus):
+async def backend(jar, db, key, log, startup_seconds, server_cpus, *, phase):
+    # Phase 1 predates Actuator. Phase 2 serves locations while its ApplicationRunners
+    # are still warming up, so never use that endpoint as a fallback for Phase 2.
+    probe = {"phase1": "/api/locations", "phase2": "/readyz"}[phase]
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
@@ -67,15 +70,18 @@ async def backend(jar, db, key, log, startup_seconds, server_cpus):
                     if app.poll() is not None:
                         raise RuntimeError(f"Backend exited during startup. See {log}.")
                     try:
-                        async with client.get(url + "/api/locations") as response:
+                        async with client.get(url + probe, allow_redirects=False) as response:
                             if response.status == 200:
-                                await response.read()
-                                break
+                                if phase == "phase1":
+                                    await response.read()
+                                    break
+                                if (await response.json()).get("status") == "UP":
+                                    break
                     except (aiohttp.ClientError, TimeoutError):
                         pass
                     await asyncio.sleep(0.25)
                 else:
-                    raise RuntimeError(f"Backend did not become ready. See {log}.")
+                    raise RuntimeError(f"Backend did not become ready at {probe}. See {log}.")
             yield url
         finally:
             if app.poll() is None:

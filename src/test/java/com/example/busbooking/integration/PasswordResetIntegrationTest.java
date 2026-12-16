@@ -139,7 +139,7 @@ class PasswordResetIntegrationTest {
                 """, Integer.class, victim)).isZero();
         assertThatThrownBy(() -> auth.login(new LoginCommand(victim, "AttackerPass2026!")))
                 .isInstanceOf(InvalidCredentialsException.class);
-        assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(victim, attackerVerifyCode)))
+        assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(victim, attackerVerifyCode, "AttackerPass2026!")))
                 .isInstanceOf(InvalidVerificationCodeException.class);
         String token = auth.login(new LoginCommand(victim, "VictimPass2026!")).token().value();
         mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
@@ -164,7 +164,7 @@ class PasswordResetIntegrationTest {
 
     private String verifiedLogin() {
         auth.register(new RegisterCommand("Hoang", EMAIL, "BusTrip2026!", "0901234567"));
-        verification.verify(new VerifyEmailCommand(EMAIL, verifyCodes.get(EMAIL)));
+        verification.verify(new VerifyEmailCommand(EMAIL, verifyCodes.get(EMAIL), "BusTrip2026!"));
         return auth.login(new LoginCommand(EMAIL, "BusTrip2026!")).token().value();
     }
 }

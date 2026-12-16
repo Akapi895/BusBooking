@@ -12,10 +12,61 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import build_kit
 import run
-from environment import Trip, reconcile, storage_start
+from environment import Trip, backend, reconcile, storage_start
 
 
 class ComparisonTests(unittest.IsolatedAsyncioTestCase):
+    async def test_hold_includes_retry_wait_but_excludes_confirmation_and_phase1(self):
+        trip = Trip(7, 1, 2, datetime(2027, 1, 1))
+        held = dict(tripId=7, id=12, quantity=1, totalAmount=run.PRICE, status="HELD")
+        confirmed = dict(held, status="CONFIRMED")
+        sample = run.Sample()
+        direct = run.Sample()
+        busy = run.InvalidResponse(503, "SERVICE_UNAVAILABLE")
+        with patch.object(run, "request", side_effect=[busy, held, confirmed, confirmed]), \
+                patch.object(run, "perf_counter", side_effect=[2.25, 3.0]):
+            with self.assertRaises(run.InvalidResponse):
+                await run.book(None, "phase2", trip, 1, "token", "key", True, sample, due=1.0)
+            await run.book(None, "phase2", trip, 1, "token", "key", True, sample, due=1.0)
+            await run.book(None, "phase1", trip, 1, "token", "key", True, direct, due=1.0)
+        self.assertEqual(sample.hold_ms, [1250])
+        self.assertEqual(sample.confirm_ms, [750])
+        self.assertNotIn("hold_latency", direct.summary(0, 1, False))
+
+    async def test_hold_is_recorded_even_when_confirmation_fails(self):
+        sample = run.Sample()
+        trip = Trip(7, 1, 2, datetime(2027, 1, 1))
+        held = dict(tripId=7, id=12, quantity=1, totalAmount=run.PRICE, status="HELD")
+        with patch.object(run, "request", side_effect=[held, TimeoutError()]), \
+                patch.object(run, "perf_counter", return_value=2.125), self.assertRaises(TimeoutError):
+            await run.book(None, "phase2", trip, 1, "token", "key", False, sample, due=2.0)
+        self.assertEqual(sample.hold_ms, [125])
+        self.assertEqual(sample.summary(0, 1, False)["confirm_latency"]["count"], 0)
+
+    async def test_probe_waits_for_up_without_falling_back_to_locations(self):
+        for phase, states, path in (
+            ("phase1", [(200, [])], "/api/locations"),
+            ("phase2", [(503, {}), (200, {"status": "DOWN"}), (200, {"status": "UP"})], "/readyz"),
+        ):
+            with (tempfile.TemporaryDirectory() as work, patch("environment.subprocess.Popen") as app,
+                  patch("environment.aiohttp.ClientSession") as session, patch("environment.asyncio.sleep", AsyncMock())):
+                app.return_value.poll.return_value = None
+                client = session.return_value.__aenter__.return_value
+                responses = []
+                for status, body in states:
+                    context = MagicMock()
+                    response = context.__aenter__.return_value
+                    response.status = status
+                    response.json = AsyncMock(return_value=body)
+                    response.read = AsyncMock()
+                    responses.append(context)
+                client.get = MagicMock(side_effect=responses)
+                db = dict(port=5432, dbname="test", user="test", password="test")
+                async with backend("app.jar", db, "key", Path(work) / "log", 5, [], phase=phase) as url:
+                    self.assertEqual([call.args[0] for call in client.get.call_args_list],
+                                     [url + path] * len(states))
+                app.return_value.terminate.assert_called_once()
+
     def test_reconcile_reads_the_correct_capacity_for_each_schema(self):
         with closing(sqlite3.connect(":memory:")) as conn, patch("environment.psycopg.connect") as connect:
             conn.executescript("""
@@ -86,7 +137,7 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
         trips = [Trip(i, i, i + 1, datetime(2027, 1, 1)) for i in range(1, 7)]
         args = SimpleNamespace(smoke=False, hot_clients=3, regular_clients=1)
 
-        async def book(client, phase, trip, user, token, key, hot, sample, timing=None):
+        async def book(client, phase, trip, user, token, key, hot, sample, *, due, timing=None):
             if user == 2:
                 return "sold_out", None
             if user == 3:
@@ -173,7 +224,7 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
         users = list(range(1, 44))
         observed = []
 
-        async def book(client, phase, trip, user, token, key, hot, sample, timing=None):
+        async def book(client, phase, trip, user, token, key, hot, sample, *, due, timing=None):
             if not hot:
                 observed.append((user, trip.id, key))
             elif user == 1 and not sample.retries:
@@ -200,7 +251,7 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
         args = SimpleNamespace(smoke=False, hot_clients=41, regular_clients=1)
         trips = [Trip(i, i, i + 1, datetime(2027, 1, 1)) for i in range(1, 5)]
 
-        async def book(client, phase, trip, user, token, key, hot, sample, timing=None):
+        async def book(client, phase, trip, user, token, key, hot, sample, *, due, timing=None):
             if timing is not None:
                 timing.status, timing.sent, timing.reused = 503, timing.due, True
                 error = run.InvalidResponse(503, "SERVICE_UNAVAILABLE")

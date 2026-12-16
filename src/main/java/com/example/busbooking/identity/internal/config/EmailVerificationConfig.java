@@ -25,8 +25,8 @@ public class EmailVerificationConfig {
 
     @Bean
     public EmailVerificationService emailVerificationService(EmailVerificationRepository repository,
-            VerificationCodeProvider codes, NotificationCommands notifications, Clock clock) {
-        return new EmailVerificationService(repository, codes, notifications, clock);
+            VerificationCodeProvider codes, NotificationCommands notifications, Clock clock, PasswordHasher passwords) {
+        return new EmailVerificationService(repository, codes, notifications, clock, passwords);
     }
 
     @Bean

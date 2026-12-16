@@ -1,6 +1,6 @@
 """Run soak_locust.py against a running Compose cluster, then reconcile seats and pull Prometheus metrics.
 
-Example (3 backends; see load-tests/README.md for bringing the cluster up):
+Example (3 backends; see deploy/observability/README.md for bringing the cluster up):
   python run_soak.py --dsn postgresql://busbooking_user:PW@127.0.0.1:5435/busbooking_load_disposable \
       --jwt-secret "$JWT_SECRET" --label 3-backends --minutes 30 --out ../results/soak/3-backends
 """

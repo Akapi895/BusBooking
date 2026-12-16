@@ -7,6 +7,10 @@ import com.example.busbooking.reservation.api.read.TripStatus;
 import com.example.busbooking.platform.api.PageQuery;
 import com.example.busbooking.platform.api.PageResult;
 import com.example.busbooking.platform.api.TravelTime;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,30 +20,59 @@ import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 @Service
 public class TripQueryService implements TripReadQueries, TripUsageQueries {
     private final TripRepository trips;
     private final Clock clock;
 
-    public TripQueryService(TripRepository trips, Clock clock) {
+    private final Semaphore publicReads;
+    private final Counter readTimeouts;
+
+    public TripQueryService(TripRepository trips, Clock clock,
+                            @Value("${spring.datasource.hikari.maximum-pool-size:10}") int poolSize,
+                            MeterRegistry metrics) {
         this.trips = trips;
         this.clock = clock;
+        // Bound the search/detail share before opening any transaction. Leave room for writes and jobs.
+        this.publicReads = new Semaphore(Math.max(1, poolSize * 3 / 5), true);
+        this.readTimeouts = metrics.counter("trip.read.queue.timeouts");
     }
 
     @Override
     public PageResult<TripSnapshot> searchBookable(Collection<Long> routeIds, LocalDate departureDate,
                                                    int page, int size) {
         var pagination = new PageQuery(page, size);
-        var now = TravelTime.now(clock);
-        return page == 0 ? trips.firstBookable(routeIds, departureDate, now, size)
-                : trips.searchBookable(routeIds, departureDate, now, pagination);
+        return publicRead(() -> {
+            var now = TravelTime.now(clock);
+            return page == 0 ? trips.firstBookable(routeIds, departureDate, now, size)
+                    : trips.searchBookable(routeIds, departureDate, now, pagination);
+        });
     }
 
     @Override
-    @Transactional(readOnly = true)
     public Optional<TripSnapshot> findTrip(long tripId) {
-        return trips.findSnapshotById(tripId);
+        return publicRead(() -> trips.findSnapshotById(tripId));
+    }
+
+    private <T> T publicRead(Supplier<T> query) {
+        try {
+            if (!publicReads.tryAcquire(1, TimeUnit.SECONDS)) {
+                readTimeouts.increment();
+                throw new QueryTimeoutException("Trip read queue timed out");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new QueryTimeoutException("Trip read interrupted", interrupted);
+        }
+        try {
+            return query.get();
+        } finally {
+            publicReads.release();
+        }
     }
 
     @Override

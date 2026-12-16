@@ -47,11 +47,12 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 | `APP_MIGRATE_ONLY` | `false` | `true`: chạy Flyway và preflight rồi thoát, không mở cổng HTTP và không chạy tác vụ nền. Dùng cho service `migrate` hoặc bước tiền triển khai. |
 | `AUTH_BCRYPT_MAX_CONCURRENT` | `0` (tự động) | Số phép BCrypt chạy đồng thời trên mỗi JVM. Tự động dùng số bộ xử lý JVM nhận diện trừ 1, tối thiểu 1. Giá trị dương đặt giới hạn cố định. [Cơ chế chờ](adr/ADR-009-use-two-phase-authentication.md#giới-hạn-bcrypt). |
 | `DB_CONNECTION_TIMEOUT_MS` | 500 ms | Thời gian chờ lấy kết nối từ HikariCP của DB chính, áp dụng cho cả các API khác. |
+| `SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE` | 10 kết nối | Trên mỗi JVM, tìm chuyến và xem chi tiết dùng chung tối đa 60% kích thước pool, làm tròn xuống và tối thiểu 1 suất. Chờ tối đa 1 giây trước khi lấy kết nối. |
 | `DB_LOCK_TIMEOUT` | `3s` | Hạn chờ khóa mặc định. Giao dịch giữ ghế đặt riêng 200 ms cho khóa và 400 ms cho từng câu SQL sau bước kiểm tra ghế. Spring đặt timeout giao dịch 1 giây. |
 | `CATALOGUE_SNAPSHOT_TTL` | `30s` | Thời hạn dự phòng tính từ lần nạp hoặc xác minh gần nhất. Khi phiên bản không đổi, chỉ gia hạn. Đặt `0s` để tắt cả hai bản sao và kiểm tra phiên bản. |
 | `CATALOGUE_REVISION_INTERVAL` | `1s` | Khoảng thời gian giữa hai lần kiểm tra phiên bản danh mục khi có lượt đọc. Phải lớn hơn 0. |
-| `CATALOGUE_WARMUP_ENABLED` | `true` | Làm nóng các API đọc công khai trước khi báo sẵn sàng. Đặt `false` để bỏ qua bước này. |
-| `BOOKING_WARMUP_ENABLED` | `true` | Trước khi báo sẵn sàng, đọc và kiểm tra dữ liệu mẫu của yêu cầu giữ ghế trong bộ nhớ. Không đăng nhập, tạo vé hay ghi vào DB. |
+| `CATALOGUE_WARMUP_ENABLED` | `true` | Làm nóng API đọc trước khi báo sẵn sàng. Khi có chuyến và điểm đi phù hợp, phát thêm tối đa 96 truy vấn tìm chuyến tuần tự qua HTTP loopback. Dừng phát sau 1 giây hoặc khi có lỗi. |
+| `BOOKING_WARMUP_ENABLED` | `true` | Kiểm tra yêu cầu mẫu, chạy truy vấn chỉ đọc và tạo JSON phản hồi giữ ghế. Không đăng nhập, tạo vé hay ghi vào DB. |
 | `DISCOVERY_COALESCING_WAIT_MS` | 500 ms | Thời gian tối đa một yêu cầu chờ kết quả tìm chuyến dùng chung. Phải lớn hơn 0. Hết hạn trả `503` và `Retry-After: 1`. |
 | `EMAIL_OUTBOX_CONCURRENCY` | 2 | Số luồng gửi SMTP đồng thời trên mỗi instance, từ 1 đến 32. |
 | `EMAIL_OUTBOX_BATCH_SIZE` | 10 | Số lần gửi tối đa mỗi lô trên mỗi instance, từ 1 đến 1.000. Tính cả lần thử lại. |
@@ -61,7 +62,8 @@ Docker Compose dùng `.env` cho [compose.yaml](../compose.yaml), Render dùng [r
 | `BOOKING_MAX_IN_FLIGHT_TOTAL` | 8 yêu cầu | Số yêu cầu giữ chỗ được xử lý đồng thời tối đa trên mỗi JVM. |
 | `BOOKING_MAX_WAITING` | 168 yêu cầu | Chỗ chờ tiếp nhận giao dịch trên mỗi JVM. Mặc định tối đa 160 yêu cầu được chờ ở bước lấy suất theo chuyến, tính chung tất cả chuyến. |
 | `BOOKING_MAX_IN_FLIGHT_PER_USER` | 2 yêu cầu | Số yêu cầu giữ chỗ, xác nhận và hủy vé của một tài khoản được xử lý đồng thời trên mỗi JVM. Vượt mức thì trả ngay `503` kèm `Retry-After`, không chờ. |
-| `BOOKING_ADMISSION_WAIT_MS` | 500 ms | Ngân sách chung cho bước chờ theo chuyến và bước chờ suất giao dịch. Thời gian xác thực và thực thi SQL được đo riêng. |
+| `BOOKING_ADMISSION_WAIT_MS` | 2.000 ms | Tổng thời gian chờ tối đa trước khi mở giao dịch giữ ghế, gồm thời gian xếp hàng theo chuyến. |
+| `BOOKING_GLOBAL_WAIT_MS` | 500 ms | Giới hạn riêng cho các bước chờ suất giao dịch chung, nằm trong thời gian chờ còn lại của `BOOKING_ADMISSION_WAIT_MS`. |
 
 Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc định trong [application.properties](../src/main/resources/application.properties) và [compose.yaml](../compose.yaml).
 
@@ -74,7 +76,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 ### Khởi tạo và phân quyền PostgreSQL
 
 - **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống.
-- **Schema** — [Flyway V1–V13](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+- **Schema** — [Flyway V1–V14](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
 - **Tách bước migration** — Migration chạy trong một tiến trình riêng với credential của role chủ sở hữu, rồi thoát. Backend phục vụ API chỉ dùng tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`. Nhờ vậy, chiếm được backend cũng không sửa hay tắt được trigger audit, không xóa được nhật ký và không tự cấp ADMIN.
 
 ```powershell
@@ -139,7 +141,7 @@ java -jar target/busbooking-0.0.1-SNAPSHOT.jar
 | Vai trò (`dev`) | Email đã xác minh | Mật khẩu mẫu | Điều kiện truy cập |
 |---|---|---|---|
 | USER | `demo@busbooking.local` | `matkhau123` | Đăng nhập |
-| ADMIN | `admin@busbooking.local` | `matkhau123` | [thiết lập 2FA](#76-quản-trị-hệ-thống-system-administration) và đăng nhập lại |
+| ADMIN | `admin@busbooking.local` | `matkhau123` | [thiết lập 2FA](#76-quản-trị-hệ-thống-system-administration) bằng mã `DE0000000000000000000001` và đăng nhập lại |
 
 > Cổng `5173` mặc định chỉ lắng nghe trên `127.0.0.1`. Đặt `FRONTEND_BIND=0.0.0.0` để máy khác truy cập, và khi đó dùng `SPRING_PROFILES_ACTIVE=prod` vì profile `dev` có tài khoản demo với mật khẩu đã biết.
 
@@ -234,6 +236,7 @@ docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d --build
 ```
 
 - [Cấu hình TLS](../deploy/compose.tls.yaml) thay cổng `5173` bằng `80` và `443`.
+- Overlay TLS luôn chạy `migrate` và `backend` bằng profile `prod`, bất kể `SPRING_PROFILES_ACTIVE` trong `.env`. Volume đã được profile `dev` nạp dữ liệu demo sẽ bị Flyway từ chối khi khởi động (`Detected applied migration not resolved locally: dev seed data`); dùng cơ sở dữ liệu mới. `docker compose down -v` xóa toàn bộ volume của project, nên sao lưu trước nếu còn dữ liệu cần giữ. Cơ sở dữ liệu mới không có tài khoản ADMIN; đăng ký tài khoản rồi cấp quyền theo [7.6](#76-quản-trị-hệ-thống-system-administration).
 - [Nginx](../deploy/nginx/nginx-tls.conf) chuyển HTTP sang HTTPS, trừ đường dẫn xác minh ACME. Kiểm tra phạm vi HSTS `includeSubDomains`.
 - [Proxy của Compose](../deploy/nginx/nginx-app.conf) ghi đè `X-Forwarded-For` bằng địa chỉ kết nối trực tiếp. Chỉ tin cậy địa chỉ reverse proxy đã cấu hình.
 
@@ -249,7 +252,7 @@ docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d --build
 | Actuator | `127.0.0.1:8087` | Nội bộ |
 | Hộp thư thử nghiệm | `http://localhost:8026` | Hộp thư của người nhận |
 
-Compose và Render dùng `GET /readyz` để kiểm tra Spring Boot và kết nối PostgreSQL. Khi bật làm nóng, API chỉ báo sẵn sàng sau khi [PublicReadWarmup](../src/main/java/com/example/busbooking/discovery/internal/web/PublicReadWarmup.java) hoàn tất. Nếu yêu cầu nội bộ lỗi, ứng dụng dừng khởi động. Kiểm tra log, kết nối HTTP loopback và PostgreSQL trước khi thử lại.
+Compose và Render dùng `GET /readyz` để kiểm tra Spring Boot và kết nối PostgreSQL. Khi bật làm nóng, API chỉ báo sẵn sàng sau khi [PublicReadWarmup](../src/main/java/com/example/busbooking/discovery/internal/web/PublicReadWarmup.java) hoàn tất. Lỗi khi gọi API đọc bắt buộc sẽ dừng khởi động. Lỗi HTTP hoặc hết thời gian chờ ở bước tìm chuyến bổ sung chỉ dừng bước đó. Kiểm tra log, kết nối HTTP loopback và PostgreSQL trước khi thử lại.
 
 - HTTP `200` với `{"status":"UP"}` — Sẵn sàng phục vụ.
 - HTTP `503` — Chưa sẵn sàng phục vụ.
@@ -292,6 +295,7 @@ Invoke-RestMethod http://localhost:5173/api/locations
 |---|---|---|
 | BCrypt | `auth.bcrypt.active`, `auth.bcrypt.limit`, `auth.bcrypt.waiting`, `auth.bcrypt.rejected` | So sánh số phép đang chạy với giới hạn, số luồng đang chờ và mức tăng bộ đếm từ chối. Đối chiếu với CPU và P95 đăng nhập. |
 | Kết nối DB | `hikaricp.connections.active`, `hikaricp.connections.max`, `hikaricp.connections.pending`, `hikaricp.connections.timeout` | Khi thời gian chờ tăng, kiểm tra giao dịch giữ kết nối lâu và khóa DB trước khi đổi kích thước pool. |
+| Tìm kiếm và chi tiết chuyến | `trip.read.queue.timeouts` | Số yêu cầu hết hạn chờ suất đọc trước khi lấy kết nối DB. Đối chiếu mức tăng với số phản hồi 503 và `hikaricp.connections.timeout` trên cùng JVM. |
 | Luồng và CPU | `jvm.threads.live`, `process.cpu.usage` | Đối chiếu số luồng JVM và tải CPU với P95 từng API. Số luồng JVM bao gồm cả tác vụ nền. |
 | JVM Heap | `jvm.memory.used`, `jvm.gc.pause` | Lọc bộ nhớ theo `tag=area:heap`. So sánh mức dùng sau nhiều chu kỳ GC dưới tải ổn định và thời gian tạm dừng. |
 
@@ -363,13 +367,17 @@ psql -X "service=busbooking-prod" --set=action=grant --set=account_email=operato
 
 | `action` | Điều kiện | Kết quả |
 |---|---|---|
-| `grant` | USER đang `ACTIVE`, đã xác minh email | Cấp quyền ADMIN, yêu cầu thiết lập 2FA |
+| `grant` | USER đang `ACTIVE`, đã xác minh email | Cấp quyền ADMIN, in mã thiết lập 2FA |
 | `revoke` | ADMIN | Chuyển về USER |
-| `recover` | ADMIN đang `ACTIVE`, đã xác minh email và đã bật 2FA | Giữ quyền ADMIN, yêu cầu thiết lập lại 2FA |
+| `recover` | ADMIN đang `ACTIVE`, đã xác minh email | Giữ quyền ADMIN, gỡ 2FA hiện có (nếu có) và in mã thiết lập mới |
 
 Cả ba thao tác đều thu hồi phiên, xóa cấu hình TOTP cũ, gỡ khóa TOTP và ghi nhật ký kiểm toán.
 
 Từ V11, tài khoản ứng dụng không đổi được `users.role_id` và không tạo được tài khoản ADMIN. Script phải chạy bằng role chủ sở hữu bảng `users`. Nếu ai đó đổi vai trò bằng SQL mà không qua script, trigger ghi sự kiện `admin.role_changed` với `metadata.source = direct_sql`, vai trò cũ, vai trò mới và `db_role` đã thực hiện.
+
+Sau khi commit, `grant` và `recover` in `totp_setup_code` gồm 24 ký tự hex. Mã hiển thị một lần, có hạn 24 giờ, hết hiệu lực khi 2FA được bật và bị thay bằng mã mới ở lần `recover` sau. Cơ sở dữ liệu chỉ lưu SHA-256. Người vận hành gửi mã cho đúng chủ tài khoản qua kênh khác email đăng nhập, ví dụ trực tiếp hoặc điện thoại; không ghi mã vào ticket hay log.
+
+ADMIN chưa bật 2FA và không còn mã trong hạn cần chạy `recover` để nhận mã mới. Tài khoản demo `admin@busbooking.local` (profile `dev`) dùng mã cố định `DE0000000000000000000001`.
 
 ### Xác thực hai yếu tố (2FA)
 

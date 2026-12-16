@@ -203,7 +203,11 @@ class Runner:
             collector.stop()
         snapshots = self.worker_files(directory, workers)
         stats = aggregate(snapshots, seconds, self.load)
-        stats["complete"] = stats["complete"] and len(snapshots) == workers and schedule is not None
+        measured_seconds = 0
+        if schedule is not None and len(snapshots) == workers:
+            finished_at = min(worker["epoch"] for worker in snapshots)
+            measured_seconds = max(0, min(seconds, finished_at - schedule["measure_start"]))
+        stats["complete"] = stats["complete"] and measured_seconds >= seconds
         if sequence:
             # Shaped stages intentionally include ramp intervals; verify each segment below instead.
             stats.pop("target_not_maintained", None)
@@ -236,9 +240,11 @@ class Runner:
                             if step["at"] <= elapsed < step["at"] + duration and sample["user_count"] == target:
                                 found = True
                 reached.append(found)
-            segments.append({"at": step["at"], "vu": step["vu"],
+            segment_stats = aggregate(snapshots, duration, self.load, f"segment-{i}")
+            segment_stats["complete"] &= stats["complete"]
+            segments.append({"at": step["at"], "vu": step["vu"], "seconds": duration,
                              "target_reached": all(reached),
-                             "stats": aggregate(snapshots, duration, self.load, f"segment-{i}")})
+                             "stats": segment_stats})
         if segments and not all(s["target_reached"] for s in segments) and status != "CORRECTNESS_FAILURE":
             status = "GENERATOR_LIMITED"
         if not stats["complete"]:
@@ -247,7 +253,8 @@ class Runner:
                 stats[key] = None
         result = {"workload": workload, "vu": vu, "workers": workers, "label": label,
                   "warmup_seconds": warmup,
-                  "status": status, "seconds": seconds, "wall_seconds": time.monotonic() - start,
+                  "status": status, "seconds": seconds, "measured_seconds": measured_seconds,
+                  "wall_seconds": time.monotonic() - start,
                   "stats": stats, "oracle": oracle, "schedule": schedule, "directory": directory.name,
                   "stop_reason": reason, "profiled": profiled, "profiling": profiling,
                   "segments": segments,
@@ -295,6 +302,8 @@ class Runner:
         if policy.low is not None and policy.high is not None and policy.stopped in ("BRACKETED", "BUDGET_EXHAUSTED"):
             # Alternate order to expose drift instead of always running the failing level last.
             for repeat in range(self.load["confirm_repeats"]):
+                if confirmations and confirmations[-1]["status"] in INVALID | {"CORRECTNESS_FAILURE"}:
+                    break
                 for target in ((policy.low, policy.high) if repeat % 2 == 0 else (policy.high, policy.low)):
                     if time.monotonic() >= deadline:
                         break
@@ -349,8 +358,10 @@ class Runner:
                            "offered_rps": stats.get("start_rps"), "successful_rps": stats.get("successful_rps"),
                            "write_p95_ms": stats.get("write_p95_ms"), "write_p99_ms": stats.get("write_p99_ms"),
                            "missed_arrivals": stats.get("missed_arrivals"), "error_ratio": stats.get("error_ratio")})
+            if stage["status"] == "CORRECTNESS_FAILURE":
+                break
         result = {"base_closed_successful_rps": base, "pacing_seconds": pacing, "levels": levels,
-                  "scope": "A PASS level had no late arrival, so its latency is free of coordinated omission"}
+                  "scope": "Per-user pacing with a late-arrival budget. Compare started and successful rates with the target."}
         save(self.rt.root / "open-model.json", result)
         return result
 
@@ -389,9 +400,10 @@ class Runner:
         return result
 
     def endurance(self):
-        candidates = [(name, search["low_observed"]) for name, search in self.searches.items() if search.get("confirmed")]
+        candidates = [(name, search["low_observed"]) for name, search in self.searches.items()
+                      if search.get("confirmed") and search.get("stable")]
         if not candidates:
-            save(self.rt.root / "endurance.json", {"status": "UNKNOWN", "reason": "No repeat-confirmed passing load; soak/spike cannot be anchored objectively"})
+            save(self.rt.root / "endurance.json", {"status": "UNKNOWN", "reason": "No stable, repeat-confirmed passing load"})
             return
         workload, low = next((pair for pair in candidates if pair[0] == "mixed"), candidates[0])
         # Restore before the sequence, never between its low/peak/recovery segments.

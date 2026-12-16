@@ -64,6 +64,9 @@
               <label id="totp-current" hidden>Mã từ thiết bị hiện tại
                 <input id="totp-current-code" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" disabled>
               </label>
+              <label id="totp-setup-code-field" hidden>Mã thiết lập do người vận hành cấp
+                <input id="totp-setup-code" name="setupCode" type="password" pattern="[0-9A-Fa-f]{24}" maxlength="24" autocomplete="off" spellcheck="false" disabled>
+              </label>
               <button id="totp-setup" class="primary">Thiết lập 2FA</button>
             </form>
             <div id="totp-secret" hidden>

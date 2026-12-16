@@ -17,7 +17,7 @@ Khi [giữ chỗ](#bf-03-giữ-chỗ-và-xác-nhận-vé) thành công (`HELD`),
 
 Nếu đơn vị vận hành [hủy chuyến](#bf-05-quản-trị-chuyến-xe) sau khi Lan đã xác nhận, vé của Lan chuyển sang trạng thái chờ hoàn tiền (`REFUND_PENDING`). Đơn vị vận hành thực hiện hoàn tiền bên ngoài hệ thống và ghi nhận kết quả trên BusBooking để đối soát.
 
-## 1.2. Tác nhân (Actor)
+## 1.2. Tác nhân (Actors)
 
 | Tác nhân | Vai trò | Tương tác chính với BusBooking | Điều kiện truy cập |
 |---|---|---|---|
@@ -66,7 +66,7 @@ Mỗi mã `BReq` mô tả một kết quả mà hành khách hoặc đơn vị v
 | Mã | Chức năng | Hành vi và kết quả mong đợi |
 |---|---|---|
 | **FR&#8209;01** | Đăng ký tài khoản | `GUEST` cung cấp họ tên, email, số điện thoại và mật khẩu. Với email mới và dữ liệu hợp lệ, hệ thống tạo `USER` chưa xác minh và gửi mã xác minh. Với email đã đăng ký, hệ thống không tạo thêm tài khoản. Cả hai trường hợp đều trả thông báo chung. Với email đã đăng ký, chủ email nhận thư báo có người thử đăng ký bằng email của mình, tối đa một thư mỗi 24 giờ. Tài khoản không được xác minh trong 7 ngày bị xóa tự động. |
-| **FR&#8209;02** | Xác minh email bằng OTP | `GUEST` cung cấp email và mã nhận qua thư. Hệ thống chỉ đánh dấu đã xác minh khi mã đúng, còn hiệu lực và chưa dùng. Hệ thống không hiển thị OTP trong kết quả xác minh. |
+| **FR&#8209;02** | Xác minh email bằng OTP | `GUEST` cung cấp email, mã nhận qua thư và mật khẩu đã đặt khi đăng ký. Hệ thống chỉ đánh dấu đã xác minh khi mật khẩu khớp và mã đúng, còn hiệu lực, chưa dùng. Sai mã hay sai mật khẩu đều trả cùng một lỗi và tính là một lần nhập sai. Hệ thống không hiển thị OTP trong kết quả xác minh. |
 | **FR&#8209;03** | Gửi lại OTP | `GUEST` có thể xin mã mới cho tài khoản chưa xác minh sau thời gian chờ. Khi cấp mã mới, hệ thống vô hiệu hóa mã cũ ngay và xếp thư vào hàng đợi. Trong thời gian chờ, hệ thống trả cùng thông báo nhưng không gửi mã mới. |
 | **FR&#8209;04** | Đăng nhập và duy trì phiên | Người đăng nhập phải đáp ứng BR&#8209;02. `ADMIN` đã bật 2FA phải nhập thêm mã TOTP; nhập sai mã 5 lần liên tiếp thì không đăng nhập được bằng 2FA trong 1 giờ. Hệ thống giới hạn số lần thử theo IP và tài khoản. Khi vượt giới hạn, người đăng nhập phải chờ trước khi thử lại. Sau khi đăng nhập thành công, người dùng có thể tiếp tục làm việc bằng cách gia hạn phiên còn hiệu lực trong thời hạn của BR&#8209;04. |
 | **FR&#8209;05** | Đăng xuất | `USER` và `ADMIN` có thể đăng xuất. Thao tác này kết thúc mọi phiên của tài khoản, kể cả phiên trên thiết bị khác. |
@@ -74,9 +74,9 @@ Mỗi mã `BReq` mô tả một kết quả mà hành khách hoặc đơn vị v
 | **FR&#8209;07** | Xem/cập nhật hồ sơ | `USER` và `ADMIN` xem hồ sơ, thay đổi họ tên và số điện thoại của mình. Chức năng này không cho phép thay đổi vai trò, trạng thái hoặc tình trạng xác minh email. |
 | **FR&#8209;08** | Đổi mật khẩu | `USER` và `ADMIN` cung cấp mật khẩu hiện tại và mật khẩu mới khác mật khẩu cũ. Hệ thống giới hạn số lần thử theo tài khoản như khi đăng nhập. Đổi thành công sẽ thu hồi cả phiên đang dùng. Chủ tài khoản nhận email cảnh báo khi mật khẩu được đổi hoặc đặt lại. |
 | **FR&#8209;09** | Kiểm soát truy cập | Hệ thống kiểm tra phiên và vai trò khi truy cập tài nguyên được bảo vệ. Với dữ liệu cá nhân, hệ thống còn kiểm tra quyền trên từng bản ghi theo BR&#8209;05. |
-| **FR&#8209;10** | Xác thực hai yếu tố cho ADMIN | Trước khi sử dụng quyền quản trị, `ADMIN` phải thiết lập TOTP bằng mật khẩu hiện tại, xác nhận mã trên thiết bị và đăng nhập lại. Mỗi mã chỉ dùng một lần. Khi đổi thiết bị, `ADMIN` phải cung cấp thêm mã còn hiệu lực từ thiết bị hiện tại. Nếu mất thiết bị, người vận hành xác minh chủ tài khoản trước khi khôi phục. Chủ tài khoản nhận email cảnh báo khi TOTP được thiết lập và khi đăng nhập bằng TOTP bị khóa sau 5 lần sai liên tiếp. |
+| **FR&#8209;10** | Xác thực hai yếu tố cho ADMIN | Trước khi sử dụng quyền quản trị, `ADMIN` phải thiết lập TOTP bằng mật khẩu hiện tại, xác nhận mã trên thiết bị và đăng nhập lại. Lần thiết lập đầu tiên còn cần mã thiết lập do người vận hành cấp khi trao quyền (hạn 24 giờ, hết hiệu lực khi 2FA được bật). Mỗi mã chỉ dùng một lần. Khi đổi thiết bị, `ADMIN` phải cung cấp thêm mã còn hiệu lực từ thiết bị hiện tại. Nếu mất thiết bị, người vận hành xác minh chủ tài khoản trước khi khôi phục. Chủ tài khoản nhận email cảnh báo khi TOTP được thiết lập và khi đăng nhập bằng TOTP bị khóa sau 5 lần sai liên tiếp. |
 
-Hệ thống giới hạn số lần thử theo địa chỉ IP và loại thao tác. Đăng nhập, đổi mật khẩu, thiết lập và xác nhận 2FA còn chịu giới hạn theo tài khoản. Xem [quy định về xác thực và phiên đăng nhập](05-api-design.md#531-authentication).
+Các thao tác xác thực khi chưa đăng nhập bị giới hạn số lần thử theo IP. Đăng nhập, đổi mật khẩu và 2FA còn bị giới hạn theo tài khoản. Mã xác minh email và mã đặt lại mật khẩu bị vô hiệu sau 5 lần nhập sai, và mỗi tài khoản chỉ nhận mã mới sau 60 giây (BR&#8209;03). Xem [quy định về xác thực và phiên đăng nhập](05-api-design.md#531-authentication).
 
 #### Địa điểm và tra cứu chuyến xe
 
@@ -176,8 +176,8 @@ flowchart TD
     B -->|Có| C{"Email đã đăng ký?"}
     C -->|Có| D["Trả thông báo chung và báo cho chủ tài khoản"]
     C -->|Chưa| E["Tạo USER chưa xác minh và xếp thư OTP"]
-    E --> F["GUEST nhập mã từ email"]
-    F --> G{"Mã đúng và còn hiệu lực?"}
+    E --> F["GUEST nhập mã từ email và mật khẩu đã đặt"]
+    F --> G{"Mã còn hiệu lực, mã và mật khẩu đúng?"}
     G -->|Không| H["Thử lại hoặc xin mã mới theo BR-03"]
     H --> F
     G -->|Có| I["Xác minh email"]
@@ -189,7 +189,7 @@ flowchart TD
 
 Nếu dịch vụ email tạm ngừng, hệ thống giữ công việc gửi thư để thử lại trong thời hạn của mã. Tài khoản được cấp quyền `ADMIN` sau đó phải hoàn tất FR-10 trước khi quản trị.
 
-Nếu email đã bị người khác đăng ký nhưng chưa xác minh, chủ email nhận thư báo tài khoản đã tồn tại. Chủ email dùng chức năng quên mật khẩu ([BF-06](#bf-06-quản-lý-tài-khoản-phiên-đăng-nhập-và-khôi-phục-mật-khẩu)) để đặt mật khẩu của mình và xác minh email trong cùng bước; mật khẩu do người đăng ký trước đặt mất hiệu lực.
+Nếu email đã bị người khác đăng ký nhưng chưa xác minh, chủ email nhận thư báo tài khoản đã tồn tại. Chủ email dùng chức năng quên mật khẩu ([BF-06](#bf-06-quản-lý-tài-khoản-phiên-đăng-nhập-và-khôi-phục-mật-khẩu)) để đặt mật khẩu của mình và xác minh email trong cùng bước; mật khẩu do người đăng ký trước đặt mất hiệu lực. Mã xác minh một mình không kích hoạt được tài khoản này, vì bước xác minh còn yêu cầu mật khẩu mà chỉ người đăng ký trước biết.
 
 #### BF-02. Tìm kiếm chuyến xe
 

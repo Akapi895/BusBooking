@@ -20,13 +20,16 @@ public class TotpRepositoryAdapter implements TotpRepository {
     public Optional<TotpState> findByUserId(Long userId) {
         return jdbc.query("""
                 SELECT CASE WHEN totp_enabled THEN totp_secret_encrypted END,
-                       totp_pending_secret_encrypted, totp_pending_expires_at, totp_locked_until
+                       totp_pending_secret_encrypted, totp_pending_expires_at, totp_locked_until,
+                       totp_setup_code_hash, totp_setup_code_expires_at
                 FROM users WHERE id = ?
                 """, (row, idx) -> {
             Timestamp expiry = row.getTimestamp(3);
             Timestamp locked = row.getTimestamp(4);
+            Timestamp codeExpiry = row.getTimestamp(6);
             return new TotpState(row.getBytes(1), row.getBytes(2), expiry == null ? null : expiry.toInstant(),
-                    locked == null ? null : locked.toInstant());
+                    locked == null ? null : locked.toInstant(), row.getString(5),
+                    codeExpiry == null ? null : codeExpiry.toInstant());
         }, userId).stream().findFirst();
     }
 
