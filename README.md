@@ -111,9 +111,9 @@ Xem [mục lục tài liệu](docs-improvement/README.md) hoặc đọc theo [tr
 | [Đối chiếu database](docs-improvement/adr/ADR-010-use-module-owned-migrations.md) | [Ánh xạ Java và schema](docs-improvement/08-verification-and-validation.md#đối-chiếu-java-với-schema), [truy vết yêu cầu](docs-improvement/08-verification-and-validation.md#truy-vết-yêu-cầu-đến-dữ-liệu), [kiểm tra chỉ mục](load-tests/sql/README.md) |
 | [ADR-001 · Lựa chọn kiểu kiến trúc](docs-improvement/adr/ADR-001-adopt-modular-monolith.md) | [Đặc tính kiến trúc](docs-improvement/02-architecture-drivers.md), [kiến trúc logic](docs-improvement/03-system-architecture.md#32-kiến-trúc-logic-logical-architecture), [các quyết định kiến trúc](docs-improvement/adr/README.md) |
 | [Biểu đồ hệ thống](docs-improvement/diagrams/) | Use Case, [Logical Components](docs-improvement/diagrams/logical-components/), System Architecture, ERD (Mermaid/PlantUML/DBML), Sequence và Deployment |
-| [Kiểm thử tải (Pha 2 & Pha 1)](load-tests/README.md) | Tổng quan bộ kiểm tải Pha 2, soak và link baseline Pha 1 |
+| [Hướng dẫn kiểm tải](load-tests/README.md) | Chuẩn bị kit Kaggle, chạy từng bài, đối soát và lưu bằng chứng |
 | [Monitoring tùy chọn](deploy/observability/README.md) | Health/log mặc định, metrics và dashboard chỉ bật khi cần |
-| [Kế hoạch nghiệm thu tải Pha 2](load-tests/ACCEPTANCE.md) | Quy trình smoke, acceptance, tìm ngưỡng động và đối soát dữ liệu |
+| [Kế hoạch kiểm thử hiệu năng Phase 2](load-tests/ACCEPTANCE.md) | Mục tiêu, rủi ro, mô hình tải, tiêu chí theo ASR và điều kiện so sánh với Phase 1 |
 | [Hướng dẫn baseline Pha 1](load-tests/phase1-baseline/scripts/load_testing.md) | Hướng dẫn chạy Locust Pha 1, tạo fixture và phân tích kết quả |
 
 Bản tài liệu gốc của upstream được giữ nguyên, chỉ đọc, trong [`docs-upstream/`](docs-upstream/).

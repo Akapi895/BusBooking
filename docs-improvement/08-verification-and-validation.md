@@ -60,7 +60,7 @@ Theo cách chấm cũ, đợt kiểm tra này chưa đạt ASR-03. Trên 1, 2 v�
 
 #### Kiểm tải A/B trên 1, 2 và 3 JVM
 
-Ngày 14/12/2026, chạy lần lượt A (`914a0d3`, JAR `a9e52876a79f`) và B (JAR `ef66ef045e76`) trên cùng máy Windows. Mỗi JVM có heap tối đa 512 MB. PostgreSQL 16 chạy trong Docker với 2 CPU và 2 GiB RAM. Mỗi cấu hình có 7 đợt, kể cả đợt đầu. [Kịch bản và cách chấm](../load-tests/README.md#chấm-các-đợt-tranh-ghế-theo-asr-03) dùng 160 yêu cầu cho 40 ghế, 20 yêu cầu thường chạy riêng rồi chạy cùng tải nóng và tối đa một lần thử lại.
+Ngày 14/12/2026, chạy lần lượt A (`914a0d3`, JAR `a9e52876a79f`) và B (JAR `ef66ef045e76`) trên cùng máy Windows. Mỗi JVM có heap tối đa 512 MB. PostgreSQL 16 chạy trong Docker với 2 CPU và 2 GiB RAM. Mỗi cấu hình có 7 đợt, kể cả đợt đầu. [Kịch bản và cách chấm](../load-tests/scripts/assess_hotspot.py) dùng 160 yêu cầu cho 40 ghế, 20 yêu cầu thường chạy riêng rồi chạy cùng tải nóng và tối đa một lần thử lại.
 
 P95 là trung vị của 7 đợt, P99 và thời gian giữ hết ghế lấy giá trị lớn nhất. Đơn vị là ms. Chấm P95 theo từng cặp trong cùng đợt. Cột 503 đếm lần gửi đầu trong 1.120 yêu cầu nóng.
 
@@ -80,7 +80,7 @@ P95 là trung vị của 7 đợt, P99 và thời gian giữ hết ghế lấy g
 
 #### Cô lập HTTP, kết nối và máy phát tải
 
-Ngày 14/12/2026, chạy lại cùng tải 160 + 20, 7 đợt cho mỗi cấu hình, gồm cả khởi động. [Công cụ kiểm tải](../load-tests/README.md#chấm-các-đợt-tranh-ghế-theo-asr-03) đồng bộ hai tiến trình phát tải. JVM dùng CPU logic 0–7, tải nóng dùng 8–13 và tải thường dùng 14–15. PostgreSQL Docker vẫn dùng chung máy Windows. Mỗi JVM có tối đa 10 kết nối.
+Ngày 14/12/2026, chạy lại cùng tải 160 + 20, 7 đợt cho mỗi cấu hình, gồm cả khởi động. [Công cụ kiểm tải](../load-tests/scripts/run_hotspot_scaling.py) đồng bộ hai tiến trình phát tải. JVM dùng CPU logic 0–7, tải nóng dùng 8–13 và tải thường dùng 14–15. PostgreSQL Docker vẫn dùng chung máy Windows. Mỗi JVM có tối đa 10 kết nối.
 
 - **A** · Cấu hình mặc định của bản B ở phép đo trước, JAR `ef66ef045e76`.
 - **B** · Virtual thread cho HTTP, 4 kết nối xác thực và 6 kết nối còn lại cho nghiệp vụ, JAR `1f09c00bf8b2`.
@@ -111,7 +111,7 @@ P95 lấy trung vị của 7 đợt. P99 và thời gian giữ hết ghế lấy
 
 Giữ phương án A (Tomcat platform thread, HikariCP 10 kết nối/JVM). Ngày 14/12/2026, chạy local với JAR `c9906b1d6803`, 160 yêu cầu nóng và 20 yêu cầu thường. CPU được phân bổ như phép đo cô lập tải phía trên. Hai tiến trình Python và PostgreSQL Docker vẫn chạy trên máy Windows cùng các JVM.
 
-- **Lượt 1** · [Đo theo request](../load-tests/README.md#phân-tích-thời-gian-giữ-ghế-của-chuyến-thường) từ filter đầu vào đến khi trả phản hồi.
+- **Lượt 1** · [Đo theo request](../load-tests/scripts/analyze_hold_timing.py) từ filter đầu vào đến khi trả phản hồi.
 - **Lượt 2** · Lặp lại với cùng JAR, ghi thêm thời gian chuẩn bị HTTP và đọc phản hồi bằng Requests.
 - **Thử mở sẵn phiên** · Riêng 3 JVM, gọi `/readyz` trước khi đo trên cả hai nhóm thường, dùng lại cùng HTTP session. Không gộp vào hai lượt chính.
 
@@ -152,7 +152,7 @@ Trong mỗi đợt, lấy request thứ 19 sau khi sắp xếp 20 mẫu của t�
 
 #### Kiểm tải sau tối ưu xử lý đồng thời
 
-Ngày 14/12/2026, dùng [kịch bản local](../load-tests/README.md#phân-tích-thời-gian-giữ-ghế-của-chuyến-thường) với `--request-timing --isolate --retry --clients 160 --regular-clients 20 --bursts 7 --backends 1 2 3`. Giữ Tomcat với platform thread, một pool 10 kết nối mỗi JVM, heap 512 MB và PostgreSQL 16 giới hạn 2 CPU, 2 GiB. Cùng một máy Windows, tách CPU logic của JVM và hai tiến trình phát tải. Mỗi cấu hình dùng DB tạm mới.
+Ngày 14/12/2026, dùng [kịch bản local](../load-tests/scripts/analyze_hold_timing.py) với `--request-timing --isolate --retry --clients 160 --regular-clients 20 --bursts 7 --backends 1 2 3`. Giữ Tomcat với platform thread, một pool 10 kết nối mỗi JVM, heap 512 MB và PostgreSQL 16 giới hạn 2 CPU, 2 GiB. Cùng một máy Windows, tách CPU logic của JVM và hai tiến trình phát tải. Mỗi cấu hình dùng DB tạm mới.
 
 - **Trước** · JAR `c9906b1d6803` của phép đo theo request, chạy lại làm đối chứng.
 - **Sau** · JAR `363980df9c9d` giới hạn xác thực, kiểm tra hạn mức trước khóa và sau khóa, đọc lại khóa còn hiệu lực mà không cập nhật dòng, giới hạn chờ theo chuyến và chỉ giảm đồng thời khi có lỗi tranh khóa.
@@ -182,7 +182,7 @@ P95 là trung vị của 7 đợt, P99 và thời gian giữ hết ghế là gi�
 
 **Kiểm tra sau khi gỡ hai profile thử nghiệm** · Ngày 15/12/2026, `mvn verify` đạt 525/525 kiểm thử backend. Bộ kiểm tải đạt 59/59 kiểm thử. JAR `6761f0da55c0` giữ nguyên mã thực thi của Reservation so với A. Hai đợt kiểm tra nhanh Request Timing trên 1 JVM đều giữ đủ 40 ghế, trả 120 phản hồi hết ghế, phục vụ đủ 20/20 yêu cầu thường ở mỗi nhóm và đạt P95. Bảng A/B bên dưới dùng dữ liệu đã lưu trước khi gỡ profile.
 
-Dùng [bộ chấm ASR-03](../load-tests/README.md#chấm-các-đợt-tranh-ghế-theo-asr-03) trên các tệp `summary.json` của JAR `c9906b1d6803` (trước) và `363980df9c9d` (sau). Mỗi ô độ trễ là giá trị lớn nhất trong 7 đợt, gồm cả đợt đầu. Mỗi cặp số theo thứ tự **trước → sau**.
+Dùng [bộ chấm ASR-03](../load-tests/scripts/assess_hotspot.py) trên các tệp `summary.json` của JAR `c9906b1d6803` (trước) và `363980df9c9d` (sau). Mỗi ô độ trễ là giá trị lớn nhất trong 7 đợt, gồm cả đợt đầu. Mỗi cặp số theo thứ tự **trước → sau**.
 
 | JVM | P95 thường hỗn hợp (ms) | Đợt đạt P95 cả hai nhóm | P99 nóng (ms) | 503 nóng lần đầu |
 |---:|---:|---:|---:|---:|
@@ -202,7 +202,7 @@ Dùng [bộ chấm ASR-03](../load-tests/README.md#chấm-các-đợt-tranh-gh�
 - **A** · JAR đối chứng `c9906b1d6803`.
 - **B** · JAR hiện tại `8bfbc8f9591a`, giữ cơ chế xử lý đồng thời của A sau khi gỡ hai profile thử nghiệm và đổi tên phương thức kiểm tra tồn ghế.
 - **Môi trường** · Một máy Windows, PostgreSQL 16 trong Docker (2 CPU, 2 GiB), heap tối đa 512 MiB/JVM, profile `dev,request-timing`. CPU 0–7 cho backend, 8–13 cho tải nóng và 14–15 cho tải thường.
-- **[Kịch bản](../load-tests/README.md#chấm-các-đợt-tranh-ghế-theo-asr-03)** · 7 đợt mỗi cấu hình. Đo riêng 20 lượt thường, sau đó đo 20 lượt thường đồng thời với 160 lượt tranh 40 ghế. Thử lại tối đa một lần theo `Retry-After`.
+- **[Kịch bản](../load-tests/scripts/run_hotspot_scaling.py)** · 7 đợt mỗi cấu hình. Đo riêng 20 lượt thường, sau đó đo 20 lượt thường đồng thời với 160 lượt tranh 40 ghế. Thử lại tối đa một lần theo `Retry-After`.
 
 | JVM | Trung vị P95 thường hỗn hợp (ms) | P95 thường riêng cao nhất (ms) | P95 thường hỗn hợp cao nhất (ms) | P99 nóng cao nhất (ms) | 503 nóng lần đầu |
 |---:|---:|---:|---:|---:|---:|
@@ -463,7 +463,7 @@ Kiểm tra Docker với PostgreSQL 16, Mailpit, Nginx và Chrome. Backend dùng 
 
 ### Kết quả kiểm tải trên bản chốt
 
-Bản đo `9932085`, JAR SHA-256 `30059748343c6bf17a68d587b15c662066dc17eb275421843badf367fab93cd7`. Bài Peak dùng [bộ kiểm tải trong repo](../load-tests/README.md#5-tìm-chuyến-và-khởi-động-nguội). Độ trễ đọc trong bảng là P95 cao nhất giữa các nhóm API đọc.
+Bản đo `9932085`, JAR SHA-256 `30059748343c6bf17a68d587b15c662066dc17eb275421843badf367fab93cd7`. Bài Peak dùng [bộ kiểm tải trong repo](../load-tests/scripts/run_read_mix.py). Độ trễ đọc trong bảng là P95 cao nhất giữa các nhóm API đọc.
 
 | Kịch bản | Đọc hoàn tất trong cửa sổ | Giữ ghế hoàn tất trong cửa sổ | P95 đọc | P95 giữ ghế |
 |---|---:|---:|---:|---:|
@@ -473,7 +473,7 @@ Bản đo `9932085`, JAR SHA-256 `30059748343c6bf17a68d587b15c662066dc17eb275421
 | Compact · 60 giây tiếp theo, kèm thu hồi vé | 29.999 / 30.000 | 600 / 600 | 20,65 ms | 16,06 ms |
 
 - **Tải hỗn hợp.** Bài chuẩn nhận đủ 75.000 phản hồi đọc và 1.500 phản hồi giữ ghế hợp lệ sau khi chờ các yêu cầu đang xử lý. Bài compact nhận đủ 45.000 và 900 phản hồi tương ứng. Cả hai không có lỗi API và đối soát đúng dữ liệu. Bộ chấm vẫn báo thiếu lượt đọc hoàn tất trong cửa sổ.
-- **Tranh ghế.** Mỗi cấu hình 1–3 JVM chạy ba đợt. Mỗi đợt có 160 yêu cầu tranh 40 ghế và hai nhóm 20 yêu cầu chuyến thường chạy riêng và chạy cùng. P95 chuyến thường cao nhất khi chạy cùng là 417,67 ms. Đợt đầu trên 2 JVM có 12 phản hồi `503` do chờ hết hạn. Sau một lần thử lại, cả 12 nhận kết quả hết ghế. P99 chuyến nóng cao nhất là 2,18 giây. [Cách chấm ASR-03](../load-tests/README.md#chấm-các-đợt-tranh-ghế-theo-asr-03)
+- **Tranh ghế.** Mỗi cấu hình 1–3 JVM chạy ba đợt. Mỗi đợt có 160 yêu cầu tranh 40 ghế và hai nhóm 20 yêu cầu chuyến thường chạy riêng và chạy cùng. P95 chuyến thường cao nhất khi chạy cùng là 417,67 ms. Đợt đầu trên 2 JVM có 12 phản hồi `503` do chờ hết hạn. Sau một lần thử lại, cả 12 nhận kết quả hết ghế. P99 chuyến nóng cao nhất là 2,18 giây. [Cách chấm ASR-03](../load-tests/scripts/assess_hotspot.py)
 - **Đăng nhập và thu hồi ghế.** Bài compact kèm 10 chu trình đặt vé, P95 đăng nhập 371,73 ms và xác nhận 64,27 ms. Tất cả lần đọc lịch sử ngay sau xác nhận đều trả đúng vé. 5.000 vé đến hạn nằm trên 5.000 chuyến riêng, được thu hồi khi hệ thống đang phục vụ tải. Số ghế, phiên và nhật ký đăng nhập khớp khi đối soát.
 
 ### Giới hạn so sánh hiệu năng
@@ -528,7 +528,7 @@ Trước khi tối ưu, thử 4 đợt, mỗi đợt 160 client cùng giữ gh�
 
 ### Đo tranh ghế trên local ngày 13/12/2026
 
-Dùng [kịch bản hotspot](../load-tests/README.md#3-so-một-và-hai-backend-khi-tranh-ghế) trên Windows, Java 21, heap tối đa 512 MiB mỗi JVM, PostgreSQL 16 trong Docker. Mỗi cấu hình chạy 5 đợt trên cùng máy với bộ tạo tải. Tách đợt đầu để tránh gộp chi phí khởi động. Bốn đợt sau có tổng cộng 640 yêu cầu ban đầu, mỗi đợt 160 người giữ một ghế trên cùng một chuyến mới có 40 ghế. Độ trễ trong bảng là trung vị của p95 từng đợt. Mỗi JVM cho tối đa 4 giao dịch cho một chuyến và 8 giao dịch trên tất cả các chuyến.
+Dùng [kịch bản hotspot](../load-tests/scripts/run_hotspot_scaling.py) trên Windows, Java 21, heap tối đa 512 MiB mỗi JVM, PostgreSQL 16 trong Docker. Mỗi cấu hình chạy 5 đợt trên cùng máy với bộ tạo tải. Tách đợt đầu để tránh gộp chi phí khởi động. Bốn đợt sau có tổng cộng 640 yêu cầu ban đầu, mỗi đợt 160 người giữ một ghế trên cùng một chuyến mới có 40 ghế. Độ trễ trong bảng là trung vị của p95 từng đợt. Mỗi JVM cho tối đa 4 giao dịch cho một chuyến và 8 giao dịch trên tất cả các chuyến.
 
 **Chọn hàng đợi.** Một JVM, chưa thử lại, chưa gộp SQL. Đếm số phản hồi theo mã HTTP trên 4 đợt sau khởi động.
 
@@ -679,7 +679,7 @@ So sánh bản V8 đã có kiểm tra phiên bản và làm nóng với bản b�
 
 ### Phân trang và khởi động nguội ngày 14/12/2026
 
-[Kịch bản local](../load-tests/README.md#5-tìm-chuyến-và-khởi-động-nguội) · [Quyết định thiết kế](adr/ADR-002-compose-trip-read-models.md#phân-trang-tìm-chuyến)
+[Kịch bản local](../load-tests/scripts/run_read_mix.py) · [Quyết định thiết kế](adr/ADR-002-compose-trip-read-models.md#phân-trang-tìm-chuyến)
 
 | Điều kiện | Cách đo |
 |---|---|
@@ -733,7 +733,7 @@ So sánh bản V8 đã có kiểm tra phiên bản và làm nóng với bản b�
 |---|---|
 | A · `618d5b94bd` | Bản local đã tối ưu truy vấn, phân trang và gộp yêu cầu đồng thời. |
 | B · `7bb92e9103` | Thêm [làm nóng dữ liệu đầu vào](../src/main/java/com/example/busbooking/reservation/internal/web/BookingRequestWarmup.java) và giới hạn chờ [truy vấn dùng chung](adr/ADR-002-compose-trip-read-models.md#gộp-yêu-cầu-đồng-thời-request-coalescing) ở 500 ms. |
-| [A/B Benchmark](../load-tests/README.md#so-sánh-ab) | Ba cặp AB, BA, AB. Mỗi lượt chạy JVM Java 21 mới, heap tối đa 512 MiB. Trên cùng máy Windows, JVM dùng 12 CPU logic, client dùng 4 CPU logic còn lại. |
+| [A/B Benchmark](../load-tests/scripts/run_read_mix.py) | Ba cặp AB, BA, AB. Mỗi lượt chạy JVM Java 21 mới, heap tối đa 512 MiB. Trên cùng máy Windows, JVM dùng 12 CPU logic, client dùng 4 CPU logic còn lại. |
 | Dữ liệu | PostgreSQL 16 trong Docker, 2 CPU, 2 GiB RAM. Sáu DB riêng sao từ cùng DB mẫu sau `VACUUM (ANALYZE) trips`. 50.000 chuyến, 100 tuyến, 10.000 USER tạo tải. |
 | Lịch gửi | Mỗi giây có 50 lượt cho mỗi kiểu tìm kiếm ở bảng trên, 100 lượt xem chi tiết, 100 lượt xem địa điểm và 10 lượt giữ ghế trên các chuyến khác nhau. |
 | Cửa sổ | Đo 30 giây đầu sau readiness và 60 giây tiếp theo. Đếm số hoàn tất đúng cửa sổ, tính độ trễ theo lịch gửi và báo cáo trung vị các phân vị của ba JVM cho từng bản. |
@@ -766,7 +766,7 @@ So sánh bản V8 đã có kiểm tra phiên bản và làm nóng với bản b�
 
 #### Đọc và giữ ghế
 
-[Kiểm tải hỗn hợp](../load-tests/README.md#so-sánh-ab) với 50.000 chuyến và 10.000 USER. Gửi 500 lượt đọc/s và 10 lượt giữ ghế/s. JVM dùng 12 CPU logic, bộ tạo tải dùng 4 CPU logic.
+[Kiểm tải hỗn hợp](../load-tests/scripts/run_read_mix.py) với 50.000 chuyến và 10.000 USER. Gửi 500 lượt đọc/s và 10 lượt giữ ghế/s. JVM dùng 12 CPU logic, bộ tạo tải dùng 4 CPU logic.
 
 | Thao tác | A · P95 / P99 (ms) | B · P95 / P99 (ms) |
 |---|---:|---:|
@@ -790,7 +790,7 @@ Cả hai cửa sổ đạt SLO độ trễ. Bộ thử cố định vẫn báo t
 
 #### Ghi dữ liệu và tranh ghế
 
-[Đo vòng đời booking](../load-tests/README.md#ab-cho-ghi-dữ-liệu-và-tranh-ghế) với 12 client chạy liên tục. Mỗi chu kỳ giữ, xác nhận rồi hủy một vé. Sau đó 160 USER cùng tranh 40 ghế trên một chuyến mới, ba đợt mỗi JVM, không thử lại. Phân vị của đợt tranh ghế tính trên mọi phản hồi, lấy trung vị trong JVM rồi giữa ba JVM.
+[Đo vòng đời booking](../load-tests/scripts/run_write_ab.py) với 12 client chạy liên tục. Mỗi chu kỳ giữ, xác nhận rồi hủy một vé. Sau đó 160 USER cùng tranh 40 ghế trên một chuyến mới, ba đợt mỗi JVM, không thử lại. Phân vị của đợt tranh ghế tính trên mọi phản hồi, lấy trung vị trong JVM rồi giữa ba JVM.
 
 **Chấm lại ngày 15/12/2026** · P95 của từng thao tác giữ, xác nhận và hủy đều ≤ 500 ms trong 12/12 lượt A/B. Khi tính cả đối soát và phản hồi tranh ghế, vòng ngắn đạt 5/6 lượt do lượt 2A có một lỗi kết nối. Vòng dài đạt 6/6 lượt. Đây là phép thử ghi riêng, không có nhóm đối chứng chuyến thường của ASR-03.
 
@@ -1003,7 +1003,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | [ISTQB CT-PT & ISO/IEC 25023](#856-istqb-ct-pt--isoiec-25023) | 4 | 0 | 0 |
 | **Tổng** | 46 | 3 | 5 |
 
-**Tài liệu tham chiếu** · [ISO/IEC 25010:2023](https://iso25000.com/index.php/en/iso-25000-standards/iso-25010) · [OWASP API Top 10 (2023)](https://owasp.org/API-Security/editions/2023/en/0x00-header/) · [OWASP ASVS v4.0.3 (L1–L2)](https://owasp.org/www-project-application-security-verification-standard/) · [NIST SP 800-63B](https://pages.nist.gov/800-63-3/sp800-63b.html) · [RFC 7519](https://datatracker.ietf.org/doc/html/rfc7519) · [RFC 8725](https://datatracker.ietf.org/doc/html/rfc8725) · [RFC 6238](https://datatracker.ietf.org/doc/html/rfc6238) · [RFC 9110](https://datatracker.ietf.org/doc/html/rfc9110) · [OpenAPI 3](https://spec.openapis.org/oas/latest.html) · [ISTQB CT-PT](https://www.istqb.org/certifications/performance-testing) · [ISO/IEC 25023](https://www.iso.org/standard/35747.html)
+**Tài liệu tham chiếu** · [ISO/IEC 25010:2023](https://www.iso.org/standard/78176.html) · [OWASP API Top 10 (2023)](https://owasp.org/API-Security/editions/2023/en/0x00-header/) · [OWASP ASVS v4.0.3 (L1–L2)](https://owasp.org/www-project-application-security-verification-standard/) · [NIST SP 800-63B](https://pages.nist.gov/800-63-3/sp800-63b.html) · [RFC 7519](https://datatracker.ietf.org/doc/html/rfc7519) · [RFC 8725](https://datatracker.ietf.org/doc/html/rfc8725) · [RFC 6238](https://datatracker.ietf.org/doc/html/rfc6238) · [RFC 9110](https://datatracker.ietf.org/doc/html/rfc9110) · [OpenAPI 3](https://spec.openapis.org/oas/latest.html) · [ISTQB CT-PT](https://istqb.org/wp-content/uploads/2024/11/ISTQB-CT-PT_Syllabus_v1.0_2018.pdf) · [ISO/IEC 25023](https://www.iso.org/standard/35747.html)
 
 ### 8.5.1. ISO/IEC 25010:2023
 
@@ -1106,10 +1106,10 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 
 | Tiêu chí | Đánh giá | Căn cứ |
 |---|---|---|
-| Workload taxonomy (ISTQB CT-PT) | Có căn cứ | Smoke, load (`read`/`write`/`mixed`), spike, recovery, and soak profiles in [`load-tests/ACCEPTANCE.md`](../load-tests/ACCEPTANCE.md) & `load-tests/scripts/`. |
-| Latency & error-rate SLOs (ISO/IEC 25023) | Có căn cứ | `acceptance.yaml` gates: read p95 ≤ 300 ms, write p95 ≤ 500 ms, unexpected error rate ≤ 0.1%. |
-| Resource & scaling metrics (ISO/IEC 25023) | Có căn cứ | Prometheus + Grafana + `postgres-exporter` track Hikari pending threads, endpoint p95/p99, `log_lock_waits`; see [test procedures](../load-tests/README.md) for 1-vs-3 soak and 1-vs-2 hotspot scaling. |
-| CI automation | Có căn cứ | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs Maven verify (PostgreSQL/Redis), `frontend/app.test.cjs`, `load-tests/tests/`, Docker build, and Compose check. |
+| Loại kiểm thử | Có căn cứ | [Kế hoạch kiểm thử hiệu năng](../load-tests/ACCEPTANCE.md#72-các-loại-kiểm-thử) phân biệt tải dự kiến, cạnh tranh, năng lực, quá tải, tải đột biến và tải dài. Smoke kiểm tra môi trường. Phục hồi được đo sau quá tải. |
+| Mục tiêu độ trễ và lỗi | Có căn cứ | [ASR-04](02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) đặt SLO nội bộ. [Cấu hình](../load-tests/config/acceptance.yaml) dùng P95 đọc ≤ 300 ms, ghi ≤ 500 ms và lỗi ngoài dự kiến ≤ 0,1%. |
+| Phép đo hiệu năng | Có căn cứ | [Quy tắc đo](../load-tests/ACCEPTANCE.md#78-chỉ-số-hiệu-năng) tách độ trễ, thông lượng, tài nguyên và năng lực phục vụ. [Kết quả local](#kết-quả-kiểm-tải-trên-bản-chốt) chỉ áp dụng cho phiên bản và môi trường đã đo. |
+| Kiểm tra bộ công cụ | Có căn cứ | [CI](../.github/workflows/ci.yml) chạy kiểm thử bộ phát tải. [Quy trình Kaggle](../load-tests/README.md#2-chạy-trên-kaggle) cần chạy riêng để đánh giá ứng dụng. |
 
 </details>
 
@@ -1137,8 +1137,8 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 
 | Hạng mục | Cần kiểm chứng thêm |
 |---|---|
-| Hiệu năng bản chốt | Kiểm chứng lại số phản hồi hoàn tất đúng cửa sổ và độ mới dữ liệu để nghiệm thu ASR-04 đầy đủ. |
-| Tải kéo dài | Chạy soak 30 phút trên bản module theo [kịch bản kiểm tải](../load-tests/README.md). |
+| Hiệu năng bản chốt | Chạy lại [quy trình tải cố định](../load-tests/README.md#23-đo-tải-cố-định-và-tranh-ghế) để kiểm chứng thông lượng theo nhóm yêu cầu được lên lịch. Đo thêm độ mới dữ liệu để nghiệm thu đầy đủ ASR-04. |
+| Tải kéo dài | Chạy [Endurance Testing](../load-tests/ACCEPTANCE.md#cách-tìm-ngưỡng-và-đo-tải-dài) trong 60 phút ở 65% mức VU đã xác nhận, ưu tiên `mixed`. |
 | Tranh chấp ghế | Tách thời gian thiết lập kết nối, chờ Tomcat và lập lịch CPU. Lặp trên host phát tải riêng khi có điều kiện. |
 | Thiết lập và khôi phục 2FA | Ưu tiên cao. Đối chiếu toàn bộ luồng ADMIN với NIST SP 800-63B (AAL2) và ASVS V2. |
 | Gia cố bảo mật | Chạy `docker compose up` từ volume trống, CI trên GitHub (gồm bước Trivy) và hồi quy hiệu năng (đọc, ghi, chuyến nóng). |

@@ -6,13 +6,17 @@ from pathlib import Path
 import zipfile
 
 
+LOCAL_ONLY = {"scripts/run_soak.py", "scripts/soak_locust.py", "scripts/run_write_ab.py"}
+
+
 def package(root, destination, jar=None):
     root, destination = Path(root).resolve(), Path(destination).resolve()
     destination.parent.mkdir(parents=True, exist_ok=True)
     files = []
     for folder in ("scripts", "tests", "config"):
         files.extend(p for p in (root / folder).rglob("*") if p.is_file()
-                     and p.suffix in (".py", ".yaml") and "__pycache__" not in p.parts)
+                     and p.suffix in (".py", ".yaml") and "__pycache__" not in p.parts
+                     and p.relative_to(root).as_posix() not in LOCAL_ONLY)
     files.extend(root / name for name in ("requirements-kaggle.txt", "ACCEPTANCE.md", "README.md",
                                         "notebook/busbooking-architecture-acceptance.ipynb"))
     identities = {}

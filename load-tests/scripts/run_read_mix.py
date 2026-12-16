@@ -23,7 +23,7 @@ from run_hotspot_scaling import FixtureRuntime, backend, scratch_database
 
 SEARCHES = ("pair", "origin", "destination", "date", "all", "deep")
 CLOCK = time.perf_counter
-# Offered reads/s -> (profile, completion target for reads/s, holds/s).
+# Offered reads/s -> (profile, successful reads target per second, holds/s).
 LOADS = {50: ("normal", 50, 1), 200: ("high", 200, 10),
          500: ("peak", 500, 10), 510: ("peak-probe", 500, 10)}
 
@@ -109,15 +109,21 @@ def summarize(samples, errors, seconds, reads, holds, kinds, cpu_pct, read_rate=
     profile, read_target, hold_rate = LOADS[read_rate]
     metrics = {k: quantiles(values) for k, values in samples.items() if values}
     late = sum(t > 100 for t in samples["lag"])
-    valid = min(samples["lag"]) >= 0 and late <= 0.05 * len(samples["lag"]) and cpu_pct <= 90
+    valid = bool(samples["lag"]) and min(samples["lag"]) >= 0 and late <= 0.05 * len(samples["lag"]) and cpu_pct <= 90
     within = all(k in metrics and percentile(samples[k], .95) <= (WRITE_P95_MS if k == "hold" else READ_P95_MS)
                  for k in (*kinds, "detail", "locations", "hold"))
-    complete = reads >= read_target * seconds and holds >= hold_rate * seconds
-    scheduled = sum(len(samples[k]) for k in (*kinds, "detail", "locations"))
-    accounted = scheduled == read_rate * seconds and len(samples["hold"]) == hold_rate * seconds
+    successful_reads = sum(len(samples[k]) for k in (*kinds, "detail", "locations"))
+    successful_holds = len(samples["hold"])
+    complete = successful_reads >= read_target * seconds and successful_holds >= hold_rate * seconds
+    accounted = successful_reads == read_rate * seconds and successful_holds == hold_rate * seconds
     return dict(profile=profile, seconds=seconds, metrics=metrics, errors=dict(errors), late_over_100ms=late,
                 target_reads_per_second=read_target, target_holds_per_second=hold_rate, accounted=accounted,
+                offered_reads=read_rate * seconds, offered_holds=hold_rate * seconds,
                 completed_reads=reads, completed_holds=holds, generator_valid=valid,
+                successful_reads=successful_reads, successful_holds=successful_holds,
+                successful_reads_per_second=successful_reads / seconds,
+                successful_holds_per_second=successful_holds / seconds,
+                wall_clock_throughput_pass=reads >= read_target * seconds and holds >= hold_rate * seconds,
                 client_cpu_pct=round(cpu_pct, 2), latency_pass=within, throughput_pass=complete,
                 passed=valid and within and not errors and complete and accounted)
 
@@ -129,9 +135,13 @@ async def measure(url, tokens, day, seconds, kinds, ready, rate):
     hold_interval = rate // LOADS[rate][2]
     samples = [defaultdict(list) for _ in durations]
     errors = [Counter() for _ in durations]
+    starts = [Counter() for _ in durations]
+    http_ends = {"reads": [], "holds": []}
+    correctness_failures = [0 for _ in durations]
     acks = []
     first_holds = [None] * 10
     pending = set()
+    abort = None
     async with aiohttp.ClientSession(base_url=url, connector=aiohttp.TCPConnector(limit=250),
                                      timeout=aiohttp.ClientTimeout(total=10)) as client:
         cpu = [time.process_time()]
@@ -140,6 +150,9 @@ async def measure(url, tokens, day, seconds, kinds, ready, rate):
         async def issue(i, due, hold):
             w = int(i >= 30 * rate)
             row = samples[w]
+            family = "holds" if hold else "reads"
+            starts[w][family] += 1
+            expected_status = False
             row["lag"].append((CLOCK() - due) * 1000)
             j = i // 5 * 3 + i % 5 - 2
             kind = "hold" if hold else ("locations", "detail", "search", "search", "search")[i % 5]
@@ -162,8 +175,11 @@ async def measure(url, tokens, day, seconds, kinds, ready, rate):
                     path, total, ids = search_case(kind, j // len(kinds), day)
                     req = client.get(path)
                 async with req as resp:
+                    await resp.read()
+                    http_ends[family].append(CLOCK() - start)
                     if resp.status != (201 if hold else 200):
                         raise ValueError(f"HTTP {resp.status}")
+                    expected_status = True
                     body = await resp.json()
                     if hold:
                         valid = booking_valid(body, uid, trip, 1, 150000) and body["status"] == "HELD"
@@ -183,6 +199,8 @@ async def measure(url, tokens, day, seconds, kinds, ready, rate):
                     first_holds[index] = round((end - due) * 1000, 2)
                 row["hold_end" if hold else "read_end"].append(end - start)
             except Exception as exc:
+                if expected_status:
+                    correctness_failures[w] += 1
                 errors[w][kind + " " + type(exc).__name__ + " " + str(exc)[:60]] += 1
 
         for i in range(rate * sum(durations)):
@@ -195,17 +213,30 @@ async def measure(url, tokens, day, seconds, kinds, ready, rate):
                 pending.add(task)
                 task.add_done_callback(pending.discard)
             if len(pending) > 2000 or sum(sum(e.values()) for e in errors) > 100:
-                raise RuntimeError(f"Aborted at {i/rate:.2f}s with {len(pending)} in flight: {errors}")
+                abort = {"seconds_from_start": round(CLOCK() - start, 3), "in_flight": len(pending),
+                         "errors_at_stop": sum(sum(e.values()) for e in errors)}
+                break
         await asyncio.gather(*pending)
         cpu.append(time.process_time())
 
-    ends = {key: [v for row in samples for v in row.pop(key, [])] for key in ("read_end", "hold_end")}
+    cohort_ends = [{key: row.pop(key, []) for key in ("read_end", "hold_end")} for row in samples]
+    ends = {key: [v for row in cohort_ends for v in row[key]] for key in ("read_end", "hold_end")}
     reports = {}
     for w, duration in enumerate(durations):
         counts = [sum(30 * w <= t < 30 * w + duration for t in values) for values in ends.values()]
-        cpu_pct = (cpu[w + 1] - cpu[w]) * 100 / duration
-        reports["steady" if w else "cold"] = summarize(samples[w], errors[w], duration, *counts, kinds, cpu_pct, rate)
+        cpu_pct = (cpu[w + 1] - cpu[w]) * 100 / duration if w + 1 < len(cpu) else 0
+        report = summarize(samples[w], errors[w], duration, *counts, kinds, cpu_pct, rate)
+        if abort and abort["seconds_from_start"] < 30 * w + duration:
+            report.update(passed=False, dispatch_aborted=True)
+        report["correctness_failures"] = correctness_failures[w]
+        for family, key in (("reads", "read_end"), ("holds", "hold_end")):
+            report[f"started_{family}"] = starts[w][family]
+            report[f"http_completed_{family}"] = sum(30 * w <= t < 30 * w + duration for t in http_ends[family])
+            report[f"successful_{family}_after_window"] = sum(t >= 30 * w + duration for t in cohort_ends[w][key])
+        reports["steady" if w else "cold"] = report
     reports["cold"]["first_holds_ms"] = first_holds
+    if abort:
+        reports["abort"] = abort
     return reports, acks, round((start - ready) * 1000, 2)
 
 
@@ -293,7 +324,7 @@ def paired(args, admin, templates, key, tokens, day, cpus):
     return 0 if all(map(passed, runs.values())) else 1
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--candidate-jar", type=Path, help="Run three paired A/B comparisons against --jar.")
@@ -305,7 +336,7 @@ def main():
     parser.add_argument("--pair-only", action="store_true")
     parser.add_argument("--vacuum", action="store_true", help="Vacuum the scratch trips table after bulk loading.")
     parser.add_argument("--client-cpus", type=int, default=0, help="Reserve the last N logical CPUs for the generator.")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not 1 <= args.pg_port <= 65535:
         parser.error("Invalid local PostgreSQL port.")
     if not args.jar.is_file() or not os.getenv("PGPASSWORD") or not 0 <= args.seconds <= 180:

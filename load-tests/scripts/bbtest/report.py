@@ -10,6 +10,37 @@ from .adaptive import classify
 from .bottlenecks import inspect_stage
 
 
+MIN_SOAK_SECONDS = 3600
+
+
+def has_correctness_failure(result):
+    stats = result.get("stats", {})
+    return (result.get("status") == "CORRECTNESS_FAILURE" or result.get("oracle", {}).get("status") == "FAIL"
+            or bool(stats.get("assertions") or stats.get("all_phase_assertions")))
+
+
+def complete_spike(spike, load):
+    segments = spike.get("segments", [])
+    durations = [60, load.get("spike_seconds"), load.get("recovery_seconds")]
+    if [s.get("seconds") for s in segments] != durations or any(not d or d <= 0 for d in durations):
+        return False
+    for index, segment in enumerate(segments):
+        segment_stats = segment.get("stats", {})
+        if not segment.get("target_reached") or segment_stats.get("pending") != 0:
+            return False
+        status = classify(segment_stats, load)
+        if status != "PASS" and not (index == 1 and status == "SLO_BREACH"):
+            return False
+    stats = spike.get("stats", {})
+    return (
+        spike.get("measured_seconds", 0) >= sum(durations)
+        and spike.get("oracle", {}).get("status") == "PASS"
+        and stats.get("complete") is True and stats.get("pending") == 0
+        and not stats.get("generator_limited", True) and not stats.get("fixture_exhausted")
+        and not has_correctness_failure(spike)
+    )
+
+
 def build(root):
     root = Path(root)
     def read(name, default):
@@ -25,30 +56,31 @@ def build(root):
     open_model = read("open-model.json", {"status": "UNKNOWN"})
     missing_cases = sorted(REQUIRED_CASES - {c["name"] for c in cases})
     functional_ok = not missing_cases and all(c["status"] == "PASS" for c in cases)
-    capacity_ok = bool(searches) and all(s.get("confirmed") for s in searches.values())
+    capacity_ok = bool(searches) and all(s.get("confirmed") and s.get("stable") for s in searches.values())
     config = read("config.json", {})
     expected_workloads = config.get("workloads", [])
     capacity_ok = capacity_ok and set(expected_workloads) == set(searches)
     recovery_path = root / "recovery.jsonl"
     recoveries, invalid_recovery = read_journal(recovery_path)
-    endurance_ok = False
+    load = config.get("load", {})
     spike = endurance.get("spike", {})
-    segments = spike.get("segments", [])
-    if len(segments) == 3 and config.get("load"):
-        endurance_ok = (all(s.get("target_reached") for s in segments)
-            and spike.get("oracle", {}).get("status") == "PASS"
-            and not spike.get("stats", {}).get("assertions", 0)
-            and not spike.get("stats", {}).get("generator_limited", True)
-            and classify(segments[0]["stats"], config["load"]) == "PASS"
-            and classify(segments[2]["stats"], config["load"]) == "PASS"
-            and endurance.get("recovery", {}).get("status") == "PASS"
-            and endurance.get("soak", {}).get("status") == "PASS")
+    soak = endurance.get("soak", {})
+    soak_seconds = load.get("soak_seconds", 0)
+    endurance_ok = (
+        soak_seconds >= MIN_SOAK_SECONDS and soak.get("seconds") == soak_seconds
+        and soak.get("measured_seconds", 0) >= soak_seconds and soak.get("status") == "PASS"
+        and soak.get("oracle", {}).get("status") == "PASS"
+        and classify(soak.get("stats", {}), load) == "PASS"
+        and complete_spike(spike, load) and endurance.get("recovery", {}).get("status") == "PASS"
+    )
+    correctness_ok = not any(has_correctness_failure(stage)
+                             for stage in [*stages, *open_model.get("levels", []), spike, soak])
     recovery_ok = bool(recoveries) and not invalid_recovery and all(r["status"] == "PASS" for r in recoveries)
     full_profile = (config.get("profile") == "acceptance" and config.get("concurrency", {}).get("rounds", 0) >= 100
                     and set(expected_workloads) == {"read", "write", "mixed", "hotspot"}
-                    and config.get("load", {}).get("confirm_repeats", 0) >= 3)
-    cleanup = read("cleanup.json", {"status": "PASS"})
-    overall_ok = (functional_ok and capacity_ok and endurance_ok and recovery_ok and full_profile
+                    and load.get("confirm_repeats", 0) >= 3 and soak_seconds >= MIN_SOAK_SECONDS)
+    cleanup = read("cleanup.json", {"status": "UNKNOWN"})
+    overall_ok = (functional_ok and correctness_ok and capacity_ok and endurance_ok and recovery_ok and full_profile
                   and architecture["status"] == "PASS" and coverage["status"] == "PASS" and not fatal
                   and cleanup["status"] == "PASS")
     smoke = read("smoke.json", {})
@@ -68,6 +100,7 @@ def build(root):
                 "endurance_status": "NOT_REQUESTED" if smoke_mode else ("PASS" if endurance_ok else "FAIL_OR_INCOMPLETE"),
                 "recovery_status": "NOT_REQUESTED" if smoke_mode else ("PASS" if recovery_ok else "FAIL_OR_INCOMPLETE"),
                 "invalid_recovery_rows": invalid_recovery, "cleanup_status": cleanup["status"],
+                "workload_correctness_failure": not correctness_ok,
                 "architecture_status": architecture["status"], "endpoint_coverage": coverage,
                 "capacity_status": "NOT_MEASURED" if smoke_mode else ("CONFIRMED_COLOCATED_ONLY" if capacity_ok else "UNCONFIRMED"),
                 "fatal": fatal, "searches": searches, "open_model": open_model,
@@ -135,7 +168,10 @@ def build(root):
               "", "| Trial | Metric-backed hypotheses (not causal proof) |", "|---|---|"]
     lines.extend(f"| {item['directory']} | {', '.join(item['hypotheses']) or 'No supported attribution; inspect traces'} |" for item in bottlenecks)
     lines += [
-              "", "## Endurance", "", f"Status: {evidence['endurance_status']}; recovery: {evidence['recovery_status']}.",
+              "", "## Endurance", "", f"Endurance {evidence['endurance_status']} · Recovery {evidence['recovery_status']}",
+              f"Soak measured {soak.get('measured_seconds', 'unknown')} s of {soak_seconds} s configured.",
+              "", f"Cleanup {cleanup['status']}",
+              f"Recorded workload correctness failure {'YES' if not correctness_ok else 'NONE'}",
               "", f"Overall: **{evidence['overall_status']}** (declared topology/idempotency limitations still apply).",
               "", "## Residual limitations", ""]
     lines.extend("- " + item for item in evidence["known_gaps"])

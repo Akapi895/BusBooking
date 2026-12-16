@@ -228,6 +228,11 @@ class ContractTest(unittest.TestCase):
                 names = bundle.namelist()
                 manifest = json.loads(bundle.read("kit-manifest.json"))
                 self.assertIn("load-tests/scripts/export_results.py", names)
+                self.assertIn("load-tests/scripts/bbtest/fixed.py", names)
+                for script in ("run_read_mix", "run_hotspot_scaling", "assess_hotspot", "analyze_hold_timing"):
+                    self.assertIn(f"load-tests/scripts/{script}.py", names)
+                for script in ("run_soak", "soak_locust", "run_write_ab"):
+                    self.assertNotIn(f"load-tests/scripts/{script}.py", names)
                 self.assertIn("load-tests/config/acceptance.yaml", names)
                 self.assertIn("load-tests/notebook/busbooking-architecture-acceptance.ipynb", names)
                 self.assertFalse(any(".validation/" in n or "/results/" in n for n in names))
@@ -262,7 +267,8 @@ class ContractTest(unittest.TestCase):
             save(root / "acceptance.json", [{"name": name, "status": "PASS"} for name in REQUIRED_CASES])
             save(root / "architecture.json", {"status": "PASS"})
             save(root / "endpoint-coverage.json", {"status": "PASS", "covered": 32, "expected": 32})
-            save(root / "searches.json", {name: {"confirmed": True, "stop_reason": "BRACKETED"} for name in config["workloads"]})
+            save(root / "searches.json", {name: {"confirmed": True, "stable": True, "stop_reason": "BRACKETED"}
+                                          for name in config["workloads"]})
             save(root / "endurance.json", {"soak": {"status": "CORRECTNESS_FAILURE"}})
             result = build(root)
             self.assertEqual(result["capacity_status"], "CONFIRMED_COLOCATED_ONLY")

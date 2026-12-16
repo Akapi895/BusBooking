@@ -1,197 +1,307 @@
-# Nghiệm thu kiến trúc BusBooking trên Kaggle
+# Kế hoạch kiểm thử hiệu năng BusBooking (Performance Test Plan)
 
-## 1. Upload và Run All
-
-Notebook mới: **`notebook/busbooking-architecture-acceptance.ipynb`**. Notebook cũ `phase1-baseline/notebook/busbooking-kaggle-cpu-test.ipynb` và kết quả ngày 27/10 là baseline lịch sử, không bị ghi đè.
-
-Cách chuẩn bị một bộ upload sạch, từ repository root:
-
-```powershell
-python -B load-tests/scripts/package_kaggle.py --jar "DUONG_DAN_JAR_THUC_THI.jar"
-```
-
-Lệnh tạo `load-tests/local-runs/busbooking-kaggle-kit.zip`: chứa harness, config, tests, notebook và JAR đã chọn. Không đưa `.validation/`, DB dump, dependency cache hoặc kết quả lịch sử vào kit. Packager kiểm tra đúng entrypoint BusBooking và ghi hash từng file; không build/sửa JAR.
-
-1. Upload kit thành **Private Kaggle Dataset**. Có thể upload folder đã giải nén, hoặc giữ file ZIP tên `busbooking-kaggle-kit.zip`.
-2. Import notebook mới; chọn **Accelerator=None (CPU)**, **Internet=On**, Add Input dataset đó.
-3. Chạy trên kernel mới bằng **Run All**. Notebook mặc định `MODE = 'smoke'` để kiểm tra nhanh trước; không cần `.env`, secret hay PostgreSQL/Mailpit bên ngoài.
-4. Notebook tự tìm harness/JAR; nếu có nhiều bản, điền `SOURCE_OVERRIDE`/`JAR_OVERRIDE`. Nó không tự đoán chọn một version.
-5. Cuối lượt tải ZIP kết quả từ link ở cell cuối hoặc Kaggle Output. Mỗi lượt có thư mục riêng.
-
-Nếu không đóng gói JAR trong kit, Add Input thêm một dataset chứa JAR Spring Boot thực thi; không dùng `.jar.original`. Không upload source backend để chạy suite: schema do Flyway trong JAR tạo.
-
-### Chạy thử tối giản trước: `MODE = 'smoke'`
-
-Giữ `MODE = 'smoke'` và `OVERRIDES = {}` trong cell đầu rồi Run All. Bộ chạy thực hiện tuần tự:
-
-1. Khởi động PostgreSQL + Mailpit + JAR, seed chỉ **5 tài khoản performance và 100 chuyến**.
-2. Đăng ký → nhận OTP Mailpit → verify → login; CRUD catalog/chuyến → đặt vé → xem → hủy.
-3. Chạy lần lượt **read, write, mixed**, mỗi lượt **1 VU / 1 worker / 5 giây đo**, có warm-up ngắn và drain; sau đó một lượt **tải mở 2 req/s** để kiểm tra đường chạy open-model.
-4. Đối soát DB, dừng các dịch vụ thuộc lượt chạy và xuất REPORT/JSON/CSV/metrics/ZIP như đường chạy chính.
-
-Không chạy tìm ngưỡng, concurrency, fault injection, JFR hay soak trong smoke. Khi hoàn tất phải thấy **`SMOKE_PASS` và exit code 0**. Đây chỉ là xác nhận full flow của bộ kiểm thử chạy được, không phải nghiệm thu hiệu năng/kiến trúc. Lần đầu cài dependencies/tải JDK có thể chiếm phần lớn thời gian; các API và lượt tải của smoke là ngắn.
-
-Sau smoke thành công, đổi thành **`MODE = 'acceptance'`** rồi chạy lại từ cell đầu để có `RUN` mới. Không tái dùng thư mục kết quả smoke cho acceptance.
-
-### Lỗi Kaggle `venv ... ensurepip ... exit status 1`
-
-Bootstrap mới tạo venv bằng **`with_pip=False`**, nên không gọi `ensurepip` của Python hệ thống. Nó dùng `pip --python <venv-python>` để cài đúng vào venv; nếu pip host thiếu/quá cũ, tải bootstrap pip chính thức và chạy bằng Python của venv. Không cài dependency harness vào kernel và không cần `apt install python3.13-venv`.
-
-Cập nhật dataset bằng kit mới và import notebook mới trước khi chạy lại; cell trong notebook cũ vẫn còn lệnh tạo venv gây lỗi. Có thể dùng kernel mới cho lượt smoke. Bootstrap cũng hỗ trợ chạy lại trên venv còn dở do ensurepip trước đó thất bại.
-
-### Warning `sitecustomize / wrapt` và APT `main/source/Sources`
-
-- `Error in sitecustomize ... No module named 'wrapt'` là Python startup hook không import được `wrapt`. Requirements đã bổ sung `wrapt==2.0.1` trong venv và kiểm tra import bằng tiến trình mới. Một warning ở bước bootstrap **trước khi dependency được cài** vẫn có thể xuất hiện; nếu tiếp tục xuất hiện sau cài đặt, cần xem đường dẫn `sitecustomize`/interpreter từ traceback thay vì cài mù vào kernel.
-- Warning APT về repo r2u thiếu `main/source/Sources` là index **source package**, không phải PostgreSQL hay lỗi dữ liệu. Suite chỉ cần binary package, nên lệnh `apt-get update` vô hiệu hóa target deb-src Sources cho riêng lần gọi đó; không sửa/xóa cấu hình repo của Kaggle.
-- `SMOKE_PASS`, `cleanup_status: PASS`, `fatal: null` xác nhận smoke đã kết thúc đúng. `missing_cases`, endpoint coverage `UNKNOWN`, capacity `NOT_MEASURED`, recovery/endurance `NOT_REQUESTED` là phần nghiệm thu đầy đủ chưa được yêu cầu, không phải smoke chạy thiếu do lỗi. Đổi MODE sang acceptance và chạy lại từ đầu với RUN mới.
-
-## 2. Phạm vi thực thi và baseline bất biến
-
-- Chỉ chạy **JAR được upload**, không biên dịch, sửa service/controller, tạo index, thay pool, bỏ khóa, tắt constraint hoặc đổi rate limit.
-- Tạo một **PostgreSQL cluster mới**, chỉ bind loopback, DB/user ngẫu nhiên. Không kết nối DB dev/test có sẵn. App dùng profile `dev`, heap `-Xms256m -Xmx1024m`, timezone UTC giống notebook lịch sử. Ghi nhận phiên bản Java/PostgreSQL và cấu hình DB thực tế; không mặc định chúng giống môi trường sản xuất.
-- **Tách CPU** (`runtime.cpu_split`, mặc định bật, chỉ Linux): Java, PostgreSQL và Mailpit được ghim vào nửa đầu số CPU; harness và mọi tiến trình Locust ở nửa còn lại. Như vậy máy phát tải không giành CPU của backend. RAM, đĩa và cache vẫn dùng chung. Phân chia thực tế được ghi trong `environment.json` (`cpu_split`).
-- Mailpit thuộc suite, bind `127.0.0.1:1025/8025`. Runtime cung cấp JWT secret, OTP HMAC secret và outbox secret độc lập cho JAR của mỗi lượt chạy.
-- Các biến Spring/DB/JWT/auth thừa kế được loại khỏi tiến trình app. Hai secret được tạo độc lập cho lượt chạy; không lưu secret/token vào báo cáo.
-- Tài khoản performance được seed SQL và dùng JWT fixture đúng HS256/sub/iss/iat/exp. JWT vẫn đi qua filter và DB role/active/verified như request thật. Luồng register → email OTP → verify → login được test qua HTTP riêng; không giả vờ rằng seed đã kiểm thử login.
-- SQL chỉ chuẩn bị fixture/đối soát và tạo lịch cạnh tranh trên dữ liệu test. Không thay schema/constraint để ép ứng dụng pass.
-- Mỗi case chức năng và mỗi trial tải độc lập bắt đầu từ cùng DB snapshot và app được khởi động lại. Spike giữ nguyên trạng thái giữa low/peak/recovery. Probe phục hồi sau quá tải chạy **trước khi restart/restore**.
-
-## 3. Các tiêu chí tự động chạy
-
-| Nhóm | Bằng chứng kiểm tra |
+| Thuộc tính | Giá trị |
 |---|---|
-| Architecture | Quét constant pool trong JAR của 9 module để phát hiện tham chiếu ngoài package API được phép. CI chạy cùng bộ quét sau `mvn verify`. Thiếu module thì kết quả là `UNKNOWN` |
-| Schema | Flyway migrate DB rỗng, checksum/version migration trong manifest, Hibernate validate khi app khởi động |
-| API | Quan sát thành công toàn bộ 44 method–path của controller hiện tại; CRUD catalog/trip, profile, auth (đổi/đặt lại mật khẩu, CSRF, refresh, logout, 2FA), booking, hoàn tiền và tra cứu audit log |
-| Business | Lọc ngày/tuyến, dữ liệu rỗng/sai, giá × quantity, history, ownership, hủy booking/hủy chuyến đúng chính sách hiện tại |
-| Security | Thiếu token/sai role trên API ADMIN, USER-only booking/history, role đổi có hiệu lực với token cũ, inactive bị từ chối, profile không tự nâng role |
-| Rate limit | Giữ nguyên default: 11 lần đăng nhập sai liên tiếp cùng tài khoản trong một cửa sổ giới hạn, 5 lần đầu nhận `401`, 6 lần sau nhận `429`; không tăng giới hạn để làm đẹp baseline |
-| Concurrency | 100 vòng với các burst 2/10/50/100 request tranh 1/2/10 ghế; hoàn ghế một lần; tạo/hủy; booking–hủy chuyến/đổi xe; assignment–vô hiệu hóa route/vehicle |
-| Unique/update | Tạo trùng location/operator/vehicle/route; đăng ký trùng email; cập nhật profile nguyên tử theo chính sách last-writer-wins hiện có |
-| OTP | Verify một lần, resend nguyên tử/cooldown, 5 lần sai khóa mã, mã hết hạn trong lúc chờ account lock |
-| Rollback | Delete user fixture chưa commit → HTTP booking chờ FK → commit delete → lỗi lưu booking; kiểm tra không mất ghế, không có booking |
-| Timeout/retry | Giữ trip lock để client timeout, quan sát commit, rồi retry với cùng key. Xác nhận cùng booking ID và từ chối khi đổi payload. |
-| SMTP/DB faults | Dừng và khôi phục Mailpit và PostgreSQL của suite. Worker gửi lại OTP đã xếp hàng. Kiểm tra phản hồi quá tải khi giữ khóa và khả năng phục hồi sau DB restart. |
-| DB chậm/lock | Giữ root trip lock, phát 50 booking qua HTTP, quan sát nhiều DB waiters và hoàn tất sau release; không đoán kích thước/occupancy pool |
-| Performance | Read/write/mixed/hotspot, tìm thô → refine → probe cao hơn → xác nhận hai đầu tối thiểu 3 lần; diagnostic JFR riêng |
-| Endurance | Spike low→peak→low trong một tiến trình; kiểm tra target VU thực đạt; soak 1 giờ ở 65% mức low đã xác nhận |
-| Data | Ghế không âm/vượt capacity; ghế + vé CONFIRMED = capacity; chuyến đã hủy không còn vé CONFIRMED; tiền đúng; ID/owner của booking đã ACK tồn tại trong DB |
+| Phạm vi | Phase 2 · Local Deployment trên Kaggle CPU · 1 JVM |
+| Trạng thái | Kế hoạch đề xuất ngày 15/12/2026. Kết quả từng lần chạy được công bố riêng. |
+| Quản lý phiên bản | Git lưu lịch sử tài liệu. Ghi commit ứng dụng, SHA-256 của JAR và phiên bản bộ kiểm tải cho mỗi đợt. |
+| Thực thi | [Hướng dẫn chạy trên Kaggle](README.md#2-chạy-trên-kaggle) · [Notebook](notebook/busbooking-architecture-acceptance.ipynb) |
+| Bằng chứng | [Baseline Phase 1](phase1-baseline/README.md) · [Báo cáo Phase 2](../docs-improvement/08-verification-and-validation.md#kết-quả-kiểm-tải-trên-bản-chốt) |
 
-Hủy chuyến có vé CONFIRMED thành công: vé chuyển sang `REFUND_PENDING`, ghế được trả lại, `USER` nhận email và `ADMIN` đánh dấu `REFUNDED`. Hủy booking lặp lại trả `200` và chỉ hoàn ghế một lần. Đổi mật khẩu, đặt lại mật khẩu và logout thu hồi mọi token cũ. Yêu cầu gửi lại OTP trả **202** và xác minh thành công trả **204**. Khi kiểm thử hotspot, `409 INSUFFICIENT_SEATS` và `503 SERVICE_UNAVAILABLE` kèm `Retry-After` được đếm là từ chối dự kiến. Các workload thông thường vẫn tính `503` vào tỷ lệ lỗi. Mỗi JVM chỉ xử lý tối đa 8 booking cùng lúc (`booking.max-in-flight-total`), nên ngưỡng `write`/`mixed` thường dừng ở giới hạn này: đó là kết quả cần báo cáo, không phải lỗi harness.
+- [1. Tổng quan](#1-tổng-quan)
+- [2. Bối cảnh kiểm thử](#2-bối-cảnh-kiểm-thử)
+- [3. Giả định và ràng buộc](#3-giả-định-và-ràng-buộc)
+- [4. Các bên liên quan](#4-các-bên-liên-quan)
+- [5. Trao đổi và báo cáo](#5-trao-đổi-và-báo-cáo)
+- [6. Danh mục rủi ro](#6-danh-mục-rủi-ro)
+- [7. Chiến lược kiểm thử](#7-chiến-lược-kiểm-thử)
+- [8. Hoạt động và dự toán](#8-hoạt-động-và-dự-toán)
+- [9. Phân công trách nhiệm](#9-phân-công-trách-nhiệm)
+- [10. Lịch thực hiện](#10-lịch-thực-hiện)
 
-## 4. Tìm vùng chịu tải không có trần VU cố định
+## 1. Tổng quan
 
-Chỉnh các tham số của **harness** trong `config/acceptance.yaml`, hoặc `OVERRIDES` của notebook. Mỗi cấu hình khác nhau là một thí nghiệm khác; config đầy đủ được lưu trong kết quả.
+**Quyết định cần đưa ra** — Ở mức tải nào BusBooking vẫn trả kết quả đúng hạn, bảo toàn số ghế và phục vụ được các chuyến khác khi một chuyến quá tải? Chỉ kết luận mức cải thiện so với Phase 1 khi có phép đo đối chứng tương đương.
 
-- Bắt đầu 20 VU; mức sau tăng khoảng ×1,6 cho tới khi vi phạm SLO/lỗi.
-- Refine giữa mức đạt và mức không đạt đến khoảng sai số 5%.
-- Chạy thêm hai probe tăng 10% vượt bound: có thể đi qua 2.000, 2.100 và cao hơn. Nếu probe cao hơn lại PASS, bound cũ bị vô hiệu hóa; tiếp tục khám phá và ghi nhận không đơn điệu, không công bố ngưỡng xác nhận giả.
-- Xác nhận luân phiên low/high ít nhất 3 lần. Không truyền một VU cap ngầm vào scheduler.
-- Mỗi trial đợi đủ VU thực tế. Discovery warm-up 60 giây, settle 30 giây, đo 120 giây; confirmation warm-up 180 giây, settle 30 giây, đo 300 giây. Discovery là thăm dò; chỉ các confirmation lặp mới chốt bound. Think time cố định 0,2–0,6 giây.
-- Có ngân sách discovery/workload/tổng để không vượt phiên Kaggle. Ngân sách hết, generator bão hòa hoặc fixture hết nghĩa là **chưa tìm xong giới hạn**, không phải backend đã đạt công suất tối đa.
-- Spike/soak chỉ được neo vào một mức low đã xác nhận. Không có mức đó thì ghi UNKNOWN thay vì chọn đại 400 VU.
+| Nguồn tham chiếu | Cách áp dụng |
+|---|---|
+| [ISO/IEC/IEEE 29119-2:2021](https://www.iso.org/standard/79428.html) §7.2 | Xác định mục tiêu, rủi ro, chiến lược và nguồn lực trước khi chạy. |
+| [ISO/IEC/IEEE 29119-3:2021](https://www.iso.org/standard/79429.html) §7.2, §7.3–7.4 | Tổ chức kế hoạch, báo cáo tiến độ và báo cáo kết thúc. [Phụ lục E](https://assets.vde-verlag.de/iec-normen/preview-pdf/info_isoiecieee29119-3%7Bed2.0%7Den.pdf) là ví dụ tham khảo. |
+| [ISO/IEC 25010:2023](https://www.iso.org/standard/78176.html) và [ISO/IEC 25023:2016](https://www.iso.org/standard/35747.html) | Chọn đặc tính hiệu năng và phép đo thời gian, tài nguyên, năng lực phục vụ. |
+| [ISTQB CT-PT v1.0](https://istqb.org/wp-content/uploads/2024/11/ISTQB-CT-PT_Syllabus_v1.0_2018.pdf#page=33) §1.2, §4.1.2, §4.2–4.4 | Chọn loại kiểm thử, mô hình hóa hành vi, tạo tải và phân tích kết quả. |
+| [ISO/IEC 14756:1999](https://www.iso.org/standard/25492.html) | Tham khảo khi so sánh hiệu năng theo tác vụ của người dùng. |
 
-### Các mức tải Phase 2
+Các mục 7.1–7.10 dưới đây do dự án cụ thể hóa. Nhóm sử dụng các nguồn trên để thiết kế phép thử, chưa đánh giá sự phù hợp đầy đủ với ISO.
 
-Các mức tải là giả định kiểm thử theo [chương 01](../docs-improvement/01-overview-and-requirements.md#141-điều-kiện-vận-hành). [Chương 02](../docs-improvement/02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) quy định tiêu chí và phạm vi kiểm chứng.
+## 2. Bối cảnh kiểm thử
 
-| Kịch bản | Lịch gửi | Công cụ |
+**Hệ thống được kiểm thử (SUT)** — [Backend BusBooking](../docs-improvement/03-system-architecture.md) và PostgreSQL trên cùng máy Kaggle. Client gửi HTTP trực tiếp qua loopback. Mailpit nhận thư thử nghiệm trong notebook.
+
+| Phạm vi | Nội dung |
+|---|---|
+| Bao gồm | Tìm chuyến, xem chi tiết, địa điểm, giữ ghế, xác nhận, lịch sử, hủy vé, tranh ghế và phục hồi sau quá tải. |
+| Đo riêng | Đăng nhập, độ mới dữ liệu, độ trễ khi khởi động và tác động của tác vụ nền. Mức tự động hóa ghi tại mục 7.3. |
+| Loại trừ | Trình duyệt, Nginx, chi phí container của [Docker Compose](../docs-improvement/07-deployment-and-operations.md#73-local-deployment), SMTP thực, Render, Neon, nhiều JVM và tự động mở rộng. |
+| Giới hạn kết luận | Năng lực của cấu hình cùng máy đã đo. ASR-05 và tính sẵn sàng dài hạn ở production nằm ngoài đợt này. |
+
+### Cơ sở kiểm thử
+
+| Nguồn | Quyết định được hỗ trợ |
+|---|---|
+| [Yêu cầu gốc](../docs-upstream/01-overview-and-requirements.md) · FR-12, BR-10 | Khi đặt đồng thời, số ghế và giao dịch đặt vé phải nhất quán. |
+| [Yêu cầu Phase 2](../docs-improvement/01-overview-and-requirements.md#131-yêu-cầu-nghiệp-vụ-business-requirements) · BReq-01–04, BReq-06 | Chọn hành trình người dùng, trường hợp tranh chấp và kết quả nghiệp vụ cần kiểm tra. |
+| [Yêu cầu kiến trúc](../docs-improvement/02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) · ASR-01, 03, 04, 07 | Xác định quy tắc bắt buộc, SLO nội bộ và chỉ số theo dõi. |
+| [Hợp đồng API](../docs-improvement/05-api-design.md) và [thiết kế dữ liệu](../docs-improvement/04-database-design.md) | Kiểm tra phản hồi, danh tính chủ vé, chuyển trạng thái, số tiền và tồn ghế trong DB. |
+| [Số liệu lịch sử](../docs-improvement/08-verification-and-validation.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) | Chọn bài đối chứng và nhận diện sai khác về dữ liệu, môi trường, phiên bản và cách đặt vé. |
+
+## 3. Giả định và ràng buộc
+
+- **Bắt buộc** — Không bán vượt sức chứa, tạo vé trùng, sai tiền hoặc hoàn ghế hai lần. Mọi mức tải đều phải giữ các quy tắc này.
+- **Mục tiêu nội bộ** — P95 và tỷ lệ lỗi theo ASR-04 áp dụng cho từng thao tác đã đo. Các ngưỡng này chưa phải cam kết SLA.
+- **Giả định thực nghiệm** — Chưa có lưu lượng production. [Các mức tải](#các-mức-tải-phase-2), tỷ lệ thao tác, lượng dữ liệu, số lần lặp và thời lượng do nhóm chọn để tái lập thí nghiệm.
+- **Tài nguyên** — Ghi CPU khả dụng, quota, RAM, đĩa và cách đặt CPU affinity. Dù chia CPU, client và backend vẫn dùng chung bộ nhớ, cache và I/O.
+- **Tính so sánh** — Khóa phiên bản trước khi đo. Đổi JAR, cấu hình JVM, fixture, CPU, công cụ hoặc cách tính chỉ số phải ghi thành nhóm thí nghiệm riêng.
+
+## 4. Các bên liên quan
+
+| Bên liên quan | Câu hỏi cần trả lời |
+|---|---|
+| GUEST | Tìm và xem chuyến có nhanh, đúng tuyến, đúng ngày và đúng trang? |
+| USER | Khi tranh ghế, có giữ được vé hợp lệ, đọc lại được ngay và nhận hướng dẫn đúng khi hết chỗ hoặc quá tải? |
+| ADMIN và đơn vị vận hành | Thay đổi giá, trạng thái chuyến và thống kê xuất hiện sau bao lâu? Có đối soát được vé và tồn ghế? |
+| Nhóm phát triển và người đánh giá | Mức nào đạt SLO lặp lại được? Giới hạn đến từ bộ phát tải, ứng dụng hay DB? So sánh nào có đủ bằng chứng? |
+
+## 5. Trao đổi và báo cáo
+
+| Thời điểm | Thông tin cần ghi | Nơi lưu |
 |---|---|---|
-| Normal Load | 50 đọc/s + 1 giữ ghế/s | `run_read_mix.py --read-rate 50` |
-| High Load | 200 đọc/s + 10 giữ ghế/s | `run_read_mix.py --read-rate 200` |
-| Peak Load | 500 đọc/s + 10 giữ ghế/s | `run_read_mix.py --read-rate 500` |
-| Stress Test | Tăng tải đến khi vượt SLO, xác nhận lại hai đầu | `run_acceptance.py` |
-| Hotspot Test | 160 yêu cầu tranh 40 ghế, so sánh 20 chuyến thường trước và trong đợt tranh ghế | [Đo và chấm ASR-03](README.md#chấm-các-đợt-tranh-ghế-theo-asr-03) |
+| Trước thử nghiệm | Mục tiêu, phạm vi, commit, SHA-256, môi trường, cấu hình, lịch tải và tiêu chí đã chọn | Hồ sơ của đợt chạy |
+| Sau mỗi lượt | Mã lượt, trạng thái, số liệu từng cửa sổ, đối soát, sai lệch so với kế hoạch và đường dẫn bằng chứng | Thư mục riêng trong `/kaggle/working/` |
+| Khi phát hiện sai dữ liệu | Dừng tăng tải, giữ bằng chứng, ghi thao tác gây lỗi và bước tái hiện, báo nhóm phát triển | Nhật ký sự cố của đợt chạy |
+| Khi kết thúc | Mức đạt từng ASR, giới hạn so sánh, rủi ro còn lại và quyết định | [Chương 08](../docs-improvement/08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) sau khi duyệt |
 
-| Phạm vi | Cách đánh giá |
+Giữ riêng kết quả thô và báo cáo tổng hợp. Chỉ chia sẻ dữ liệu giả lập đã rà soát. Loại mật khẩu, token, OTP, DB dump và thông tin cá nhân khỏi bản công bố.
+
+## 6. Danh mục rủi ro
+
+| Rủi ro | Dấu hiệu | Biện pháp |
+|---|---|---|
+| Bán vượt ghế hoặc mất giao dịch | Tồn âm, lệch tổng, thiếu vé đã trả thành công | Đối soát sau khi chờ các yêu cầu đang xử lý kết thúc. Sai dữ liệu ưu tiên cao nhất. |
+| Bộ phát tải bão hòa | CPU cao, trễ lịch, thiếu người dùng ảo (VU) | Ghi lượt không hợp lệ, kiểm tra phân bổ CPU và worker trước khi đo lại. |
+| Sai số ở biên cửa sổ | Chênh giữa số hoàn tất đúng hạn và số phản hồi hợp lệ cuối lượt | Báo cáo cả hai theo mục 7.8. Giữ nguyên kết quả gốc. |
+| Từ chối nhanh làm đẹp P95 | Nhiều HTTP 409/503 nhưng ít vé được giữ | Báo riêng giao dịch thành công, hết chỗ, quá tải và lỗi kỹ thuật. |
+| Hết dữ liệu hoặc thời gian | `FIXTURE_EXHAUSTED`, `BUDGET_EXHAUSTED`, kernel dừng | Lưu checkpoint, ghi phần thiếu. Thay đổi fixture phải bắt đầu thí nghiệm mới. |
+| Sai lệch do thứ tự hoặc khởi động | Lượt đầu chậm, P95 thay đổi theo thứ tự chạy | Tách lần đầu, chạy lặp trên JVM mới, đảo thứ tự bản A/B khi có đối chứng. |
+| Mẫu ít hoặc dao động lớn | P95 trùng giá trị tối đa, thông lượng thiếu ổn định | Báo số mẫu và khoảng dao động. Chưa xác nhận mức ổn định khi thiếu bằng chứng. |
+
+## 7. Chiến lược kiểm thử
+
+### 7.1. Mục tiêu kiểm thử
+
+| Mục tiêu | Truy vết | Bằng chứng cần có |
+|---|---|---|
+| Phục vụ tra cứu và đặt vé đúng hạn | BReq-01, 02 · ASR-04 | Độ trễ theo thao tác, số mẫu, lỗi và thông lượng từng mức tải. |
+| Bảo toàn giao dịch | BReq-02, 03, 06 · ASR-01 | Kiểm tra trạng thái vé, số tiền, ghế, khóa chống trùng và dữ liệu đã ghi. |
+| Duy trì đặt vé trên chuyến thường | BReq-04 · ASR-03 | So sánh từng cặp chuyến thường chạy riêng và chạy cùng chuyến nóng. |
+| Xác định giới hạn và khả năng phục hồi | BReq-04 · ASR-04, 07 | Khoảng tải đạt/trượt, số liệu tài nguyên và thời gian phục hồi. |
+| Đánh giá cải tiến so với Phase 1 | [Baseline](phase1-baseline/README.md) | Cùng tác vụ, dữ liệu và điều kiện đo. Nếu thiếu, chỉ mô tả từng kết quả. |
+
+### 7.2. Các loại kiểm thử
+
+| Loại | Cách thực hiện | Kết quả cần đọc |
+|---|---|---|
+| Load Testing | Phát tải theo lịch cố định ở Normal, High, Peak. | Độ trễ và thông lượng khi tải tăng. |
+| Concurrency Testing | Tranh ghế cuối, thử lại, hủy đồng thời và đo cặp chuyến thường. | Tính nhất quán và mức ảnh hưởng giữa các chuyến. |
+| Capacity Testing | Tìm và xác nhận hai đầu khoảng tải cho từng nhóm thao tác. | Mức cao nhất đã xác nhận đạt, mức kế tiếp đã xác nhận trượt. |
+| Stress Testing | Vượt ngưỡng từng bước, theo dõi từ chối và phục hồi. | Dấu hiệu bão hòa, cách suy giảm và toàn vẹn dữ liệu. |
+| Spike Testing | Tăng đột ngột rồi trở về mức thấp trên cùng JVM. | Khả năng trở lại SLO sau đỉnh tải. |
+| Endurance Testing | Duy trì tải trong 60 phút. | Độ ổn định, lỗi tích lũy và xu hướng tài nguyên. |
+
+Smoke là bước kiểm tra môi trường. Recovery là phép đo sau quá tải. [Scalability Testing theo ASR-05](../docs-improvement/02-architecture-drivers.md#asr-05--khả-năng-mở-rộng) cần thí nghiệm riêng.
+
+### 7.3. Hành vi sử dụng (Operational Profiles)
+
+| Tác nhân và hành trình | Phép đo đang có | Phạm vi cần bổ sung |
+|---|---|---|
+| GUEST tra cứu | Tìm chuyến, xem chi tiết, lấy địa điểm. Kiểm tra thứ tự, phân trang và nội dung ở tải cố định. | Đo độ trễ hiển thị sau khi giá, tồn ghế hoặc trạng thái thay đổi. |
+| USER giữ chỗ | Mỗi yêu cầu giữ một ghế, trả vé `HELD`. Bài nóng thử lại tối đa một lần theo hướng dẫn của API. | Giữ ghế thành công chưa chứng minh đã xác nhận vé. |
+| USER quản lý vé | Notebook kiểm tra chức năng. Locust mixed có lịch sử và hủy. | Đo toàn hành trình bằng đăng nhập thực trên nền tải cố định. |
+| ADMIN vận hành | Notebook kiểm tra chức năng quản trị và API. | Đo độ mới thống kê và thay đổi chuyến dưới tải. |
+
+**Kịch bản bổ sung để kiểm chứng ASR-04** — Chưa có lệnh tự động chạy trọn bài này trong kit.
+
+1. Dùng tài khoản và chuyến riêng trên nền từng mức tải. Ghi riêng tải bổ sung. Giữ nguyên giới hạn đăng nhập.
+2. Chạy đăng nhập → giữ → xác nhận → hủy. Đọc lịch sử ngay sau mỗi lần ghi, kiểm tra chủ vé, mã vé và trạng thái ở phản hồi đầu tiên.
+3. Thay đổi giá, tồn ghế và trạng thái chuyến trên dữ liệu đối chứng. Ghi thời điểm API xác nhận ghi, sau đó đọc API tra cứu và dashboard mỗi giây đến khi thấy thay đổi hoặc hết 60 giây. Theo dõi riêng những mẫu chưa cập nhật.
+4. Thăm dò 10 chu trình cách nhau 12 giây trong cửa sổ ổn định, lặp 3 lượt mỗi mức. Với 10 mẫu, P95 theo thứ hạng là giá trị lớn nhất. Muốn kết luận về phân vị, lập lượt dài hơn với cỡ mẫu xác định trước và báo độ dao động giữa các lượt.
+
+### 7.4. Mô hình tải (Load Profiles)
+
+#### Các mức tải Phase 2
+
+Theo [điều kiện vận hành giả định](../docs-improvement/01-overview-and-requirements.md#141-điều-kiện-vận-hành), mỗi mức chạy 3 lượt độc lập. Mỗi lượt khởi động một JVM mới. Hai cửa sổ bắt đầu sau khi `/readyz` trả 200. Đo thời gian tới readiness riêng.
+
+| Mức tải | Tốc độ đọc / giữ ghế mỗi giây | 30 giây đầu · đọc / giữ | 120 giây tiếp · đọc / giữ |
+|---|---:|---:|---:|
+| Normal | 50 / 1 | 1.500 / 30 | 6.000 / 120 |
+| High | 200 / 10 | 6.000 / 300 | 24.000 / 1.200 |
+| Peak | 500 / 10 | 15.000 / 300 | 60.000 / 1.200 |
+
+- **Tải mở** — [run_read_mix.py](scripts/run_read_mix.py) gửi theo lịch độc lập với phản hồi trước. Trong phần đọc, 60% tìm chuyến, 20% xem chi tiết, 20% lấy địa điểm. Chia đều tìm kiếm theo cặp điểm, điểm đi, điểm đến, ngày, không lọc và trang sâu. Mỗi lượt giữ dùng một chuyến riêng.
+- **Tranh ghế** — [run_hotspot_scaling.py](scripts/run_hotspot_scaling.py) chạy 3 lượt độc lập, mỗi lượt 1 JVM và 1 đợt. Đo 20 yêu cầu thường trên 20 chuyến, sau đó đo 20 yêu cầu tương đương cùng 160 yêu cầu tranh 40 ghế. Giữ cùng nội dung và khóa khi thử lại. Thứ tự cố định có thể làm nhóm sau hưởng lợi từ quá trình làm nóng.
+- **Tải đóng** — [Locust](scripts/locust_workloads.py) chờ phản hồi rồi nghỉ 0,2–0,6 giây. Khi hệ thống chậm, tốc độ gửi giảm. Số VU mô tả người dùng mô phỏng, không quy đổi trực tiếp thành số tài khoản hay RPS cố định.
+
+| Nhóm Locust | Phân bố thao tác dự kiến |
 |---|---|
-| Toàn vẹn | Mọi vi phạm dữ liệu hoặc hợp đồng phản hồi đều làm phép thử thất bại. Phân biệt thiếu dữ liệu đo với sai nghiệp vụ. |
-| SLO nội bộ | Dùng chung [acceptance.yaml](config/acceptance.yaml) cho P95 đọc ≤ 300 ms, ghi thông thường và đăng nhập ≤ 500 ms. Lỗi ngoài dự kiến ≤ 0,1% trong bộ thử tìm ngưỡng. Báo cáo P99 riêng. |
-| ASR-03 | Chuyến thường phải giữ ghế thành công và có P95 ≤ 500 ms ở cả hai nhóm. Đối soát từng vé với người đặt, chuyến và khóa gửi lại. Nếu có 409 hết ghế, tồn cuối đợt phải bằng 0 trong bài thử một ghế mỗi yêu cầu, không hủy hay hết hạn. Ghi riêng chênh lệch P95, P99 nóng, thời gian giữ đủ ghế và các lần từ chối. |
-| ASR-04 | Chấm P95 từng thao tác. Kiểm tra đủ mẫu thành công, không lỗi, đối soát đúng và thông lượng hoàn tất của từng cửa sổ trong phép thử cố định. Thiếu thông lượng vẫn được báo riêng khi P95 đạt. |
-| ASR-05 | Đo thông lượng duy trì đạt SLO ở 1, 2, 3 JVM trên tải rải đều, giữ nguyên cấu hình mỗi JVM và DB. Báo cáo hiệu suất mở rộng, tài nguyên và điểm bão hòa. Không suy ra hệ số mở rộng từ 40 ghế hữu hạn. |
+| `read` | 55% tìm có lọc, 35% chi tiết, 5% danh sách không lọc, 5% địa điểm. |
+| `write` | Giữ một ghế trên dữ liệu phân vùng giữa các worker. |
+| `mixed` | 65% đọc, 20% giữ chỗ, 10% lịch sử, 5% hủy. Khi chưa có vé để hủy, VU chuyển sang đọc. Báo cáo tỷ lệ thực đo. |
+| `hotspot` | Cùng tranh ghế trên các chuyến chung. Bài này tìm giới hạn tải. ASR-03 dùng bài đo cặp riêng. |
+| `open-write` | Sau khi xác nhận ngưỡng ghi, lập lịch ở 50%, 80%, 100%, 120% trung vị thông lượng ghi thành công tại mức đạt. Nhịp 2 giây/VU, báo cáo cả lượt trễ lịch. |
 
-Bộ thử tìm ngưỡng dùng các workload bên dưới. Các lượt `hotspot` trong bộ này dùng để tìm giới hạn tải. Phép đo theo cặp của ASR-03 dùng kịch bản riêng.
+### 7.5. Môi trường kiểm thử
 
-### Workload
+| Thuộc tính | Tải cố định và tranh ghế | Notebook smoke và acceptance |
+|---|---|---|
+| Nền tảng | Kaggle CPU, JDK 21, PostgreSQL 16 ở loopback | Cùng mục tiêu. Xác minh phiên bản DB thực tế trong `environment.json`. |
+| JVM | `-Xmx512m`, `Asia/Ho_Chi_Minh` | Mặc định `-Xms256m -Xmx1024m`, UTC |
+| CPU | Mặc định dùng chung. Ghi rõ nếu đặt `--client-cpus` hoặc `--isolate`. | `cpu_split` mặc định bật khi có ít nhất 2 CPU khả dụng trên Linux. |
+| Cô lập | Script tạo DB tạm trong cluster thử nghiệm và dừng JVM sau mỗi lượt. | [Runtime](scripts/bbtest/runtime.py) tạo cluster và Mailpit riêng, phục hồi snapshot và khởi động lại JVM giữa các lượt độc lập. |
 
-- `read`: 55% list có lọc origin/destination/date; 35% detail nhiều ID; 5% list không lọc; 5% location. Ghi riêng endpoint/filtered và kích thước response. List phân trang mặc định 20 chuyến; harness kiểm tra mỗi trang không vượt 20.
-- `write`: tạo booking quantity=1 trên các trip/slot phân vùng riêng giữa worker. Mọi 409 là ngoài dự kiến khi còn slot.
-- `mixed`: 65% nhánh đọc ở trên, 20% đặt, 10% history, 5% hủy booking của chính VU; nếu VU chưa có booking để hủy thì đọc. Báo cáo số request thực tế, không coi trọng số là tỷ lệ thực đo chính xác.
-- `hotspot`: worker cố ý dùng chung các trip; mỗi nhóm khoảng 100 lượt chuyển sang trip tiếp theo. Các phản hồi `409 INSUFFICIENT_SEATS` và `503 SERVICE_UNAVAILABLE` có `Retry-After: 1` cho trường hợp bận được tính là từ chối dự kiến. Báo cáo riêng throughput thành công và throughput từ chối, không gọi mọi request là vé bán được.
+So sánh trong từng cột. Nếu cần đối chứng giữa hai nhóm, phải đồng nhất cấu hình và tải trước khi đo lại. Các đoạn của một spike giữ nguyên tiến trình và dữ liệu.
 
-**Mô hình tải:** việc tìm ngưỡng dùng mô hình đóng (closed-loop): mỗi VU chờ phản hồi rồi mới gửi tiếp, nên khi hệ thống chậm thì tải gửi vào cũng giảm. Hiện tượng này gọi là *coordinated omission*: độ trễ đo được trông tốt hơn thực tế. Không thể suy ra số người dùng toàn hệ thống chỉ từ VU.
+### 7.6. Dữ liệu kiểm thử
 
-**Tải mở cho đặt vé** (`open-write`, chạy sau khi tìm ngưỡng xong), theo cách *constant-arrival-rate* của k6:
+| Bài | Dữ liệu đầu vào |
+|---|---|
+| Smoke | 5 USER tạo tải, 100 chuyến. |
+| Load | 10.000 USER, 50.000 chuyến × 40 ghế, 100 tuyến từ 10 điểm đi và 10 điểm đến. Chạy `ANALYZE` sau khi nạp. |
+| Tranh ghế 1 đợt | 180 USER, 100 chuyến được tạo. Mỗi cặp sử dụng 1 chuyến nóng và 40 chuyến thường riêng biệt. |
+| Acceptance | 10.000 USER, 50.000 chuyến × 40 ghế, 100 tuyến theo [fixture mặc định](scripts/bbtest/fixtures.py). |
 
-- Mỗi VU giữ một lịch cố định: gửi đúng một booking mỗi `open_pacing_seconds` (mặc định 2 giây), pha ngẫu nhiên, không phụ thuộc thời gian phản hồi. Tốc độ mục tiêu = số VU / pacing.
-- Các mức tải = `open_rate_fractions` (0,5; 0,8; 1,0; 1,2) × throughput đặt vé thành công đã xác nhận lặp ở mô hình đóng. Không có mức xác nhận thì ghi UNKNOWN, không tự chọn.
-- Một lượt gửi bắt đầu trễ hơn lịch quá `generator_max_lag_ms` được đếm là **late arrival**: phản hồi trước đó đã vượt quá pacing nên tốc độ mục tiêu không được phục vụ. Late arrival vượt `max_unexpected_error_ratio` là `SLO_BREACH`. Vì vậy độ trễ của một mức PASS không bị coordinated omission.
-- Kết quả: `open-model.json` và bảng "Open model" trong REPORT (mục tiêu, tốc độ gửi thực, thành công, p95/p99, late arrivals).
-- Không dùng `constant_pacing` của Locust: nó tính nhịp từ lúc tạo user, mà Locust tạo user theo lô, khiến nhiều user bắn cùng lúc.
+- Khởi tạo DB trống bằng Flyway của từng JAR (Phase 2 hiện dùng V1–V13). Không trộn seed demo hoặc dữ liệu production. Tạo dữ liệu ngoài khoảng đo.
+- Dự trù tài khoản và ghế cho cả giai đoạn tăng tải, làm nóng, ổn định và đo. Không bổ sung ghế giữa lượt.
+- Tải dùng tài khoản mô phỏng đã chuẩn bị trước. Chỉ tính độ trễ đăng nhập khi thực sự gọi API đăng nhập.
 
-**Độ ổn định giữa các lượt:** mỗi mức xác nhận ghi trung vị, min, max và độ lệch chuẩn tương đối (RSD) của throughput thành công và p95 qua các lần lặp (`searches.json` → `variability`). RSD throughput ở mức low vượt `max_rsd_pct` (10%) thì đánh dấu `stable: false` trong báo cáo: không gộp các lần lặp dao động mạnh thành một con số.
+### 7.7. Công cụ kiểm thử
 
-**Độ trễ event loop của generator:** một greenlet riêng nhịp 50 ms đo mỗi giây lần bị chặn lâu nhất. Cách này bắt được cả lần chặn do chính vòng giám sát ghi file, thay vì chỉ đo lượt ngủ 1 giây của nó.
+| Công cụ | Trách nhiệm |
+|---|---|
+| [Notebook](notebook/busbooking-architecture-acceptance.ipynb) và [runner](scripts/run_acceptance.py) | Khởi tạo môi trường, kiểm tra chức năng, điều phối Locust và đóng gói bằng chứng. |
+| [Cấu hình](config/acceptance.yaml) và [smoke](config/smoke.yaml) | Lưu SLO, thời lượng, tải, fixture, ngân sách và số lần xác nhận. Lưu cấu hình đã hợp nhất theo lượt. |
+| aiohttp, Locust, Requests | Phát tải cố định, mô phỏng VU và tạo đợt tranh ghế. Xem [phiên bản](requirements-kaggle.txt). |
+| [psutil và PostgreSQL](scripts/bbtest/telemetry.py) | Theo dõi CPU, RSS, luồng, I/O, hoạt động DB và chờ khóa trong notebook. |
+| [Đối soát](scripts/bbtest/fixtures.py), [chấm ASR-03](scripts/assess_hotspot.py) | Xác minh giao dịch và tiêu chí từng cặp. |
+| JFR và thread dump | Chẩn đoán ở lượt riêng. Loại lượt có profiler khỏi số liệu chốt năng lực. |
 
-## 5. Fixture và công bằng giữa các lượt
+### 7.8. Chỉ số hiệu năng
 
-Mặc định 10.000 USER performance, 50.000 trip ×40 ghế. Seed SQL hiện tại ở `datasets/` không được import thêm vào snapshot mới vì có số ghế đã tiêu thụ nhưng không có booking tương ứng.
+| Nhóm | Phép đo | Quy tắc đọc |
+|---|---|---|
+| Thời gian phản hồi | P95, P99, số mẫu theo thao tác và cửa sổ | Tải cố định tính từ lịch gửi tới khi kiểm tra xong phản hồi hợp lệ. Locust đo từng HTTP request. Bài nóng ghi cả lần đầu và tổng thời gian gồm thử lại. |
+| Tải mục tiêu | Số yêu cầu theo lịch / số giây | So sánh với số đã bắt đầu và độ trễ lịch nếu công cụ có ghi. |
+| Thông lượng hoàn tất | Số phản hồi hoàn tất trong cửa sổ / số giây | Locust tính trên yêu cầu bắt đầu trong khoảng đo. Bài cố định đếm phản hồi hợp lệ theo thời điểm hoàn tất, kể cả yêu cầu từ cửa sổ trước. |
+| Thông lượng thành công | Số giao dịch thành công đúng nghiệp vụ / số giây | Tách lượt đọc, giữ ghế và xác nhận vé. Loại phản hồi từ chối ra khỏi số giao dịch thành công. |
+| Lỗi | Số lỗi ngoài dự kiến / số yêu cầu đã ghi nhận kết quả | Báo riêng timeout, thiếu phản hồi, sai hợp đồng, hết ghế, quá tải và yêu cầu còn chờ. |
+| Tài nguyên | CPU, RSS, I/O, số luồng, chờ DB | Ghi đơn vị và nguồn. RSS khác heap. Không suy ra mức sử dụng pool khi thiếu dữ liệu. |
+| Năng lực | VU và thông lượng thành công tại hai đầu khoảng tải | Tính trung vị, min–max và độ lệch chuẩn tương đối (RSD) giữa các lần lặp. Không lấy trung bình P95 của worker. |
 
-- Tạo fixture ngoài cửa sổ đo; không tự bơm thêm ghế/data giữa lượt chạy.
-- Giữ cùng số hàng và snapshot giữa các trial; ghi số hàng sau tải. Booking/history tăng trong một trial là hành vi thật, không rollback mỗi request để làm hệ thống nhanh hơn.
-- Hết tài khoản/slot phải báo `FIXTURE_EXHAUSTED`. Muốn đo cao/lâu hơn, tăng `fixture.users/trips` rồi chạy **một experiment mới từ đầu**.
-- Dự toán cả ramp/warm-up/settle/measure: `lượt đặt ≈ VU × tổng giây / (think time trung bình + latency) × tỷ lệ POST`. Đặc biệt soak có thể cần nhiều ghế hơn stress ngắn. Không có một fixture hữu hạn bảo đảm đủ cho VU tăng vô hạn.
-- Các worker chạy process riêng, được chia account/trip không trùng; hotspot là ngoại lệ có chủ đích. Harness tăng số worker để recheck khi generator bị giới hạn, ghi rõ topology của mỗi trial.
+**Biên cửa sổ** — Ở 500 lượt đọc/s, lượt cuối chỉ còn 2 ms trước mốc 30 giây. Nếu mọi phản hồi mất đúng 5 ms, 14.998 lượt sẽ hoàn tất trong cửa sổ và 2 lượt sau đó. Đây là ví dụ tính toán. Ghi riêng số hoàn tất đúng cửa sổ và số mẫu hợp lệ sau khi chờ phản hồi (drain). Không cộng ngược mẫu trễ vào thông lượng đã công bố.
 
-## 6. Metrics, kết quả và điều kiện kết thúc
+### 7.9. Tiêu chí nghiệm thu
 
-Artifact chính:
+Chấm từng lượt theo thứ tự dưới đây. Giữ nguyên mã thoát, trạng thái và số liệu thô của công cụ bên cạnh nhận định của nhóm.
 
-- `environment.json`, `harness-identity.json`, `config.json`, `fixture.json`: identity/config và dữ liệu test.
-- `acceptance.json`, `acceptance-http.jsonl`, `endpoint-coverage.json`, `architecture.json`: case, mã HTTP, coverage và boundary scan.
-- `stages/*/result.json`: histogram latency millisecond hợp nhất giữa worker, p95/p99 theo endpoint, cửa sổ đo, oracle và validity.
-- `stages/*/resources.jsonl`: CPU/RSS/thread/I/O Java và các tiến trình PostgreSQL thuộc cluster; system memory/CPU; DB activity/wait/blocking/totals.
-- `worker-*-history.jsonl`: VU thực tế, event-loop lag, CPU generator, số request/lỗi theo phase. Validity chỉ xét mẫu trong cửa sổ đo tương ứng.
-- `bookings-*.csv`: ID/owner/phase đã ACK; không chứa JWT/password. SQL đối chiếu journal sau drain.
-- `searches.json`, `recovery.jsonl`, `endurance.json`: khoảng tìm được, mọi lần xác nhận, phục hồi và spike/soak.
-- Diagnostic riêng: thread dump, heap info, JFR. Không dùng số liệu có profiler để chốt throughput baseline.
-- `REPORT.md`, `summary.json`, `stage-summary.csv`, `throughput.svg`, ZIP: kết luận và artifact tải xuống. DB dump, tools và credential riêng không được đưa vào ZIP.
-- `bottlenecks.json`: giả thuyết gắn với metric/path cụ thể (lock, Java/DB CPU, máy dùng chung, response lớn, generator); không biến tương quan thành kết luận nhân quả.
+| Thứ tự | Tiêu chí | Điều kiện kết luận |
+|---|---|---|
+| 1 | ASR-01 · Toàn vẹn | Đối soát vé đã trả thành công, chủ vé, tiền và tồn ghế. Với bài đo cặp, đối chiếu cả chuyến và khóa chống trùng. Bất kỳ sai lệch đã xác minh nào đều làm bài thất bại. |
+| 2 | Hiệu lực phép đo | Đủ mẫu, đúng cấu hình, không hết fixture, không bão hòa bộ phát tải, đối soát có kết quả. Thiếu bằng chứng thì chưa kết luận về backend. Cleanup cần trạng thái PASS ghi sau khi dừng tiến trình. |
+| 3 | ASR-04 · Độ trễ và lỗi | P95 từng nhóm tìm chuyến, chi tiết, địa điểm ≤ 300 ms. P95 giữ ghế thường, xác nhận, hủy và đăng nhập ≤ 500 ms. Lỗi ngoài dự kiến ≤ 0,1%. Vi phạm hợp đồng luôn thất bại. |
+| 4 | Tải cố định | Kiểm tra riêng `latency_pass`, `throughput_pass`, `accounted`, `generator_valid` và `reconciled`. Chấm tốc độ theo số phản hồi hợp lệ cuối lượt của từng nhóm được lên lịch. Yêu cầu đủ mẫu và không có lỗi. Ghi riêng `wall_clock_throughput_pass` để đối chiếu số hoàn tất trong cửa sổ. Chốt mức tải khi 3/3 lượt đạt. |
+| 5 | ASR-03 · Tranh ghế | Cả 3 cặp đạt `burst_checks_pass`. Mỗi nhóm thường giữ được 20/20 ghế, P95 ≤ 500 ms. Kiểm tra đủ phản hồi và lý do từ chối. Nếu báo hết ghế trong bài mỗi yêu cầu một ghế, không hủy hay hết hạn, tồn cuối phải bằng 0. |
+| 6 | Capacity | Hai đầu khoảng được xác nhận lặp lại. Khi `confirmed=true` nhưng `stable=false`, chỉ báo khoảng đã quan sát. Báo cáo tự động chỉ xác nhận năng lực khi RSD thông lượng thành công ở mức đạt ≤ 10%. |
+| 7 | Spike và phục hồi | Đạt số VU và có đủ dữ liệu, gồm kết quả của mọi yêu cầu đã bắt đầu, ở cả ba giai đoạn. Đối soát đúng, tải thấp trước và sau đỉnh đạt SLO. Sau chuỗi này, trong tối đa 120 giây cần 5 lần liên tiếp gọi `/api/users/me` trả 200 với độ trễ ≤ 300 ms mỗi lần. |
+| 8 | Endurance | Đo đủ 60 phút, duy trì tải mục tiêu, đạt SLO và đối soát đúng. So sánh 10 phút đầu và cuối về CPU, RSS, chờ DB. Ghi tín hiệu suy giảm chưa giải thích được. |
 
-Latency dùng cohort request **bắt đầu** trong measure, gồm cả completion trong drain và timeout. RPS completed tính completion trong cửa sổ; pending/cross-boundary không bị lẳng lặng xóa. Trial bị abort/incomplete không có RPS so sánh trong biểu đồ. Không lấy trung bình các p95 worker.
+**Kiểm tra toàn vẹn**
 
-Exit code **0** chỉ khi đủ inventory chức năng, architecture/44 endpoint, các workload được xác nhận, recovery và spike/soak đạt, profile acceptance đầy đủ. Exit **2** là FAIL/UNKNOWN/incomplete; artifact vẫn được xuất. Bất kỳ kết quả giảm scope, hết budget, thiếu case, skipped fault, thiếu confirmation đều không được báo full PASS.
+- Với từng chuyến, ghế còn lại + tổng số ghế của vé `HELD` và `CONFIRMED` bằng sức chứa. Tồn nằm trong khoảng từ 0 tới sức chứa.
+- Chuyến đã hủy không còn vé giữ hoặc xác nhận. Tổng tiền mỗi vé bằng đơn giá nhân số lượng. Kiểm tra yêu cầu lặp theo cùng khóa khi bài có thử lại.
+- Với chuyến nóng, tách `409 INSUFFICIENT_SEATS` và `503 SERVICE_UNAVAILABLE` có `Retry-After` hợp lệ. Báo riêng tỷ lệ từ chối lần đầu và sau thử lại. `503` trên chuyến thường là lỗi ngoài dự kiến.
 
-Suite tạo ZIP checkpoint sau nhóm chức năng và sau mỗi workload. Nếu bị ngắt, có thể xuất lại mọi artifact đã có mà không khởi động dịch vụ:
+**Hiệu lực và giới hạn**
 
-```bash
-python -B load-tests/scripts/export_results.py /kaggle/working/acceptance-TEN_LUOT_CHAY
-```
+- Tải cố định mất hiệu lực khi CPU client vượt 90%, có thời điểm gửi sớm hoặc hơn 5% lượt trễ lịch trên 100 ms. Với Locust, kiểm tra mẫu CPU, độ trễ vòng lặp và VU theo [bộ tổng hợp](scripts/bbtest/runner.py). Với bài tranh ghế, ghi cách phân CPU và giới hạn quan sát client.
+- P99 nóng 2 giây và mức tăng P95 thường 20% là mốc theo dõi. Tính mức tăng theo cặp bằng `(P95 cùng / P95 riêng − 1) × 100%`.
+- Ngân sách theo dõi độ mới tồn ghế là 30 giây ở Normal, 60 giây ở High và Peak. Giá và thống kê ADMIN là 60 giây, trạng thái chuyến hủy là 30 giây. Yêu cầu đọc ngay vé vừa ghi vẫn bắt buộc.
+- Nếu độ trễ đạt nhưng thông lượng thiếu, ghi rõ hai kết quả. Giữ nguyên các kết luận lịch sử đã chấm theo thời điểm hoàn tất. Bài phát thêm 510 lượt đọc/s chỉ kiểm tra dư địa tại mục tiêu 500. Giữ nguyên kết luận của bài 500.
 
-Notebook cũng gọi exporter sau khi tiến trình suite kết thúc. Các dòng JSONL chưa ghi xong do ngắt bị ghi nhận là invalid/missing evidence, không làm mất toàn bộ ZIP hay được tính thành PASS. SIGKILL/tắt kernel không bảo đảm chạy cleanup; khi đó dùng kernel mới và giữ checkpoint cũ.
+### 7.10. Quy trình thực hiện
 
-`config/smoke.yaml` là overlay được ghép với acceptance config bởi `scripts/configure_run.py`; file kết quả đã resolve được lưu ngoài dataset. `profile: smoke` chọn nhánh tuần tự tối giản riêng; không chạy thuật toán adaptive và không được dùng làm kết quả nghiệm thu. `profile: acceptance` yêu cầu ít nhất 100 vòng concurrency và 3 lần confirmation.
+Thực hiện theo [hướng dẫn chạy trên Kaggle](README.md#2-chạy-trên-kaggle) và [lịch từng đợt](#10-lịch-thực-hiện). Runner có thể tiếp tục thu bằng chứng sau lỗi chức năng. Chỉ dùng các lượt đó để chẩn đoán.
 
-## 7. Những giới hạn phải giữ trong báo cáo
+#### Cách tìm ngưỡng và đo tải dài
 
-- Java, DB và Locust cùng một máy Kaggle. Tách CPU loại được việc tranh CPU, nhưng RAM, đĩa và cache vẫn dùng chung, và backend chỉ có một nửa số CPU. Đây vẫn là công suất của **môi trường cùng máy**. Muốn kết luận cho backend độc lập phải chạy generator trên máy khác.
-- Thiếu metric occupancy của Hikari nếu ứng dụng chưa expose; không thêm Actuator, không đoán pool size. Dùng wait/thread/log làm bằng chứng hỗ trợ, không coi tương quan là nguyên nhân đã chứng minh.
-- CPU process 100% tương ứng một core. Affinity/quota và CPU máy được ghi riêng.
-- Kiểm thử retry dùng cùng `Idempotency-Key` theo tài khoản trong thời hạn hiệu lực 24 giờ.
-- Scan constant pool chỉ kiểm tra boundary hữu hạn; không thay thế toàn bộ kiểm chứng kiến trúc. Schema được test migrate mới và validate; không giả vờ đã test nâng cấp từ mọi version production cũ.
-- Số liệu native Windows/Linux smoke để xác nhận harness chạy được, không phải benchmark Kaggle hoặc bằng chứng đã đạt tải hàng nghìn VU.
+| Giai đoạn | Thiết kế theo [cấu hình mặc định](config/acceptance.yaml) |
+|---|---|
+| Thăm dò | Từng workload bắt đầu ở 20 VU, tốc độ tăng 50 VU/s. Tăng mức khoảng 1,6 lần đến khi vi phạm. Nếu chưa có mức đạt, giảm tải để tìm cận dưới. |
+| Thu hẹp | Chia đôi khoảng đạt/trượt tới độ phân giải khoảng 5%, tối thiểu 1 VU. Thử thêm 2 mức cao hơn, mỗi lần tăng khoảng 10%. Nếu mức cao hơn lại đạt, ghi nhận mâu thuẫn. |
+| Xác nhận | Luân phiên hai đầu khoảng 3 lần mỗi đầu. Cận dưới đạt cả 3, cận trên vượt SLO hoặc quá tải cả 3. Chưa xác nhận nếu có mâu thuẫn, hết ngân sách trước khi đủ lượt hoặc client quá tải. |
+| Phục hồi | Sau lượt thăm dò quá tải, đo trước khi khởi động lại hoặc phục hồi snapshot. Kiểm tra một API hoạt động trở lại chưa đủ chứng minh đã xử lý hết hàng đợi. |
+| Spike | Chọn mức VU đạt đã xác nhận, ưu tiên `mixed`. Chạy 20% trong 60 giây → 200% trong 60 giây → 20% trong 120 giây. Giữ nguyên trạng thái trong chuỗi. |
+| Endurance | Chạy riêng ở 65% mức đã chọn. Nếu dùng workload khác `mixed`, ghi tên thực tế. Khi chưa có mức xác nhận, ghi chưa đủ bằng chứng. |
+| Ghi theo lịch | Chạy `open-write` sau tải dài khi còn ngân sách và có mức ghi đã xác nhận. Ghi tốc độ đặt lịch, thực gửi, thành công và số lượt trễ. Mọi lỗi hợp đồng và toàn vẹn đã quan sát đều chặn kết quả đạt của suite. |
 
-## 8. Kiểm tra harness trước upload
+#### Đối chứng Phase 1 và Phase 2
 
-```powershell
-python -B -m unittest discover -s load-tests/tests -v
-```
+- [Baseline lịch sử](phase1-baseline/README.md) dùng Locust 20 VU, 60 giây từng bài, 5 chuyến cho đọc và 1.000 chuyến cho đặt trực tiếp. Commit tạo JAR chưa xác minh. [Mốc `919bcef`](results/phase2-before-after.json) là thí nghiệm khác.
+- Muốn tái lập, kiểm tra JAR theo [manifest](phase1-baseline/results/busbooking_baseline/manifest.json). Dùng cùng tài nguyên, phiên bản công cụ, dữ liệu nghiệp vụ, tải, thời gian nghỉ và khoảng đo. Tách DB từng bản. Chạy ba cặp AB, BA, AB với A là Phase 1.
+- Với đọc, tái lập tỷ lệ danh sách/chi tiết 3:1 và so kết quả tương đương. Với ghi, đo từ yêu cầu đầu đến vé xác nhận, gồm giữ và xác nhận ở Phase 2. Báo vé xác nhận/s và tỷ lệ thành công. Cần kịch bản thích ứng với từng hợp đồng API.
+- Không dùng trực tiếp script A/B cùng schema cho hai phase khác hợp đồng. Không chia tải gửi 500 lượt/s của Phase 2 cho 48,01 lượt/s quan sát ở Phase 1 để tính hệ số tăng tốc.
 
-Tests kiểm tra thuật toán vượt 2.000 VU, refine/probe, bound không đơn điệu, histogram hợp nhất, timeout/pending, generator validity, complete-case/endurance gate, JWT/DTO và Locust process protocol với HTTP server giả. Server giả chỉ kiểm chứng harness; không tạo số liệu nghiệm thu cho backend.
+## 8. Hoạt động và dự toán
 
-Notebook tạo venv riêng không dùng ensurepip, chạy unit checks trước khi khởi động ứng dụng ở mode acceptance; mode smoke giữ đường chạy tối giản. Các file test tạm nằm ở `/kaggle/working`, không ghi vào dataset chỉ đọc. Dependencies được pin trong `requirements-kaggle.txt`, manifest ghi cả dependency inventory và tiến trình mới kiểm tra version để tránh lỗi psutil bị giữ trong kernel. Package của kernel không bị thay thế.
+| Hoạt động | Thời lượng hoặc ngân sách |
+|---|---|
+| Smoke | 4 bài × 5 giây đo. Ngân sách phần runner 900 giây. |
+| Tải cố định | 3 mức × 3 lượt × 150 giây = 22 phút 30 giây đo thuần. |
+| Tranh ghế | 3 lượt độc lập. Ghi thời gian thực tế gồm khởi động, thử lại và đối soát. |
+| Luồng bổ sung | 3 mức × 3 lượt × 120 giây ổn định = 18 phút, cộng thời gian tăng tải và theo dõi cập nhật. |
+| Tìm ngưỡng | Mỗi mức thăm dò 60 giây làm nóng + 30 giây ổn định + 120 giây đo. Ngân sách thăm dò 90 phút mỗi workload. |
+| Xác nhận | Mỗi lượt 180 giây làm nóng + 30 giây ổn định + 300 giây đo. Tổng ngân sách mỗi workload gồm thăm dò và xác nhận là 3 giờ. |
+| Spike và tải dài | 4 phút spike, tối đa 2 phút kiểm tra phục hồi sau spike và 60 phút đo endurance. |
 
-## Hợp đồng hiện tại
+Ngân sách chung của runner là 39.600 giây (11 giờ). Bốn workload có thể cần tới 12 giờ theo hạn mức riêng, trước cả tải dài. Kiểm tra thời gian phiên, chi phí khởi tạo, ramp-up, drain và dung lượng đĩa trước khi chạy. Khi thiếu ngân sách, giữ kết quả từng phần và lập đợt bổ sung riêng. Không ghép các phiên rút gọn thành một lượt nghiệm thu đầy đủ.
 
-Bộ kiểm tải dùng DB trống với Flyway V1–V13. Fixture tạo tài khoản `USER` và `ADMIN`, băm SHA-256 trước BCrypt. `GUEST` chưa đăng nhập. [Danh sách API](../docs-improvement/05-api-design.md) có 44 thao tác. Bộ kiểm thử đo độ bao phủ của cả 44 thao tác, bao gồm `GET /api/auth/csrf`, `GET /api/admin/dashboard/summary` và `GET /api/admin/audit-logs`. Đăng ký trả `202`, đăng nhập đúng mật khẩu khi email chưa xác minh trả `403`. Phép đo baseline thuộc phiên bản trước. Cần chạy lại bài kiểm tải đầy đủ để đánh giá bản hiện tại.
+## 9. Phân công trách nhiệm
+
+| Vai trò | Trách nhiệm |
+|---|---|
+| Người lập kế hoạch | Chốt phạm vi, mục tiêu, dữ liệu, ngưỡng và giới hạn trước khi chạy. |
+| Người thực hiện | Ghi cấu hình, thực thi, theo dõi tải, xuất bằng chứng, kiểm tra cleanup. |
+| Người kiểm tra kết quả | Đối chiếu dữ liệu, xác minh phép so sánh và tái kiểm tra các lượt bất thường. |
+| Người duyệt | Quyết định phạm vi được công bố, ghi nhận ngoại lệ và phần chưa kiểm chứng. |
+
+Ghi người phụ trách thực tế trong hồ sơ đợt chạy. Một người có thể đảm nhiệm nhiều vai trò trong phạm vi đồ án.
+
+## 10. Lịch thực hiện
+
+| Đợt | Điều kiện bắt đầu | Đầu ra để chuyển bước |
+|---|---|---|
+| A · Chuẩn bị và smoke | Có JAR và kit đã kiểm tra | Dấu vết phiên bản, môi trường và smoke đạt. |
+| B · Nghiệm thu theo mức tải | Smoke đạt, chọn chế độ `fixed` | 9 báo cáo tải cố định, 3 báo cáo tranh ghế và kết quả luồng bổ sung nếu đã triển khai. |
+| C · Ngưỡng và ổn định | Có phiên riêng đủ ngân sách dự kiến | Khoảng tải, spike, phục hồi, endurance và các phần còn thiếu. |
+| D · Đối chứng | Có đủ hai bản và tác vụ tương đương | Kết quả từng cặp hoặc lý do chưa thể so sánh. |
+| E · Tổng kết | Đã thu và kiểm tra bằng chứng | Báo cáo có phạm vi, kết luận theo ASR và giới hạn sử dụng. |
+
+### Mẫu báo cáo kết thúc
+
+Ghi ngày, mã lượt, phiên bản, môi trường, nguồn kết quả và thay đổi so với kế hoạch. Mỗi dòng tương ứng một thao tác trong một cửa sổ của một lượt.
+
+| Bài / lượt | Cửa sổ | Thao tác | Theo lịch / bắt đầu | Hoàn tất / thành công | P95 / P99 (ms) | Lỗi / từ chối | Đối soát | Kết luận |
+|---|---|---|---|---|---|---|---|---|
+| … | … | … | … | … | … | … | … | … |
+
+- Tổng hợp số lượt đạt trên số đã chạy, trung vị và min–max. Giữ nguyên số mẫu, lần đo thiếu và lý do loại. Ghi “chưa đo” khi công cụ không cung cấp chỉ số.
+- Khi cập nhật [ma trận ASR](../docs-improvement/08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr), dùng **Đạt trong kịch bản**, **Chưa đạt**, **Một phần** hoặc **Chưa đo**. Ghi rõ điều kiện vi phạm và phần chưa đủ bằng chứng.
+- `PASS_WITH_DECLARED_LIMITATIONS` chỉ phản ánh các điều kiện của [báo cáo notebook](scripts/bbtest/report.py). Đối chiếu riêng bài tải cố định, cặp tranh ghế, độ mới dữ liệu, độ ổn định và đối chứng trước khi công bố.
