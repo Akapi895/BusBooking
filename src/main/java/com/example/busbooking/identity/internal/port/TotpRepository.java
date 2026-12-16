@@ -4,9 +4,10 @@ import java.time.Instant;
 import java.util.Optional;
 
 public interface TotpRepository {
-    record TotpState(byte[] activeSecret, byte[] pendingSecret, Instant pendingExpiresAt, Instant lockedUntil) {
+    record TotpState(byte[] activeSecret, byte[] pendingSecret, Instant pendingExpiresAt, Instant lockedUntil,
+                     String setupCodeHash, Instant setupCodeExpiresAt) {
         public TotpState(byte[] activeSecret, byte[] pendingSecret, Instant pendingExpiresAt) {
-            this(activeSecret, pendingSecret, pendingExpiresAt, null);
+            this(activeSecret, pendingSecret, pendingExpiresAt, null, null, null);
         }
     }
 

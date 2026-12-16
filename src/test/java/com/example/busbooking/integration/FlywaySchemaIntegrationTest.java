@@ -39,7 +39,7 @@ class FlywaySchemaIntegrationTest {
                     """, String.class)).containsExactly("identity", "catalogue", "core", "notification", "audit",
                             "booking cancellation policy", "trip notice recovery", "catalogue revision",
                             "reservation search indexes", "notification claim index", "identity hardening",
-                            "notification security alert", "notification notice throttle");
+                            "notification security alert", "notification notice throttle", "admin enrollment code");
             assertThat(sql.queryForList("SELECT name FROM roles", String.class)).containsExactlyInAnyOrder("USER", "ADMIN");
             assertThat(sql.queryForObject("SELECT count(*) FROM users", Long.class)).isZero();
             assertThat(sql.queryForObject("SELECT count(*) FROM trips", Long.class)).isZero();
@@ -243,7 +243,7 @@ class FlywaySchemaIntegrationTest {
                     RETURNING id
                     """, Long.class);
             var app = configure(source).load();
-            assertThat(app.migrate().migrationsExecuted).isEqualTo(7);
+            assertThat(app.migrate().migrationsExecuted).isEqualTo(8);
             assertThat(sql.queryForObject("SELECT to_regclass('public.idx_notification_jobs_claim_codes') IS NOT NULL",
                     Boolean.class)).isTrue();
             assertThat(sql.queryForObject("SELECT to_regclass('public.idx_notification_jobs_claim_other') IS NOT NULL",

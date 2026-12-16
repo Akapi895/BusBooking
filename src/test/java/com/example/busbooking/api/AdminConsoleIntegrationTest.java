@@ -152,8 +152,9 @@ class AdminConsoleIntegrationTest {
     @Test
     void totpEnrollmentCannotReplaceAnActiveFactorWithoutProofAndRequiresTheVerifiedSecret() throws Exception {
         mvc.perform(get("/api/auth/2fa").header("Authorization",bearer(adminToken))).andExpect(jsonPath("$.enabled").value(false));
+        issueSetupCode(admin);
         var setup = mvc.perform(post("/api/auth/2fa/setup").header("Authorization", bearer(adminToken))
-                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("currentPassword", PASSWORD))))
+                        .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("currentPassword", PASSWORD, "setupCode", "A1B2C3D4E5F6A1B2C3D4E5F6"))))
                 .andExpect(status().isOk()).andExpect(header().string("Cache-Control","no-store")).andReturn();
         String secret = json.readTree(setup.getResponse().getContentAsString()).get("secret").asString();
         long step = Instant.now().getEpochSecond() / 30;
@@ -203,4 +204,10 @@ class AdminConsoleIntegrationTest {
     private long account(String email,String role,String hash) { return sql.queryForObject("INSERT INTO users(full_name,email,password,phone,role_id,status,email_verified) VALUES ('Console',?,?,'0901234567',(SELECT id FROM roles WHERE name=?),'ACTIVE',TRUE) RETURNING id",Long.class,email,hash,role); }
     private long location(String name) { return sql.queryForObject("INSERT INTO locations(name,province,address) VALUES (?,'Test','Address') RETURNING id",Long.class,name); }
     private String bearer(String value) { return "Bearer "+value; }
+    private void issueSetupCode(long userId) {
+        sql.update("""
+                UPDATE users SET totp_setup_code_hash = encode(sha256(convert_to('A1B2C3D4E5F6A1B2C3D4E5F6', 'UTF8')), 'hex'),
+                                 totp_setup_code_expires_at = now() + interval '1 day' WHERE id = ?
+                """, userId);
+    }
 }

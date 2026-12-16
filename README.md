@@ -82,7 +82,7 @@ Cài Docker và Docker Compose, sao chép `.env.docker.example` thành `.env` v�
 docker compose up -d --build
 ```
 
-Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailpit `127.0.0.1:8026`. Profile `dev` có sẵn tài khoản demo `demo@busbooking.local` (USER) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`. Giao diện quản trị ở `http://localhost:5173/admin.html`. ADMIN phải thiết lập 2FA và đăng nhập lại với mã xác thực mới có thể sử dụng các API quản trị. Xem hướng dẫn cấu hình Mailpit tại mục [Triển khai cục bộ](docs-improvement/07-deployment-and-operations.md#73-local-deployment).
+Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailpit `127.0.0.1:8026`. Profile `dev` có sẵn tài khoản demo `demo@busbooking.local` (USER) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`. Giao diện quản trị ở `http://localhost:5173/admin.html`. ADMIN phải thiết lập 2FA và đăng nhập lại với mã xác thực mới có thể sử dụng các API quản trị; lần thiết lập đầu của tài khoản demo nhập mã `DE0000000000000000000001`. Xem hướng dẫn cấu hình Mailpit tại mục [Triển khai cục bộ](docs-improvement/07-deployment-and-operations.md#73-local-deployment).
 
 Xem [hướng dẫn gỡ lỗi backend bằng IDE](docs-improvement/06-code-organization.md#67-gỡ-lỗi-backend-bằng-ide).
 

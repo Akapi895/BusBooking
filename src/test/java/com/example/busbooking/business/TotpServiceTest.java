@@ -64,12 +64,12 @@ class TotpServiceTest {
                 new Role(1L, RoleName.USER), UserStatus.ACTIVE, true, null, null);
         when(users.findById(5L)).thenReturn(Optional.of(regularUser));
 
-        assertThatThrownBy(() -> service.setup(5L, 0, null, null)).isInstanceOf(ForbiddenOperationException.class);
+        assertThatThrownBy(() -> service.setup(5L, 0, null, null, null)).isInstanceOf(ForbiddenOperationException.class);
         verifyNoInteractions(repo);
     }
 
     @Test
-    void adminSetupEnableLoginAndReplayProtectionWorkEndToEnd() {
+    void adminSetupEnableLoginAndReplayProtectionWorkEndToEnd() throws Exception {
         var users = mock(UserRepository.class);
         var roles = mock(RoleRepository.class);
         var repo = mock(TotpRepository.class);
@@ -96,11 +96,14 @@ class TotpServiceTest {
         when(tokens.issue(2L, 0)).thenReturn(new IssuedToken("access-admin", 900));
 
         var savedSecret = new AtomicReference<byte[]>();
-        when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(null, null, null)));
+        when(repo.findByUserId(2L)).thenReturn(Optional.of(new TotpRepository.TotpState(null, null, null, null,
+                // SHA-256 of the setup code used below
+                java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                        .digest("A1B2C3D4E5F6A1B2C3D4E5F6".getBytes(java.nio.charset.StandardCharsets.UTF_8))), now.plusSeconds(60))));
         when(repo.savePendingSecret(eq(2L), isNull(), isNull(), any(), any()))
                 .thenAnswer(call -> { savedSecret.set(call.getArgument(3)); return true; });
 
-        var setup = totpService.setup(2L, 0, "AdminPass123", null);
+        var setup = totpService.setup(2L, 0, "AdminPass123", null, "A1B2C3D4E5F6A1B2C3D4E5F6");
         assertThat(setup.otpauthUri()).startsWith("otpauth://totp/busbooking:admin%40example.com?secret=" + setup.secret());
 
         long step = Math.floorDiv(now.getEpochSecond(), 30L);

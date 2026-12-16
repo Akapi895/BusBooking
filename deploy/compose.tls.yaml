@@ -2,7 +2,19 @@
 #   deploy/certs/fullchain.pem, deploy/certs/privkey.pem (e.g. from Let's Encrypt for your domain)
 #   docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d
 # Port 80 only redirects to 443; HSTS is sent on HTTPS responses.
+#
+# This overlay publishes the app, so it always runs the prod profile, whatever .env says: dev seeds accounts with a
+# published password (including an ADMIN) and enables Swagger. A database volume that dev has already seeded is
+# refused by Flyway at start-up; use a fresh one.
 services:
+  migrate:
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+
+  backend:
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+
   frontend:
     ports: !override
       - "80:80"

@@ -6,7 +6,7 @@
 --
 -- Accounts, all with password matkhau123 and a verified email:
 --   demo@busbooking.local   USER, about 70 bookings in every status
---   admin@busbooking.local  ADMIN
+--   admin@busbooking.local  ADMIN, 2FA setup code DE0000000000000000000001
 --   khach001..khach150@busbooking.local  USER, booking history spread over the catalogue
 
 -- Stable pseudo-random number in [0, n) for a key, so reruns pick the same values.
@@ -47,6 +47,19 @@ SELECT (ARRAY['Nguyễn', 'Trần', 'Lê', 'Phạm', 'Hoàng', 'Huỳnh', 'Phan'
        (SELECT id FROM roles WHERE name = 'USER'), 'ACTIVE', TRUE, pg_temp.demo_signup(), pg_temp.demo_signup()
 FROM generate_series(1, 150) AS n
 ON CONFLICT (email) DO NOTHING;
+
+-- The demo admin enrols with the fixed setup code DE0000000000000000000001 (public, like the demo password).
+-- Guarded: upgrade tests run this seed on schema versions that predate the column (V14).
+DO $demo_setup_code$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+                  AND table_name = 'users' AND column_name = 'totp_setup_code_hash') THEN
+        UPDATE users SET totp_setup_code_hash = encode(sha256(convert_to('DE0000000000000000000001', 'UTF8')), 'hex'),
+                         totp_setup_code_expires_at = now() + interval '10 years'
+         WHERE email = 'admin@busbooking.local' AND NOT totp_enabled;
+    END IF;
+END
+$demo_setup_code$;
 
 -- ---------- Bookings ----------
 -- The demo account books ~1 in 140 seeded trips from two weeks ago to a month ahead (~70);

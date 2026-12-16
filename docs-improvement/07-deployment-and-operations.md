@@ -76,7 +76,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 ### Khởi tạo và phân quyền PostgreSQL
 
 - **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống.
-- **Schema** — [Flyway V1–V13](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+- **Schema** — [Flyway V1–V14](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
 - **Tách bước migration** — Migration chạy trong một tiến trình riêng với credential của role chủ sở hữu, rồi thoát. Backend phục vụ API chỉ dùng tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`. Nhờ vậy, chiếm được backend cũng không sửa hay tắt được trigger audit, không xóa được nhật ký và không tự cấp ADMIN.
 
 ```powershell
@@ -141,7 +141,7 @@ java -jar target/busbooking-0.0.1-SNAPSHOT.jar
 | Vai trò (`dev`) | Email đã xác minh | Mật khẩu mẫu | Điều kiện truy cập |
 |---|---|---|---|
 | USER | `demo@busbooking.local` | `matkhau123` | Đăng nhập |
-| ADMIN | `admin@busbooking.local` | `matkhau123` | [thiết lập 2FA](#76-quản-trị-hệ-thống-system-administration) và đăng nhập lại |
+| ADMIN | `admin@busbooking.local` | `matkhau123` | [thiết lập 2FA](#76-quản-trị-hệ-thống-system-administration) bằng mã `DE0000000000000000000001` và đăng nhập lại |
 
 > Cổng `5173` mặc định chỉ lắng nghe trên `127.0.0.1`. Đặt `FRONTEND_BIND=0.0.0.0` để máy khác truy cập, và khi đó dùng `SPRING_PROFILES_ACTIVE=prod` vì profile `dev` có tài khoản demo với mật khẩu đã biết.
 
@@ -236,6 +236,7 @@ docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d --build
 ```
 
 - [Cấu hình TLS](../deploy/compose.tls.yaml) thay cổng `5173` bằng `80` và `443`.
+- Overlay TLS luôn chạy `migrate` và `backend` bằng profile `prod`, bất kể `SPRING_PROFILES_ACTIVE` trong `.env`. Volume đã được profile `dev` nạp dữ liệu demo sẽ bị Flyway từ chối khi khởi động (`Detected applied migration not resolved locally: dev seed data`); dùng cơ sở dữ liệu mới. `docker compose down -v` xóa toàn bộ volume của project, nên sao lưu trước nếu còn dữ liệu cần giữ. Cơ sở dữ liệu mới không có tài khoản ADMIN; đăng ký tài khoản rồi cấp quyền theo [7.6](#76-quản-trị-hệ-thống-system-administration).
 - [Nginx](../deploy/nginx/nginx-tls.conf) chuyển HTTP sang HTTPS, trừ đường dẫn xác minh ACME. Kiểm tra phạm vi HSTS `includeSubDomains`.
 - [Proxy của Compose](../deploy/nginx/nginx-app.conf) ghi đè `X-Forwarded-For` bằng địa chỉ kết nối trực tiếp. Chỉ tin cậy địa chỉ reverse proxy đã cấu hình.
 
@@ -366,13 +367,17 @@ psql -X "service=busbooking-prod" --set=action=grant --set=account_email=operato
 
 | `action` | Điều kiện | Kết quả |
 |---|---|---|
-| `grant` | USER đang `ACTIVE`, đã xác minh email | Cấp quyền ADMIN, yêu cầu thiết lập 2FA |
+| `grant` | USER đang `ACTIVE`, đã xác minh email | Cấp quyền ADMIN, in mã thiết lập 2FA |
 | `revoke` | ADMIN | Chuyển về USER |
-| `recover` | ADMIN đang `ACTIVE`, đã xác minh email và đã bật 2FA | Giữ quyền ADMIN, yêu cầu thiết lập lại 2FA |
+| `recover` | ADMIN đang `ACTIVE`, đã xác minh email | Giữ quyền ADMIN, gỡ 2FA hiện có (nếu có) và in mã thiết lập mới |
 
 Cả ba thao tác đều thu hồi phiên, xóa cấu hình TOTP cũ, gỡ khóa TOTP và ghi nhật ký kiểm toán.
 
 Từ V11, tài khoản ứng dụng không đổi được `users.role_id` và không tạo được tài khoản ADMIN. Script phải chạy bằng role chủ sở hữu bảng `users`. Nếu ai đó đổi vai trò bằng SQL mà không qua script, trigger ghi sự kiện `admin.role_changed` với `metadata.source = direct_sql`, vai trò cũ, vai trò mới và `db_role` đã thực hiện.
+
+Sau khi commit, `grant` và `recover` in `totp_setup_code` gồm 24 ký tự hex. Mã hiển thị một lần, có hạn 24 giờ, hết hiệu lực khi 2FA được bật và bị thay bằng mã mới ở lần `recover` sau. Cơ sở dữ liệu chỉ lưu SHA-256. Người vận hành gửi mã cho đúng chủ tài khoản qua kênh khác email đăng nhập, ví dụ trực tiếp hoặc điện thoại; không ghi mã vào ticket hay log.
+
+ADMIN chưa bật 2FA và không còn mã trong hạn cần chạy `recover` để nhận mã mới. Tài khoản demo `admin@busbooking.local` (profile `dev`) dùng mã cố định `DE0000000000000000000001`.
 
 ### Xác thực hai yếu tố (2FA)
 

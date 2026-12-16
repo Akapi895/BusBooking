@@ -62,6 +62,7 @@ async function setup(t, role = 'ADMIN', initial = 'admin.html', enrolled = true)
     else if (path==='/api/auth/2fa/setup') {
       const proof = request.postDataJSON();
       if (proof?.currentPassword !== 'TestPassword2026!') error(401,'Authentication is required','UNAUTHORIZED');
+      else if (!state.totp.enabled && proof.setupCode !== 'a1b2c3d4e5f6a1b2c3d4e5f6') error(400,'Invalid verification code','INVALID_VERIFICATION_CODE');
       else if (state.totp.enabled && proof.code !== '654321') error(400,'Invalid verification code','INVALID_VERIFICATION_CODE');
       else {
         state.totp.setupPending = true;
@@ -239,6 +240,7 @@ test('admin browser: enrollment gates all console resources and requires a fresh
   assert.equal(await page.locator('[data-admin-view="audit-logs"]').isVisible(), false);
   assert.equal(state.requests.some(r => r.path.startsWith('/api/admin/')), false);
   const password = page.locator('#totp-setup-form [name="currentPassword"]');
+  await page.locator('#totp-setup-code').fill('a1b2c3d4e5f6a1b2c3d4e5f6');
   await password.fill('incorrect');
   await page.locator('#totp-setup').click();
   await page.locator('#totp-setup-form .form-error').waitFor({state:'visible'});
@@ -256,6 +258,7 @@ test('admin browser: enrollment gates all console resources and requires a fresh
 test('admin browser: switching an active authenticator asks for the current code',options,async t=>{
   const { page, state } = await setup(t, 'ADMIN', 'admin.html#account');
   await page.locator('#totp-current').waitFor({state:'visible'});
+  assert.equal(await page.locator('#totp-setup-code-field').isVisible(), false);
   await page.locator('#totp-setup-form [name="currentPassword"]').fill('TestPassword2026!');
   await page.locator('#totp-current-code').fill('654321');
   await page.locator('#totp-setup').click();

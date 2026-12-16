@@ -83,6 +83,8 @@ flowchart TB
     D1 <-->|"B14 · B15 tài khoản / vai trò mới, phiên bị thu hồi (TB7)"| P11
     P11 -->|"B16 sự kiện cấp quyền (TB7)"| D5
     E3 -->|"B17 lệnh cấp quyền, change_ref"| P11
+    P11 -->|"B21 mã thiết lập 2FA (hiển thị một lần)"| E3
+    E3 -.->|"B22 mã thiết lập 2FA, ngoài hệ thống"| E2
     P3 -->|"B18 401, 403, 429 kèm IP"| D7
     P4 -->|"B19 sai mã xác minh email kèm IP (TB3)"| D7
     Z4 -->|"B20 thống kê PostgreSQL (TB6)"| E5

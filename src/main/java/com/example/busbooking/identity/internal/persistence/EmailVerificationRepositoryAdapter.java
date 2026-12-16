@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 @Component
 public class EmailVerificationRepositoryAdapter implements EmailVerificationRepository {
@@ -45,7 +46,7 @@ public class EmailVerificationRepositoryAdapter implements EmailVerificationRepo
 
     @Override
     @Transactional
-    public boolean verify(String email, String digest, Clock clock, int maxAttempts) {
+    public boolean verify(String email, String digest, boolean passwordMatched, Clock clock, int maxAttempts) {
         List<Challenge> rows = lock(email);
         if (rows.isEmpty()) { return false; }
         Instant now = clock.instant();
@@ -53,8 +54,9 @@ public class EmailVerificationRepositoryAdapter implements EmailVerificationRepo
         if (challenge.verified() || !challenge.active() || challenge.digest() == null
                 || !now.isBefore(challenge.expiresAt())
                 || challenge.attempts() >= maxAttempts) { return false; }
-        if (!MessageDigest.isEqual(digest.getBytes(StandardCharsets.US_ASCII),
-                challenge.digest().getBytes(StandardCharsets.US_ASCII))) {
+        boolean codeMatched = MessageDigest.isEqual(digest.getBytes(StandardCharsets.US_ASCII),
+                challenge.digest().getBytes(StandardCharsets.US_ASCII));
+        if (!codeMatched || !passwordMatched) {
             jdbc.update("UPDATE email_verifications SET failed_attempts = failed_attempts + 1 WHERE user_id = ?", challenge.userId());
             if (challenge.attempts() + 1 >= maxAttempts) {
                 notifications.retireCode(NotificationKind.VERIFY_EMAIL, challenge.userId());
@@ -65,6 +67,12 @@ public class EmailVerificationRepositoryAdapter implements EmailVerificationRepo
         jdbc.update("DELETE FROM email_verifications WHERE user_id = ?", challenge.userId());
         notifications.retireCode(NotificationKind.VERIFY_EMAIL, challenge.userId());
         return true;
+    }
+
+    @Override
+    public Optional<String> passwordHash(String email) {
+        return jdbc.queryForList("SELECT password FROM users WHERE email = ?", String.class, email)
+                .stream().findFirst();
     }
 
     @Override

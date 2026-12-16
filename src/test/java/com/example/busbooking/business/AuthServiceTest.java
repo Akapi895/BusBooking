@@ -212,7 +212,7 @@ class AuthServiceTest {
     void sensitiveCommandsAndTokenResultsAreRedacted() {
         assertThat(validRegistration().toString()).doesNotContain("BusTrip2026!");
         assertThat(new LoginCommand("hoang@example.com", "BusTrip2026!").toString()).doesNotContain("BusTrip2026!");
-        assertThat(new com.example.busbooking.identity.internal.application.VerifyEmailCommand("hoang@example.com", "123456").toString())
+        assertThat(new com.example.busbooking.identity.internal.application.VerifyEmailCommand("hoang@example.com", "123456", "BusTrip2026!").toString())
                 .doesNotContain("123456");
         assertThat(new IssuedToken("secret-token", 60).toString()).doesNotContain("secret-token");
     }

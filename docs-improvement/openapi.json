@@ -652,7 +652,7 @@
         "tags": [
           "Authentication"
         ],
-        "summary": "Verify a six-digit email code; does not issue a JWT",
+        "summary": "Activate an account with the emailed code and the registration password; does not issue a JWT",
         "operationId": "verify",
         "requestBody": {
           "content": {
@@ -1436,7 +1436,7 @@
           "Authentication"
         ],
         "summary": "Start TOTP enrollment for an administrator",
-        "description": "Requires the current password. Replacing an active factor also requires its TOTP code. Confirm the new code within 10 minutes.",
+        "description": "Requires the current password. The first enrolment also requires the setup code issued by the operator; replacing an active factor requires its TOTP code instead. Confirm the new code within 10 minutes.",
         "operationId": "setupTotp",
         "requestBody": {
           "content": {
@@ -3634,11 +3634,20 @@
           "code": {
             "type": "string",
             "pattern": "[0-9]{8}"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "description": "The password chosen at registration",
+            "maxLength": 128,
+            "minLength": 1,
+            "writeOnly": true
           }
         },
         "required": [
           "code",
-          "email"
+          "email",
+          "password"
         ]
       },
       "ResetPasswordRequest": {
@@ -3797,6 +3806,15 @@
             "maxLength": 6,
             "minLength": 6,
             "pattern": "[0-9]{6}"
+          },
+          "setupCode": {
+            "type": "string",
+            "format": "password",
+            "description": "One-time code from the operator; required for the first enrolment",
+            "maxLength": 24,
+            "minLength": 24,
+            "pattern": "[0-9A-Fa-f]{24}",
+            "writeOnly": true
           }
         },
         "required": [
