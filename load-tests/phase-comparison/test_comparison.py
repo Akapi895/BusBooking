@@ -28,13 +28,29 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
             # Use the same reconciliation query with SQLite's parameter markers.
             connect.return_value.__enter__.return_value.execute.side_effect = (
                 lambda query, args=(): conn.execute(query.replace("%s", "?"), args))
-            self.assertTrue(reconcile({}, [], "phase1")["passed"])
+            def check(phase="phase2", ack=()):
+                return reconcile({}, ack, phase, {1})
+
+            self.assertTrue(check("phase1")["passed"])
+            self.assertIsNone(check("phase1")["idempotency_mismatches"])
             conn.execute("ALTER TABLE trips ADD COLUMN seat_capacity INTEGER DEFAULT 40")
-            self.assertTrue(reconcile({}, [], "phase2")["passed"])
+            conn.execute("CREATE TABLE booking_idempotency(booking_id,user_id,request_key)")
+            self.assertTrue(check()["passed"])
             conn.execute("UPDATE trips SET seat_capacity=41")
-            self.assertEqual(reconcile({}, [], "phase2")["seat_violations"], 1)
+            self.assertEqual(check()["seat_violations"], 1)
             conn.execute("UPDATE trips SET available_seats=41")
-            self.assertFalse(reconcile({}, [], "phase2")["passed"])
+            self.assertFalse(check()["passed"])
+            conn.execute("UPDATE trips SET id=2, available_seats=40, seat_capacity=40")
+            self.assertEqual((check()["missing_trips"], check()["unexpected_trips"]), (1, 1))
+            self.assertFalse(check()["passed"])
+            conn.execute("UPDATE trips SET id=1, available_seats=39")
+            conn.execute("INSERT INTO bookings VALUES(8,10,1,1,150000,'CONFIRMED')")
+            ack = [(8, 10, 1, "ab-9")]
+            self.assertFalse(check(ack=ack)["passed"])
+            conn.execute("INSERT INTO booking_idempotency VALUES(8,10,'wrong')")
+            self.assertFalse(check(ack=ack)["passed"])
+            conn.execute("UPDATE booking_idempotency SET request_key='ab-9'")
+            self.assertTrue(check(ack=ack)["passed"])
 
     def test_rates_are_capped_only_for_smoke(self):
         self.assertEqual(run.rates("normal", True), (5, 1))
@@ -45,21 +61,24 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(run.rates(profile, False), expected)
 
     async def test_burst_counts_first_transmission_and_rejects_missing_or_spread_samples(self):
-        sample = run.Sample()
-        sample.burst_start = 0
+        sample = run.Sample(group="hot")
         sample.started = 2
         sample.lag = [0, 1]
+        sample.first_attempt = [1, 2]
         sample.latencies["booking"] = sample.all_latencies["booking"] = [1, 2]
-        ctx = SimpleNamespace(trace_request_ctx=sample)
-        with patch.object(run, "perf_counter", side_effect=[.005, .014, 1.5]):
-            for key in ("a", "b", "a"):
-                await run.record_dispatch(None, ctx, SimpleNamespace(headers={"Idempotency-Key": key}))
+        sample.dispatch = [run.Dispatch(0, reused=True), run.Dispatch(0, reused=True)]
+        with patch.object(run, "perf_counter", side_effect=[.001, .005, .010, .014]):
+            for timing in sample.dispatch:
+                await run.TimedBooking({}, timing).write_with_length(AsyncMock(), None)
         report = sample.summary(2, 2, False)
         self.assertTrue(report["generator_valid"])
         self.assertEqual(report["dispatch_lag"]["count"], 2)
         self.assertAlmostEqual(report["dispatch_span_ms"], 9)
-        sample.dispatch["b"] = 156
+        sample.dispatch[1].sent = .156
         self.assertFalse(sample.summary(2, 2, False)["generator_valid"])
+        sample.group = "regular"
+        sample.dispatch[1].due = .15
+        self.assertTrue(sample.summary(2, 2, False)["generator_valid"])
         sample.dispatch.clear()
         self.assertFalse(sample.summary(2, 2, False)["generator_valid"])
 
@@ -67,14 +86,14 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
         trips = [Trip(i, i, i + 1, datetime(2027, 1, 1)) for i in range(1, 7)]
         args = SimpleNamespace(smoke=False, hot_clients=3, regular_clients=1)
 
-        async def book(client, phase, trip, user, token, key, hot, sample):
+        async def book(client, phase, trip, user, token, key, hot, sample, timing=None):
             if user == 2:
                 return "sold_out", None
             if user == 3:
                 raise TimeoutError()
             return "success", (user, user, trip.id)
 
-        with patch.object(run, "book", book):
+        with patch.object(run, "book", book), patch.object(run, "warm_connections", new_callable=AsyncMock):
             report, _ = await run.workload("http://localhost", "phase1", "hotspot", [1, 2, 3, 4],
                                            trips, "YWJj", args)
         self.assertEqual(report["latency_all"]["booking"]["count"], 3)
@@ -154,7 +173,7 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
         users = list(range(1, 44))
         observed = []
 
-        async def book(client, phase, trip, user, token, key, hot, sample):
+        async def book(client, phase, trip, user, token, key, hot, sample, timing=None):
             if not hot:
                 observed.append((user, trip.id, key))
             elif user == 1 and not sample.retries:
@@ -163,7 +182,7 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
                 raise busy
             return "success", (user, user, trip.id)
 
-        with patch.object(run, "book", book), patch.object(run.asyncio, "sleep", new_callable=AsyncMock):
+        with patch.object(run, "book", book), patch.object(run, "warm_connections", new_callable=AsyncMock):
             params = ("http://localhost", "phase2", "hotspot", users, trips, "YWJj", args)
             control, _ = await run.workload(*params, control=True)
             mixed, _ = await run.workload(*params)
@@ -173,3 +192,27 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mixed["retries_after_initial_503"], {"attempted": 1, "success": 1})
         self.assertEqual(mixed["started"], 41)
         self.assertEqual(mixed["latency_all"]["booking"]["count"], 41)
+        self.assertEqual(mixed["latency_first_attempt"]["count"], 41)
+        self.assertGreater(mixed["latency_all"]["booking"]["p99_ms"], 990)
+        self.assertLess(mixed["latency_first_attempt"]["p99_ms"], 990)
+
+    async def test_regular_busy_recovery_cannot_hide_initial_503(self):
+        args = SimpleNamespace(smoke=False, hot_clients=41, regular_clients=1)
+        trips = [Trip(i, i, i + 1, datetime(2027, 1, 1)) for i in range(1, 5)]
+
+        async def book(client, phase, trip, user, token, key, hot, sample, timing=None):
+            if timing is not None:
+                timing.status, timing.sent, timing.reused = 503, timing.due, True
+                error = run.InvalidResponse(503, "SERVICE_UNAVAILABLE")
+                error.retry_after = 1
+                raise error
+            return "success", (1, user, trip.id, key)
+
+        with patch.object(run, "book", book), patch.object(run, "warm_connections", new_callable=AsyncMock):
+            for phase in run.PHASES:
+                report, _ = await run.workload("http://localhost", phase, "hotspot", list(range(1, 43)),
+                                               trips, "YWJj", args, control=True)
+                self.assertEqual(report["unexpected_regular_503"], 1)
+                self.assertEqual(report["success"], int(phase == "phase2"))
+                self.assertTrue(report["generator_valid"])
+                self.assertFalse(run.valid_sample(report))

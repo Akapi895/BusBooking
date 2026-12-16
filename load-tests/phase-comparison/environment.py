@@ -153,10 +153,19 @@ def seed(db, users, trips, first_day, phase):
     ]
 
 
-def reconcile(db, acknowledgements, phase):
+def reconcile(db, acknowledgements, phase, expected_trips):
     capacity = {"phase1": "v.seat_capacity", "phase2": "t.seat_capacity"}[phase]
     with psycopg.connect(**db) as conn:
         rows = conn.execute("SELECT id,user_id,trip_id,quantity,total_amount,status FROM bookings").fetchall()
+        actual_trips = {row[0] for row in conn.execute("SELECT id FROM trips").fetchall()}
+        key_mismatches = None
+        if phase == "phase2":
+            bindings = set(conn.execute("""
+                SELECT booking_id,user_id,request_key FROM booking_idempotency
+                WHERE booking_id IS NOT NULL
+            """).fetchall())
+            expected = {(booking, user, key) for booking, user, _, key in acknowledgements}
+            key_mismatches = len(expected.symmetric_difference(bindings))
         seats = conn.execute(f"""
             SELECT t.id FROM trips t LEFT JOIN vehicles v ON v.id=t.vehicle_id
             LEFT JOIN (SELECT trip_id,sum(quantity) AS used FROM bookings
@@ -166,12 +175,15 @@ def reconcile(db, acknowledgements, phase):
                OR t.available_seats + coalesce(b.used,0) IS DISTINCT FROM {capacity}
         """, (CAPACITY, CAPACITY)).fetchall()
     confirmed = {row[0]: row[1:3] for row in rows if row[3:] == (1, PRICE, "CONFIRMED")}
-    ack = {item[0]: item[1:] for item in acknowledgements}
+    ack = {booking: (user, trip) for booking, user, trip, _ in acknowledgements}
     missing_or_wrong_owner = sum(confirmed.get(booking) != identity for booking, identity in ack.items())
     unacknowledged = len(confirmed.keys() - ack.keys())
     unexpected_rows = len(rows) - len(confirmed)
-    passed = not (missing_or_wrong_owner or unacknowledged or unexpected_rows or seats
+    passed = not (missing_or_wrong_owner or unacknowledged or unexpected_rows or seats or key_mismatches
+                  or actual_trips != expected_trips
                   or len(ack) != len(acknowledgements))
     return dict(passed=passed, capacity_source=capacity, persisted=len(rows), acknowledged=len(acknowledgements),
+                missing_trips=len(expected_trips - actual_trips), unexpected_trips=len(actual_trips - expected_trips),
+                idempotency_mismatches=key_mismatches,
                 missing_or_wrong_owner=missing_or_wrong_owner, unacknowledged_confirmed=unacknowledged,
                 invalid_booking_rows=unexpected_rows, seat_violations=len(seats))

@@ -5,6 +5,7 @@ import asyncio
 import base64
 from collections import Counter, defaultdict
 from contextlib import ExitStack
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 import hashlib
 import json
@@ -16,6 +17,7 @@ import sys
 from time import perf_counter
 
 import aiohttp
+from aiohttp.payload import JsonPayload
 import psutil
 
 from build_kit import JARS, MANIFEST, PHASES, ROOT, verify
@@ -43,15 +45,47 @@ def points(values):
             "p95_ms": percentile(values, .95), "p99_ms": percentile(values, .99)}
 
 
-async def request(client, method, path, expected, *, sample=None, **kwargs):
+@dataclass
+class Dispatch:
+    due: float
+    prepared: float | None = None
+    sent: float | None = None
+    received: float | None = None
+    status: int | None = None
+    reused: bool = False
+
+
+class TimedBooking(JsonPayload):
+    """Timestamp the local transport handoff, not the earlier header callback."""
+
+    def __init__(self, body, timing):
+        super().__init__(body)
+        self.timing = timing
+
+    async def write_with_length(self, writer, content_length):
+        self.timing.prepared = perf_counter()
+        await super().write_with_length(writer, content_length)
+        self.timing.sent = perf_counter()
+
+
+async def record_reuse(session, context, params):
+    if context.trace_request_ctx is not None:
+        context.trace_request_ctx.reused = True
+
+
+async def request(client, method, path, expected, *, sample=None, timing=None, **kwargs):
     if sample is not None:
         action = "read" if method == "GET" else "create"
         if path.endswith("/confirm"):
             action = "confirm"
         sample.http_calls[action] += 1
-        if action == "create" and sample.burst_start is not None:
-            kwargs["trace_request_ctx"] = sample
+    if timing is not None:
+        kwargs["trace_request_ctx"] = timing
+        kwargs["data"] = TimedBooking(kwargs.pop("json"), timing)
     async with client.request(method, path, allow_redirects=False, **kwargs) as response:
+        if timing is not None:
+            timing.received = perf_counter()
+            timing.status = response.status
         try:
             body = await response.json()
         except (aiohttp.ContentTypeError, ValueError):
@@ -70,10 +104,12 @@ async def request(client, method, path, expected, *, sample=None, **kwargs):
         return body
 
 
-async def book(client, phase, trip, user, token, key, hotspot, sample):
-    headers = {"Authorization": f"Bearer {token}", "Idempotency-Key": key}
+async def book(client, phase, trip, user, token, key, hotspot, sample, timing=None):
+    headers = {"Authorization": f"Bearer {token}"}
+    if phase == "phase2":
+        headers["Idempotency-Key"] = key
     try:
-        item = await request(client, "POST", "/api/bookings", 201, sample=sample, headers=headers, json={
+        item = await request(client, "POST", "/api/bookings", 201, sample=sample, timing=timing, headers=headers, json={
             "tripId": trip.id, "quantity": 1, "passengerName": "Benchmark Rider", "passengerPhone": "0901234567",
         })
     except InvalidResponse as failure:
@@ -93,7 +129,7 @@ async def book(client, phase, trip, user, token, key, hotspot, sample):
             raise
         if not booking_matches(item, trip.id, "CONFIRMED") or item["id"] != booking_id:
             raise InvalidResponse("booking_contract", "CONFIRMED")
-    return "success", (booking_id, user, trip.id)
+    return "success", (booking_id, user, trip.id, key if phase == "phase2" else None)
 
 
 def booking_matches(item, trip_id, status):
@@ -173,16 +209,18 @@ async def preflight(url, trips):
                 checked_trips=sorted(checked), dates=sorted({by_id[i].date for i in checked}))
 
 
-async def record_dispatch(session, context, params):
-    sample = context.trace_request_ctx
-    if sample is not None:
-        # A retry uses the same key. Keep the first transmission only.
-        key = params.headers["Idempotency-Key"]
-        sample.dispatch.setdefault(key, (perf_counter() - sample.burst_start) * 1000)
+async def warm_connections(client, count):
+    async def probe():
+        async with client.get("/api/locations", allow_redirects=False) as response:
+            if response.status != 200:
+                raise InvalidResponse(response.status, "prewarm")
+            await response.read()
+
+    await asyncio.gather(*(probe() for _ in range(count)))
 
 
 class Sample:
-    def __init__(self, deadline=float("inf")):
+    def __init__(self, deadline=float("inf"), *, group=None):
         self.deadline = deadline
         self.http_calls = Counter()
         self.http_status = Counter()
@@ -193,8 +231,9 @@ class Sample:
         self.all_latencies = defaultdict(list)
         self.errors = Counter()
         self.lag = []
-        self.burst_start = None
-        self.dispatch = {}
+        self.group = group
+        self.dispatch = []
+        self.first_attempt = []
         self.confirmed = []
         self.successful_in_window = 0
         self.retries = Counter()
@@ -222,13 +261,22 @@ class Sample:
                     and sum(len(v) for v in self.all_latencies.values()) == self.started
                     and successes + sold_out + self.errors.total() == self.started
                     and late / max(1, self.started) <= MAX_LATE_RATIO)
-        if self.burst_start is not None:
-            sent = list(self.dispatch.values())
-            span = max(sent) - min(sent) if sent else None
-            delayed = sum(ms > LATE_MS for ms in sent)
-            report.update(dispatch_lag=points(sent), dispatch_span_ms=span, dispatch_late_over_100ms=delayed)
-            report["generator_valid"] &= (len(sent) == offered and span is not None and span <= LATE_MS
-                                          and delayed <= MAX_LATE_RATIO * offered)
+        if self.group:
+            sent = [d.sent for d in self.dispatch if d.sent is not None]
+            span = (max(sent) - min(sent)) * 1000 if sent else None
+            lag = [(d.sent - d.due) * 1000 for d in self.dispatch if d.sent is not None]
+            delayed = sum(ms > LATE_MS for ms in lag)
+            reused = sum(d.reused for d in self.dispatch)
+            status = Counter(d.status for d in self.dispatch if d.status is not None)
+            report.update(group=self.group, dispatch_lag=points(lag), dispatch_span_ms=span,
+                          dispatch_late_over_100ms=delayed, reused_connections=reused,
+                          prepare_lag=points([(d.prepared - d.due) * 1000 for d in self.dispatch if d.prepared is not None]),
+                          response_headers=points([(d.received - d.due) * 1000 for d in self.dispatch if d.received is not None]),
+                          first_http_status=dict(status), latency_first_attempt=points(self.first_attempt),
+                          unexpected_regular_503=status[503] if self.group == "regular" else 0)
+            report["generator_valid"] &= (len(sent) == offered == len(self.first_attempt) == reused
+                                          and delayed <= MAX_LATE_RATIO * offered
+                                          and (self.group != "hot" or (span is not None and span <= LATE_MS)))
         return report
 
 
@@ -237,6 +285,11 @@ def rates(profile, smoke):
     if smoke:
         return min(read_rate, 5), min(booking_rate, 1)
     return read_rate, booking_rate
+
+
+async def wait_until(due):
+    while (remaining := due - perf_counter()) > 0:
+        await asyncio.sleep(remaining)
 
 
 async def workload(url, phase, profile, users, trips, key, args, *, control=False):
@@ -250,14 +303,18 @@ async def workload(url, phase, profile, users, trips, key, args, *, control=Fals
     traces = []
     if profile == "hotspot":
         trace = aiohttp.TraceConfig()
-        trace.on_request_headers_sent.append(record_dispatch)
+        trace.on_connection_reuseconn.append(record_reuse)
         traces.append(trace)
     async with aiohttp.ClientSession(base_url=url, timeout=timeout, connector=aiohttp.TCPConnector(limit=0),
                                      trace_configs=traces) as client:
         async def issue(sample, kind, index, start_time, offset, *, target=None, hot=False):
             start = perf_counter()
             sample.started += 1
-            sample.lag.append(max(0, (start - start_time - offset) * 1000))
+            due = start_time + offset
+            sample.lag.append(max(0, (start - due) * 1000))
+            timing = Dispatch(due) if sample.group else None
+            if timing is not None:
+                sample.dispatch.append(timing)
             outcome = "success"
             try:
                 if kind == "booking":
@@ -266,13 +323,22 @@ async def workload(url, phase, profile, users, trips, key, args, *, control=Fals
                     sample.plan.update(f"{offset}|{kind}|{users[user]}|{trip.id}|ab-{index}\n".encode())
                     params = (client, phase, trip, users[user], tokens[user], f"ab-{index}", hot, sample)
                     try:
-                        outcome, acknowledgement = await book(*params)
+                        try:
+                            outcome, acknowledgement = await book(*params, timing=timing)
+                        finally:
+                            if timing is not None:
+                                sample.first_attempt.append((perf_counter() - due) * 1000)
                     except InvalidResponse as failure:
-                        if profile != "hotspot" or not failure.retry_after:
+                        if phase != "phase2" or profile != "hotspot" or not failure.retry_after:
                             raise
                         sample.retries["attempted"] += 1
-                        await asyncio.sleep(failure.retry_after + (index % 11) / 100)
-                        outcome, acknowledgement = await book(*params)
+                        # Reproducible 0–500 ms jitter within the UI's retry range.
+                        await asyncio.sleep(failure.retry_after + (index * 137 % 500) / 1000)
+                        try:
+                            outcome, acknowledgement = await book(*params)
+                        except (InvalidResponse, aiohttp.ClientError, TimeoutError):
+                            sample.retries["error"] += 1
+                            raise
                         sample.retries[outcome] += 1
                     if acknowledgement:
                         sample.confirmed.append(acknowledgement)
@@ -287,7 +353,7 @@ async def workload(url, phase, profile, users, trips, key, args, *, control=Fals
                 outcome = "error"
                 sample.errors[f"{kind}:{type(failure).__name__}"] += 1
             finished = perf_counter()
-            elapsed = (finished - start) * 1000
+            elapsed = (finished - due) * 1000
             sample.all_latencies[kind].append(elapsed)
             if outcome != "error":
                 sample.latencies[kind if outcome == "success" else outcome].append(elapsed)
@@ -295,27 +361,34 @@ async def workload(url, phase, profile, users, trips, key, args, *, control=Fals
                 sample.successful_in_window += 1
 
         if profile == "hotspot":
-            regular, hot = Sample(), Sample()
-            start = perf_counter()
+            regular, hot = Sample(group="regular"), Sample(group="hot")
+            # Both fresh JVMs receive the same untimed, read-only preparation.
+            await warm_connections(client, args.hot_clients + args.regular_clients)
+            gate = asyncio.Event()
 
-            async def regular_booking(i):
-                offset = i / args.regular_clients
-                await asyncio.sleep(max(0, start + offset - perf_counter()))
-                await issue(regular, "booking", args.hot_clients + i, start, offset, target=write_trips[1 + i])
+            async def participant(sample, index, offset, trip):
+                await gate.wait()
+                await wait_until(start + offset)
+                await issue(sample, "booking", index, start, offset, target=trip, hot=sample is hot)
+                return perf_counter()
 
-            async def regular_group():
-                await asyncio.gather(*(regular_booking(i) for i in range(args.regular_clients)))
-                return regular.summary(args.regular_clients, perf_counter() - start, False)
+            async with asyncio.TaskGroup() as tasks:
+                normal_tasks = [tasks.create_task(participant(regular, args.hot_clients + i,
+                                i / args.regular_clients, write_trips[1 + i])) for i in range(args.regular_clients)]
+                if not control:
+                    hot_tasks = [tasks.create_task(participant(hot, i, 0, write_trips[0]))
+                                 for i in range(args.hot_clients)]
+                await asyncio.sleep(0)  # Let all participants reach the gate before starting the clock.
+                start = perf_counter()
+                gate.set()
 
-            async def hot_group():
-                hot.burst_start = start
-                await asyncio.gather(*(issue(hot, "booking", i, start, 0, target=write_trips[0], hot=True)
-                                       for i in range(args.hot_clients)))
-                return hot.summary(args.hot_clients, perf_counter() - start, False)
+            def summarize(sample, group):
+                return sample.summary(len(group), max(task.result() for task in group) - start, False)
 
+            regular_report = summarize(regular, normal_tasks)
             if control:
-                return await regular_group(), regular.confirmed
-            regular_report, report = await asyncio.gather(regular_group(), hot_group())
+                return regular_report, regular.confirmed
+            report = summarize(hot, hot_tasks)
             report.update(filled=len(hot.confirmed) == CAPACITY, regular_during_hotspot=regular_report)
             return report, regular.confirmed + hot.confirmed
 
@@ -335,6 +408,7 @@ async def workload(url, phase, profile, users, trips, key, args, *, control=Fals
                     kind, index, offset = "booking", booking_offset + j, j / booking_rate
                     j += 1
                 await asyncio.sleep(max(0, start + offset - perf_counter()))
+                await wait_until(start + offset)
                 if len(pending) >= PENDING_LIMIT:
                     stopped = True
                     break
@@ -419,7 +493,8 @@ def main():
     for profile in args.profile:
         if profile == "hotspot":
             scenarios[profile] = dict(hot_clients=args.hot_clients, regular_clients=args.regular_clients,
-                                      seats=CAPACITY, retry_limit=1, max_dispatch_span_ms=LATE_MS)
+                                      prewarm_requests=args.hot_clients + args.regular_clients, seats=CAPACITY,
+                                      retry_limit={"phase1": None, "phase2": 1}, max_dispatch_span_ms=LATE_MS)
         else:
             reads, bookings = rates(profile, args.smoke)
             scenarios[profile] = dict(reads_per_second=reads, bookings_per_second=bookings,
@@ -463,7 +538,7 @@ def main():
                 finally:
                     if affinity:
                         client.cpu_affinity(affinity)
-            oracle = reconcile(db, ack, phase)
+            oracle = reconcile(db, ack, phase, {trip.id for trip in trips})
         report.update(phase=phase, profile=profile, postgres_version=pg_version, oracle=oracle)
         report["clean_run"] = oracle["passed"] and valid_sample(report) and report.get("filled", True)
         if "warmup" in report:
@@ -517,7 +592,7 @@ def main():
 
 
 def valid_sample(sample):
-    return sample["generator_valid"] and not sample["errors"]
+    return sample["generator_valid"] and not sample["errors"] and not sample.get("unexpected_regular_503")
 
 
 def schedule_signatures(report):
