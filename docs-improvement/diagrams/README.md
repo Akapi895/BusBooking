@@ -1,6 +1,6 @@
 # System Diagrams
 
-BusBooking có sáu nhóm sơ đồ. Mỗi nhóm có các tệp sau.
+BusBooking có bảy nhóm sơ đồ. Mỗi nhóm có các tệp sau.
 
 - `README.md`: nhúng Mermaid để xem trực tiếp trên GitHub.
 - `.mmd`: nguồn Mermaid.
@@ -15,3 +15,4 @@ BusBooking có sáu nhóm sơ đồ. Mỗi nhóm có các tệp sau.
 | 4 | Entity Relationship (ERD) | [erd/](erd/) | `.mmd`, `.puml`, `.dbml`, `README.md` | 15 bảng PostgreSQL (Flyway `V1`–`V10`), khóa ngoại và ràng buộc |
 | 5 | API Sequence | [sequence/](sequence/) | `.mmd`, `.puml`, `README.md` | Giữ ghế và xác nhận vé, đăng nhập, 2FA, refresh và logout |
 | 6 | Deployment | [deployment/](deployment/) | `.mmd`, `.puml`, `README.md` | Docker Compose (`local`/`scale`/`TLS`/`metrics`/`dashboard`) và cloud deployment (`render.yaml`) |
+| 7 | Security Data Flow | [security-dfd/](security-dfd/) | `.mmd`, `.puml`, `README.md` | DFD mức 1 cho STRIDE: 5 thực thể, 11 tiến trình, 8 kho, 53 luồng, 8 vùng tin cậy và 7 ranh giới giữa các vùng ([chương 09](../09-security-architecture.md)) |

@@ -19,7 +19,7 @@
 | `919bcef` | [Dữ liệu baseline](../load-tests/results/phase2-before-after.json) | Độ trễ và thông lượng API trong môi trường đo cũ |
 | Chỉ mục `V22` | [Phép đo SQL độc lập](#kế-hoạch-truy-vấn-sql) | Thời gian thực thi hai truy vấn trên bộ dữ liệu riêng |
 
-Các mốc V22, V34 và V35 thuộc lịch sử Flyway trước khi gộp. [Bộ migration hiện hành](adr/ADR-010-use-module-owned-migrations.md) bắt đầu lại từ V1 và kết thúc ở V10.
+Các mốc V22, V34 và V35 thuộc lịch sử Flyway trước khi gộp. [Bộ migration hiện hành](adr/ADR-010-use-module-owned-migrations.md) bắt đầu lại từ V1 và kết thúc ở V12.
 
 ## 8.2. Nghiệp vụ và tính nhất quán
 
@@ -685,7 +685,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 
 | Tiêu chí | Đánh giá | Căn cứ |
 |---|---|---|
-| API1: Broken Object Level Authorization | Có căn cứ | Ownership checks in `BookingService` (`get`, `confirm`, `cancel`) → `403` (`ForbiddenOperationException`); verified in `TripBookingIntegrationTest`, `BookingServiceTest`. |
+| API1: Broken Object Level Authorization | Có căn cứ | Ownership checks in `BookingService` (`get`, `confirm`, `cancel`) → `404`, same as a missing booking; verified in `TripBookingIntegrationTest`, `BookingServiceTest`. |
 | API2: Broken Authentication | Có căn cứ | HS256 JWT verified against DB state and `token_version` per request (`CurrentUserLoader`, `V1`), per-IP/per-account rate limits, 7-day opaque refresh token rotation + reuse revocation (`V1`), constant-time login comparison, `202` registration anti-enumeration. |
 | API3: Broken Object Property Level Authorization | Có căn cứ | DTOs reject unknown properties (`@JsonAnySetter rejectUnknown`, `additionalProperties = FALSE`); Jackson rejects enum ordinals (`fail-on-numbers-for-enums=true`); no API changes a user's role (`ADMIN` is granted outside the application). |
 | API4: Unrestricted Resource Consumption | Có căn cứ | `PageQuery` max size `100`, `AuthRateLimitFilter` on [seven authentication endpoints](05-api-design.md#531-authentication) including `/api/auth/refresh`, `BookingAdmission` concurrency caps, Nginx `client_max_body_size 1m`. |
@@ -733,7 +733,7 @@ Nhóm tự đối chiếu các tiêu chí đã chọn cho backend, frontend, tri
 | Salted slow KDF | Có căn cứ | Salted BCrypt (cost 10) with SHA-256 pre-hash (`BCryptPasswordHasher`). |
 | Authentication throttling | Có căn cứ | `AuthRateLimitFilter` đếm riêng mỗi cặp IP và endpoint trên bảy API. Theo tài khoản, đăng nhập và đổi mật khẩu có bộ đếm riêng, hai thao tác thiết lập và xác nhận TOTP dùng chung một bộ đếm. Xem [giới hạn xác thực](05-api-design.md#531-authentication). |
 | No arbitrary password expiration | Có căn cứ | No forced periodic password rotation. |
-| Out-of-band OTP controls | Có căn cứ | 6-digit `SecureRandom` codes, 10-min TTL, max 5 attempts, HMAC-SHA256 digests with constant-time compare (`EmailVerificationRepositoryAdapter`, `PasswordResetRepositoryAdapter`). |
+| Out-of-band OTP controls | Có căn cứ | 8-digit `SecureRandom` codes, 10-min TTL, max 5 attempts, HMAC-SHA256 digests with constant-time compare (`EmailVerificationRepositoryAdapter`, `PasswordResetRepositoryAdapter`). |
 | MFA (AAL2) for privileged accounts | Một phần | `ADMIN` must enroll in TOTP and sign in again to access privileged APIs. `GUEST` and `USER` cannot use these privileges. TOTP uses six digits, 30-second steps, a ±1 step window, AES-256-GCM storage, a `totp_last_step` replay guard and a 1-hour lockout after 5 consecutive failures (`V10`). [Recovery requires an operator](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration). |
 | Session timeouts & TLS transport | Có căn cứ | 15-min access token; refresh expiry 7 days absolute for `USER`, 12 hours absolute plus 30 minutes idle for `ADMIN` (AAL2 reauthentication bounds), with revocation on logout/reset; TLS 1.2/1.3 + HSTS (`deploy/compose.tls.yaml`). |
 
@@ -797,7 +797,7 @@ Mỗi dòng dẫn đến tiêu chí nghiệm thu của một ASR. [Ma trận tru
 | Tải kéo dài | Chạy soak 30 phút trên bản module theo [kịch bản kiểm tải](../load-tests/README.md). |
 | Tranh chấp ghế | Lặp lại phép đo một và hai JVM trên hạ tầng cô lập, theo dõi cả P95 của chuyến thường và P99 của chuyến nóng. |
 | Thiết lập và khôi phục 2FA | Ưu tiên cao. Đối chiếu toàn bộ luồng ADMIN với NIST SP 800-63B (AAL2) và ASVS V2. |
-| Gia cố bảo mật | Chạy hai `*SmokeIT`, kiểm thử frontend, `docker compose up` từ volume trống và hồi quy hiệu năng (đọc, ghi, chuyến nóng). Chạy lại `asvs-code-reviewer` cho V1, V2, V3, V7, V11. |
+| Gia cố bảo mật | Chạy `docker compose up` từ volume trống, CI trên GitHub (gồm bước Trivy) và hồi quy hiệu năng (đọc, ghi, chuyến nóng). |
 | Triển khai cloud | Các phép thử `prod` trong báo cáo dùng Docker local. Cần đối chiếu riêng phiên bản đang chạy trên Render và lịch sử Flyway trên Neon. |
 
 ### Các thay đổi cần cân nhắc
@@ -805,7 +805,7 @@ Mỗi dòng dẫn đến tiêu chí nghiệm thu của một ASR. [Ma trận tru
 | Nhóm | Việc | Ghi chú |
 |---|---|---|
 | Bảo mật | Đề xuất giới hạn số phiên (`USER` 5, `ADMIN` 2) và cho phép chọn đăng xuất một phiên hoặc mọi nơi | [BR-19 hiện yêu cầu thu hồi mọi phiên](adr/ADR-011-secure-browser-sessions.md) khi đăng xuất |
-| Bảo mật | Ghi audit cho request bị giới hạn tần suất theo IP (`429`) | Hiện chỉ giới hạn theo tài khoản mới được ghi |
+| Bảo mật | Ghi log cho `429` theo tài khoản của đổi mật khẩu và 2FA, và cho lần nhập sai mật khẩu hiện tại | `429` theo IP đã ghi vào `security-audit.log`; đăng nhập bị giới hạn theo tài khoản ghi vào nhật ký kiểm toán |
 | Dữ liệu | Backup, PITR, archive, chính sách lưu trữ booking và đối soát định kỳ | Thời hạn lưu booking chưa được chốt |
 | Hiệu năng | Giới hạn số phép BCrypt chạy đồng thời | BCrypt dùng chung CPU với các tác vụ đọc |
 | Hiệu năng | Giới hạn đặt vé toàn cụm cho chuyến nóng | `BookingAdmission` hiện tính theo từng instance |

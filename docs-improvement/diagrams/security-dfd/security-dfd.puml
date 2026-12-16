@@ -1,0 +1,98 @@
+@startuml
+skinparam rectangle {
+    RoundCorner<<process>> 20
+}
+skinparam rectangle<<zone>> {
+    BorderStyle dashed
+    BorderColor #dc2626
+    FontColor #dc2626
+}
+
+rectangle "Z0 · Bên ngoài, không tin cậy" <<zone>> as Z0 {
+    rectangle "E1 · GUEST / USER\nTrình duyệt / API client" as E1
+    rectangle "E2 · ADMIN" as E2
+    rectangle "E4 · Nhà cung cấp SMTP" as E4
+}
+
+rectangle "Z1 · Trình duyệt" <<zone>> as Z1 {
+    rectangle "P1 · Hiển thị giao diện\nvà lưu phiên" <<process>> as P1
+    database "D0 · Bộ nhớ trình duyệt" as D0
+}
+
+rectangle "Z2 · Máy chủ ứng dụng" <<zone>> as Z2 {
+    rectangle "P2 · Phân phát giao diện\nvà chuyển tiếp yêu cầu" <<process>> as P2
+    rectangle "P3 · Xác thực và phân quyền\nyêu cầu" <<process>> as P3
+    database "D6 · Bộ đếm giới hạn tần suất" as D6
+    rectangle "P8 · Ghi nhật ký kiểm toán" <<process>> as P8
+    rectangle "P9 · Gửi thông báo email" <<process>> as P9
+    database "D7 · security-audit.log" as D7
+
+    rectangle "Z3 · Đã xác thực và phân quyền" <<zone>> as Z3 {
+        rectangle "P4 · Quản lý tài khoản\nvà phiên" <<process>> as P4
+        rectangle "P5 · Quản lý chuyến và vé" <<process>> as P5
+        rectangle "P6 · Quản lý danh mục" <<process>> as P6
+        rectangle "P7 · Tra cứu nhật ký\nkiểm toán" <<process>> as P7
+    }
+}
+
+rectangle "Z4 · Dữ liệu nghiệp vụ, role ứng dụng" <<zone>> as Z4 {
+    database "D1 · Tài khoản và phiên" as D1
+    database "D2 · Danh mục" as D2
+    database "D3 · Chuyến và vé" as D3
+    database "D4 · Hàng đợi email" as D4
+
+    rectangle "Z5 · Nhật ký kiểm toán, schema audit" <<zone>> as Z5 {
+        database "D5 · audit.audit_log" as D5
+    }
+}
+
+rectangle "Z6 · Mạng giám sát nội bộ" <<zone>> as Z6 {
+    rectangle "P10 · Cung cấp số liệu\nvận hành" <<process>> as P10
+    rectangle "E5 · Giám sát\nPrometheus / Grafana" as E5
+}
+
+rectangle "Z7 · Quản trị cơ sở dữ liệu" <<zone>> as Z7 {
+    rectangle "E3 · Người vận hành CSDL" as E3
+    rectangle "P11 · Cấp, thu hồi quyền quản trị\nvà khôi phục 2FA" <<process>> as P11
+}
+
+' Góc nhìn A: xử lý yêu cầu của người dùng. (TBn): ranh giới tin cậy mà luồng cắt qua
+E1 <--> P1 : A1 · A2 đăng nhập, tìm, đặt vé / kết quả (TB1)
+E2 <--> P1 : A3 · A4 lệnh quản trị, TOTP / dữ liệu quản trị (TB1)
+P1 <--> D0 : A5 · A6 access token, cookie
+P1 <--> P2 : A7 · A8 yêu cầu kèm token / giao diện, phản hồi (TB2)
+E1 --> P3 : A9 yêu cầu API gửi thẳng (TB2)
+P2 <--> P3 : A10 · A11 yêu cầu kèm IP client / phản hồi
+P3 <--> D6 : A12 · A13 lượt yêu cầu / số lượt còn lại
+D1 --> P3 : A14 trạng thái tài khoản, token_version (TB4)
+P3 <--> P4 : A15 · A16 yêu cầu tài khoản / token, hồ sơ (TB3)
+P3 <--> P5 : A17 · A18 tìm chuyến, đặt vé / chuyến, vé (TB3)
+P3 <--> P6 : A19 · A20 yêu cầu danh mục / bản ghi (TB3)
+P3 <--> P7 : A21 · A22 bộ lọc / sự kiện đã lọc (TB3)
+P5 <--> P4 : A23 · A24 mã chủ vé / email chủ vé
+P6 <--> P5 : A25 · A26 tuyến, xe / khóa, kiểm tra sử dụng
+P4 <--> D1 : A27 · A28 tài khoản, hash, OTP băm, TOTP mã hóa (TB4)
+P5 <--> D3 : A29 · A30 ghế giữ, vé / tồn ghế (TB4)
+P6 <--> D2 : A31 · A32 danh mục (TB4)
+D5 --> P7 : A33 sự kiện kiểm toán (TB5)
+
+' Góc nhìn B: luồng nội bộ và vận hành
+P4 --> P9 : B1 OTP, thư báo, cảnh báo bảo mật (TB3)
+P5 --> P9 : B2 thông báo hủy chuyến (TB3)
+P4 --> P8 : B3 sự kiện xác thực (TB3)
+P5 --> P8 : B4 sự kiện vé, chuyến, hoàn tiền (TB3)
+P6 --> P8 : B5 sự kiện danh mục (TB3)
+P9 --> E4 : B6 email kèm OTP dạng rõ (TB2)
+P8 --> D7 : B7 bản sao sự kiện
+P9 <--> D4 : B8 · B9 thư đã mã hóa / thư đến hạn (TB4)
+P8 --> D5 : B10 sự kiện kiểm toán (TB5)
+P9 --> P10 : B11 độ dài hàng đợi (TB6)
+P5 --> P10 : B12 độ trễ thu hồi ghế (TB6)
+P10 --> E5 : B13 số liệu vận hành
+D1 <--> P11 : B14 · B15 tài khoản / vai trò mới, phiên bị thu hồi (TB7)
+P11 --> D5 : B16 sự kiện cấp quyền (TB7)
+E3 --> P11 : B17 lệnh cấp quyền, change_ref
+P3 --> D7 : B18 401, 403, 429 kèm IP
+P4 --> D7 : B19 sai mã xác minh email kèm IP (TB3)
+Z4 --> E5 : B20 thống kê PostgreSQL (TB6)
+@enduml

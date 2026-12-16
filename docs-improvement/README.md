@@ -14,6 +14,7 @@
 | [06 · Tổ chức mã nguồn](06-code-organization.md) | Từ một yêu cầu HTTP, cần tìm đến lớp và kiểm thử nào? |
 | [07 · Triển khai và vận hành](07-deployment-and-operations.md) | Hướng dẫn Local Deployment, Cloud Deployment, giám sát và khôi phục hệ thống |
 | [08 · Kiểm chứng và đánh giá](08-verification-and-validation.md) | Bằng chứng nào hỗ trợ từng yêu cầu và còn thiếu phép đo nào? |
+| [09 · Kiến trúc bảo mật](09-security-architecture.md) | Hệ thống bảo vệ tài sản nào, tin ai đến đâu và còn rủi ro nào? |
 
 ## Quyết định kiến trúc
 
@@ -21,7 +22,7 @@
 
 ## Tài liệu kỹ thuật
 
-- [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture) · [Sơ đồ 27 thành phần](diagrams/logical-components/) · [Các sơ đồ hệ thống](diagrams/README.md)
+- [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture) · [Sơ đồ 27 thành phần](diagrams/logical-components/) · [Các sơ đồ hệ thống](diagrams/README.md) · [Sơ đồ luồng dữ liệu bảo mật](diagrams/security-dfd/)
 - [Đặc tả OpenAPI](openapi.json) và [hướng dẫn đồng bộ](05-api-design.md#đồng-bộ-openapi)
 - [Đối chiếu tiêu chuẩn](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn) và [việc còn mở](08-verification-and-validation.md#87-giới-hạn-và-việc-còn-mở)
 

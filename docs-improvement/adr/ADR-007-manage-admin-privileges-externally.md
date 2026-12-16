@@ -16,7 +16,7 @@
 - [V10](../../src/main/resources/db/migration/V10__identity_hardening.sql) bảo đảm quyết định này ngay tại PostgreSQL, không chỉ ở mã Java:
   - Tài khoản ứng dụng chỉ có `UPDATE` theo cột trên `users`, không gồm `role_id`. JPA cũng ánh xạ `role_id` với `updatable = false`.
   - Trigger `trg_users_guard_role` từ chối việc tạo tài khoản khác `USER` hoặc đổi vai trò khi người thực hiện không thuộc role chủ sở hữu bảng.
-  - Trigger `trg_users_audit_role_change` ghi `admin.role_changed` kèm `session_user` cho mọi thay đổi vai trò không đi qua script, nên đổi vai trò bằng SQL trực tiếp vẫn để lại dấu vết.
+  - Trigger `trg_users_audit_role_change` ghi `admin.role_changed` kèm `session_user` cho thay đổi vai trò không đi qua script, nên đổi vai trò bằng SQL trực tiếp vẫn để lại dấu vết. Trigger nhận biết script qua biến phiên `busbooking.change_ref`, nên phiên chủ sở hữu tự đặt biến này thì không sinh sự kiện.
   - `MigrationPreflight` từ chối triển khai khi tài khoản ứng dụng còn quyền `UPDATE` trên `users.role_id`.
 
 ## Hệ quả (Consequences)

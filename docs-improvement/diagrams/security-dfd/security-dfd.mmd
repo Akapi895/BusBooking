@@ -1,0 +1,95 @@
+flowchart TB
+    subgraph Z0["Z0 · Bên ngoài, không tin cậy"]
+        E1["E1 · GUEST / USER<br/>Trình duyệt / API client"]
+        E2["E2 · ADMIN"]
+        E4["E4 · Nhà cung cấp SMTP"]
+    end
+
+    subgraph Z1["Z1 · Trình duyệt"]
+        P1("P1 · Hiển thị giao diện<br/>và lưu phiên")
+        D0[("D0 · Bộ nhớ trình duyệt")]
+    end
+
+    subgraph Z2["Z2 · Máy chủ ứng dụng"]
+        P2("P2 · Phân phát giao diện<br/>và chuyển tiếp yêu cầu")
+        P3("P3 · Xác thực và phân quyền<br/>yêu cầu")
+        D6[("D6 · Bộ đếm giới hạn tần suất")]
+        P8("P8 · Ghi nhật ký kiểm toán")
+        P9("P9 · Gửi thông báo email")
+        D7[("D7 · security-audit.log")]
+
+        subgraph Z3["Z3 · Đã xác thực và phân quyền"]
+            P4("P4 · Quản lý tài khoản<br/>và phiên")
+            P5("P5 · Quản lý chuyến và vé")
+            P6("P6 · Quản lý danh mục")
+            P7("P7 · Tra cứu nhật ký<br/>kiểm toán")
+        end
+    end
+
+    subgraph Z4["Z4 · Dữ liệu nghiệp vụ, role ứng dụng"]
+        D1[("D1 · Tài khoản và phiên")]
+        D2[("D2 · Danh mục")]
+        D3[("D3 · Chuyến và vé")]
+        D4[("D4 · Hàng đợi email")]
+
+        subgraph Z5["Z5 · Nhật ký kiểm toán, schema audit"]
+            D5[("D5 · audit.audit_log")]
+        end
+    end
+
+    subgraph Z6["Z6 · Mạng giám sát nội bộ"]
+        P10("P10 · Cung cấp số liệu<br/>vận hành")
+        E5["E5 · Giám sát<br/>Prometheus / Grafana"]
+    end
+
+    subgraph Z7["Z7 · Quản trị cơ sở dữ liệu"]
+        E3["E3 · Người vận hành CSDL"]
+        P11("P11 · Cấp, thu hồi quyền quản trị<br/>và khôi phục 2FA")
+    end
+
+    %% Góc nhìn A: xử lý yêu cầu của người dùng. (TBn): ranh giới tin cậy mà luồng cắt qua
+    E1 <-->|"A1 · A2 đăng nhập, tìm, đặt vé / kết quả (TB1)"| P1
+    E2 <-->|"A3 · A4 lệnh quản trị, TOTP / dữ liệu quản trị (TB1)"| P1
+    P1 <-->|"A5 · A6 access token, cookie"| D0
+    P1 <-->|"A7 · A8 yêu cầu kèm token / giao diện, phản hồi (TB2)"| P2
+    E1 -->|"A9 yêu cầu API gửi thẳng (TB2)"| P3
+    P2 <-->|"A10 · A11 yêu cầu kèm IP client / phản hồi"| P3
+    P3 <-->|"A12 · A13 lượt yêu cầu / số lượt còn lại"| D6
+    D1 -->|"A14 trạng thái tài khoản, token_version (TB4)"| P3
+    P3 <-->|"A15 · A16 yêu cầu tài khoản / token, hồ sơ (TB3)"| P4
+    P3 <-->|"A17 · A18 tìm chuyến, đặt vé / chuyến, vé (TB3)"| P5
+    P3 <-->|"A19 · A20 yêu cầu danh mục / bản ghi (TB3)"| P6
+    P3 <-->|"A21 · A22 bộ lọc / sự kiện đã lọc (TB3)"| P7
+    P5 <-->|"A23 · A24 mã chủ vé / email chủ vé"| P4
+    P6 <-->|"A25 · A26 tuyến, xe / khóa, kiểm tra sử dụng"| P5
+    P4 <-->|"A27 · A28 tài khoản, hash, OTP băm, TOTP mã hóa (TB4)"| D1
+    P5 <-->|"A29 · A30 ghế giữ, vé / tồn ghế (TB4)"| D3
+    P6 <-->|"A31 · A32 danh mục (TB4)"| D2
+    D5 -->|"A33 sự kiện kiểm toán (TB5)"| P7
+
+    %% Góc nhìn B: luồng nội bộ và vận hành
+    P4 -->|"B1 OTP, thư báo, cảnh báo bảo mật (TB3)"| P9
+    P5 -->|"B2 thông báo hủy chuyến (TB3)"| P9
+    P4 -->|"B3 sự kiện xác thực (TB3)"| P8
+    P5 -->|"B4 sự kiện vé, chuyến, hoàn tiền (TB3)"| P8
+    P6 -->|"B5 sự kiện danh mục (TB3)"| P8
+    P9 -->|"B6 email kèm OTP dạng rõ (TB2)"| E4
+    P8 -->|"B7 bản sao sự kiện"| D7
+    P9 <-->|"B8 · B9 thư đã mã hóa / thư đến hạn (TB4)"| D4
+    P8 -->|"B10 sự kiện kiểm toán (TB5)"| D5
+    P9 -->|"B11 độ dài hàng đợi (TB6)"| P10
+    P5 -->|"B12 độ trễ thu hồi ghế (TB6)"| P10
+    P10 -->|"B13 số liệu vận hành"| E5
+    D1 <-->|"B14 · B15 tài khoản / vai trò mới, phiên bị thu hồi (TB7)"| P11
+    P11 -->|"B16 sự kiện cấp quyền (TB7)"| D5
+    E3 -->|"B17 lệnh cấp quyền, change_ref"| P11
+    P3 -->|"B18 401, 403, 429 kèm IP"| D7
+    P4 -->|"B19 sai mã xác minh email kèm IP (TB3)"| D7
+    Z4 -->|"B20 thống kê PostgreSQL (TB6)"| E5
+
+    classDef external fill:#f3e8ff,stroke:#7c3aed,color:#111827
+    classDef process fill:#e8f1ff,stroke:#2563eb,color:#111827
+    classDef data fill:#fff7ed,stroke:#ea580c,color:#111827
+    class E1,E2,E3,E4,E5 external
+    class P1,P2,P3,P4,P5,P6,P7,P8,P9,P10,P11 process
+    class D0,D1,D2,D3,D4,D5,D6,D7 data
