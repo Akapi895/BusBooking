@@ -104,7 +104,7 @@ async def request(client, method, path, expected, *, sample=None, timing=None, *
         return body
 
 
-async def book(client, phase, trip, user, token, key, hotspot, sample, timing=None):
+async def book(client, phase, trip, user, token, key, hotspot, sample, *, due, timing=None):
     headers = {"Authorization": f"Bearer {token}"}
     if phase == "phase2":
         headers["Idempotency-Key"] = key
@@ -121,6 +121,10 @@ async def book(client, phase, trip, user, token, key, hotspot, sample, timing=No
         raise InvalidResponse("booking_contract", state)
     booking_id = item["id"]
     if phase == "phase2":
+        # A successful hold ends at the validated HELD response. Keep the original due
+        # time across retries. The confirmation may subsequently fail independently.
+        held = perf_counter()
+        sample.hold_ms.append((held - due) * 1000)
         try:
             item = await request(client, "POST", f"/api/bookings/{booking_id}/confirm", 200,
                                  sample=sample, headers=headers)
@@ -129,6 +133,7 @@ async def book(client, phase, trip, user, token, key, hotspot, sample, timing=No
             raise
         if not booking_matches(item, trip.id, "CONFIRMED") or item["id"] != booking_id:
             raise InvalidResponse("booking_contract", "CONFIRMED")
+        sample.confirm_ms.append((perf_counter() - held) * 1000)
     return "success", (booking_id, user, trip.id, key if phase == "phase2" else None)
 
 
@@ -235,6 +240,8 @@ class Sample:
         self.dispatch = []
         self.first_attempt = []
         self.confirmed = []
+        self.hold_ms = []
+        self.confirm_ms = []
         self.successful_in_window = 0
         self.retries = Counter()
 
@@ -261,6 +268,11 @@ class Sample:
                     and sum(len(v) for v in self.all_latencies.values()) == self.started
                     and successes + sold_out + self.errors.total() == self.started
                     and late / max(1, self.started) <= MAX_LATE_RATIO)
+        if self.hold_ms:
+            report["hold_latency"] = points(self.hold_ms)
+            report["confirm_latency"] = points(self.confirm_ms)
+            if self.group == "hot" and len(self.hold_ms) == CAPACITY:
+                report["all_seats_held_ms"] = max(self.hold_ms)
         if self.group:
             sent = [d.sent for d in self.dispatch if d.sent is not None]
             span = (max(sent) - min(sent)) * 1000 if sent else None
@@ -324,7 +336,7 @@ async def workload(url, phase, profile, users, trips, key, args, *, control=Fals
                     params = (client, phase, trip, users[user], tokens[user], f"ab-{index}", hot, sample)
                     try:
                         try:
-                            outcome, acknowledgement = await book(*params, timing=timing)
+                            outcome, acknowledgement = await book(*params, due=due, timing=timing)
                         finally:
                             if timing is not None:
                                 sample.first_attempt.append((perf_counter() - due) * 1000)
@@ -335,7 +347,7 @@ async def workload(url, phase, profile, users, trips, key, args, *, control=Fals
                         # Reproducible 0–500 ms jitter within the UI's retry range.
                         await asyncio.sleep(failure.retry_after + (index * 137 % 500) / 1000)
                         try:
-                            outcome, acknowledgement = await book(*params)
+                            outcome, acknowledgement = await book(*params, due=due)
                         except (InvalidResponse, aiohttp.ClientError, TimeoutError):
                             sample.retries["error"] += 1
                             raise
@@ -509,7 +521,7 @@ def main():
     def start_backend(phase, db, log):
         if digest(jars[phase]) != hashes[phase]:
             raise RuntimeError(f"{phase} JAR changed since startup")
-        return backend(jars[phase], db, key, log, args.startup_seconds, server_cpus)
+        return backend(jars[phase], db, key, log, args.startup_seconds, server_cpus, phase=phase)
 
     def clone(phase):
         return database(args.pg_port, args.pg_user, templates[phase]["dbname"])
