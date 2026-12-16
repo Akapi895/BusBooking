@@ -22,8 +22,21 @@ Chạy một lần từ `upstream-loadtest` hoặc `dev` với cả hai JAR. Run
 
 - **Đọc** luân phiên năm thao tác. Tìm chuyến dùng ngày cùng điểm đi và điểm đến, chỉ điểm đi hoặc chỉ điểm đến. Mỗi truy vấn khớp tối đa 6 chuyến để cả hai bản trả cùng tập ID trong một lần gọi. Các tuyến dùng để đo đọc có tồn ghế cố định. Payload phản ánh API gốc của mỗi bản.
 - **Đặt vé** dùng một lần gọi ở Phase 1, và giữ ghế rồi xác nhận ở Phase 2. P95 tính trên cả thao tác đặt vé. Runner kiểm tra trạng thái `CONFIRMED`, chủ vé, chuyến, số tiền và tồn ghế trong database.
-- **Tranh ghế** dùng cùng 20 tài khoản, chuyến thường, khóa đặt vé và lịch gửi trong một giây cho hai nhóm `regular_alone` và `regular_during_hotspot`. Mỗi nhóm bắt đầu từ bản sao riêng của cùng database mẫu. Lượt thứ hai bổ sung nhóm tranh 40 ghế trên một chuyến khác. Cả hai pha thử lại tối đa một lần khi bước tạo booking trả HTTP 503 `SERVICE_UNAVAILABLE` kèm `Retry-After` hợp lệ. Độ trễ bao gồm thời gian chờ thử lại.
+- **Tranh ghế** dùng cùng 20 tài khoản, chuyến thường và lịch gửi trong một giây cho `regular_alone` và `regular_during_hotspot`. Mỗi lượt dùng một JVM và bản sao DB riêng. Lượt thứ hai bổ sung 160 người tranh 40 ghế trên một chuyến khác.
 - **Acceptance của Phase 2** tiếp tục kiểm tra các khả năng riêng như giữ ghế hết hạn, phân trang sâu, và cấu trúc module. Kết quả acceptance và baseline lịch sử dùng kịch bản khác với phép đo A/B này.
+
+## Quy trình Hotspot
+
+1. Trước mỗi lượt, mở kết nối bằng 180 lượt đọc `GET /api/locations` đồng thời (Smoke dùng 50). Loại các lượt này khỏi thời gian đo, thông lượng và số lần gọi nghiệp vụ.
+2. Chuẩn bị toàn bộ tác vụ và đồng bộ mốc bắt đầu. Nhóm nóng phát cùng lúc. Lượt thường thứ `i` (từ 0) có lịch riêng tại `i/20` giây, hoặc `i/5` khi chạy Smoke.
+3. Ghi số liệu trên từng nhóm. Đối chiếu chính xác tập ID chuyến trước và sau, số vé, chủ vé, chuyến, số tiền và tồn ghế. Chạy mặc định ba cặp theo thứ tự AB, BA, AB.
+
+| Đặc điểm | Phase 1 | Phase 2 |
+|---|---|---|
+| Đặt vé | Đặt trực tiếp | Giữ ghế và xác nhận |
+| Khóa chống trùng | N/A | Kiểm tra `booking_idempotency` theo mã vé, người dùng và khóa đã gửi. Thử lại dùng cùng khóa. |
+| Thử lại khi giữ ghế | N/A | Tối đa một lần khi tạo vé trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After` từ 1–3 giây. Cộng độ trễ 0–499 ms xác định theo thứ tự người dùng để tái lập phép đo. |
+| Chuyến thường | Mọi `503` làm lượt đo không đạt | Mọi `503` làm lượt đo không đạt, kể cả khi thử lại thành công |
 
 ## Đóng gói và chạy smoke local
 
@@ -65,8 +78,11 @@ Mặc định chạy Normal, High, Peak và Hotspot, mỗi bài 3 vòng. Với t
 | `pairs[].schedule_match` | Đối chiếu lịch phát thực hiện của hai pha theo từng vòng, gồm warm-up và các nhóm Hotspot. Chữ ký ghi thời điểm dự kiến, loại thao tác và dữ liệu đầu vào theo thứ tự phát. |
 | `pairs[].comparable` | Lịch khớp và cả hai lượt đều đạt `clean_run`, gồm kiểm tra bộ phát tải và đối soát DB. |
 | `scheduler_lag` | Độ trễ bắt đầu từng thao tác so với lịch, gồm cả nhóm tranh ghế. |
-| `dispatch_lag`, `dispatch_span_ms` | Hotspot đo khi client phát header HTTP đầu tiên của mỗi khóa đặt vé. Ghi độ trễ so với đầu đợt và khoảng cách giữa lượt đầu và cuối. Loại lần thử lại và bước xác nhận. |
-| `latency_all` | P50/P95/P99 và số mẫu theo loại thao tác, gồm lỗi, timeout, hết ghế và thao tác hoàn tất sau cửa sổ đo. Mỗi thao tác tính một lần, gồm cả thời gian thử lại. |
+| `prepare_lag`, `dispatch_lag`, `response_headers` | Thời gian từ lịch riêng của mỗi lượt đến trước khi ghi JSON, sau khi client chuyển dữ liệu cho tầng truyền tải, và khi nhận header phản hồi. Chỉ đo POST đầu tiên trên cả ba nhóm Hotspot. |
+| `dispatch_span_ms`, `reused_connections` | Khoảng cách giữa lần phát đầu và cuối của nhóm, số lần tạo vé đầu tiên dùng kết nối có sẵn. |
+| `first_http_status`, `unexpected_regular_503` | Mã phản hồi POST đầu và số lần chuyến thường bị từ chối với 503 ngay lần đầu. |
+| `latency_first_attempt` | Hotspot đo từ lịch gửi đến kết quả lần thử đầu, gồm xác nhận khi giữ ghế thành công. |
+| `latency_all` | Từ lịch gửi đến kết quả cuối cùng. P50/P95/P99 và số mẫu theo loại thao tác, gồm lỗi, timeout, hết ghế, thời gian chờ và thử lại. Mỗi thao tác tính một lần kể cả khi hoàn tất sau cửa sổ đo. |
 | `latency` | Phân vị thao tác thành công theo loại. Trường `sold_out` thống kê riêng các lượt hết ghế. |
 | `oracle.capacity_source` | Phase 1 dùng `vehicles.seat_capacity`, Phase 2 dùng `trips.seat_capacity`. Kiểm tra sức chứa theo mẫu 40 ghế và tổng tồn cộng số ghế đã sử dụng. |
 | `regular_schedule_match` | Kiểm tra chữ ký của nhóm chuyến thường trong hai điều kiện. |
@@ -74,4 +90,4 @@ Mặc định chạy Normal, High, Peak và Hotspot, mỗi bài 3 vòng. Với t
 | `http_throughput_rps` | Số phản hồi HTTP hoàn tất trong cửa sổ đo chia cho số giây, gồm phản hồi lỗi và lần thử lại. `http_calls` đếm số yêu cầu đã phát theo loại đọc, tạo, xác nhận. `http_status` thống kê mã phản hồi sau khi chờ hết các yêu cầu đã phát. |
 | `seconds` | Thời lượng cửa sổ đo. Với Hotspot, mỗi nhóm tính từ lúc bắt đầu đến khi nhóm đó hoàn tất. Số liệu cấp ngoài cùng mô tả riêng chuyến nóng. |
 
-Chỉ so sánh các cặp có `comparable=true`. Bộ phát tải phải ghi đủ mẫu và tối đa 1% lượt được trễ hơn 100 ms. Với Hotspot, áp dụng thêm giới hạn này cho thời điểm phát header đầu tiên và yêu cầu `dispatch_span_ms ≤ 100`. Đây là ngưỡng kiểm tra bộ phát tải phía client. Thời điểm nhận tại server có thể khác.
+Chỉ so sánh các cặp có `comparable=true`. Bộ phát tải phải ghi đủ mẫu và tối đa 1% lượt được trễ hơn 100 ms. Với Hotspot, áp dụng giới hạn này cho cả thời điểm bắt đầu và ghi dữ liệu ở từng nhóm. Mọi lượt tạo vé đầu tiên phải dùng kết nối có sẵn. Chỉ nhóm nóng cần `dispatch_span_ms ≤ 100` vì nhóm thường được phát trong một giây. Mốc ghi tại client không xác định chính xác thời điểm server nhận yêu cầu.
