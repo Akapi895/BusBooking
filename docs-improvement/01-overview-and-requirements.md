@@ -17,7 +17,7 @@ Khi [giữ chỗ](#bf-03-giữ-chỗ-và-xác-nhận-vé) thành công (`HELD`),
 
 Nếu đơn vị vận hành [hủy chuyến](#bf-05-quản-trị-chuyến-xe) sau khi Lan đã xác nhận, vé của Lan chuyển sang trạng thái chờ hoàn tiền (`REFUND_PENDING`). Đơn vị vận hành thực hiện hoàn tiền bên ngoài hệ thống và ghi nhận kết quả trên BusBooking để đối soát.
 
-## 1.2. Tác nhân (Actor)
+## 1.2. Tác nhân (Actors)
 
 | Tác nhân | Vai trò | Tương tác chính với BusBooking | Điều kiện truy cập |
 |---|---|---|---|
@@ -76,7 +76,7 @@ Mỗi mã `BReq` mô tả một kết quả mà hành khách hoặc đơn vị v
 | **FR&#8209;09** | Kiểm soát truy cập | Hệ thống kiểm tra phiên và vai trò khi truy cập tài nguyên được bảo vệ. Với dữ liệu cá nhân, hệ thống còn kiểm tra quyền trên từng bản ghi theo BR&#8209;05. |
 | **FR&#8209;10** | Xác thực hai yếu tố cho ADMIN | Trước khi sử dụng quyền quản trị, `ADMIN` phải thiết lập TOTP bằng mật khẩu hiện tại, xác nhận mã trên thiết bị và đăng nhập lại. Lần thiết lập đầu tiên còn cần mã thiết lập do người vận hành cấp khi trao quyền (hạn 24 giờ, hết hiệu lực khi 2FA được bật). Mỗi mã chỉ dùng một lần. Khi đổi thiết bị, `ADMIN` phải cung cấp thêm mã còn hiệu lực từ thiết bị hiện tại. Nếu mất thiết bị, người vận hành xác minh chủ tài khoản trước khi khôi phục. Chủ tài khoản nhận email cảnh báo khi TOTP được thiết lập và khi đăng nhập bằng TOTP bị khóa sau 5 lần sai liên tiếp. |
 
-Hệ thống giới hạn số lần thử theo địa chỉ IP và loại thao tác. Đăng nhập, đổi mật khẩu, thiết lập và xác nhận 2FA còn chịu giới hạn theo tài khoản. Xem [quy định về xác thực và phiên đăng nhập](05-api-design.md#531-authentication).
+Các thao tác xác thực khi chưa đăng nhập bị giới hạn số lần thử theo IP. Đăng nhập, đổi mật khẩu và 2FA còn bị giới hạn theo tài khoản. Mã xác minh email và mã đặt lại mật khẩu bị vô hiệu sau 5 lần nhập sai, và mỗi tài khoản chỉ nhận mã mới sau 60 giây (BR&#8209;03). Xem [quy định về xác thực và phiên đăng nhập](05-api-design.md#531-authentication).
 
 #### Địa điểm và tra cứu chuyến xe
 

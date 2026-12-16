@@ -39,7 +39,7 @@ Mỗi bảng thuộc đúng một module của backend, và chỉ module đó đ
 
 > **Nguồn chính xác của schema:**
 >
-> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V13) và `public.flyway_schema_history`.
+> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V14) và `public.flyway_schema_history`.
 > - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
 >   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; chỉ bật ở profile `dev`;
 >   - `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục.
@@ -85,6 +85,8 @@ erDiagram
         timestamptz totp_pending_expires_at
         int totp_failed_attempts
         timestamptz totp_locked_until
+        varchar totp_setup_code_hash
+        timestamptz totp_setup_code_expires_at
         timestamptz created_at
         timestamptz updated_at
     }
@@ -246,6 +248,7 @@ Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` l�
 | `totp_pending_secret_encrypted`, `totp_pending_expires_at` | BYTEA, TIMESTAMPTZ | Secret mới đang chờ xác nhận khi thiết lập hoặc thay thiết bị; hai cột cùng có hoặc cùng `NULL` (V1) |
 | `totp_failed_attempts` | INT | `NOT NULL DEFAULT 0`, `>= 0`. Số lần nhập sai mã TOTP liên tiếp khi đăng nhập; về 0 khi nhập đúng hoặc khi bắt đầu khóa (V11) |
 | `totp_locked_until` | TIMESTAMPTZ | Sai 5 lần liên tiếp thì khóa đăng nhập bằng TOTP đến mốc này (1 giờ). Trong thời gian khóa, mã đúng cũng bị từ chối (V11) |
+| `totp_setup_code_hash`, `totp_setup_code_expires_at` | VARCHAR(64), TIMESTAMPTZ | SHA-256 và hạn của mã thiết lập 2FA lần đầu do `deploy/admin-account.sql` cấp. Tài khoản ứng dụng chỉ đọc; trigger xóa hai cột khi 2FA được bật |
 | `created_at`, `updated_at` | TIMESTAMPTZ | Mốc thời gian tạo/cập nhật; trigger `trg_users_updated_at` giữ nguyên `created_at` và cập nhật `updated_at` mỗi lần UPDATE |
 
 **`email_verifications`**
@@ -514,6 +517,7 @@ Các index phục vụ job nền:
 | [V11 · Identity](../src/main/resources/db/migration/V11__identity_hardening.sql) | `totp_failed_attempts`, `totp_locked_until`; quyền `UPDATE` theo cột trên `users`; trigger chặn tự cấp ADMIN và trigger ghi audit khi đổi vai trò |
 | [V12 · Notification](../src/main/resources/db/migration/V12__notification_security_alert.sql) | Mở rộng `ck_notification_jobs_kind` thêm `SECURITY_ALERT` (thư cảnh báo đổi mật khẩu, đặt lại mật khẩu, thiết lập và khóa TOTP) |
 | [V13 · Notification](../src/main/resources/db/migration/V13__notification_notice_throttle.sql) | Index `(supersede_key, created_at)` để mỗi địa chỉ nhận tối đa một thư báo đăng ký mỗi 24 giờ |
+| [V14 · Identity](../src/main/resources/db/migration/V14__admin_enrollment_code.sql) | Hai cột mã thiết lập 2FA, ràng buộc đi theo cặp và trigger tiêu thụ mã |
 
 ## 4.7. Migration và vận hành schema
 

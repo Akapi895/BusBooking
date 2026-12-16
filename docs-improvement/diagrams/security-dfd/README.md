@@ -88,6 +88,8 @@ flowchart TB
     D1 <-->|"B14 · B15 tài khoản / vai trò mới, phiên bị thu hồi (TB7)"| P11
     P11 -->|"B16 sự kiện cấp quyền (TB7)"| D5
     E3 -->|"B17 lệnh cấp quyền, change_ref"| P11
+    P11 -->|"B21 mã thiết lập 2FA (hiển thị một lần)"| E3
+    E3 -.->|"B22 mã thiết lập 2FA, ngoài hệ thống"| E2
     P3 -->|"B18 401, 403, 429 kèm IP"| D7
     P4 -->|"B19 sai mã xác minh email kèm IP (TB3)"| D7
     Z4 -->|"B20 thống kê PostgreSQL (TB6)"| E5
@@ -185,12 +187,14 @@ Cột kiểm soát ghi đúng những gì code đang làm, kể cả chỗ còn 
 | B12 | P5 → P10 | Độ trễ thu hồi ghế | P5 tự lấy mẫu D3 mỗi 15 giây | TB6 |
 | B13 | P10 → E5 | Số liệu vận hành | Cổng quản trị riêng, không xác thực; host chỉ publish loopback; kiểm thử chặn mở thêm endpoint nhạy cảm; Grafana cho xem ẩn danh | — |
 | B14 | D1 → P11 | Tài khoản hiện tại | — | TB7 |
-| B15 | P11 → D1 | Vai trò mới, phiên bị thu hồi | Chạy bằng role chủ sở hữu, không qua P3; thu hồi phiên và xóa TOTP cùng giao dịch | TB7 |
+| B15 | P11 → D1 | Vai trò mới, phiên bị thu hồi, hash mã thiết lập 2FA | Chạy bằng role chủ sở hữu, không qua P3; thu hồi phiên, xóa TOTP và lưu SHA-256 của mã thiết lập cùng giao dịch | TB7 |
 | B16 | P11 → D5 | Sự kiện cấp quyền | Cùng giao dịch; `actor` để trống, đối chiếu bằng `change_ref`; đổi `role_id` không qua script thì trigger ghi `admin.role_changed` khi `busbooking.change_ref` trống, phiên chủ sở hữu tự đặt biến này thì không có sự kiện | TB7 |
 | B17 | E3 → P11 | Hành động (`grant`, `revoke`, `recover`), email tài khoản, mã yêu cầu `change_ref` | psql trực tiếp vào cơ sở dữ liệu | — |
 | B18 | P3 → D7 | Yêu cầu bị từ chối kèm IP, phương thức, đường dẫn: `401` do thiếu hoặc sai JWT, `403` do phân quyền hoặc CSRF, `429` theo IP | Lọc ký tự điều khiển, cắt 200 ký tự; không giới hạn tần suất cho `401`, `403`. Từ chối đăng nhập ghi vào D5 (B3); `429` theo tài khoản của đổi mật khẩu và 2FA không được ghi | — |
 | B19 | P4 → D7 | Lần nhập sai mã xác minh email kèm IP | Như B18 | TB3 |
 | B20 | Z4 → E5 | Thống kê PostgreSQL: số khóa đang chờ và các số liệu mặc định của exporter | Chỉ khi bật profile `metrics` hoặc `dashboard`; postgres-exporter đăng nhập bằng role ứng dụng nên đọc được D1–D4 | TB6 |
+| B21 | P11 → E3 | Mã thiết lập 2FA 24 ký tự khi `grant` hoặc `recover` | In một lần sau khi commit; cơ sở dữ liệu chỉ lưu hash; hạn 24 giờ, hết hiệu lực khi bật 2FA | TB7 |
+| B22 | E3 → E2 | Mã thiết lập 2FA | Ngoài hệ thống, qua kênh khác email đăng nhập; ADMIN nhập mã ở A3 khi thiết lập 2FA lần đầu | — |
 
 ## Vùng tin cậy
 

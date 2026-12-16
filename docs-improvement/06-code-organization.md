@@ -55,7 +55,7 @@ src/
 │   └── resources/
 │       ├── application.properties, application-dev.properties, common-passwords.txt
 │       └── db/
-│           ├── migration/                  # Flyway V1–V13 (public + audit)
+│           ├── migration/                  # Flyway V1–V14 (public + audit)
 │           ├── catalogue/                  # R__demo_catalogue.sql (danh mục và chuyến demo, chỉ profile dev)
 │           └── seed/                       # R__dev_seed_data.sql (tài khoản demo, chỉ profile dev)
 └── test/java/com/example/busbooking/
