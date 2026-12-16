@@ -1,15 +1,109 @@
 """Regression checks for the shared runner, without a database or a JVM."""
 
 from datetime import date, datetime
+from contextlib import closing
+import json
+from pathlib import Path
+import sqlite3
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import build_kit
 import run
-from environment import Trip, storage_start
+from environment import Trip, reconcile, storage_start
 
 
 class ComparisonTests(unittest.IsolatedAsyncioTestCase):
+    def test_reconcile_reads_the_correct_capacity_for_each_schema(self):
+        with closing(sqlite3.connect(":memory:")) as conn, patch("environment.psycopg.connect") as connect:
+            conn.executescript("""
+                CREATE TABLE bookings(id, user_id, trip_id, quantity, total_amount, status);
+                CREATE TABLE vehicles(id, seat_capacity);
+                CREATE TABLE trips(id, vehicle_id, available_seats);
+                INSERT INTO vehicles VALUES (1, 40);
+                INSERT INTO trips VALUES (1, 1, 40);
+            """)
+            # Use the same reconciliation query with SQLite's parameter markers.
+            connect.return_value.__enter__.return_value.execute.side_effect = (
+                lambda query, args=(): conn.execute(query.replace("%s", "?"), args))
+            self.assertTrue(reconcile({}, [], "phase1")["passed"])
+            conn.execute("ALTER TABLE trips ADD COLUMN seat_capacity INTEGER DEFAULT 40")
+            self.assertTrue(reconcile({}, [], "phase2")["passed"])
+            conn.execute("UPDATE trips SET seat_capacity=41")
+            self.assertEqual(reconcile({}, [], "phase2")["seat_violations"], 1)
+            conn.execute("UPDATE trips SET available_seats=41")
+            self.assertFalse(reconcile({}, [], "phase2")["passed"])
+
+    def test_rates_are_capped_only_for_smoke(self):
+        self.assertEqual(run.rates("normal", True), (5, 1))
+        self.assertEqual(run.rates("peak", True), (5, 1))
+        self.assertEqual(run.rates("read", True), (5, 0))
+        self.assertEqual(run.rates("write", True), (0, 1))
+        for profile, expected in run.PROFILES.items():
+            self.assertEqual(run.rates(profile, False), expected)
+
+    async def test_burst_counts_first_transmission_and_rejects_missing_or_spread_samples(self):
+        sample = run.Sample()
+        sample.burst_start = 0
+        sample.started = 2
+        sample.lag = [0, 1]
+        sample.latencies["booking"] = sample.all_latencies["booking"] = [1, 2]
+        ctx = SimpleNamespace(trace_request_ctx=sample)
+        with patch.object(run, "perf_counter", side_effect=[.005, .014, 1.5]):
+            for key in ("a", "b", "a"):
+                await run.record_dispatch(None, ctx, SimpleNamespace(headers={"Idempotency-Key": key}))
+        report = sample.summary(2, 2, False)
+        self.assertTrue(report["generator_valid"])
+        self.assertEqual(report["dispatch_lag"]["count"], 2)
+        self.assertAlmostEqual(report["dispatch_span_ms"], 9)
+        sample.dispatch["b"] = 156
+        self.assertFalse(sample.summary(2, 2, False)["generator_valid"])
+        sample.dispatch.clear()
+        self.assertFalse(sample.summary(2, 2, False)["generator_valid"])
+
+    async def test_all_latency_includes_rejections_and_timeouts_once(self):
+        trips = [Trip(i, i, i + 1, datetime(2027, 1, 1)) for i in range(1, 7)]
+        args = SimpleNamespace(smoke=False, hot_clients=3, regular_clients=1)
+
+        async def book(client, phase, trip, user, token, key, hot, sample):
+            if user == 2:
+                return "sold_out", None
+            if user == 3:
+                raise TimeoutError()
+            return "success", (user, user, trip.id)
+
+        with patch.object(run, "book", book):
+            report, _ = await run.workload("http://localhost", "phase1", "hotspot", [1, 2, 3, 4],
+                                           trips, "YWJj", args)
+        self.assertEqual(report["latency_all"]["booking"]["count"], 3)
+        self.assertEqual(report["latency"]["booking"]["count"], 1)
+        self.assertEqual(report["latency"]["sold_out"]["count"], 1)
+        self.assertEqual(report["errors"], {"booking:TimeoutError": 1})
+        self.assertEqual(report["scheduler_lag"]["count"], 3)
+
+    def test_manifest_rejects_tampered_jar_and_missing_runner(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            hashes = {}
+            for name in (*build_kit.FILES, *build_kit.JARS.values()):
+                path = root / name
+                path.parent.mkdir(exist_ok=True, parents=True)
+                path.write_text(name)
+                hashes[name] = build_kit.sha256(path)
+            manifest = dict(commits={"phase1": "a", "phase2": "b"}, sha256=hashes)
+            path = root / build_kit.MANIFEST
+            path.write_text(json.dumps(manifest))
+            self.assertEqual(build_kit.verify(root), manifest)
+            (root / build_kit.JARS["phase1"]).write_text("changed")
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                build_kit.verify(root)
+            del hashes["load-tests/phase-comparison/run.py"]
+            path.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                build_kit.verify(root)
+
     def test_midnight_rolls_back_only_in_phase_one_storage(self):
         day = date(2027, 1, 1)
         self.assertEqual(storage_start(day, "phase1"), datetime(2026, 12, 31, 17))
@@ -78,3 +172,4 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(control["schedule_sha256"], mixed["regular_during_hotspot"]["schedule_sha256"])
         self.assertEqual(mixed["retries_after_initial_503"], {"attempted": 1, "success": 1})
         self.assertEqual(mixed["started"], 41)
+        self.assertEqual(mixed["latency_all"]["booking"]["count"], 41)

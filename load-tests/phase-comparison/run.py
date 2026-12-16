@@ -18,6 +18,7 @@ from time import perf_counter
 import aiohttp
 import psutil
 
+from build_kit import JARS, MANIFEST, PHASES, ROOT, verify
 from environment import CAPACITY, JVM_ARGS, LOCATION_COUNT, PRICE, ROUTES, VIETNAM, backend, database, reconcile, seed
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -27,9 +28,10 @@ from bbtest.common import digest, jwt, percentile, save, slot_permutation, slot_
 PROFILES = {"read": (50, 0), "write": (0, 10), "normal": (50, 1), "high": (200, 10),
             "peak": (500, 10), "soak": (50, 10), "hotspot": (0, 0)}
 READ_MIX = ("locations", "detail", "pair", "origin", "destination")
-PHASES = ("phase1", "phase2")
 PENDING_LIMIT = 2000
 TIMEOUT_SECONDS = 15
+LATE_MS = 100
+MAX_LATE_RATIO = .01
 
 
 class InvalidResponse(Exception):
@@ -47,6 +49,8 @@ async def request(client, method, path, expected, *, sample=None, **kwargs):
         if path.endswith("/confirm"):
             action = "confirm"
         sample.http_calls[action] += 1
+        if action == "create" and sample.burst_start is not None:
+            kwargs["trace_request_ctx"] = sample
     async with client.request(method, path, allow_redirects=False, **kwargs) as response:
         try:
             body = await response.json()
@@ -169,6 +173,14 @@ async def preflight(url, trips):
                 checked_trips=sorted(checked), dates=sorted({by_id[i].date for i in checked}))
 
 
+async def record_dispatch(session, context, params):
+    sample = context.trace_request_ctx
+    if sample is not None:
+        # A retry uses the same key. Keep the first transmission only.
+        key = params.headers["Idempotency-Key"]
+        sample.dispatch.setdefault(key, (perf_counter() - sample.burst_start) * 1000)
+
+
 class Sample:
     def __init__(self, deadline=float("inf")):
         self.deadline = deadline
@@ -178,18 +190,22 @@ class Sample:
         self.plan = hashlib.sha256()
         self.started = 0
         self.latencies = defaultdict(list)
+        self.all_latencies = defaultdict(list)
         self.errors = Counter()
         self.lag = []
+        self.burst_start = None
+        self.dispatch = {}
         self.confirmed = []
         self.successful_in_window = 0
         self.retries = Counter()
 
     def summary(self, offered, seconds, stopped):
         counts = {name: points(samples) for name, samples in self.latencies.items()}
+        all_counts = {name: points(samples) for name, samples in self.all_latencies.items()}
         successes = sum(row["count"] for name, row in counts.items() if name != "sold_out")
         sold_out = len(self.latencies.get("sold_out", ()))
-        late = sum(lag > 100 for lag in self.lag)
-        return dict(offered=offered, started=self.started, success=successes, sold_out=sold_out,
+        late = sum(lag > LATE_MS for lag in self.lag)
+        report = dict(offered=offered, started=self.started, success=successes, sold_out=sold_out,
                     schedule_sha256=self.plan.hexdigest(), seconds=seconds,
                     business_throughput_ops_s=self.successful_in_window / seconds,
                     http_throughput_rps=self.http_in_window / seconds,
@@ -200,28 +216,49 @@ class Sample:
                     successful_operations_per_second=self.successful_in_window / seconds,
                     errors=dict(self.errors), retries_after_initial_503=dict(self.retries),
                     error_ratio=sum(self.errors.values()) / max(1, self.started),
-                    latency=counts, scheduler_lag=points(self.lag), late_over_100ms=late, stopped=stopped,
-                    generator_valid=not stopped and self.started == offered
+                    latency=counts, latency_all=all_counts,
+                    scheduler_lag=points(self.lag), late_over_100ms=late, stopped=stopped,
+                    generator_valid=not stopped and self.started == offered == len(self.lag)
+                    and sum(len(v) for v in self.all_latencies.values()) == self.started
                     and successes + sold_out + self.errors.total() == self.started
-                    and late / max(1, self.started) <= .01)
+                    and late / max(1, self.started) <= MAX_LATE_RATIO)
+        if self.burst_start is not None:
+            sent = list(self.dispatch.values())
+            span = max(sent) - min(sent) if sent else None
+            delayed = sum(ms > LATE_MS for ms in sent)
+            report.update(dispatch_lag=points(sent), dispatch_span_ms=span, dispatch_late_over_100ms=delayed)
+            report["generator_valid"] &= (len(sent) == offered and span is not None and span <= LATE_MS
+                                          and delayed <= MAX_LATE_RATIO * offered)
+        return report
+
+
+def rates(profile, smoke):
+    read_rate, booking_rate = PROFILES[profile]
+    if smoke:
+        return min(read_rate, 5), min(booking_rate, 1)
+    return read_rate, booking_rate
 
 
 async def workload(url, phase, profile, users, trips, key, args, *, control=False):
-    read_rate, booking_rate = PROFILES[profile]
-    if args.smoke:
-        read_rate, booking_rate = min(read_rate, 5), min(booking_rate, 1)
+    read_rate, booking_rate = rates(profile, args.smoke)
     # The 100 routes alternate between pools. Search results stay comparable when write-only trips sell out.
     read_trips, write_trips = trips[::2], trips[1::2]
     expected_search = search_index(read_trips)
     tokens = [jwt(user, key) for user in users]
     permutation = slot_permutation(len(write_trips) * CAPACITY, 27)
     timeout = aiohttp.ClientTimeout(total=TIMEOUT_SECONDS)
-    async with aiohttp.ClientSession(base_url=url, timeout=timeout, connector=aiohttp.TCPConnector(limit=0)) as client:
+    traces = []
+    if profile == "hotspot":
+        trace = aiohttp.TraceConfig()
+        trace.on_request_headers_sent.append(record_dispatch)
+        traces.append(trace)
+    async with aiohttp.ClientSession(base_url=url, timeout=timeout, connector=aiohttp.TCPConnector(limit=0),
+                                     trace_configs=traces) as client:
         async def issue(sample, kind, index, start_time, offset, *, target=None, hot=False):
             start = perf_counter()
             sample.started += 1
-            if not hot:
-                sample.lag.append(max(0, (start - start_time - offset) * 1000))
+            sample.lag.append(max(0, (start - start_time - offset) * 1000))
+            outcome = "success"
             try:
                 if kind == "booking":
                     trip = target or write_trips[slot_trip_index(index, len(write_trips), CAPACITY, permutation)]
@@ -239,21 +276,23 @@ async def workload(url, phase, profile, users, trips, key, args, *, control=Fals
                         sample.retries[outcome] += 1
                     if acknowledgement:
                         sample.confirmed.append(acknowledgement)
-                    if outcome == "sold_out":
-                        kind = outcome
                 else:
                     trip = read_trips[(index * 7919) % len(read_trips)]
                     sample.plan.update(f"{offset}|{kind}|{trip.id}|{trip.origin}|{trip.destination}|{trip.date}\n".encode())
                     await read(client, kind, trip, expected_search, sample)
             except InvalidResponse as failure:
+                outcome = "error"
                 sample.errors[f"{kind}:{failure.args[0]}:{failure.args[1]}"] += 1
             except (aiohttp.ClientError, TimeoutError) as failure:
+                outcome = "error"
                 sample.errors[f"{kind}:{type(failure).__name__}"] += 1
-            else:
-                finished = perf_counter()
-                sample.latencies[kind].append((finished - start) * 1000)
-                if kind != "sold_out" and finished < sample.deadline:
-                    sample.successful_in_window += 1
+            finished = perf_counter()
+            elapsed = (finished - start) * 1000
+            sample.all_latencies[kind].append(elapsed)
+            if outcome != "error":
+                sample.latencies[kind if outcome == "success" else outcome].append(elapsed)
+            if outcome == "success" and finished < sample.deadline:
+                sample.successful_in_window += 1
 
         if profile == "hotspot":
             regular, hot = Sample(), Sample()
@@ -269,6 +308,7 @@ async def workload(url, phase, profile, users, trips, key, args, *, control=Fals
                 return regular.summary(args.regular_clients, perf_counter() - start, False)
 
             async def hot_group():
+                hot.burst_start = start
                 await asyncio.gather(*(issue(hot, "booking", i, start, 0, target=write_trips[0], hot=True)
                                        for i in range(args.hot_clients)))
                 return hot.summary(args.hot_clients, perf_counter() - start, False)
@@ -321,7 +361,7 @@ def measurement_seconds(profile, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for phase in PHASES:
-        parser.add_argument(f"--{phase}-jar", required=True, type=Path)
+        parser.add_argument(f"--{phase}-jar", type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--pg-port", type=int, default=55433)
     parser.add_argument("--pg-user", default="busbooking_test")
@@ -348,11 +388,19 @@ def main():
                 or args.hot_clients + args.regular_clients > args.users
                 or 1 + args.regular_clients > args.trips // 2))):
         parser.error("Check positive settings, unique profiles and enough distinct hotspot users and trips.")
-    if any(PROFILES[p][1] * (args.warmup + measurement_seconds(p, args)) > args.trips // 2 * CAPACITY
+    if any(rates(p, args.smoke)[1] * (args.warmup + measurement_seconds(p, args)) > args.trips // 2 * CAPACITY
            for p in args.profile):
         parser.error("The write fixture has fewer seats than the scheduled bookings.")
-    jars = {phase: getattr(args, phase + "_jar").resolve() for phase in PHASES}
+    kit = verify(ROOT) if (ROOT / MANIFEST).is_file() else None
+    jars = {phase: getattr(args, phase + "_jar") for phase in PHASES}
+    if kit and not any(jars.values()):
+        jars = {phase: ROOT / name for phase, name in JARS.items()}
+    if not all(jars.values()):
+        parser.error("Provide --phase1-jar and --phase2-jar or use the extracted A/B kit.")
+    jars = {phase: path.resolve() for phase, path in jars.items()}
     hashes = {phase: digest(jar) for phase, jar in jars.items()}
+    if kit and any(hashes[p] != kit["sha256"][JARS[p]] for p in PHASES):
+        parser.error("The JARs do not match their phases in the kit manifest.")
     if len(set(hashes.values())) != len(jars):
         parser.error("Provide distinct Phase 1 and Phase 2 JARs.")
     client = psutil.Process()
@@ -367,15 +415,18 @@ def main():
     identity_files = [Path(__file__), Path(__file__).with_name("environment.py"),
                       Path(__file__).with_name("requirements.txt"),
                       Path(__file__).resolve().parents[1] / "scripts" / "bbtest" / "common.py"]
-    scenarios = {profile: dict(reads_per_second=min(PROFILES[profile][0], 5) if args.smoke else PROFILES[profile][0],
-                              bookings_per_second=min(PROFILES[profile][1], 1) if args.smoke else PROFILES[profile][1],
-                              warmup_seconds=args.warmup, measure_seconds=measurement_seconds(profile, args),
-                              read_mix=READ_MIX)
-                 for profile in args.profile if profile != "hotspot"}
-    if "hotspot" in args.profile:
-        scenarios["hotspot"] = dict(hot_clients=args.hot_clients, regular_clients=args.regular_clients,
-                                    seats=CAPACITY, retry_limit=1)
+    scenarios = {}
+    for profile in args.profile:
+        if profile == "hotspot":
+            scenarios[profile] = dict(hot_clients=args.hot_clients, regular_clients=args.regular_clients,
+                                      seats=CAPACITY, retry_limit=1, max_dispatch_span_ms=LATE_MS)
+        else:
+            reads, bookings = rates(profile, args.smoke)
+            scenarios[profile] = dict(reads_per_second=reads, bookings_per_second=bookings,
+                                      warmup_seconds=args.warmup, measure_seconds=measurement_seconds(profile, args),
+                                      read_mix=READ_MIX)
     save(args.output / "environment.json", dict(harness={file.name: digest(file) for file in identity_files},
+         kit=kit, late_ms=LATE_MS, max_late_ratio=MAX_LATE_RATIO,
          jar_sha256=hashes, settings=settings, platform=platform.platform(), python=platform.python_version(),
          java=java.stderr.strip(), jvm_args=JVM_ARGS, cpu_count=psutil.cpu_count(), server_cpus=server_cpus,
          memory_bytes=psutil.virtual_memory().total, first_departure_date=str(first_day), scenarios=scenarios))
@@ -412,7 +463,7 @@ def main():
                 finally:
                     if affinity:
                         client.cpu_affinity(affinity)
-            oracle = reconcile(db, ack)
+            oracle = reconcile(db, ack, phase)
         report.update(phase=phase, profile=profile, postgres_version=pg_version, oracle=oracle)
         report["clean_run"] = oracle["passed"] and valid_sample(report) and report.get("filled", True)
         if "warmup" in report:
@@ -459,9 +510,10 @@ def main():
                     save(folder / "summary.json", report)
                     print(number, profile, phase, "clean" if report["clean_run"] else "check summary", flush=True)
                 matched = schedules["phase1"] == schedules["phase2"]
-                pairs.append(dict(round=number, profile=profile, schedule_match=matched))
+                pairs.append(dict(round=number, profile=profile, schedule_match=matched,
+                                  comparable=matched and all(r["clean_run"] for r in runs[-2:])))
                 save(args.output / "comparison.json", dict(runs=runs, pairs=pairs))
-    return 0 if all(r["clean_run"] for r in runs) and all(p["schedule_match"] for p in pairs) else 1
+    return 0 if all(p["comparable"] for p in pairs) else 1
 
 
 def valid_sample(sample):

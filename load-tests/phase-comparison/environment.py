@@ -153,15 +153,18 @@ def seed(db, users, trips, first_day, phase):
     ]
 
 
-def reconcile(db, acknowledgements):
+def reconcile(db, acknowledgements, phase):
+    capacity = {"phase1": "v.seat_capacity", "phase2": "t.seat_capacity"}[phase]
     with psycopg.connect(**db) as conn:
         rows = conn.execute("SELECT id,user_id,trip_id,quantity,total_amount,status FROM bookings").fetchall()
-        seats = conn.execute("""
-            SELECT t.id FROM trips t JOIN vehicles v ON v.id=t.vehicle_id
+        seats = conn.execute(f"""
+            SELECT t.id FROM trips t LEFT JOIN vehicles v ON v.id=t.vehicle_id
             LEFT JOIN (SELECT trip_id,sum(quantity) AS used FROM bookings
                        WHERE status IN ('CONFIRMED','HELD') GROUP BY trip_id) b ON b.trip_id=t.id
-            WHERE t.available_seats<0 OR t.available_seats+coalesce(b.used,0)<>v.seat_capacity
-        """).fetchall()
+            WHERE v.seat_capacity IS DISTINCT FROM %s OR {capacity} IS DISTINCT FROM %s
+               OR t.available_seats < 0
+               OR t.available_seats + coalesce(b.used,0) IS DISTINCT FROM {capacity}
+        """, (CAPACITY, CAPACITY)).fetchall()
     confirmed = {row[0]: row[1:3] for row in rows if row[3:] == (1, PRICE, "CONFIRMED")}
     ack = {item[0]: item[1:] for item in acknowledgements}
     missing_or_wrong_owner = sum(confirmed.get(booking) != identity for booking, identity in ack.items())
@@ -169,6 +172,6 @@ def reconcile(db, acknowledgements):
     unexpected_rows = len(rows) - len(confirmed)
     passed = not (missing_or_wrong_owner or unacknowledged or unexpected_rows or seats
                   or len(ack) != len(acknowledgements))
-    return dict(passed=passed, persisted=len(rows), acknowledged=len(acknowledgements),
+    return dict(passed=passed, capacity_source=capacity, persisted=len(rows), acknowledged=len(acknowledgements),
                 missing_or_wrong_owner=missing_or_wrong_owner, unacknowledged_confirmed=unacknowledged,
                 invalid_booking_rows=unexpected_rows, seat_violations=len(seats))
