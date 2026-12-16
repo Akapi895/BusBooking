@@ -1,6 +1,14 @@
 # Kiểm tải đối chiếu Phase 1 và Phase 2
 
-Cả `upstream-loadtest` và `dev` dùng cùng runner để đo hai JAR trong một phiên PostgreSQL 16. Chạy lệnh một lần từ một trong hai nhánh. Mỗi lượt dùng một JVM và một database tạm mới. Mỗi vòng giữ nguyên lịch phát tải, số người dùng và fixture nghiệp vụ. Thứ tự đo luân phiên Phase 1 → Phase 2 rồi Phase 2 → Phase 1. Runner chỉ kết nối PostgreSQL qua `127.0.0.1` và lấy mật khẩu từ `PGPASSWORD`.
+Chạy một lần từ `upstream-loadtest` hoặc `dev` với cả hai JAR. Runner sử dụng PostgreSQL 16 tại `127.0.0.1` và lấy mật khẩu từ `PGPASSWORD`. Mỗi lượt chạy trên một JVM và một bản sao database riêng. Thứ tự đo luân phiên Phase 1 → Phase 2 rồi Phase 2 → Phase 1.
+
+## Kiểm tra trước khi phát tải
+
+1. Tạo database mẫu cho từng JAR theo cùng lịch khởi hành ở múi giờ `Asia/Ho_Chi_Minh`. Phase 1 lưu thời gian UTC theo cấu hình Hibernate. Phase 2 lưu giờ địa phương. Ví dụ, chuyến 00:00 ngày 15/01 ở Việt Nam tương ứng với 17:00 UTC ngày 14/01.
+2. So sánh SHA-256 của danh sách người dùng và lịch chuyến theo giờ Việt Nam. Kiểm tra API địa điểm, chi tiết và ba bộ lọc tìm kiếm trên bản sao riêng. Mẫu gồm các tuyến, chuyến ở hai phía của mốc nửa đêm nếu có và ngày cuối. Đối chiếu ID, giờ đi, giờ đến, số ghế, giá và trạng thái.
+3. Đọc `preflight.json`. Runner chỉ phát tải khi cả hai pha vượt qua kiểm tra. Các lượt gọi kiểm tra tách khỏi số liệu đo.
+
+## Kịch bản chung
 
 | Kịch bản | Tải phát vào | Phạm vi đo |
 |---|---:|---|
@@ -14,7 +22,7 @@ Cả `upstream-loadtest` và `dev` dùng cùng runner để đo hai JAR trong m�
 
 - **Đọc** luân phiên năm thao tác. Tìm chuyến dùng ngày cùng điểm đi và điểm đến, chỉ điểm đi hoặc chỉ điểm đến. Mỗi truy vấn khớp tối đa 6 chuyến để cả hai bản trả cùng tập ID trong một lần gọi. Các tuyến dùng để đo đọc có tồn ghế cố định. Payload phản ánh API gốc của mỗi bản.
 - **Đặt vé** dùng một lần gọi ở Phase 1, và giữ ghế rồi xác nhận ở Phase 2. P95 tính trên cả thao tác đặt vé. Runner kiểm tra trạng thái `CONFIRMED`, chủ vé, chuyến, số tiền và tồn ghế trong database.
-- **Tranh ghế** áp dụng cùng quy tắc thử lại tối đa một lần khi bước đặt vé trả HTTP 503 `SERVICE_UNAVAILABLE` kèm `Retry-After` hợp lệ. Báo cáo ghi lần thử lại, số lượt hết ghế và lỗi cuối. Độ trễ bao gồm thời gian chờ thử lại.
+- **Tranh ghế** dùng cùng 20 tài khoản, chuyến thường, khóa đặt vé và lịch gửi trong một giây cho hai nhóm `regular_alone` và `regular_during_hotspot`. Mỗi nhóm bắt đầu từ bản sao riêng của cùng database mẫu. Lượt thứ hai bổ sung nhóm tranh 40 ghế trên một chuyến khác. Cả hai pha thử lại tối đa một lần khi bước tạo booking trả HTTP 503 `SERVICE_UNAVAILABLE` kèm `Retry-After` hợp lệ. Độ trễ bao gồm thời gian chờ thử lại.
 - **Acceptance của Phase 2** tiếp tục kiểm tra các khả năng riêng như giữ ghế hết hạn, phân trang sâu, và cấu trúc module. Kết quả acceptance và baseline lịch sử dùng kịch bản khác với phép đo A/B này.
 
 ## Chạy smoke local
@@ -25,6 +33,7 @@ Cả `upstream-loadtest` và `dev` dùng cùng runner để đo hai JAR trong m�
 
 ```powershell
 python -m pip install -r load-tests/phase-comparison/requirements.txt
+python -B -m unittest discover -s load-tests/phase-comparison -v
 $phase1Jar = 'C:/path/to/phase1.jar'
 $phase2Jar = 'C:/path/to/phase2.jar'
 python -B load-tests/phase-comparison/run.py --phase1-jar $phase1Jar --phase2-jar $phase2Jar --output target/phase-comparison-smoke --smoke
@@ -45,4 +54,14 @@ python -B load-tests/phase-comparison/run.py \
 
 Mặc định chạy Normal, High, Peak và Hotspot, mỗi bài 3 vòng. Với tải cố định, warm-up 30 giây rồi đo 120 giây. Có thể chỉ định `--profile read write` hoặc `--profile soak --rounds 1` và thư mục kết quả mới. `--client-cpus 2` yêu cầu phiên có ít nhất 3 CPU khả dụng. Tùy chọn này phân affinity của bộ phát tải và JVM. Cấu hình CPU của PostgreSQL theo cách nó được khởi động trong notebook.
 
-Đối chiếu P50/P95/P99, số thao tác thành công mỗi giây, lỗi và đối soát DB theo từng kịch bản và vòng. Thông lượng chỉ tính kết quả trả về trong cửa sổ đo. Độ trễ tính theo các thao tác được phát trong cửa sổ đo, kể cả khi hoàn tất sau đó. Kiểm tra `generator_valid`, số lượt đã phát và độ trễ lịch phát trước khi diễn giải năng lực hệ thống. Nếu bộ phát tải chạm giới hạn đang xử lý, nó giữ mẫu đã gửi và đánh dấu lượt chưa đủ điều kiện so sánh.
+## Đọc kết quả
+
+| Chỉ số | Cách diễn giải |
+|---|---|
+| `pairs[].schedule_match` | Đối chiếu lịch phát thực hiện của hai pha theo từng vòng, gồm warm-up và các nhóm Hotspot. Chữ ký ghi thời điểm dự kiến, loại thao tác và dữ liệu đầu vào theo thứ tự phát. |
+| `regular_schedule_match` | Kiểm tra chữ ký của nhóm chuyến thường trong hai điều kiện. |
+| `business_throughput_ops_s` | Số thao tác đọc thành công và vé đã xác nhận trong cửa sổ đo chia cho số giây. Mỗi vé tính một lần. Lượt hết ghế được ghi riêng. |
+| `http_throughput_rps` | Số phản hồi HTTP hoàn tất trong cửa sổ đo chia cho số giây, gồm phản hồi lỗi và lần thử lại. `http_calls` đếm số yêu cầu đã phát theo loại đọc, tạo, xác nhận. `http_status` thống kê mã phản hồi sau khi chờ hết các yêu cầu đã phát. |
+| `seconds` | Thời lượng cửa sổ đo. Với Hotspot, mỗi nhóm tính từ lúc bắt đầu đến khi nhóm đó hoàn tất. Số liệu cấp ngoài cùng mô tả riêng chuyến nóng. |
+
+Chỉ so sánh các cặp có lịch phát khớp. Kiểm tra thêm `generator_valid`, `clean_run`, lỗi và đối soát DB. Độ trễ P50/P95/P99 tính trên các thao tác đã phát, kể cả khi hoàn tất sau cửa sổ đo. `scheduler_lag` ghi riêng độ trễ so với lịch phát.
