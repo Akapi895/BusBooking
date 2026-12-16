@@ -20,6 +20,7 @@ import psutil
 CAPACITY = 40
 PRICE = 150000
 ROUTES = 100
+LOCATION_COUNT = ROUTES + 1
 JVM_ARGS = ("-Duser.timezone=Asia/Ho_Chi_Minh", "-Xmx512m")
 
 
@@ -64,7 +65,7 @@ async def backend(jar, db, key, log, startup_seconds, server_cpus):
                     if app.poll() is not None:
                         raise RuntimeError(f"Backend exited during startup. See {log}.")
                     try:
-                        async with client.get(url + "/api/trips", params={"departureDate": "2000-01-01"}) as response:
+                        async with client.get(url + "/api/locations") as response:
                             if response.status == 200:
                                 await response.read()
                                 break
@@ -104,7 +105,7 @@ def seed(db, users, trips, first_day, phase):
             INSERT INTO locations(name,province,address)
             SELECT 'Benchmark Station '||g,'Benchmark Province','Benchmark Address '||g
             FROM generate_series(1,%s) AS g RETURNING id
-        """, (ROUTES + 1,))]
+        """, (LOCATION_COUNT,))]
         operator = conn.execute("""
             INSERT INTO bus_operators(name,address,phone,email,status)
             VALUES('Benchmark Operator','Benchmark Address','0901234567','operator@example.test','ACTIVE') RETURNING id

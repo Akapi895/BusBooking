@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 import aiohttp
 import psutil
 
-from environment import CAPACITY, JVM_ARGS, PRICE, backend, database, reconcile, seed
+from environment import CAPACITY, JVM_ARGS, LOCATION_COUNT, PRICE, backend, database, reconcile, seed
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from bbtest.common import digest, jwt, percentile, save, slot_permutation, slot_trip_index
@@ -24,13 +24,14 @@ from bbtest.common import digest, jwt, percentile, save, slot_permutation, slot_
 
 PROFILES = {"read": (50, 0), "write": (0, 10), "normal": (50, 1), "high": (200, 10),
             "peak": (500, 10), "soak": (50, 10), "hotspot": (0, 0)}
+READ_MIX = ("locations", "detail", "pair", "origin", "destination")
 PHASES = ("phase1", "phase2")
 PENDING_LIMIT = 2000
 TIMEOUT_SECONDS = 15
 
 
 class InvalidResponse(Exception):
-    pass
+    retry_after = None
 
 
 def points(values):
@@ -46,7 +47,11 @@ async def request(client, method, path, expected, **kwargs):
             body = None
         if response.status != expected:
             error = body.get("error", "") if isinstance(body, dict) else ""
-            raise InvalidResponse(response.status, error)
+            failure = InvalidResponse(response.status, error)
+            retry_after = response.headers.get("Retry-After")
+            if response.status == 503 and error == "SERVICE_UNAVAILABLE" and retry_after in ("1", "2", "3"):
+                failure.retry_after = int(retry_after)
+            raise failure
         return body
 
 
@@ -65,7 +70,11 @@ async def book(client, phase, trip, user, token, key, hotspot):
         raise InvalidResponse("booking_contract", state)
     booking_id = item["id"]
     if phase == "phase2":
-        item = await request(client, "POST", f"/api/bookings/{booking_id}/confirm", 200, headers=headers)
+        try:
+            item = await request(client, "POST", f"/api/bookings/{booking_id}/confirm", 200, headers=headers)
+        except InvalidResponse as failure:
+            failure.retry_after = None  # Only an explicit rejection of the initial booking may be retried.
+            raise
         if not booking_matches(item, trip.id, "CONFIRMED") or item["id"] != booking_id:
             raise InvalidResponse("booking_contract", "CONFIRMED")
     return "success", (booking_id, user, trip.id)
@@ -83,15 +92,27 @@ async def read(client, kind, trip, expected_search):
         item = await request(client, "GET", f"/api/trips/{trip.id}", 200)
         if not isinstance(item, dict) or item.get("id") != trip.id:
             raise InvalidResponse("trip_contract", "detail")
-    else:
-        result = await request(client, "GET", "/api/trips", 200, params={
-            "originId": trip.origin, "destinationId": trip.destination, "departureDate": trip.date,
-        })
-        if not isinstance(result, list) or any(not isinstance(item, dict) for item in result):
-            raise InvalidResponse("trip_contract", "search")
-        match = expected_search[trip.origin, trip.destination, trip.date]
-        if len(result) != len(match) or {item.get("id") for item in result} != match:
-            raise InvalidResponse("trip_contract", "search_ids")
+        return
+    if kind == "locations":
+        result = await request(client, "GET", "/api/locations", 200)
+        if (not isinstance(result, list) or len(result) != LOCATION_COUNT
+                or any(not isinstance(item, dict) or not item.get("name", "").startswith("Benchmark Station ")
+                       for item in result)):
+            raise InvalidResponse("location_contract", "locations")
+        return
+    origin = trip.origin if kind != "destination" else None
+    destination = trip.destination if kind != "origin" else None
+    params = {"departureDate": trip.date}
+    if origin is not None:
+        params["originId"] = origin
+    if destination is not None:
+        params["destinationId"] = destination
+    result = await request(client, "GET", "/api/trips", 200, params=params)
+    match = expected_search[origin, destination, trip.date]
+    if (not isinstance(result, list) or len(result) != len(match)
+            or any(not isinstance(item, dict) for item in result)
+            or {item.get("id") for item in result} != match):
+        raise InvalidResponse("trip_contract", "search_ids")
 
 
 class Sample:
@@ -102,6 +123,7 @@ class Sample:
         self.lag = []
         self.confirmed = []
         self.successful_in_window = 0
+        self.retries = Counter()
 
     def summary(self, offered, seconds, stopped):
         counts = {name: points(samples) for name, samples in self.latencies.items()}
@@ -111,7 +133,8 @@ class Sample:
         return dict(offered=offered, started=self.started, success=successes, sold_out=sold_out,
                     successful_in_window=self.successful_in_window,
                     successful_operations_per_second=self.successful_in_window / seconds,
-                    errors=dict(self.errors), error_ratio=sum(self.errors.values()) / max(1, self.started),
+                    errors=dict(self.errors), retries_after_initial_503=dict(self.retries),
+                    error_ratio=sum(self.errors.values()) / max(1, self.started),
                     latency=counts, scheduler_lag=points(self.lag), late_over_100ms=late, stopped=stopped,
                     generator_valid=not stopped and self.started == offered and late / max(1, self.started) <= .01)
 
@@ -120,30 +143,41 @@ async def workload(url, phase, profile, users, trips, key, args):
     read_rate, booking_rate = PROFILES[profile]
     if args.smoke:
         read_rate, booking_rate = min(read_rate, 5), min(booking_rate, 1)
+    # The 100 routes alternate between pools. Search results stay comparable when write-only trips sell out.
+    read_trips, write_trips = trips[::2], trips[1::2]
     expected_search = defaultdict(set)
-    for trip in trips:
-        expected_search[trip.origin, trip.destination, trip.date].add(trip.id)
+    for trip in read_trips:
+        for origin, destination in ((trip.origin, trip.destination), (trip.origin, None), (None, trip.destination)):
+            expected_search[origin, destination, trip.date].add(trip.id)
     tokens = [jwt(user, key) for user in users]
-    permutation = slot_permutation(len(trips) * CAPACITY, 27)
+    permutation = slot_permutation(len(write_trips) * CAPACITY, 27)
     timeout = aiohttp.ClientTimeout(total=TIMEOUT_SECONDS)
     async with aiohttp.ClientSession(base_url=url, timeout=timeout, connector=aiohttp.TCPConnector(limit=0)) as client:
-        async def issue(sample, kind, index, due, deadline=None):
+        async def issue(sample, kind, index, due, deadline=None, *, burst_trip=None, target=None):
             start = perf_counter()
-            hotspot = deadline is None
             sample.started += 1
-            if not hotspot:
+            if deadline is not None:
                 sample.lag.append(max(0, (start - due) * 1000))
             try:
                 if kind == "booking":
-                    trip = trips[0 if hotspot else slot_trip_index(index, len(trips), CAPACITY, permutation)]
+                    trip = burst_trip or target or write_trips[slot_trip_index(index, len(write_trips), CAPACITY, permutation)]
                     user = index % len(users)
-                    outcome, acknowledgement = await book(client, phase, trip, users[user], tokens[user], f"ab-{index}", hotspot)
+                    params = (client, phase, trip, users[user], tokens[user], f"ab-{index}", burst_trip is not None)
+                    try:
+                        outcome, acknowledgement = await book(*params)
+                    except InvalidResponse as failure:
+                        if deadline is not None or not failure.retry_after:
+                            raise
+                        sample.retries["attempted"] += 1
+                        await asyncio.sleep(failure.retry_after + (index % 11) / 100)
+                        outcome, acknowledgement = await book(*params)
+                        sample.retries[outcome] += 1
                     if acknowledgement:
                         sample.confirmed.append(acknowledgement)
                     if outcome == "sold_out":
                         kind = outcome
                 else:
-                    await read(client, kind, trips[(index * 7919) % len(trips)], expected_search)
+                    await read(client, kind, read_trips[(index * 7919) % len(read_trips)], expected_search)
             except InvalidResponse as failure:
                 sample.errors[f"{kind}:{failure.args[0]}:{failure.args[1]}"] += 1
             except (aiohttp.ClientError, TimeoutError) as failure:
@@ -151,16 +185,36 @@ async def workload(url, phase, profile, users, trips, key, args):
             else:
                 finished = perf_counter()
                 sample.latencies[kind].append((finished - start) * 1000)
-                if kind != "sold_out" and (hotspot or finished < deadline):
+                if kind != "sold_out" and (deadline is None or finished < deadline):
                     sample.successful_in_window += 1
 
         if profile == "hotspot":
-            sample = Sample()
-            start = perf_counter()
-            await asyncio.gather(*(issue(sample, "booking", i, start) for i in range(args.hot_clients)))
-            report = sample.summary(args.hot_clients, perf_counter() - start, False)
-            report["filled"] = len(sample.confirmed) == CAPACITY
-            return report, sample.confirmed
+            async def burst(with_contention):
+                regular, hot = Sample(), Sample()
+                index_offset = 0 if with_contention else args.hot_clients + args.regular_clients
+                trip_offset = 1 + (args.regular_clients if with_contention else 0)
+                start = perf_counter()
+
+                async def regular_booking(i):
+                    delay = i / args.regular_clients
+                    await asyncio.sleep(max(0, start + delay - perf_counter()))
+                    await issue(regular, "booking", index_offset + args.hot_clients + i, start,
+                                target=write_trips[trip_offset + i])
+
+                tasks = [regular_booking(i) for i in range(args.regular_clients)]
+                if with_contention:
+                    tasks.extend(issue(hot, "booking", i, start, burst_trip=write_trips[0])
+                                 for i in range(args.hot_clients))
+                await asyncio.gather(*tasks)
+                elapsed = perf_counter() - start
+                return (regular, regular.summary(args.regular_clients, elapsed, False),
+                        hot, hot.summary(args.hot_clients if with_contention else 0, elapsed, False))
+
+            control, control_report, _, _ = await burst(False)
+            regular, regular_report, hot, report = await burst(True)
+            report.update(filled=len(hot.confirmed) == CAPACITY, regular_alone=control_report,
+                          regular_during_hotspot=regular_report)
+            return report, control.confirmed + regular.confirmed + hot.confirmed
 
         async def window(seconds, read_offset, booking_offset):
             sample, pending = Sample(), set()
@@ -171,7 +225,7 @@ async def workload(url, phase, profile, users, trips, key, args):
             while i < reads or j < bookings:
                 if j == bookings or (i < reads and i * booking_rate <= j * read_rate):
                     index, due = read_offset + i, start + i / read_rate
-                    kind = "detail" if index % 4 == 3 else "search"
+                    kind = READ_MIX[index % len(READ_MIX)]
                     i += 1
                 else:
                     kind, index, due = "booking", booking_offset + j, start + j / booking_rate
@@ -187,10 +241,17 @@ async def workload(url, phase, profile, users, trips, key, args):
             await asyncio.sleep(max(0, start + seconds - perf_counter()))
             return sample, sample.summary(reads + bookings, seconds, stopped)
 
-        warmup, warmup_report = await window(args.warmup, 0, 0)
-        sample, report = await window(args.seconds, args.warmup * read_rate, args.warmup * booking_rate)
-        report["warmup"] = warmup_report
-        return report, warmup.confirmed + sample.confirmed
+        warmup, warmup_report = await window(args.warmup, 0, 0) if args.warmup else (None, None)
+        sample, report = await window(measurement_seconds(profile, args), args.warmup * read_rate,
+                                      args.warmup * booking_rate)
+        if warmup is not None:
+            report["warmup"] = warmup_report
+            return report, warmup.confirmed + sample.confirmed
+        return report, sample.confirmed
+
+
+def measurement_seconds(profile, args):
+    return args.seconds if args.seconds is not None else (3600 if profile == "soak" else 120)
 
 
 def main():
@@ -203,24 +264,29 @@ def main():
     parser.add_argument("--profile", choices=PROFILES, nargs="+", default=["normal", "high", "peak", "hotspot"])
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--warmup", type=int, default=30)
-    parser.add_argument("--seconds", type=int, default=120)
+    parser.add_argument("--seconds", type=int, help="Override the measured window (120s, or 3600s for soak).")
     parser.add_argument("--trips", type=int, default=50_000)
     parser.add_argument("--users", type=int, default=10_000)
     parser.add_argument("--hot-clients", type=int, default=160)
+    parser.add_argument("--regular-clients", type=int, default=20)
     parser.add_argument("--startup-seconds", type=int, default=600)
     parser.add_argument("--client-cpus", type=int, default=0, help="Reserve this many affinity CPUs for the generator.")
     parser.add_argument("--smoke", action="store_true", help="Prepare a small fixture and verify read, booking and hotspot.")
     args = parser.parse_args()
     if args.smoke:
         args.profile, args.rounds, args.warmup, args.seconds = ["normal", "hotspot"], 1, 1, 3
-        args.trips, args.users, args.hot_clients = 200, 60, 45
-    if (min(args.rounds, args.seconds, args.startup_seconds, args.trips, args.users) < 1
+        args.trips, args.users, args.hot_clients, args.regular_clients = 200, 60, 45, 5
+    if (min(args.rounds, args.startup_seconds, args.users) < 1 or args.trips < 2
+            or (args.seconds is not None and args.seconds < 1)
             or args.warmup < 0 or not 1 <= args.pg_port <= 65535
             or len(args.profile) != len(set(args.profile))
-            or ("hotspot" in args.profile and not CAPACITY < args.hot_clients <= args.users)):
-        parser.error("Check positive settings, unique profiles and enough distinct hotspot users.")
-    if max(PROFILES[p][1] for p in args.profile) * (args.warmup + args.seconds) > args.trips * CAPACITY:
-        parser.error("The fixture has fewer seats than the scheduled bookings.")
+            or ("hotspot" in args.profile and (args.regular_clients < 1 or args.hot_clients <= CAPACITY
+                or args.hot_clients + args.regular_clients > args.users
+                or 1 + 2 * args.regular_clients > args.trips // 2))):
+        parser.error("Check positive settings, unique profiles and enough distinct hotspot users and trips.")
+    if any(PROFILES[p][1] * (args.warmup + measurement_seconds(p, args)) > args.trips // 2 * CAPACITY
+           for p in args.profile):
+        parser.error("The write fixture has fewer seats than the scheduled bookings.")
     jars = {phase: getattr(args, phase + "_jar").resolve() for phase in PHASES}
     hashes = {phase: digest(jar) for phase, jar in jars.items()}
     if len(set(hashes.values())) != len(jars):
@@ -237,10 +303,18 @@ def main():
     identity_files = [Path(__file__), Path(__file__).with_name("environment.py"),
                       Path(__file__).with_name("requirements.txt"),
                       Path(__file__).resolve().parents[1] / "scripts" / "bbtest" / "common.py"]
+    scenarios = {profile: dict(reads_per_second=min(PROFILES[profile][0], 5) if args.smoke else PROFILES[profile][0],
+                              bookings_per_second=min(PROFILES[profile][1], 1) if args.smoke else PROFILES[profile][1],
+                              warmup_seconds=args.warmup, measure_seconds=measurement_seconds(profile, args),
+                              read_mix=READ_MIX)
+                 for profile in args.profile if profile != "hotspot"}
+    if "hotspot" in args.profile:
+        scenarios["hotspot"] = dict(hot_clients=args.hot_clients, regular_clients=args.regular_clients,
+                                    seats=CAPACITY, retry_limit=1)
     save(args.output / "environment.json", dict(harness={file.name: digest(file) for file in identity_files},
          jar_sha256=hashes, settings=settings, platform=platform.platform(), python=platform.python_version(),
          java=java.stderr.strip(), jvm_args=JVM_ARGS, cpu_count=psutil.cpu_count(), server_cpus=server_cpus,
-         memory_bytes=psutil.virtual_memory().total, first_departure_date=str(first_day)))
+         memory_bytes=psutil.virtual_memory().total, first_departure_date=str(first_day), scenarios=scenarios))
 
     async def measure(folder, db, jar, phase, profile, key):
         # Complete migrations and load the fixture before starting the JVM that serves the workload.
@@ -272,7 +346,9 @@ def main():
                 report.update(round=number, phase=phase, profile=profile, postgres_version=pg_version, oracle=oracle)
                 report["clean_run"] = (oracle["passed"] and report["generator_valid"] and not report["errors"]
                                        and report.get("filled", True) and not report.get("warmup", {}).get("errors")
-                                       and report.get("warmup", {}).get("generator_valid", True))
+                                       and report.get("warmup", {}).get("generator_valid", True)
+                                       and not report.get("regular_alone", {}).get("errors")
+                                       and not report.get("regular_during_hotspot", {}).get("errors"))
                 runs.append(report)
                 save(folder / "summary.json", report)
                 print(number, profile, phase, "clean" if report["clean_run"] else "check summary", flush=True)
