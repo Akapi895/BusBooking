@@ -1,5 +1,7 @@
 # Kết quả kiểm thử tải Pha 1
 
+[Bộ kiểm tải chung để đối chiếu Phase 1 và Phase 2](phase-comparison/README.md)
+
 **Ngày kiểm thử:** 27/10/2026  
 **Môi trường:** Kaggle Notebook - CPU, không sử dụng GPU  
 **Hệ thống:** BusBooking (Java/Spring Boot, PostgreSQL)  
