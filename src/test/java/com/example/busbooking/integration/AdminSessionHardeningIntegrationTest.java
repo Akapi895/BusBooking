@@ -65,7 +65,7 @@ class AdminSessionHardeningIntegrationTest {
         grantAdmin();
         String pending = token(loginRequest(null).andExpect(status().isOk()));
         secret = json.readTree(mvc.perform(post("/api/auth/2fa/setup").header("Authorization", "Bearer " + pending)
-                        .contentType(APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("currentPassword", PASSWORD))))
+                        .contentType(APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("currentPassword", PASSWORD, "setupCode", "A1B2C3D4E5F6A1B2C3D4E5F6"))))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString()).get("secret").asString();
         mvc.perform(post("/api/auth/2fa/enable").header("Authorization", "Bearer " + pending)
                         .contentType(APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("code", code(START)))))
@@ -138,7 +138,8 @@ class AdminSessionHardeningIntegrationTest {
             jdbc.queryForMap("""
                     SELECT set_config('busbooking.admin_action', 'grant', true) AS action,
                            set_config('busbooking.account_email', ?, true) AS account,
-                           set_config('busbooking.change_ref', 'WP-test', true) AS change_ref
+                           set_config('busbooking.change_ref', 'WP-test', true) AS change_ref,
+                           set_config('busbooking.setup_code', 'A1B2C3D4E5F6A1B2C3D4E5F6', true) AS setup_code
                     """, email);
             jdbc.execute(operation);
         });

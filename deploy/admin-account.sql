@@ -2,13 +2,17 @@
 BEGIN;
 SELECT set_config('busbooking.admin_action', :'action', true) AS action,
        set_config('busbooking.account_email', :'account_email', true) AS account_email,
-       set_config('busbooking.change_ref', :'change_ref', true) AS change_ref
+       set_config('busbooking.change_ref', :'change_ref', true) AS change_ref,
+       set_config('busbooking.setup_code', upper(left(replace(gen_random_uuid()::text, '-', ''), 12)
+                                          || right(replace(gen_random_uuid()::text, '-', ''), 12)), true) AS setup_code
 \gset
 DO $admin_operation$
 DECLARE
     operation text := current_setting('busbooking.admin_action');
     email_to_check text := lower(btrim(current_setting('busbooking.account_email')));
     change_ref text := current_setting('busbooking.change_ref');
+    setup_code text := current_setting('busbooking.setup_code', true);
+    code_hash text;
     account users%ROWTYPE;
     admin_role_id bigint;
     user_role_id bigint;
@@ -44,18 +48,28 @@ BEGIN
             event_action := 'admin.role_revoked';
         WHEN 'recover' THEN
             IF account.role_id <> admin_role_id OR account.status <> 'ACTIVE' OR NOT account.email_verified
-                    OR NOT account.totp_enabled THEN
-                RAISE EXCEPTION 'Recovery requires an active, verified ADMIN account with 2FA';
+            THEN
+                RAISE EXCEPTION 'Recovery requires an active, verified ADMIN account';
             END IF;
             next_role_id := admin_role_id;
             event_action := 'admin.totp_recovered';
     END CASE;
 
+    -- A new ADMIN, or one being recovered, needs this code to enrol an authenticator.
+    IF operation <> 'revoke' THEN
+        IF setup_code IS NULL OR setup_code !~ '^[0-9A-F]{24}$' THEN
+            RAISE EXCEPTION 'A 24 character setup code is required';
+        END IF;
+        code_hash := encode(sha256(convert_to(setup_code, 'UTF8')), 'hex');
+    END IF;
+
     UPDATE users
        SET role_id = next_role_id, token_version = token_version + 1,
            totp_enabled = false, totp_secret_encrypted = NULL, totp_last_step = NULL,
            totp_pending_secret_encrypted = NULL, totp_pending_expires_at = NULL,
-           totp_failed_attempts = 0, totp_locked_until = NULL
+           totp_failed_attempts = 0, totp_locked_until = NULL,
+           totp_setup_code_hash = code_hash,
+           totp_setup_code_expires_at = CASE WHEN code_hash IS NOT NULL THEN now() + interval '24 hours' END
      WHERE id = account.id;
     DELETE FROM refresh_tokens WHERE user_id = account.id;
 
@@ -66,3 +80,5 @@ BEGIN
 END
 $admin_operation$;
 COMMIT;
+-- Shown once, after the change is committed. Give it to the account owner over a separate channel.
+SELECT :'setup_code' AS totp_setup_code, '24 hours' AS valid_for WHERE :'action' <> 'revoke';

@@ -127,8 +127,15 @@ class MigrationPreflightIntegrationTest {
                        totp_locked_until = now(), totp_pending_secret_encrypted = '\\x01', totp_pending_expires_at = now()
                 WHERE id = ?
                 """, user)).isOne();
+        // Only the operator issues an enrolment code; the runtime role can spend it but never set one.
+        new JdbcTemplate(primary).update("UPDATE users SET totp_setup_code_hash = 'hash', "
+                + "totp_setup_code_expires_at = now() WHERE id = ?", user);
+        assertThatThrownBy(() -> runtime.update("UPDATE users SET totp_setup_code_hash = 'own' WHERE id = ?", user))
+                .isInstanceOf(org.springframework.dao.DataAccessException.class);
         assertThat(runtime.update("UPDATE users SET totp_enabled = TRUE, totp_secret_encrypted = '\\x02' WHERE id = ?",
                 user)).isOne();
+        assertThat(runtime.queryForObject("SELECT totp_setup_code_hash IS NULL FROM users WHERE id = ?",
+                Boolean.class, user)).isTrue();
         // Row locks need UPDATE on at least one column, which the column grants still provide.
         assertThat(runtime.queryForObject("SELECT id FROM users WHERE id = ? FOR NO KEY UPDATE", Long.class,
                 user)).isEqualTo(user);

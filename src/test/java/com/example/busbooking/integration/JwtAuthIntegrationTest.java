@@ -75,7 +75,7 @@ class JwtAuthIntegrationTest {
         var registered = auth.register(registration()).orElseThrow();
         assertThat(registered.emailVerified()).isFalse();
         assertThatThrownBy(() -> auth.login(login())).isInstanceOf(EmailNotVerifiedException.class);
-        verification.verify(new VerifyEmailCommand(EMAIL, otp.get()));
+        verification.verify(new VerifyEmailCommand(EMAIL, otp.get(), "BusTrip2026!"));
         var result = auth.login(login());
         assertThat(tokenProvider).isSameAs(jwt);
         assertThat(jwt.verify(result.token().value()).userId()).isEqualTo(registered.id());
@@ -147,12 +147,13 @@ class JwtAuthIntegrationTest {
         String token = verifiedToken();
         long id = jwt.verify(token).userId();
         jdbc.update("UPDATE users SET role_id = (SELECT id FROM roles WHERE name = 'ADMIN') WHERE id = ?", id);
-        var enrollment = totp.setup(id, 0, login().password(), null);
+        issueSetupCode(id);
+        var enrollment = totp.setup(id, 0, login().password(), null, "A1B2C3D4E5F6A1B2C3D4E5F6");
         totp.enable(id, 0, totpCode(enrollment.secret(), 0));
 
-        assertThatThrownBy(() -> totp.setup(id, 1, null, null)).isInstanceOf(InvalidCredentialsException.class);
+        assertThatThrownBy(() -> totp.setup(id, 1, null, null, null)).isInstanceOf(InvalidCredentialsException.class);
         byte[] active = jdbc.queryForObject("SELECT totp_secret_encrypted FROM users WHERE id = ?", byte[].class, id);
-        var replacement = totp.setup(id, 1, login().password(), totpCode(enrollment.secret(), 1));
+        var replacement = totp.setup(id, 1, login().password(), totpCode(enrollment.secret(), 1), null);
 
         assertThat(jdbc.queryForObject("SELECT totp_enabled FROM users WHERE id = ?", Boolean.class, id)).isTrue();
         assertThat(jdbc.queryForObject("SELECT totp_secret_encrypted FROM users WHERE id = ?", byte[].class, id))
@@ -213,7 +214,7 @@ class JwtAuthIntegrationTest {
 
     private String verifiedToken() {
         auth.register(registration());
-        verification.verify(new VerifyEmailCommand(EMAIL, otp.get()));
+        verification.verify(new VerifyEmailCommand(EMAIL, otp.get(), "BusTrip2026!"));
         return auth.login(login()).token().value();
     }
 
@@ -256,4 +257,10 @@ class JwtAuthIntegrationTest {
     }
 
     private LoginCommand login() { return new LoginCommand(EMAIL, "BusTrip2026!"); }
+    private void issueSetupCode(long userId) {
+        jdbc.update("""
+                UPDATE users SET totp_setup_code_hash = encode(sha256(convert_to('A1B2C3D4E5F6A1B2C3D4E5F6', 'UTF8')), 'hex'),
+                                 totp_setup_code_expires_at = now() + interval '1 day' WHERE id = ?
+                """, userId);
+    }
 }

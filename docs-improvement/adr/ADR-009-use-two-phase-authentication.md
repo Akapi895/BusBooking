@@ -31,7 +31,7 @@ Ngược lại, nếu chỉ đưa BCrypt ra ngoài transaction thì có khoảng
 
 **Đặt lại mật khẩu** (`PasswordResetService.reset`) băm mật khẩu trước khi mở giao dịch. Sau khi khóa tài khoản, hệ thống kiểm tra mã, hạn dùng và số lần nhập sai. Khi sai mã, bộ đếm và sự kiện audit được commit trước khi API trả lỗi.
 
-**Thiết lập 2FA** (`TotpService.setup`) kiểm tra mật khẩu ADMIN ngoài giao dịch. Sau khi khóa dòng tài khoản, hệ thống kiểm tra lại vai trò, trạng thái, xác minh email, `token_version` và hash mật khẩu. Nếu thay thế 2FA đang bật, hệ thống xác nhận mã TOTP hiện hành dưới cùng khóa trước khi lưu khóa mới chờ kích hoạt.
+**Thiết lập 2FA** (`TotpService.setup`) kiểm tra mật khẩu ADMIN ngoài giao dịch. Sau khi khóa dòng tài khoản, hệ thống kiểm tra lại vai trò, trạng thái, xác minh email, `token_version` và hash mật khẩu. Nếu thay thế 2FA đang bật, hệ thống xác nhận mã TOTP hiện hành dưới cùng khóa trước khi lưu khóa mới chờ kích hoạt. Nếu chưa có 2FA, hệ thống yêu cầu mã thiết lập một lần do người vận hành cấp ([ADR-007](ADR-007-manage-admin-privileges-externally.md)), kiểm tra hạn và SHA-256 dưới cùng khóa. Nhờ vậy, mật khẩu hoặc hộp thư bị lộ không đủ để gắn thiết bị xác thực đầu tiên.
 
 ### Giới hạn BCrypt
 

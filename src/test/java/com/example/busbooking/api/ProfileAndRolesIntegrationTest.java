@@ -170,7 +170,7 @@ class ProfileAndRolesIntegrationTest {
 
     private String userToken(String email) {
         auth.register(registration(email));
-        verification.verify(new VerifyEmailCommand(email, codes.get(email)));
+        verification.verify(new VerifyEmailCommand(email, codes.get(email), "BusTrip2026!"));
         return auth.login(new LoginCommand(email, "BusTrip2026!")).token().value();
     }
     private RegisterCommand registration(String email) { return new RegisterCommand("Hoang", email, "BusTrip2026!", "0901234567"); }

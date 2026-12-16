@@ -112,6 +112,18 @@ jobs:
           EMAIL_OTP_SECRET: ci
           OTP_OUTBOX_SECRET: ci
           DB_MIGRATION_PASSWORD: ci-owner
+      # The public HTTPS overlay must not be able to start the dev profile (demo accounts with a known password).
+      - name: Check that the TLS overlay forces the prod profile
+        run: |
+          docker compose -f compose.yaml -f deploy/compose.tls.yaml config --format json \
+            | jq -e '[.services.migrate, .services.backend] | all(.environment.SPRING_PROFILES_ACTIVE == "prod")'
+        env:
+          SPRING_PROFILES_ACTIVE: dev
+          DB_PASSWORD: ci
+          JWT_SECRET: ci
+          EMAIL_OTP_SECRET: ci
+          OTP_OUTBOX_SECRET: ci
+          DB_MIGRATION_PASSWORD: ci-owner
 
   load-harness:
     runs-on: ubuntu-latest

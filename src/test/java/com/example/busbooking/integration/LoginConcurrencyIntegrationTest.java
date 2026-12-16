@@ -99,7 +99,7 @@ class LoginConcurrencyIntegrationTest {
             }, ignored -> { });
             var service = new TotpService(users, totpRepository, totpProvider, hasher, clock, audit, refreshTokens,
                     notifications, new TransactionTemplate(transactionManager));
-            assertThatThrownBy(() -> service.setup(id, 0, PASSWORD, null))
+            assertThatThrownBy(() -> service.setup(id, 0, PASSWORD, null, "A1B2C3D4E5F6A1B2C3D4E5F6"))
                     .isInstanceOf(InvalidCredentialsException.class);
             assertThat(totpRepository.findByUserId(id).orElseThrow().pendingSecret()).isNull();
         }
@@ -187,7 +187,8 @@ class LoginConcurrencyIntegrationTest {
     }
 
     private String enableTotp(Long id) {
-        var enrollment = totp.setup(id, 0, PASSWORD, null);
+        issueSetupCode(id);
+        var enrollment = totp.setup(id, 0, PASSWORD, null, "A1B2C3D4E5F6A1B2C3D4E5F6");
         totp.enable(id, 0, code(enrollment.secret(), 0));
         return enrollment.secret();
     }
@@ -241,5 +242,11 @@ class LoginConcurrencyIntegrationTest {
             afterMatch.accept(matched);
             return matched;
         }
+    }
+    private void issueSetupCode(long userId) {
+        jdbc.update("""
+                UPDATE users SET totp_setup_code_hash = encode(sha256(convert_to('A1B2C3D4E5F6A1B2C3D4E5F6', 'UTF8')), 'hex'),
+                                 totp_setup_code_expires_at = now() + interval '1 day' WHERE id = ?
+                """, userId);
     }
 }

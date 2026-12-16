@@ -111,13 +111,26 @@ class AuthServiceIntegrationTest {
         String code = deliveries.getFirst().code();
         String wrong = code.equals("00000000") ? "11111111" : "00000000";
         for (int attempt = 1; attempt <= 5; attempt++) {
-            assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, wrong)))
+            assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, wrong, "BusTrip2026!")))
                     .isInstanceOf(InvalidVerificationCodeException.class);
             assertThat(jdbc.queryForObject("SELECT failed_attempts FROM email_verifications WHERE user_id = ?",
                     Integer.class, users.findByEmail(EMAIL).orElseThrow().getId())).isEqualTo(attempt);
         }
         assertThatThrownBy(this::verifyLatest).isInstanceOf(InvalidVerificationCodeException.class);
         assertThat(users.findByEmail(EMAIL).orElseThrow().isEmailVerified()).isFalse();
+    }
+
+    @Test
+    void correctCodeWithAnotherPasswordDoesNotActivateAndCountsAsAFailedAttempt() {
+        auth.register(command(EMAIL));
+        String code = deliveries.getFirst().code();
+        assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, code, "SomeoneElse2026!")))
+                .isInstanceOf(InvalidVerificationCodeException.class);
+        var user = users.findByEmail(EMAIL).orElseThrow();
+        assertThat(user.isEmailVerified()).isFalse();
+        assertThat(jdbc.queryForObject("SELECT failed_attempts FROM email_verifications WHERE user_id = ?",
+                Integer.class, user.getId())).isEqualTo(1);
+        verifyLatest();
     }
 
     @Test
@@ -175,10 +188,10 @@ class AuthServiceIntegrationTest {
             public String digest(String email, String code) { return codes.digest(email, code); }
         };
         var resendService = new EmailVerificationService(verificationRepository, replacementCodes,
-                deliverNow((email, code, expiry, attempt) -> deliveries.add(new Delivery(email, code, expiry))), clock);
+                deliverNow((email, code, expiry, attempt) -> deliveries.add(new Delivery(email, code, expiry))), clock, passwords);
         resendService.resend(" AUTH.PHASE1.USER@EXAMPLE.COM ");
         assertThat(deliveries).hasSize(2);
-        assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, oldCode)))
+        assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, oldCode, "BusTrip2026!")))
                 .isInstanceOf(InvalidVerificationCodeException.class);
         verifyLatest();
     }
@@ -188,7 +201,7 @@ class AuthServiceIntegrationTest {
         auth.register(command(EMAIL));
         String wrong = deliveries.getFirst().code().equals("00000000") ? "11111111" : "00000000";
         for (int i = 0; i < 5; i++) {
-            assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, wrong)))
+            assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, wrong, "BusTrip2026!")))
                     .isInstanceOf(InvalidVerificationCodeException.class);
         }
         clock.advance(Duration.ofSeconds(60));
@@ -224,7 +237,7 @@ class AuthServiceIntegrationTest {
     void unverifiedUserWithoutChallengeCanRequestOne() {
         users.save(new User(null, "Hoang", EMAIL, passwords.hash("BusTrip2026!"), "0901234567",
                 roles.findByName(RoleName.USER).orElseThrow(), UserStatus.ACTIVE, null, null));
-        assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, "01234567")))
+        assertThatThrownBy(() -> verification.verify(new VerifyEmailCommand(EMAIL, "01234567", "BusTrip2026!")))
                 .isInstanceOf(InvalidVerificationCodeException.class);
         verification.resend(EMAIL);
         assertThat(deliveries).hasSize(1);
@@ -327,7 +340,7 @@ class AuthServiceIntegrationTest {
     }
 
     private EmailVerificationService verification(EmailVerificationSender sender) {
-        return new EmailVerificationService(verificationRepository, codes, deliverNow(sender), clock);
+        return new EmailVerificationService(verificationRepository, codes, deliverNow(sender), clock, passwords);
     }
 
     /** Sends at once (no transaction here), like the direct delivery mode does after commit. */
@@ -349,7 +362,7 @@ class AuthServiceIntegrationTest {
     private LoginCommand login() { return new LoginCommand(EMAIL, "BusTrip2026!"); }
 
     private void verifyLatest() {
-        verification.verify(new VerifyEmailCommand(EMAIL, deliveries.getLast().code()));
+        verification.verify(new VerifyEmailCommand(EMAIL, deliveries.getLast().code(), "BusTrip2026!"));
     }
 
     private static void await(CyclicBarrier barrier) {

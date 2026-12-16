@@ -32,7 +32,7 @@ Cột LC chỉ ra trách nhiệm chính trên đường xử lý HTTP. Các API 
 | 2 | POST | `/api/auth/login` | Authentication | GUEST / USER / ADMIN | Đăng nhập, nhận JWT và refresh cookie | LC-04, LC-07 |
 | 3 | GET | `/api/auth/csrf` | Authentication | GUEST / USER / ADMIN | Lấy CSRF token cho refresh và logout bằng cookie | LC-07 |
 | 4 | POST | `/api/auth/refresh` | Authentication | USER / ADMIN (refresh cookie + CSRF) | Cấp access JWT mới, xoay vòng refresh token | LC-07 |
-| 5 | POST | `/api/auth/verify-email` | Authentication | GUEST / USER / ADMIN | Xác minh email bằng OTP 8 số | LC-02 |
+| 5 | POST | `/api/auth/verify-email` | Authentication | GUEST / USER / ADMIN | Xác minh email bằng OTP 8 số và mật khẩu đã đăng ký | LC-02 |
 | 6 | POST | `/api/auth/resend-verification` | Authentication | GUEST / USER / ADMIN | Gửi lại OTP xác minh | LC-02 |
 | 7 | POST | `/api/auth/forgot-password` | Authentication | GUEST / USER / ADMIN | Gửi mã đặt lại mật khẩu | LC-08 |
 | 8 | POST | `/api/auth/reset-password` | Authentication | GUEST / USER / ADMIN | Đặt lại mật khẩu bằng mã | LC-08 |
@@ -88,10 +88,10 @@ Cột LC chỉ ra trách nhiệm chính trên đường xử lý HTTP. Các API 
 | `PUT /api/users/me/password` | JWT; `currentPassword`, `newPassword` | `204`; sai mật khẩu hiện tại trả `400`; tăng `token_version`, mọi token cũ (kể cả token đang dùng) trả `401`; giới hạn theo tài khoản như login |
 | `POST /api/auth/forgot-password` | GUEST / USER / ADMIN · `email` | `202` với cùng thông điệp cho mọi email; tài khoản `ACTIVE` nhận mã 8 số, kể cả khi chưa xác minh email (hạn 10 phút, chờ 60 giây giữa hai lần gửi). Trong thời gian chờ vẫn trả `202` và giữ mã cũ. Giới hạn theo IP vẫn có thể trả `429` |
 | `POST /api/auth/reset-password` | GUEST / USER / ADMIN · `email`, `code`, `newPassword` | `204`; mã sai/hết hạn/quá 5 lần trả `400 INVALID_VERIFICATION_CODE`; mã dùng một lần, tăng `token_version`. Đặt lại thành công cũng đánh dấu email đã xác minh và hủy mã xác minh email đang chờ, vì mã đến đúng hộp thư đã chứng minh quyền sở hữu email |
-| `POST /api/auth/verify-email` | Bắt buộc `email`, `code` (chuỗi 8 chữ số, có thể bắt đầu bằng `0`) | `204`, không có body |
+| `POST /api/auth/verify-email` | Bắt buộc `email`, `code` (chuỗi 8 chữ số, có thể bắt đầu bằng `0`), `password` (mật khẩu đã đặt khi đăng ký, 1–128 ký tự) | `204`, không có body |
 | `POST /api/auth/resend-verification` | Bắt buộc `email` hợp lệ | `202`, thông báo chung, kể cả trong 60 giây chờ giữa hai lần gửi (khi đó không gửi mã mới). Giới hạn theo IP vẫn có thể trả `429` |
 | `GET /api/auth/2fa` | ADMIN | `200`, `enabled` và `setupPending`; không bao giờ trả secret |
-| `POST /api/auth/2fa/setup` | ADMIN. Cần `currentPassword`. Khi thay thiết bị, gửi thêm `code` từ thiết bị hiện tại | `200`, `secret` và `otpauthUri` để thêm vào ứng dụng xác thực. Secret mới chỉ có hiệu lực sau khi xác nhận trong 10 phút |
+| `POST /api/auth/2fa/setup` | ADMIN. Cần `currentPassword`. Lần thiết lập đầu gửi thêm `setupCode` (24 ký tự hex do người vận hành cấp); khi thay thiết bị, gửi thêm `code` từ thiết bị hiện tại | `200`, `secret` và `otpauthUri` để thêm vào ứng dụng xác thực. Secret mới chỉ có hiệu lực sau khi xác nhận trong 10 phút |
 | `POST /api/auth/2fa/enable` | ADMIN; `code` 6 số từ secret vừa thiết lập | `204`; thu hồi phiên cũ, xóa refresh cookie và yêu cầu đăng nhập lại bằng mật khẩu và mã mới |
 
 **Ví dụ đăng ký:**
@@ -121,7 +121,7 @@ Content-Type: application/json
 
 **Các quy tắc đã mô tả trong thiết kế triển khai:**
 
-- Đăng ký tạo tài khoản `USER`/`ACTIVE`, `emailVerified=false`; sau xác minh mới có thể đăng nhập. Tài khoản chưa xác minh sau 7 ngày bị xóa tự động; nếu ai đó đăng ký trước bằng email của người khác, chủ email giành lại tài khoản qua `forgot-password` và mật khẩu của người đăng ký trước mất hiệu lực. Tài khoản đăng ký không được tự chọn role, trạng thái hoặc `emailVerified`. Email được trim/lowercase, tối đa 100 ký tự (phần trước `@` tối đa 64); họ tên sau trim phải có 1–100 ký tự, không chứa ký tự điều khiển; điện thoại Việt Nam được chuẩn hóa `+84` thành `0`.
+- Đăng ký tạo tài khoản `USER`/`ACTIVE`, `emailVerified=false`; sau xác minh mới có thể đăng nhập. Tài khoản chưa xác minh sau 7 ngày bị xóa tự động; nếu ai đó đăng ký trước bằng email của người khác, chủ email giành lại tài khoản qua `forgot-password` và mật khẩu của người đăng ký trước mất hiệu lực. `verify-email` yêu cầu cả mã và mật khẩu đã đăng ký, nên chủ email không vô tình kích hoạt tài khoản mang mật khẩu của người khác. Sai mã hoặc sai mật khẩu đều trả `400 INVALID_VERIFICATION_CODE` và tính vào 5 lần sai của mã; mật khẩu được kiểm tra bằng BCrypt ngoài transaction. Tài khoản đăng ký không được tự chọn role, trạng thái hoặc `emailVerified`. Email được trim/lowercase, tối đa 100 ký tự (phần trước `@` tối đa 64); họ tên sau trim phải có 1–100 ký tự, không chứa ký tự điều khiển; điện thoại Việt Nam được chuẩn hóa `+84` thành `0`.
 - OTP và mã đặt lại dài 8 chữ số, dùng một lần, hiệu lực 10 phút kể từ lúc tiếp nhận yêu cầu, tối đa 5 lần nhập sai mỗi mã. Hệ thống lưu HMAC digest để xác minh; email chờ gửi được mã hóa trong hàng đợi `notification_jobs`.
 - Đăng ký, gửi lại mã và quên mật khẩu ghi challenge cùng job email trong một transaction. Worker gửi sau commit và thử lại khi SMTP tạm lỗi. Mã mới có hiệu lực ngay và làm mã cũ hết hiệu lực. Gửi lại cách ít nhất 60 giây và trả phản hồi chung để hạn chế dò tìm tài khoản.
 - `BCryptPasswordHasher` băm SHA-256 trước BCrypt (`$sha256-bcrypt$`). Phản hồi JSON không chứa hash. `AuthInputPolicy` yêu cầu mật khẩu mới dài 12–128 điểm mã Unicode, không có quy tắc thành phần và không thuộc danh sách khoảng 10.000 mật khẩu phổ biến (`common-passwords.txt`, nạp một lần vào bộ nhớ); login chỉ yêu cầu mật khẩu không rỗng, tối đa 128 ký tự. JWT chỉ được cấp khi đăng nhập thành công.
@@ -130,7 +130,7 @@ Content-Type: application/json
 - Mã TOTP được kiểm tra dưới cùng khóa dòng tài khoản. Mỗi lần sai được commit trước khi trả `401`; sai 5 lần liên tiếp thì khóa đăng nhập bằng TOTP 1 giờ và ghi `auth.totp_locked`. Nhập đúng đặt lại bộ đếm. Thiếu mã vẫn trả `403 TOTP_REQUIRED` để giao diện hiển thị ô nhập mã. `deploy/admin-account.sql` (`recover`) gỡ khóa.
 - Theo IP, mỗi endpoint có bộ đếm riêng trong 60 giây. Mặc định `register`, `resend-verification` và `forgot-password` cho phép 5 lượt mỗi endpoint, `login` 10 lượt, `verify-email`, `reset-password` và `refresh` 20 lượt mỗi endpoint.
 - Theo tài khoản, `login` và `PUT /api/users/me/password` có bộ đếm riêng. `2fa/setup` và `2fa/enable` dùng chung một bộ đếm. Mặc định mỗi bộ đếm cho phép 5 lượt trong 60 giây.
-- Đăng ký, đăng nhập, đổi hoặc đặt lại mật khẩu và thiết lập 2FA cùng dùng [giới hạn BCrypt](adr/ADR-009-use-two-phase-authentication.md#giới-hạn-bcrypt). Khi hàng đợi đầy hoặc hết thời gian chờ, API trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Yêu cầu đã qua bước kiểm tra tần suất vẫn tính vào hạn mức.
+- Đăng ký, xác minh email, đăng nhập, đổi hoặc đặt lại mật khẩu và thiết lập 2FA cùng dùng [giới hạn BCrypt](adr/ADR-009-use-two-phase-authentication.md#giới-hạn-bcrypt). Khi hàng đợi đầy hoặc hết thời gian chờ, API trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Yêu cầu đã qua bước kiểm tra tần suất vẫn tính vào hạn mức.
 - Mười API trên trả `429 RATE_LIMITED` khi vượt giới hạn. Nếu dùng Redis để chia sẻ bộ đếm giữa các instance (`AUTH_RATE_LIMIT_BACKEND=redis`) và Redis gặp lỗi, API trả `503 SERVICE_UNAVAILABLE`. Cả hai phản hồi có `Retry-After`. Bộ giới hạn này không áp dụng cho `logout` và các yêu cầu `GET`.
 
 ### 5.3.2. User Profile, Booking History
@@ -364,7 +364,7 @@ Trong OpenAPI, `refreshCookie`, `csrfCookie` và `csrfHeader` nằm trong cùng 
 |---|---|---|
 | `POST /api/auth/login` và `POST /api/auth/refresh` | `LoginResponse` gồm `token`, `tokenType`, `expiresIn`, `refreshExpiresIn` và `user` | Đọc access JWT từ `token`. Refresh token chỉ nằm trong cookie `HttpOnly` do `Set-Cookie` cấp hoặc xoay. `refreshExpiresIn` là số giây còn lại của phiên. |
 | `GET /api/auth/csrf` | `CsrfResponse` gồm `token` | Gọi không cần tham số. Dùng giá trị trả về cho header `X-XSRF-TOKEN`. |
-| `POST /api/auth/2fa/setup` | `TotpSetupResponse` gồm `secret` và `otpauthUri` | Yêu cầu phải có `currentPassword`. Khi đổi thiết bị, gửi thêm `code` của thiết bị cũ. |
+| `POST /api/auth/2fa/setup` | `TotpSetupResponse` gồm `secret` và `otpauthUri` | Yêu cầu phải có `currentPassword`. Lần thiết lập đầu gửi thêm `setupCode`; khi đổi thiết bị, gửi thêm `code` của thiết bị cũ. Mã thiết lập sai, thiếu hoặc hết hạn trả `400 INVALID_VERIFICATION_CODE`. |
 
 Khi chạy local với cổng `8085`, có thể mở các địa chỉ sau.
 

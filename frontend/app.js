@@ -858,7 +858,11 @@ onSubmit($('#register-form'), async (d, form) => {
 });
 
 onSubmit($('#verify-form'), async (d, form) => {
-  await api('/auth/verify-email', { method: 'POST', body: d });
+  try { await api('/auth/verify-email', { method: 'POST', body: d }); }
+  catch (e) {
+    if (e.code !== 'INVALID_VERIFICATION_CODE') throw e;
+    throw new Error('Mã xác minh hoặc mật khẩu không đúng, hoặc mã đã hết hạn. Nếu bạn không phải người đặt mật khẩu này, hãy dùng Quên mật khẩu.');
+  }
   form.reset();
   showAuth('login', { email: d.email, notice: 'Tài khoản đã được kích hoạt. Đăng nhập để tiếp tục.' });
 });
