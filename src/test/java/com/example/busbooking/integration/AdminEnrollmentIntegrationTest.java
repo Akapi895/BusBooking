@@ -39,6 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AdminEnrollmentIntegrationTest {
     private static final Instant START = Instant.parse("2026-12-13T01:00:00Z");
     private static final String PASSWORD = "VerifiedAdmin2026!";
+    private static final String SETUP_CODE = "A1B2C3D4E5F6A1B2C3D4E5F6";
     private static final String REFRESH_COOKIE = "busbooking-refresh";
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordHasher passwords;
@@ -128,6 +129,34 @@ class AdminEnrollmentIntegrationTest {
     }
 
     @Test
+    void passwordAloneCannotEnrolAnAuthenticator() throws Exception {
+        operate("grant");
+        Session admin = login(null);
+        for (var body : java.util.List.of(Map.of("currentPassword", PASSWORD),
+                Map.of("currentPassword", PASSWORD, "setupCode", "0".repeat(24)))) {
+            enrol(admin, body).andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.error").value("INVALID_VERIFICATION_CODE"));
+        }
+        jdbc.update("UPDATE users SET totp_setup_code_expires_at = ? WHERE id = ?", java.sql.Timestamp.from(START), id);
+        setup(admin, PASSWORD).andExpect(status().isBadRequest());
+        assertThat(jdbc.queryForObject("SELECT totp_pending_secret_encrypted IS NULL FROM users WHERE id = ?",
+                Boolean.class, id)).isTrue();
+
+        // Recovery issues a fresh code for an ADMIN that never enrolled, and enabling spends it.
+        operate("recover");
+        Session again = login(null);
+        String secret = json(setup(again, PASSWORD).andExpect(status().isOk())).get("secret").asString();
+        confirm(again, code(secret, 0)).andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT totp_setup_code_hash IS NULL FROM users WHERE id = ?",
+                Boolean.class, id)).isTrue();
+    }
+
+    private ResultActions enrol(Session session, Map<String, String> body) throws Exception {
+        return mvc.perform(post("/api/auth/2fa/setup").header("Authorization", bearer(session))
+                .contentType(APPLICATION_JSON).content(json.writeValueAsBytes(body)));
+    }
+
+    @Test
     void limitsRepeatedEnrollmentAttemptsPerAccount() throws Exception {
         operate("grant");
         Session admin = login(null);
@@ -209,8 +238,9 @@ class AdminEnrollmentIntegrationTest {
             jdbc.queryForMap("""
                     SELECT set_config('busbooking.admin_action', ?, true) AS action,
                            set_config('busbooking.account_email', ?, true) AS account,
-                           set_config('busbooking.change_ref', ?, true) AS change_ref
-                    """, action, email, "MFA-test");
+                           set_config('busbooking.change_ref', ?, true) AS change_ref,
+                           set_config('busbooking.setup_code', ?, true) AS setup_code
+                    """, action, email, "MFA-test", SETUP_CODE);
             jdbc.execute(operation);
         });
     }
@@ -245,7 +275,7 @@ class AdminEnrollmentIntegrationTest {
 
     private ResultActions setup(Session session, String password) throws Exception {
         return mvc.perform(post("/api/auth/2fa/setup").header("Authorization", bearer(session))
-                .contentType(APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("currentPassword", password))));
+                .contentType(APPLICATION_JSON).content(json.writeValueAsBytes(Map.of("currentPassword", password, "setupCode", SETUP_CODE))));
     }
 
     private ResultActions confirm(Session session, String code) throws Exception {

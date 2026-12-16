@@ -91,7 +91,7 @@ Cột LC chỉ ra trách nhiệm chính trên đường xử lý HTTP. Các API 
 | `POST /api/auth/verify-email` | Bắt buộc `email`, `code` (chuỗi 8 chữ số, có thể bắt đầu bằng `0`), `password` (mật khẩu đã đặt khi đăng ký, 1–128 ký tự) | `204`, không có body |
 | `POST /api/auth/resend-verification` | Bắt buộc `email` hợp lệ | `202`, thông báo chung, kể cả trong 60 giây chờ giữa hai lần gửi (khi đó không gửi mã mới). Giới hạn theo IP vẫn có thể trả `429` |
 | `GET /api/auth/2fa` | ADMIN | `200`, `enabled` và `setupPending`; không bao giờ trả secret |
-| `POST /api/auth/2fa/setup` | ADMIN. Cần `currentPassword`. Khi thay thiết bị, gửi thêm `code` từ thiết bị hiện tại | `200`, `secret` và `otpauthUri` để thêm vào ứng dụng xác thực. Secret mới chỉ có hiệu lực sau khi xác nhận trong 10 phút |
+| `POST /api/auth/2fa/setup` | ADMIN. Cần `currentPassword`. Lần thiết lập đầu gửi thêm `setupCode` (24 ký tự hex do người vận hành cấp); khi thay thiết bị, gửi thêm `code` từ thiết bị hiện tại | `200`, `secret` và `otpauthUri` để thêm vào ứng dụng xác thực. Secret mới chỉ có hiệu lực sau khi xác nhận trong 10 phút |
 | `POST /api/auth/2fa/enable` | ADMIN; `code` 6 số từ secret vừa thiết lập | `204`; thu hồi phiên cũ, xóa refresh cookie và yêu cầu đăng nhập lại bằng mật khẩu và mã mới |
 
 **Ví dụ đăng ký:**
@@ -364,7 +364,7 @@ Trong OpenAPI, `refreshCookie`, `csrfCookie` và `csrfHeader` nằm trong cùng 
 |---|---|---|
 | `POST /api/auth/login` và `POST /api/auth/refresh` | `LoginResponse` gồm `token`, `tokenType`, `expiresIn`, `refreshExpiresIn` và `user` | Đọc access JWT từ `token`. Refresh token chỉ nằm trong cookie `HttpOnly` do `Set-Cookie` cấp hoặc xoay. `refreshExpiresIn` là số giây còn lại của phiên. |
 | `GET /api/auth/csrf` | `CsrfResponse` gồm `token` | Gọi không cần tham số. Dùng giá trị trả về cho header `X-XSRF-TOKEN`. |
-| `POST /api/auth/2fa/setup` | `TotpSetupResponse` gồm `secret` và `otpauthUri` | Yêu cầu phải có `currentPassword`. Khi đổi thiết bị, gửi thêm `code` của thiết bị cũ. |
+| `POST /api/auth/2fa/setup` | `TotpSetupResponse` gồm `secret` và `otpauthUri` | Yêu cầu phải có `currentPassword`. Lần thiết lập đầu gửi thêm `setupCode`; khi đổi thiết bị, gửi thêm `code` của thiết bị cũ. Mã thiết lập sai, thiếu hoặc hết hạn trả `400 INVALID_VERIFICATION_CODE`. |
 
 Khi chạy local với cổng `8085`, có thể mở các địa chỉ sau.
 

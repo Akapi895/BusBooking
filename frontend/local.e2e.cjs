@@ -64,6 +64,7 @@ test('local backend E2E: ADMIN CRUD, USER holds/reload/cancel, trip cancellation
   if (!adminSecret) {
     await page.locator('#admin-account').waitFor({state:'visible'});
     await page.locator('#totp-setup-form [name="currentPassword"]').fill(adminPassword);
+    await page.locator('#totp-setup-code').fill(process.env.E2E_ADMIN_SETUP_CODE||'DE0000000000000000000001');
     await page.locator('#totp-setup').click();
     await page.locator('#totp-secret').waitFor({state:'visible'});
     adminSecret = await page.locator('#totp-secret-value').inputValue();

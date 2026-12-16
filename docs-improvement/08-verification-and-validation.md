@@ -380,6 +380,18 @@ Kiểm tra trên cây làm việc dựa trên `6381a91`, Java 21 và PostgreSQL 
 
 `mvnw clean test` chạy 564 kiểm thử, không lỗi, bỏ qua 1 kiểm thử Redis. Hai `*SmokeIT` qua với Mailpit (bỏ qua hai ca `mailpit.burst`). 62 kiểm thử `app.test.cjs` và 20 kiểm thử trình duyệt (Playwright 1.56.1) qua. Chưa chạy: `local.e2e.cjs`, bộ kiểm tải `run_acceptance.py` (đã cập nhật request xác minh), `docker compose up` đầy đủ và hồi quy hiệu năng.
 
+### Mã thiết lập 2FA cho ADMIN ngày 16/12/2026
+
+Kiểm tra trên cây làm việc dựa trên `beb88d0`, Java 21 và PostgreSQL 16. Thay đổi hợp đồng có chủ đích: lần thiết lập đầu tiên, `POST /api/auth/2fa/setup` bắt buộc thêm `setupCode`. Migration V14 thêm hai cột vào `users`.
+
+| Thay đổi | Bằng chứng | Kết quả |
+|---|---|---|
+| Mật khẩu một mình không gắn được thiết bị | [`AdminEnrollmentIntegrationTest`](../src/test/java/com/example/busbooking/integration/AdminEnrollmentIntegrationTest.java) | Thiếu mã, sai mã và mã hết hạn đều trả `400`, không lưu khóa chờ. `recover` cấp mã mới cho ADMIN chưa bật 2FA; bật 2FA thành công thì mã bị xóa. |
+| Tài khoản ứng dụng không tự cấp mã | [`MigrationPreflightIntegrationTest`](../src/test/java/com/example/busbooking/audit/internal/MigrationPreflightIntegrationTest.java) | Với hai role tách biệt, `UPDATE users SET totp_setup_code_hash` bị từ chối; bật 2FA vẫn xóa được mã nhờ trigger. |
+| Script vận hành | `psql` chạy `deploy/admin-account.sql` trên DB kiểm thử | `grant` và `recover` in mã 24 ký tự, lưu hash với hạn 24 giờ; `revoke` không in mã và xóa hash. |
+
+`mvnw clean test` chạy 565 kiểm thử, không lỗi, bỏ qua 1 kiểm thử Redis. 62 kiểm thử `app.test.cjs` và 20 kiểm thử trình duyệt (Playwright 1.56.1) qua. Chưa chạy: hai `*SmokeIT`, `local.e2e.cjs`, `run_acceptance.py`, `docker compose up` đầy đủ.
+
 ### Tính toàn vẹn của nhật ký kiểm toán
 
 | Tình huống | Kết quả |

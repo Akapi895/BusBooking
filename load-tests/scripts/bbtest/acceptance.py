@@ -257,8 +257,12 @@ class Acceptance:
         self.request("GET", "/api/auth/2fa", "ADMIN", expected=200)
         enrollment_user = self.fx.new_user(role="ADMIN")["id"]
         self.request("GET", "/api/admin/locations", enrollment_user, expected=403)
+        setup_code = secrets.token_hex(12).upper()
+        with self.rt.connect() as conn:
+            conn.execute("UPDATE users SET totp_setup_code_hash=encode(sha256(convert_to(%s,'UTF8')),'hex'),"
+                         "totp_setup_code_expires_at=now()+interval '1 hour' WHERE id=%s", (setup_code, enrollment_user))
         _, setup = self.request("POST", "/api/auth/2fa/setup", enrollment_user,
-                                {"currentPassword": self.fx.password}, 200)
+                                {"currentPassword": self.fx.password, "setupCode": setup_code}, 200)
         import base64, hashlib, hmac, struct
         key = base64.b32decode(setup["secret"] + "=" * (-len(setup["secret"]) % 8))
         step = int(time.time()) // 30

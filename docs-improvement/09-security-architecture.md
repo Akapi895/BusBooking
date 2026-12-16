@@ -117,12 +117,12 @@ Trạng thái kiểm soát phản ánh mức thực thi của cơ chế hiện c
 |---|---|---:|---:|---:|---:|
 | EXT | Tác nhân bên ngoài | 3 | 0 | 1 | 2 |
 | REQ | Tiếp nhận và xử lý yêu cầu | 9 | 0 | 3 | 6 |
-| IAM | Xác thực, phiên và phân quyền | 17 | 1 | 5 | 11 |
+| IAM | Xác thực, phiên và phân quyền | 18 | 1 | 5 | 12 |
 | BIZ | Nghiệp vụ đặt vé | 4 | 1 | 0 | 3 |
 | INT | Luồng nội bộ và vận hành | 4 | 0 | 3 | 1 |
 | SVC | Tích hợp email | 2 | 0 | 2 | 0 |
 | DS | Kho dữ liệu | 7 | 0 | 6 | 1 |
-| Tổng | | 46 | 2 | 20 | 24 |
+| Tổng | | 47 | 2 | 20 | 25 |
 
 | ID | STRIDE | Kịch bản | Phần tử DFD | Tài sản | ASVS | Trạng thái |
 |---|---|---|---|---|---|---|
@@ -155,6 +155,7 @@ Trạng thái kiểm soát phản ánh mức thực thi của cơ chế hiện c
 | IAM-15 | S/E | Chiếm trước tài khoản bằng email chưa xác minh | E1 → P4 (A15, A27) | A-01, A-06, A-07 | 1.2.4, 2.2.1, 2.5.x | Đã kiểm soát |
 | IAM-16 | S | Chủ tài khoản không được báo khi thông tin xác thực thay đổi | P4 (A15, A16) | A-01, A-03 | 2.2.3, 2.5.5 | Đã kiểm soát |
 | IAM-17 | I | Dò ID vé qua khác biệt mã phản hồi | A17 | A-06 | 4.2.1 | Đã kiểm soát |
+| IAM-18 | S/E | Gắn thiết bị 2FA đầu tiên cho ADMIN bằng mật khẩu hoặc hộp thư bị lộ | A15, A16 → P4 | A-01, A-03 | 2.8.1, 4.3.1 | Đã kiểm soát |
 | BIZ-01 | T | Sửa giá, tổng tiền trong request giữ chỗ | A17 → A29 | A-05, A-06 | 11.1.1 | Đã kiểm soát |
 | BIZ-02 | T | Chuyển trạng thái vé sai quy trình | A17, A29 | A-06 | 11.1.1 | Đã kiểm soát |
 | BIZ-03 | T | Bán vượt số ghế khi đặt đồng thời | A29 | A-05 | 11.1.6 | Đã kiểm soát |
@@ -190,6 +191,7 @@ P3 xác lập danh tính cho mọi yêu cầu, P4 quản lý thông tin xác th�
 | Mật khẩu mới 12–128 ký tự, không ép thành phần, chặn 10.000 mật khẩu phổ biến; BCrypt sau SHA-256; dùng hash giả khi email không tồn tại để cân bằng thời gian phản hồi | [`AuthInputPolicy`](../src/main/java/com/example/busbooking/identity/internal/application/AuthInputPolicy.java), [`common-passwords.txt`](../src/main/resources/common-passwords.txt), [`BCryptPasswordHasher`](../src/main/java/com/example/busbooking/identity/internal/security/BCryptPasswordHasher.java) | IAM-01 | [8.3 đợt 2](08-verification-and-validation.md#gia-cố-bảo-mật-đợt-2-ngày-15122026) |
 | Mã xác minh và mã đặt lại 8 chữ số, lưu dạng HMAC-SHA256, hạn 10 phút, tối đa 5 lần sai mỗi mã, cách nhau ít nhất 60 giây giữa hai lần cấp | [`HmacVerificationCodeProvider`](../src/main/java/com/example/busbooking/identity/internal/security/HmacVerificationCodeProvider.java), [`EmailVerificationService`](../src/main/java/com/example/busbooking/identity/internal/application/EmailVerificationService.java), `PasswordResetService` | IAM-03 | [8.3 đợt 2](08-verification-and-validation.md#gia-cố-bảo-mật-đợt-2-ngày-15122026) |
 | Đăng ký, quên mật khẩu và gửi lại mã luôn trả `202`; đặt lại mật khẩu áp dụng cả cho tài khoản chưa xác minh và vô hiệu mật khẩu cũ; tài khoản chưa xác minh bị xóa sau 7 ngày; xác minh email yêu cầu cả mã và mật khẩu đã đăng ký | `AuthService`, `EmailVerificationService`, `PasswordResetService` | IAM-07, IAM-15 | [8.3 gia cố bảo mật](08-verification-and-validation.md#gia-cố-bảo-mật-ngày-15122026), [8.3 đợt 2](08-verification-and-validation.md#gia-cố-bảo-mật-đợt-2-ngày-15122026), [8.3 xác minh email](08-verification-and-validation.md#xác-minh-email-kèm-mật-khẩu-ngày-16122026) |
+| Thiết lập 2FA lần đầu yêu cầu mã dùng một lần do người vận hành cấp, hạn 24 giờ; tài khoản ứng dụng không ghi được cột chứa mã | `TotpService`, `admin-account.sql`, `V14__admin_enrollment_code.sql` | IAM-18 | [8.3 mã thiết lập 2FA](08-verification-and-validation.md#mã-thiết-lập-2fa-cho-admin-ngày-16122026) |
 | Thư cảnh báo khi đổi mật khẩu, đặt lại mật khẩu, bật TOTP (kể cả thay thiết bị) và khi TOTP bị khóa | `UserService`, `PasswordResetService`, `TotpService`, [V12](../src/main/resources/db/migration/V12__notification_security_alert.sql) | IAM-16 | [8.3 đợt 2](08-verification-and-validation.md#gia-cố-bảo-mật-đợt-2-ngày-15122026) |
 
 ### Phân quyền và kiểm soát truy cập (Authorization and Access Control)
@@ -276,6 +278,7 @@ Bảng dưới gồm các threat chưa kiểm soát hoặc kiểm soát một ph
 | IAM-08 | Kiểm tra 24 giờ không nguyên tử: các yêu cầu đăng ký đồng thời với cùng email đều được xếp thư. Chế độ gửi trực tiếp (khi tắt hàng đợi email) không áp dụng giới hạn | Cơ chế nằm trong `OutboxNotifications`; index V13 không có ràng buộc duy nhất. Compose và Render dùng hàng đợi email | Pending Decision |
 | IAM-15 | Bên khác vẫn đăng ký trước được bằng email của người khác và giữ chỗ email đó tới khi chủ email đặt lại mật khẩu hoặc tài khoản bị xóa sau 7 ngày. Sau khi đặt lại mật khẩu, họ tên và số điện thoại vẫn là giá trị do người đăng ký trước nhập cho tới khi chủ email sửa hồ sơ | Xác minh email yêu cầu mật khẩu đã đăng ký nên mã một mình không kích hoạt được tài khoản; đặt lại mật khẩu không ghi đè hồ sơ | Accepted (quyết định ngày 16/12/2026: kẻ đăng ký trước không đăng nhập được, chủ email tự khắc phục bằng đặt lại mật khẩu và sửa hồ sơ) |
 | IAM-12 | Phiên USER kéo dài 7 ngày. Thao tác quản trị không yêu cầu xác thực lại, trong khi ASR-06 yêu cầu xác thực lại cho thao tác nhạy cảm. Phiên ADMIN cấp trước khi áp dụng giới hạn 12 giờ giữ hạn tuyệt đối cũ (tối đa 7 ngày) vì xoay vòng refresh token giữ nguyên hạn, nhưng vẫn chịu giới hạn 30 phút không làm mới | Thời hạn phiên USER theo [ASR-06](02-architecture-drivers.md#asr-06--an-ninh-và-kiểm-soát-truy-cập) | Accepted (phiên USER); Pending Decision (xác thực lại) |
+| IAM-18 | Mã thiết lập đi qua người vận hành, nên lộ mã trên kênh chuyển giao cùng với mật khẩu vẫn gắn được thiết bị. Tài khoản demo dùng mã cố định công khai | Việc chuyển mã nằm ngoài hệ thống; demo chỉ nạp ở profile `dev` (xem DS-04) | Accepted (quyết định ngày 16/12/2026: phải lộ cả mật khẩu hoặc hộp thư và mã thiết lập qua hai kênh khác nhau, trong hạn 24 giờ) |
 | IAM-14 | Người biết mật khẩu ADMIN có thể làm khóa 2FA trong 1 giờ. Phản hồi `403 TOTP_REQUIRED` xác nhận mật khẩu đúng. Nhật ký không phân biệt mã dùng lại với mã sai | Phản hồi `TOTP_REQUIRED` là một phần của giao thức xác thực hai pha ([ADR-009](adr/ADR-009-use-two-phase-authentication.md)) | Pending Decision |
 | IAM-06 | Access token trong `sessionStorage` đọc được bằng JavaScript. Giảm thiểu bằng CSP chỉ cho script cùng nguồn, escape mọi chỗ dùng `innerHTML` và hạn token 15 phút | Lựa chọn lưu trữ token theo [ADR-011](adr/ADR-011-secure-browser-sessions.md) | Accepted |
 | IAM-05, INT-01 | Phiên dùng role chủ sở hữu có thể tránh trigger `admin.role_changed` bằng cách đặt `busbooking.change_ref`. `INSERT` trực tiếp một ADMIN không được ghi. Không có phê duyệt hai người khi cấp quyền | Quản trị quyền ngoài ứng dụng theo [ADR-007](adr/ADR-007-manage-admin-privileges-externally.md) | Accepted (không phê duyệt hai người); Pending Decision (né trigger bằng `change_ref`, `INSERT` trực tiếp) |

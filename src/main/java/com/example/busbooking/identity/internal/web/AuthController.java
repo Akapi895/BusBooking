@@ -203,12 +203,14 @@ public class AuthController {
     @ApiResponse(responseCode = "200", description = "Pending TOTP secret and authenticator enrollment URI",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = TotpSetupResponse.class)))
     @Operation(summary = "Start TOTP enrollment for an administrator",
-            description = "Requires the current password. Replacing an active factor also requires its TOTP code. "
+            description = "Requires the current password. The first enrolment also requires the setup code issued by the "
+                    + "operator; replacing an active factor requires its TOTP code instead. "
                     + "Confirm the new code within 10 minutes.")
     public ResponseEntity<TotpSetupResponse> setupTotp(@AuthenticationPrincipal AuthenticatedPrincipal principal,
                                                       @Valid @RequestBody TotpSetupRequest proof) {
         throttleTotp(principal);
-        var result = totp.setup(principal.userId(), principal.tokenVersion(), proof.currentPassword(), proof.code());
+        var result = totp.setup(principal.userId(), principal.tokenVersion(), proof.currentPassword(), proof.code(),
+                proof.setupCode());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new TotpSetupResponse(result.secret(), result.otpauthUri()));
     }
