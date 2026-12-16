@@ -253,7 +253,7 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 
 | Yêu cầu | Dữ liệu và cơ chế | Cách đối chiếu |
 |---|---|---|
-| FR-01–FR-04, BR-01–BR-03 | `GUEST` đăng ký `USER`. `users` và `email_verifications` lưu trạng thái xác minh và mã băm. | Đăng ký, nhận OTP qua Mailpit, xác minh rồi đăng nhập. |
+| FR-01–FR-04, BR-01–BR-03 | `GUEST` đăng ký `USER`. `users` và `email_verifications` lưu trạng thái xác minh và mã băm. | Đăng ký, nhận OTP qua Mailpit, xác minh bằng mã và mật khẩu rồi đăng nhập. |
 | FR-05–FR-06, FR-08–FR-09, BR-04, BR-19 | `password_resets` lưu mã băm đặt lại mật khẩu, cấp cho cả tài khoản chưa xác minh; đặt lại thành công thì xác minh email. `token_version` và `refresh_tokens` ràng buộc [phiên](adr/ADR-011-secure-browser-sessions.md) với tài khoản; phiên `ADMIN` có hạn 12 giờ và 30 phút không hoạt động. | Thử lại phiên cũ sau khi đăng xuất, đổi hoặc đặt lại mật khẩu. `PasswordResetIntegrationTest`, `AdminSessionHardeningIntegrationTest`. |
 | FR-07, BR-04 | Cập nhật tên và số điện thoại trên `users`, giữ nguyên email và vai trò. | Đọc lại `GET /api/users/me` sau khi cập nhật. |
 | FR-10, BR-04, BR-15 | `ADMIN` phải xác nhận TOTP và đăng nhập lại. Trigger V1 thu hồi phiên cũ khi thay yếu tố. V11 khóa TOTP sau 5 lần sai, chặn tài khoản ứng dụng cấp ADMIN và ghi audit khi vai trò đổi bằng SQL. | `AdminEnrollmentIntegrationTest`, `FlywaySchemaIntegrationTest`, `MigrationPreflightIntegrationTest`. |
@@ -369,6 +369,16 @@ Kiểm tra trên cây làm việc dựa trên `f2cc32c`, Java 21, PostgreSQL 16 
 | Cấu hình mặc định | `SmtpTransportGuardTest`, `ActuatorIntegrationTest`, `docker compose config` | JAR không còn `application-test.properties`. Ngoài `dev`, SMTP từ xa không bật STARTTLS làm backend từ chối khởi động. `env`, `heapdump` và các endpoint nhạy cảm khác không được mở. Cổng `5173` bind `127.0.0.1` trừ khi đặt `FRONTEND_BIND`. |
 
 Chưa chạy trong đợt này: `docker compose up` đầy đủ, CI trên GitHub và hồi quy hiệu năng (`run_acceptance.py`, `run_hotspot_scaling.py`) cho giới hạn theo tài khoản và audit trong khóa chuyến. Kiểm chứng môi trường Render chưa làm. `NotificationQueueIntegrationTest` vẫn có 4 kiểm thử lỗi chập chờn; lỗi này tái hiện cả trên `f2cc32c` chưa có thay đổi.
+
+### Xác minh email kèm mật khẩu ngày 16/12/2026
+
+Kiểm tra trên cây làm việc dựa trên `6381a91`, Java 21 và PostgreSQL 16. Đây là thay đổi hợp đồng có chủ đích: `POST /api/auth/verify-email` bắt buộc thêm `password`; client cũ chỉ gửi `email` và `code` nhận `400`. [Đặc tả OpenAPI](openapi.json) và giao diện đã cập nhật theo.
+
+| Thay đổi | Bằng chứng | Kết quả |
+|---|---|---|
+| Chặn kích hoạt tài khoản do bên khác đăng ký trước | [`AuthHttpIntegrationTest`](../src/test/java/com/example/busbooking/api/AuthHttpIntegrationTest.java), [`AuthServiceIntegrationTest`](../src/test/java/com/example/busbooking/integration/AuthServiceIntegrationTest.java) | Kẻ tấn công đăng ký trước, chủ email xin mã mới rồi nhập cùng mật khẩu của mình: `400 INVALID_VERIFICATION_CODE`, tài khoản vẫn chưa xác minh. Thiếu mật khẩu trả `400`. Mã đúng kèm mật khẩu sai tính một lần nhập sai; mã đó sau đó vẫn dùng được với mật khẩu đúng. |
+
+`mvnw clean test` chạy 564 kiểm thử, không lỗi, bỏ qua 1 kiểm thử Redis. Hai `*SmokeIT` qua với Mailpit (bỏ qua hai ca `mailpit.burst`). 62 kiểm thử `app.test.cjs` và 20 kiểm thử trình duyệt (Playwright 1.56.1) qua. Chưa chạy: `local.e2e.cjs`, bộ kiểm tải `run_acceptance.py` (đã cập nhật request xác minh), `docker compose up` đầy đủ và hồi quy hiệu năng.
 
 ### Tính toàn vẹn của nhật ký kiểm toán
 

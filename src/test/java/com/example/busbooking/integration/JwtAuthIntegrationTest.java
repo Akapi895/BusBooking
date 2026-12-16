@@ -75,7 +75,7 @@ class JwtAuthIntegrationTest {
         var registered = auth.register(registration()).orElseThrow();
         assertThat(registered.emailVerified()).isFalse();
         assertThatThrownBy(() -> auth.login(login())).isInstanceOf(EmailNotVerifiedException.class);
-        verification.verify(new VerifyEmailCommand(EMAIL, otp.get()));
+        verification.verify(new VerifyEmailCommand(EMAIL, otp.get(), "BusTrip2026!"));
         var result = auth.login(login());
         assertThat(tokenProvider).isSameAs(jwt);
         assertThat(jwt.verify(result.token().value()).userId()).isEqualTo(registered.id());
@@ -213,7 +213,7 @@ class JwtAuthIntegrationTest {
 
     private String verifiedToken() {
         auth.register(registration());
-        verification.verify(new VerifyEmailCommand(EMAIL, otp.get()));
+        verification.verify(new VerifyEmailCommand(EMAIL, otp.get(), "BusTrip2026!"));
         return auth.login(login()).token().value();
     }
 

@@ -95,7 +95,7 @@ class AuthLiveHttpSmokeIT {
                 }
             }
             assertThat(code).as("OTP delivered to the local Mailpit inbox").isNotNull();
-            assertThat(post(client, "/api/auth/verify-email", Map.of("email", email, "code", code)).statusCode()).isEqualTo(204);
+            assertThat(post(client, "/api/auth/verify-email", Map.of("email", email, "code", code, "password", "SmokeBusTrip2026!")).statusCode()).isEqualTo(204);
             var login = post(client, "/api/auth/login", Map.of("email", email, "password", "SmokeBusTrip2026!"));
             assertThat(login.statusCode()).isEqualTo(200);
             String token = json.readTree(login.body()).get("token").asString();

@@ -301,7 +301,7 @@ class NotificationQueueIntegrationTest {
 
         assertThat(code.get()).matches("[0-9]{8}");
         assertThat(pending()).isZero();
-        verification.verify(new VerifyEmailCommand(email, code.get()));
+        verification.verify(new VerifyEmailCommand(email, code.get(), "ExamplePass123!"));
         assertThat(jdbc.queryForObject("SELECT email_verified FROM users WHERE email = ?", Boolean.class, email)).isTrue();
     }
 
@@ -322,7 +322,7 @@ class NotificationQueueIntegrationTest {
         doAnswer(call -> { code.set(call.getArgument(1)); return null; }).when(sender).send(eq(email), anyString(), any(), any());
         worker.dispatch();
         verify(sender, times(1)).send(eq(email), anyString(), any(), any());
-        verification.verify(new VerifyEmailCommand(email, code.get()));
+        verification.verify(new VerifyEmailCommand(email, code.get(), "ExamplePass123!"));
     }
 
     @ParameterizedTest(name = "replaced during SMTP handshake, password reset = {0}")
@@ -404,7 +404,7 @@ class NotificationQueueIntegrationTest {
         doAnswer(call -> { code.set(call.getArgument(1)); return null; })
                 .when(sender).send(eq(email), anyString(), any(), any(DeliveryAttempt.class));
         worker.dispatch();
-        verification.verify(new VerifyEmailCommand(email, code.get()));
+        verification.verify(new VerifyEmailCommand(email, code.get(), "ExamplePass123!"));
         passwordReset.request(email);
         var claimed = new NotificationJobs(jdbc).claim(Instant.now(), true).orElseThrow();
         jdbc.update("UPDATE password_resets SET failed_attempts = ?, code_hash = ? WHERE user_id = ?",
@@ -430,7 +430,7 @@ class NotificationQueueIntegrationTest {
         try (var first = newWorker(interrupted, 1, 1)) {
             assertThatThrownBy(() -> first.deliver(claimed)).isInstanceOf(org.springframework.dao.DataAccessException.class);
         }
-        verification.verify(new VerifyEmailCommand(email, code.get()));
+        verification.verify(new VerifyEmailCommand(email, code.get(), "ExamplePass123!"));
         assertThat(pending()).isZero();
         worker.deliver(claimed);
         verify(interrupted, times(3)).finish(any(), any());
@@ -657,7 +657,7 @@ class NotificationQueueIntegrationTest {
         doAnswer(call -> { code.set(call.getArgument(1)); return null; })
                 .when(sender).send(eq(email), anyString(), any(), any(DeliveryAttempt.class));
         worker.dispatch();
-        verification.verify(new VerifyEmailCommand(email, code.get()));
+        verification.verify(new VerifyEmailCommand(email, code.get(), "ExamplePass123!"));
 
         userService.changePassword(userId, "ExamplePass123!", "ExamplePass456!");
         assertThat(alerts()).isOne();

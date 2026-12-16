@@ -305,7 +305,7 @@ test('HTML and CSS include WCAG landmarks, skip-link, dialog labels, password to
   assert.match(html, /<nav aria-label="[^"]+">/);
   assert.match(html, /<dialog id="book-dialog" aria-labelledby="book-route" aria-describedby="book-when">/);
   const toggles = html.match(/<button[^>]*data-toggle-pw[^>]*>/g) ?? [];
-  assert.equal(toggles.length, 5);
+  assert.equal(toggles.length, 6);
   assert.ok(toggles.every((t) => /aria-pressed="false"/.test(t)));
   assert.match(css, /prefers-reduced-motion:\s*reduce/);
 });

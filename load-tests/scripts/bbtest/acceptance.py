@@ -128,8 +128,8 @@ class Acceptance:
         self.request("POST", "/api/auth/login", None, {"email": email, "password": self.fx.password}, 403)
         self.registration(email, 202)
         code = self.otp(email)
-        self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": code}, 204)
-        self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": code}, 400)
+        self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": code, "password": self.fx.password}, 204)
+        self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": code, "password": self.fx.password}, 400)
         cookies = {}
         self.request("POST", "/api/auth/login", None, {"email": email, "password": self.fx.password}, 200, jar=cookies)
         _, csrf = self.request("GET", "/api/auth/csrf", None, expected=200, jar=cookies)
@@ -423,7 +423,7 @@ class Acceptance:
         assert sorted(v[0] for v in values) == [202, 202]
         code = self.otp(email)
         values, _ = self.burst([lambda: self.request("POST", "/api/auth/verify-email", None,
-            {"email": email, "code": code}) for _ in range(2)])
+            {"email": email, "code": code, "password": self.fx.password}) for _ in range(2)])
         assert sorted(v[0] for v in values) == [204, 400]
         pending = self.fx.new_user(verified=False)
         # Construct an expired/cooldown-eligible challenge; do not alter app clock or TTL.
@@ -436,8 +436,8 @@ class Acceptance:
         current = self.otp(pending["email"])
         wrong = "000000" if current != "000000" else "111111"
         for _ in range(5):
-            self.request("POST", "/api/auth/verify-email", None, {"email": pending["email"], "code": wrong}, 400)
-        self.request("POST", "/api/auth/verify-email", None, {"email": pending["email"], "code": current}, 400)
+            self.request("POST", "/api/auth/verify-email", None, {"email": pending["email"], "code": wrong, "password": self.fx.password}, 400)
+        self.request("POST", "/api/auth/verify-email", None, {"email": pending["email"], "code": current, "password": self.fx.password}, 400)
         with self.rt.connect() as conn:
             failed = conn.execute("SELECT failed_attempts FROM email_verifications WHERE user_id=%s", (pending["id"],)).fetchone()[0]
         assert failed == 5
@@ -457,7 +457,7 @@ class Acceptance:
             with self.rt.connect() as lock:
                 lock.execute("SELECT id FROM users WHERE id=%s FOR UPDATE", (pending["id"],))
                 future = pool.submit(self.request, "POST", "/api/auth/verify-email", None,
-                                     {"email": pending["email"], "code": code})
+                                     {"email": pending["email"], "code": code, "password": self.fx.password})
                 blocked = False
                 for _ in range(30):
                     with self.rt.connect() as conn:
@@ -547,7 +547,7 @@ class Acceptance:
                 raise AssertionError("Worker did not schedule a retry during the SMTP outage")
         finally:
             self.rt.start_mail()
-        self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": self.otp(email)}, 204)
+        self.request("POST", "/api/auth/verify-email", None, {"email": email, "code": self.otp(email), "password": self.fx.password}, 204)
         return {"pending_account_recovered": True, "worker_retried_without_resend": True}
 
     def db_fault(self):

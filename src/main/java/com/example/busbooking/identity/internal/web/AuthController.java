@@ -124,7 +124,7 @@ public class AuthController {
     @PostMapping("/verify-email")
     @RateLimitedResponses
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "Verify a six-digit email code; does not issue a JWT")
+    @Operation(summary = "Activate an account with the emailed code and the registration password; does not issue a JWT")
     public ResponseEntity<Void> verify(@Valid @RequestBody VerifyEmailRequest request) {
         verification.verify(mapper.command(request));
         return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();

@@ -66,7 +66,7 @@ Mỗi mã `BReq` mô tả một kết quả mà hành khách hoặc đơn vị v
 | Mã | Chức năng | Hành vi và kết quả mong đợi |
 |---|---|---|
 | **FR&#8209;01** | Đăng ký tài khoản | `GUEST` cung cấp họ tên, email, số điện thoại và mật khẩu. Với email mới và dữ liệu hợp lệ, hệ thống tạo `USER` chưa xác minh và gửi mã xác minh. Với email đã đăng ký, hệ thống không tạo thêm tài khoản. Cả hai trường hợp đều trả thông báo chung. Với email đã đăng ký, chủ email nhận thư báo có người thử đăng ký bằng email của mình, tối đa một thư mỗi 24 giờ. Tài khoản không được xác minh trong 7 ngày bị xóa tự động. |
-| **FR&#8209;02** | Xác minh email bằng OTP | `GUEST` cung cấp email và mã nhận qua thư. Hệ thống chỉ đánh dấu đã xác minh khi mã đúng, còn hiệu lực và chưa dùng. Hệ thống không hiển thị OTP trong kết quả xác minh. |
+| **FR&#8209;02** | Xác minh email bằng OTP | `GUEST` cung cấp email, mã nhận qua thư và mật khẩu đã đặt khi đăng ký. Hệ thống chỉ đánh dấu đã xác minh khi mật khẩu khớp và mã đúng, còn hiệu lực, chưa dùng. Sai mã hay sai mật khẩu đều trả cùng một lỗi và tính là một lần nhập sai. Hệ thống không hiển thị OTP trong kết quả xác minh. |
 | **FR&#8209;03** | Gửi lại OTP | `GUEST` có thể xin mã mới cho tài khoản chưa xác minh sau thời gian chờ. Khi cấp mã mới, hệ thống vô hiệu hóa mã cũ ngay và xếp thư vào hàng đợi. Trong thời gian chờ, hệ thống trả cùng thông báo nhưng không gửi mã mới. |
 | **FR&#8209;04** | Đăng nhập và duy trì phiên | Người đăng nhập phải đáp ứng BR&#8209;02. `ADMIN` đã bật 2FA phải nhập thêm mã TOTP; nhập sai mã 5 lần liên tiếp thì không đăng nhập được bằng 2FA trong 1 giờ. Hệ thống giới hạn số lần thử theo IP và tài khoản. Khi vượt giới hạn, người đăng nhập phải chờ trước khi thử lại. Sau khi đăng nhập thành công, người dùng có thể tiếp tục làm việc bằng cách gia hạn phiên còn hiệu lực trong thời hạn của BR&#8209;04. |
 | **FR&#8209;05** | Đăng xuất | `USER` và `ADMIN` có thể đăng xuất. Thao tác này kết thúc mọi phiên của tài khoản, kể cả phiên trên thiết bị khác. |
@@ -176,8 +176,8 @@ flowchart TD
     B -->|Có| C{"Email đã đăng ký?"}
     C -->|Có| D["Trả thông báo chung và báo cho chủ tài khoản"]
     C -->|Chưa| E["Tạo USER chưa xác minh và xếp thư OTP"]
-    E --> F["GUEST nhập mã từ email"]
-    F --> G{"Mã đúng và còn hiệu lực?"}
+    E --> F["GUEST nhập mã từ email và mật khẩu đã đặt"]
+    F --> G{"Mã còn hiệu lực, mã và mật khẩu đúng?"}
     G -->|Không| H["Thử lại hoặc xin mã mới theo BR-03"]
     H --> F
     G -->|Có| I["Xác minh email"]
@@ -189,7 +189,7 @@ flowchart TD
 
 Nếu dịch vụ email tạm ngừng, hệ thống giữ công việc gửi thư để thử lại trong thời hạn của mã. Tài khoản được cấp quyền `ADMIN` sau đó phải hoàn tất FR-10 trước khi quản trị.
 
-Nếu email đã bị người khác đăng ký nhưng chưa xác minh, chủ email nhận thư báo tài khoản đã tồn tại. Chủ email dùng chức năng quên mật khẩu ([BF-06](#bf-06-quản-lý-tài-khoản-phiên-đăng-nhập-và-khôi-phục-mật-khẩu)) để đặt mật khẩu của mình và xác minh email trong cùng bước; mật khẩu do người đăng ký trước đặt mất hiệu lực.
+Nếu email đã bị người khác đăng ký nhưng chưa xác minh, chủ email nhận thư báo tài khoản đã tồn tại. Chủ email dùng chức năng quên mật khẩu ([BF-06](#bf-06-quản-lý-tài-khoản-phiên-đăng-nhập-và-khôi-phục-mật-khẩu)) để đặt mật khẩu của mình và xác minh email trong cùng bước; mật khẩu do người đăng ký trước đặt mất hiệu lực. Mã xác minh một mình không kích hoạt được tài khoản này, vì bước xác minh còn yêu cầu mật khẩu mà chỉ người đăng ký trước biết.
 
 #### BF-02. Tìm kiếm chuyến xe
 

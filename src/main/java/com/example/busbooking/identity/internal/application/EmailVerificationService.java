@@ -5,6 +5,7 @@ import com.example.busbooking.platform.api.SecurityLog;
 import com.example.busbooking.identity.internal.domain.User;
 import com.example.busbooking.identity.internal.port.EmailVerificationRepository;
 import com.example.busbooking.identity.internal.port.EmailVerificationRepository.ResendResult;
+import com.example.busbooking.identity.internal.port.PasswordHasher;
 import com.example.busbooking.identity.internal.port.VerificationCodeProvider;
 import com.example.busbooking.notification.api.NotificationCommands;
 import com.example.busbooking.notification.api.NotificationRequest;
@@ -29,9 +30,11 @@ public class EmailVerificationService {
     private final VerificationCodeProvider codes;
     private final NotificationCommands notifications;
     private final Clock clock;
+    private final PasswordHasher passwords;
 
     public EmailVerificationService(EmailVerificationRepository repository, VerificationCodeProvider codes,
-                                    NotificationCommands notifications, Clock clock) {
+                                    NotificationCommands notifications, Clock clock, PasswordHasher passwords) {
+        this.passwords = passwords;
         this.repository = repository;
         this.codes = codes;
         this.notifications = notifications;
@@ -53,13 +56,21 @@ public class EmailVerificationService {
         notifications.enqueue(NotificationRequest.registrationNotice(email));
     }
 
+    /**
+     * Activation needs the mailed code and the password chosen at registration. The code alone proves only the
+     * mailbox: someone else may have registered that address first, with a password they know.
+     * BCrypt runs before the repository transaction, so no database connection is held meanwhile. The password of
+     * an unverified account can only change through a password reset, which also verifies it.
+     */
     public void verify(VerifyEmailCommand command) {
         if (command == null || command.code() == null || !command.code().matches(CODE_PATTERN)) {
             throw new InvalidVerificationCodeException();
         }
         String email = AuthInputPolicy.email(command.email());
+        // Unknown accounts do the same BCrypt work (dummy hash).
+        boolean passwordMatched = passwords.matches(command.password(), repository.passwordHash(email).orElse(null));
         // Repository returns an outcome so incorrect-attempt increments commit before throwing.
-        if (!repository.verify(email, codes.digest(email, command.code()), clock, MAX_ATTEMPTS)) {
+        if (!repository.verify(email, codes.digest(email, command.code()), passwordMatched, clock, MAX_ATTEMPTS)) {
             SecurityLog.denied("auth.verify_email_rejected");
             throw new InvalidVerificationCodeException();
         }

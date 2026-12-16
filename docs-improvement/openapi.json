@@ -652,7 +652,7 @@
         "tags": [
           "Authentication"
         ],
-        "summary": "Verify a six-digit email code; does not issue a JWT",
+        "summary": "Activate an account with the emailed code and the registration password; does not issue a JWT",
         "operationId": "verify",
         "requestBody": {
           "content": {
@@ -3634,11 +3634,20 @@
           "code": {
             "type": "string",
             "pattern": "[0-9]{8}"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "description": "The password chosen at registration",
+            "maxLength": 128,
+            "minLength": 1,
+            "writeOnly": true
           }
         },
         "required": [
           "code",
-          "email"
+          "email",
+          "password"
         ]
       },
       "ResetPasswordRequest": {

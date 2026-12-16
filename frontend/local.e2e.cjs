@@ -97,7 +97,7 @@ test('local backend E2E: ADMIN CRUD, USER holds/reload/cancel, trip cancellation
   await page.locator('#admin-logout').click();await page.waitForURL('**/?login=1');
   const email='passenger.'+suffix.toLowerCase()+'@example.com',password='Passenger2026!'+suffix;
   assert.equal((await request('/auth/register',{fullName:'E2E Passenger',email,password,phone:'0901234567'})).status,202);
-  assert.equal((await request('/auth/verify-email',{email,code:await otp(email)})).status,204);
+  assert.equal((await request('/auth/verify-email',{email,code:await otp(email),password})).status,204);
   await login(email,password);await page.locator('#trips [data-book]').first().waitFor();
   const userToken=await page.evaluate(()=>sessionStorage.getItem('token'));
   assert.equal((await request('/admin/trips',null,userToken)).status,403);
