@@ -1,5 +1,7 @@
 # Kiểm thử tải BusBooking (Pha 2)
 
+Để so sánh Phase 1 và Phase 2, chạy cả hai JAR trong một lượt với [bộ kiểm tải A/B chung](phase-comparison/README.md). Các mục bên dưới dùng để nghiệm thu và chẩn đoán Phase 2.
+
 Thư mục này chứa bộ khung kiểm thử hiệu năng và nghiệm thu **Pha 2** (bám theo phân loại **ISTQB CT-PT**). Toàn bộ tài liệu, script, notebook và dữ liệu baseline lịch sử của **Pha 1** (ngày 27/10) được đóng băng riêng tại [`phase1-baseline/`](phase1-baseline/README.md).
 
 ## 1. Bản đồ cấu trúc
