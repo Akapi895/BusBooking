@@ -451,7 +451,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--pg-port", type=int, default=55433)
     parser.add_argument("--pg-user", default="busbooking_test")
-    parser.add_argument("--profile", choices=PROFILES, nargs="+", default=["normal", "high", "peak", "hotspot"])
+    parser.add_argument("--profile", choices=PROFILES, nargs="+", default=None)
     parser.add_argument("--rounds", type=int, default=3)
     parser.add_argument("--warmup", type=int, default=30)
     parser.add_argument("--seconds", type=int, help="Override the measured window (120s, or 3600s for soak).")
@@ -463,8 +463,9 @@ def main():
     parser.add_argument("--client-cpus", type=int, default=0, help="Reserve this many affinity CPUs for the generator.")
     parser.add_argument("--smoke", action="store_true", help="Prepare a small fixture and verify read, booking and hotspot.")
     args = parser.parse_args()
+    args.profile = args.profile or (["normal", "hotspot"] if args.smoke else ["normal", "high", "peak", "hotspot"])
     if args.smoke:
-        args.profile, args.rounds, args.warmup, args.seconds = ["normal", "hotspot"], 1, 1, 3
+        args.rounds, args.warmup, args.seconds = 1, 1, 3
         args.trips, args.users, args.hot_clients, args.regular_clients = 200, 60, 45, 5
     if (min(args.rounds, args.startup_seconds, args.users) < 1 or args.trips < 2
             or (args.seconds is not None and args.seconds < 1)
@@ -612,6 +613,8 @@ def schedule_signatures(report):
     for name in ("warmup", "regular_alone", "regular_during_hotspot"):
         if name in report:
             groups[name] = report[name]
+    if "journey" in report:
+        groups["journey"] = report["journey"]
     return {name: (group["schedule_sha256"], group["offered"], group["started"]) for name, group in groups.items()}
 
 

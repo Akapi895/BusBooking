@@ -10,7 +10,7 @@ Mỗi lần mở JVM, runner chờ Phase 1 trả HTTP 200 tại `/api/locations`
 2. So sánh SHA-256 của danh sách người dùng và lịch chuyến theo giờ Việt Nam. Kiểm tra API địa điểm, chi tiết và ba bộ lọc tìm kiếm trên bản sao riêng. Mẫu gồm các tuyến, chuyến ở hai phía của mốc nửa đêm nếu có và ngày cuối. Đối chiếu ID, giờ đi, giờ đến, số ghế, giá và trạng thái.
 3. Đọc `preflight.json`. Runner chỉ phát tải khi cả hai pha vượt qua kiểm tra. Các lượt gọi kiểm tra tách khỏi số liệu đo.
 
-## Kịch bản chung
+## Chín kịch bản chung
 
 | Kịch bản | Tải phát vào | Phạm vi đo |
 |---|---:|---|
@@ -21,6 +21,12 @@ Mỗi lần mở JVM, runner chờ Phase 1 trả HTTP 200 tại `/api/locations`
 | `peak` | 500 lượt đọc/s và 10 lượt đặt/s | Đọc và đặt vé đồng thời |
 | `hotspot` | 160 yêu cầu tranh 40 ghế và 20 yêu cầu chuyến thường | Đo chuyến thường riêng, rồi đo chuyến thường khi có tranh ghế |
 | `soak` | 50 lượt đọc/s và 10 lượt đặt/s | Duy trì tải hỗn hợp 60 phút mỗi bản |
+| Mixed Read-Write (`mixed`) | 200 lượt đọc/s và 10 lượt đặt/s trên cùng nhóm chuyến | Kiểm tra số ghế sau ghi qua tìm kiếm và chi tiết |
+| User Journey (`journey-normal`, `journey-high`, `journey-peak`) | 10 hành trình trên mỗi mức tải nền | Đăng nhập, tìm chuyến, xem chi tiết, đặt vé, kiểm tra lịch sử và hủy |
+
+Bảy kịch bản đầu dùng `run.py`. Hai kịch bản cuối dùng [extended.py](extended.py) trên cùng cặp JAR. Ba mức tải User Journey là biến thể của một kịch bản. [Hướng dẫn bổ sung](../extended-scenarios.md) mô tả cả biến thể Peak tăng ghi và phép đo riêng của Phase 2.
+
+**ASR-02** chỉ xét P95 đến `HELD` sau 30 giây Normal trên Phase 2 (`steady-hold`). Phase 1 đặt trực tiếp nên chỉ so sánh A/B đến `CONFIRMED`. Cold Start và thời gian xác nhận được báo cáo riêng.
 
 - **Đọc** luân phiên năm thao tác. Tìm chuyến dùng ngày cùng điểm đi và điểm đến, chỉ điểm đi hoặc chỉ điểm đến. Mỗi truy vấn khớp tối đa 6 chuyến để cả hai bản trả cùng tập ID trong một lần gọi. Các tuyến dùng để đo đọc có tồn ghế cố định. Payload phản ánh API gốc của mỗi bản.
 - **Đặt vé** dùng một lần gọi ở Phase 1, và giữ ghế rồi xác nhận ở Phase 2. P95 tính trên cả thao tác đặt vé. Runner kiểm tra trạng thái `CONFIRMED`, chủ vé, chuyến, số tiền và tồn ghế trong database.
@@ -53,12 +59,13 @@ Set-Location target/phase-kit
 python -B load-tests/phase-comparison/build_kit.py --verify
 python -m pip install -r load-tests/phase-comparison/requirements.txt
 python -B -m unittest discover -s load-tests/phase-comparison -v
-python -B load-tests/phase-comparison/run.py --output ../phase-comparison-smoke --smoke
+python -B load-tests/phase-comparison/run.py --output ../phase-comparison-smoke --smoke --profile read write normal high peak hotspot soak
+python -B load-tests/phase-comparison/extended.py --smoke --profile mixed journey-normal journey-high journey-peak --output ../extended-smoke
 ```
 
 Runner trong ZIP kiểm tra manifest trước khi tạo DB và tự chọn JAR theo pha. Khi chạy từ mã nguồn ngoài ZIP, truyền cả `--phase1-jar` và `--phase2-jar`. Giữ ZIP cùng báo cáo để có thể chạy lại đúng hai bản đã đo.
 
-Smoke dùng 200 chuyến, 60 người dùng, 45 yêu cầu tranh 40 ghế và 5 yêu cầu chuyến thường. Đọc `comparison.json`, `environment.json` và `summary.json` từng lượt. `environment.json` ghi cấu hình kịch bản và SHA-256 của harness và hai JAR. Mỗi lượt có `oracle.passed` cho đối soát dữ liệu và `clean_run` cho toàn bộ điều kiện chạy. Chỉ dùng smoke để xác nhận luồng thực thi.
+Smoke rút ngắn cả Soak còn 3 giây đo. Bộ cơ bản dùng 200 chuyến, 60 người dùng, 45 yêu cầu tranh 40 ghế và 5 yêu cầu chuyến thường. Đọc `comparison.json`, `environment.json` và `summary.json` từng lượt. `environment.json` ghi cấu hình kịch bản và SHA-256 của harness và hai JAR. Mỗi lượt có `oracle.passed` cho đối soát dữ liệu và `clean_run` cho toàn bộ điều kiện chạy. Chỉ dùng smoke để xác nhận luồng thực thi.
 
 ## Chạy trên Kaggle CPU
 
@@ -68,7 +75,8 @@ Gắn ZIP A/B dưới dạng Kaggle Dataset riêng. Chạy trong thư mục đã
 python -B load-tests/phase-comparison/build_kit.py --verify
 python -m pip install -r load-tests/phase-comparison/requirements.txt
 python -B load-tests/phase-comparison/run.py \
-  --output /kaggle/working/phase-comparison --client-cpus 2
+  --output /kaggle/working/phase-comparison --client-cpus 2 --profile read write normal high peak hotspot soak
+python -B load-tests/phase-comparison/extended.py --client-cpus 2 --output /kaggle/working/extended --profile mixed journey-normal journey-high journey-peak
 ```
 
 Mặc định chạy Normal, High, Peak và Hotspot, mỗi bài 3 vòng. Với tải cố định, warm-up 30 giây rồi đo 120 giây. Có thể chỉ định `--profile read write` hoặc `--profile soak --rounds 1` và thư mục kết quả mới. `--client-cpus 2` yêu cầu phiên có ít nhất 3 CPU khả dụng. Tùy chọn này phân affinity của bộ phát tải và JVM. Cấu hình CPU của PostgreSQL theo cách nó được khởi động trong notebook.

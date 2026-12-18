@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 PHASES = ("phase1", "phase2")
 JARS = {phase: f"artifacts/{phase}.jar" for phase in PHASES}
 FILES = tuple("load-tests/phase-comparison/" + name for name in (
-    "run.py", "build_kit.py", "environment.py", "test_comparison.py", "requirements.txt", "README.md",
-)) + ("load-tests/scripts/bbtest/__init__.py", "load-tests/scripts/bbtest/common.py")
+    "run.py", "extended.py", "test_extended.py", "build_kit.py", "environment.py", "test_comparison.py", "requirements.txt", "README.md",
+)) + ("load-tests/extended-scenarios.md", "load-tests/scripts/bbtest/__init__.py", "load-tests/scripts/bbtest/common.py")
 MANIFEST = "phase-comparison-manifest.json"
 
 
