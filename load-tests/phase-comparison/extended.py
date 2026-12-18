@@ -149,12 +149,16 @@ async def mixed(url, phase, users, trips, key, cfg):
     return result, acknowledged + records
 
 
-def prepare_logins(db, users):
+def prepare_logins(db, phase, users):
     import bcrypt
 
     password = "JourneyA1!" + secrets.token_urlsafe(12)
-    digest = base64.b64encode(hashlib.sha256(password.encode()).digest())
-    encoded = "$sha256-bcrypt$" + bcrypt.hashpw(digest, bcrypt.gensalt(rounds=10)).decode()
+    raw = password.encode()
+    if phase == "phase2":
+        raw = base64.b64encode(hashlib.sha256(raw).digest())
+    encoded = bcrypt.hashpw(raw, bcrypt.gensalt(rounds=10)).decode()
+    if phase == "phase2":
+        encoded = "$sha256-bcrypt$" + encoded
     with psycopg.connect(**db) as conn:
         accounts = dict(conn.execute("UPDATE users SET password=%s WHERE id=ANY(%s) RETURNING id,email",
                                      (encoded, users)).fetchall())
@@ -165,7 +169,7 @@ def verify_booking(item, trip, state, booking=None):
     require(ab.booking_matches(item, trip.id, state) and (booking is None or item["id"] == booking), state)
 
 
-async def journey(url, profile, users, trips, key, cfg, credentials):
+async def journey(url, phase, profile, users, trips, key, cfg, credentials):
     password, accounts = credentials
     background = profile.removeprefix("journey-")
     index = ab.search_index(trips)
@@ -183,7 +187,7 @@ async def journey(url, profile, users, trips, key, cfg, credentials):
 
     async def traffic(group, seconds):
         params = SimpleNamespace(smoke=cfg.smoke, warmup=0, seconds=seconds)
-        return await ab.workload(url, "phase2", background, group, pool, key, params)
+        return await ab.workload(url, phase, background, group, pool, key, params)
 
     async def cycle(i, uid, due):
         await ab.wait_until(due)
@@ -219,17 +223,20 @@ async def journey(url, profile, users, trips, key, cfg, credentials):
                 headers = {"Authorization": "Bearer " + login["token"]}
                 await available("search", "pair", ab.CAPACITY)
                 await available("detail", "detail", ab.CAPACITY)
-                binding = f"journey-{i}"
-                item = await timed("hold", ab.request(http, "POST", "/api/bookings", 201,
-                    headers={**headers, "Idempotency-Key": binding}, json={
+                direct = phase == "phase1"
+                binding = None if direct else f"journey-{i}"
+                create_headers = headers if direct else {**headers, "Idempotency-Key": binding}
+                item = await timed("book" if direct else "hold", ab.request(http, "POST", "/api/bookings", 201,
+                    headers=create_headers, json={
                         "tripId": trip.id, "quantity": 1, "passengerName": "Journey Rider",
                         "passengerPhone": "0901234567"}))
-                verify_booking(item, trip, "HELD")
+                verify_booking(item, trip, "CONFIRMED" if direct else "HELD")
                 booking = item["id"]
                 path = f"/api/bookings/{booking}"
-                await history("HELD")
-                await available("held_detail", "detail", ab.CAPACITY - 1)
-                item = await timed("confirm", ab.request(http, "POST", path + "/confirm", 200, headers=headers))
+                if not direct:
+                    await history("HELD")
+                    await available("held_detail", "detail", ab.CAPACITY - 1)
+                    item = await timed("confirm", ab.request(http, "POST", path + "/confirm", 200, headers=headers))
                 verify_booking(item, trip, "CONFIRMED", booking)
                 await history("CONFIRMED")
                 await available("confirmed_search", "pair", ab.CAPACITY - 1)
@@ -243,14 +250,17 @@ async def journey(url, profile, users, trips, key, cfg, credentials):
             except NETWORK_ERRORS as exc:
                 errors[step + ":" + reason(exc)] += 1
 
+    plan = [(i, uid, trips[-1-i].id, 1 if cfg.smoke else 6 + i * 12) for i, uid in enumerate(sorted(accounts))]
     warm, initial = await traffic(users[:len(users)//4], cfg.warmup)
     start = perf_counter()
     async with asyncio.TaskGroup() as tasks:
         load = tasks.create_task(traffic(users[len(users)//4:-len(accounts)], cfg.seconds))
-        for i, uid in enumerate(sorted(accounts)):
-            tasks.create_task(cycle(i, uid, start + (1 if cfg.smoke else 6 + i * 12)))
+        for i, uid, _, offset in plan:
+            tasks.create_task(cycle(i, uid, start + offset))
     result, records = load.result()
     result.update(warmup=warm, journey=dict(attempted=len(accounts), completed=len(totals), errors=dict(errors),
+                  offered=len(plan), started=len(lag), schedule_sha256=hashlib.sha256(json.dumps(plan).encode()).hexdigest(),
+                  not_applicable=["hold", "history_held", "held_detail", "confirm", "idempotency"] if phase == "phase1" else [],
                   calls=dict(calls), latency={k: ab.points(v) for k, v in measured.items()},
                   end_to_end=ab.points(totals), lag=ab.points(lag),
                   valid=len(totals) == len(accounts) and max(lag) <= ab.LATE_MS))
@@ -348,16 +358,23 @@ async def burst(url, profile, users, trips, key, cfg, control):
     return result, initial + records if confirm else initial, [] if confirm else records
 
 
-def reconcile_states(db, records, extra, state, trips):
-    """Reconcile all Phase 2 rows including non-confirmed journey or hold-only bookings."""
+def reconcile_states(db, records, extra, state, trips, phase="phase2"):
+    """Reconcile all rows including non-confirmed journey or hold-only bookings."""
     expected = [(b, u, t, 1, ab.PRICE, status, k, u)
                 for rows, status in ((records, "CONFIRMED"), (extra, state)) for b, u, t, k in rows]
+    if phase == "phase1":
+        expected = [row[:6] for row in expected]
     with psycopg.connect(**db) as conn:
         actual = conn.execute("""
+            SELECT id,user_id,trip_id,quantity,total_amount,status FROM bookings
+        """ if phase == "phase1" else """
             SELECT b.id,b.user_id,b.trip_id,b.quantity,b.total_amount,b.status,i.request_key,i.user_id
             FROM bookings b FULL JOIN booking_idempotency i ON i.booking_id=b.id
         """).fetchall()
         seats = conn.execute("""
+            SELECT t.id,t.available_seats,v.seat_capacity,v.seat_capacity
+            FROM trips t LEFT JOIN vehicles v ON t.vehicle_id=v.id
+        """ if phase == "phase1" else """
             SELECT t.id,t.available_seats,t.seat_capacity,v.seat_capacity
             FROM trips t LEFT JOIN vehicles v ON t.vehicle_id=v.id
         """).fetchall()
@@ -379,7 +396,7 @@ def regular_pass(sample, size):
 
 
 def hold_target(profile, valid, control, during, size):
-    if profile.startswith("cold-"):
+    if profile != "steady-hold":
         return None  # Keep response times and correctness checks, without grading cold latency.
     return valid and all(regular_pass(r, size) for r in (control, during))
 
@@ -447,7 +464,7 @@ def main():
     async def measure(phase, profile, folder, control=False):
         with database(phase) as (db, version):
             if profile in JOURNEYS:
-                credentials = prepare_logins(db, users[-1:] if cfg.smoke else users[-10:])
+                credentials = prepare_logins(db, phase, users[-1:] if cfg.smoke else users[-10:])
             async with backend(phase, db, folder / "backend.log") as url:
                 if cfg.client_cpus:
                     proc.cpu_affinity(affinity[-cfg.client_cpus:])
@@ -457,7 +474,7 @@ def main():
                     elif profile == "peak-write":
                         result, records = await ab.workload(url, phase, profile, users, trips, key, cfg)
                     elif profile in JOURNEYS:
-                        result, records, extra = await journey(url, profile, users, trips, key, cfg, credentials)
+                        result, records, extra = await journey(url, phase, profile, users, trips, key, cfg, credentials)
                     else:
                         result, records, extra = await burst(url, profile, users, trips, key, cfg, control)
                 finally:
@@ -467,7 +484,7 @@ def main():
                 oracle = ab.reconcile(db, records, phase, {t.id for t in trips})
             else:
                 state = "CANCELLED" if profile in JOURNEYS else "HELD"
-                oracle = reconcile_states(db, records, extra, state, trips)
+                oracle = reconcile_states(db, records, extra, state, trips, phase)
         result.update(phase=phase, profile=profile, postgres_version=version, oracle=oracle)
         result["clean_run"] = clean(result)
         return result
@@ -483,7 +500,7 @@ def main():
         print("API preflight passed", flush=True)
         for number in range(1, cfg.rounds + 1):
             for profile in cfg.profile:
-                phases = ab.PHASES if profile in PAIRED else ("phase2",)
+                phases = ("phase2",) if profile in BURSTS else ab.PHASES
                 results = []
                 for phase in phases if number % 2 else reversed(phases):
                     folder = cfg.output / f"round-{number}" / profile / phase
@@ -499,11 +516,11 @@ def main():
                         report["clean_run"] &= matched and control["clean_run"] and all(
                             regular_served(r, cfg.regular_clients) for r in (control, during))
                         report["hold_target_met"] = hold_target(
-                            profile, report["clean_run"], control, during, cfg.regular_clients)
+                            profile, report["clean_run"], control, during, cfg.regular_clients) if not cfg.smoke else None
                     ab.save(folder / "summary.json", report)
                     results.append(report)
                     print(number, profile, phase, "clean" if report["clean_run"] else "check summary", flush=True)
-                if profile in PAIRED:
+                if profile not in BURSTS:
                     match = ab.schedule_signatures(results[0]) == ab.schedule_signatures(results[1])
                     pairs.append(dict(round=number, profile=profile, schedule_match=match,
                                       comparable=match and all(r["clean_run"] for r in results)))

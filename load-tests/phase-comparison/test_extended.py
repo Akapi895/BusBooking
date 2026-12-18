@@ -15,7 +15,8 @@ class Diagnostics(unittest.IsolatedAsyncioTestCase):
             with patch.object(ext, "regular_pass", return_value=False) as check:
                 self.assertIsNone(ext.hold_target("cold-" + suffix, True, {}, {}, 20))
                 check.assert_not_called()
-                self.assertFalse(ext.hold_target("steady-" + suffix, True, {}, {}, 20))
+                self.assertIsNone(ext.hold_target("steady-confirm", True, {}, {}, 20))
+                self.assertFalse(ext.hold_target("steady-hold", True, {}, {}, 20))
                 check.assert_called_once()
 
     def setUp(self):
@@ -92,3 +93,21 @@ class Diagnostics(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(reconcile(seat=39))
         self.assertFalse(reconcile(key="wrong"))
         self.assertFalse(reconcile(user=11))
+
+    def test_journey_schedule_must_match_even_with_equal_background(self):
+        group = dict(schedule_sha256="background", offered=10, started=10)
+        report = dict(group, journey=dict(schedule_sha256="plan", offered=1, started=1))
+        before = ab.schedule_signatures(report)
+        report["journey"]["schedule_sha256"] = "different"
+        self.assertNotEqual(before, ab.schedule_signatures(report))
+
+    def test_phase1_cancel_checks_owner_and_seats_without_idempotency(self):
+        for user, seats, expected in [(10, 40, True), (11, 40, False), (10, 39, False)]:
+            with patch.object(ext.psycopg, "connect") as factory:
+                conn = factory.return_value.__enter__.return_value
+                conn.execute.side_effect = [
+                    SimpleNamespace(fetchall=lambda: [(12, user, 7, 1, ab.PRICE, "CANCELLED")]),
+                    SimpleNamespace(fetchall=lambda: [(7, seats, 40, 40)])]
+                result = ext.reconcile_states({}, [], [(12, 10, 7, None)], "CANCELLED", [self.trip], "phase1")
+                self.assertEqual(result["passed"], expected)
+                self.assertNotIn("booking_idempotency", conn.execute.call_args_list[0].args[0])

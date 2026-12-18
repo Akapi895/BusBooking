@@ -166,6 +166,13 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
             path = root / build_kit.MANIFEST
             path.write_text(json.dumps(manifest))
             self.assertEqual(build_kit.verify(root), manifest)
+            for script in ("extended.py", "test_extended.py"):
+                runner = root / "load-tests/phase-comparison" / script
+                original = runner.read_bytes()
+                runner.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                    build_kit.verify(root)
+                runner.write_bytes(original)
             (root / build_kit.JARS["phase1"]).write_text("changed")
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 build_kit.verify(root)
