@@ -9,6 +9,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.core.convert.ConversionService;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.Validator;
@@ -22,18 +23,24 @@ class BookingRequestWarmup implements ApplicationRunner {
     private final ObjectMapper json;
     private final Validator validator;
     private final BookingService bookings;
+    private final ConversionService conversions;
 
-    BookingRequestWarmup(ObjectMapper json, @Qualifier("mvcValidator") Validator validator, BookingService bookings) {
+    BookingRequestWarmup(ObjectMapper json, @Qualifier("mvcValidator") Validator validator, BookingService bookings,
+                         @Qualifier("mvcConversionService") ConversionService conversions) {
         this.json = json;
         this.validator = validator;
         this.bookings = bookings;
+        this.conversions = conversions;
     }
 
     @Override
     public void run(ApplicationArguments args) {
-        var request = json.readValue("""
+        // Resolving the Idempotency-Key header initializes Spring Data's lazy MVC converters.
+        // Look up the converter only. Never bind an actual identifier to an entity here.
+        conversions.canConvert(String.class, String.class);
+        BookingRequest request = json.readerFor(BookingRequest.class).readValue("""
                 {"tripId":1,"passengerName":"Warmup","passengerPhone":"0900000000","quantity":1}
-                """, BookingRequest.class);
+                """);
         var errors = new BeanPropertyBindingResult(request, "bookingRequest");
         validator.validate(request, errors);
         if (errors.hasErrors()) throw new IllegalStateException("Booking request warm-up failed validation");

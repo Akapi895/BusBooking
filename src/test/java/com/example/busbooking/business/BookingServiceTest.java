@@ -54,12 +54,11 @@ class BookingServiceTest {
     void customerCancellationIsRejectedAtTheThirtyMinuteBoundary() {
         Booking booking = mock(Booking.class);
         SeatState trip = mock(SeatState.class);
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CANCEL))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(booking, trip)));
 
         when(booking.getStatus()).thenReturn(BookingStatus.CONFIRMED);
 
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(trip));
         when(booking.getCancellationNoticeMinutes()).thenReturn(30);
         when(trip.departureTime()).thenReturn(java.time.LocalDateTime.of(2026, 1, 1, 7, 30));
         assertThrows(BusinessException.class, () -> bookingService.cancel(USER_ID, false, BOOKING_ID));
@@ -204,13 +203,12 @@ class BookingServiceTest {
     void cancel_whenOwnerCancelsConfirmedBooking_shouldRestoreSeatsAndUpdateStatus() {
         Booking booking = mock(Booking.class);
         SeatState trip = mock(SeatState.class);
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CANCEL))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(booking, trip)));
 
         when(booking.getStatus()).thenReturn(BookingStatus.CONFIRMED);
         when(booking.getTripId()).thenReturn(TRIP_ID);
         when(booking.getQuantity()).thenReturn(2);
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(trip));
         when(trip.departureTime()).thenReturn(future);
         when(trip.status()).thenReturn(TripStatus.SCHEDULED);
         when(trip.availableSeats()).thenReturn(3);
@@ -231,7 +229,7 @@ class BookingServiceTest {
     void cancel_whenNotOwner_shouldLookMissingAndNotRestoreSeats() {
 
 
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, 2L)));
+        when(bookingRepository.lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CANCEL)).thenReturn(Optional.empty());
         assertThrows(ResourceNotFoundException.class,
                 () -> bookingService.cancel(USER_ID, false, BOOKING_ID));
         verifyNoInteractions(inventory);
@@ -241,16 +239,14 @@ class BookingServiceTest {
     @Test
     void cancel_whenAlreadyCancelled_shouldReturnBookingWithoutRestoringSeats() {
         Booking booking = mock(Booking.class);
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(mock(SeatState.class)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(booking));
+        var trip = mock(SeatState.class);
+        when(bookingRepository.lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CANCEL))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(booking, trip)));
 
         when(booking.getStatus()).thenReturn(BookingStatus.CANCELLED);
 
         assertSame(booking, bookingService.cancel(USER_ID, false, BOOKING_ID));
-        var locks = inOrder(inventory, bookingRepository);
-        locks.verify(inventory).lockSeats(TRIP_ID);
-        locks.verify(bookingRepository).findByIdForUpdate(BOOKING_ID);
+        verify(bookingRepository).lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CANCEL);
         verify(inventory, never()).restoreSeats(anyLong(), anyInt());
         verify(bookingRepository, never()).updateStatus(anyLong(), any(BookingStatus.class));
     }
@@ -259,13 +255,12 @@ class BookingServiceTest {
     void cancel_whenSeatRestoreFails_shouldRejectWithoutUpdatingBooking() {
         Booking booking = mock(Booking.class);
         SeatState trip = mock(SeatState.class);
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CANCEL))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(booking, trip)));
 
         when(booking.getStatus()).thenReturn(BookingStatus.CONFIRMED);
         when(booking.getTripId()).thenReturn(TRIP_ID);
         when(booking.getQuantity()).thenReturn(2);
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(trip));
         when(trip.departureTime()).thenReturn(future);
         when(trip.status()).thenReturn(TripStatus.SCHEDULED);
         when(trip.availableSeats()).thenReturn(3);
@@ -281,13 +276,12 @@ class BookingServiceTest {
     void cancel_whenRestoringWouldExceedVehicleCapacity_shouldRejectWithoutUpdating() {
         Booking booking = mock(Booking.class);
         SeatState trip = mock(SeatState.class);
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CANCEL))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(booking, trip)));
 
         when(booking.getStatus()).thenReturn(BookingStatus.CONFIRMED);
 
         when(booking.getQuantity()).thenReturn(2);
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(trip));
         when(trip.departureTime()).thenReturn(future);
         when(trip.status()).thenReturn(TripStatus.SCHEDULED);
         when(trip.availableSeats()).thenReturn(9);
@@ -305,11 +299,10 @@ class BookingServiceTest {
         for (TripStatus status : List.of(TripStatus.IN_PROGRESS, TripStatus.COMPLETED)) {
             Booking booking = mock(Booking.class);
             SeatState trip = mock(SeatState.class);
-            when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-            when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(booking));
+            when(bookingRepository.lockForChange(BOOKING_ID, 99L, true, BookingRepository.Change.CANCEL))
+                    .thenReturn(Optional.of(new BookingRepository.LockedBooking(booking, trip)));
             when(booking.getStatus()).thenReturn(BookingStatus.CONFIRMED);
 
-            when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(trip));
             when(trip.status()).thenReturn(status);
 
             assertThrows(BusinessException.class, () -> bookingService.cancel(99L, true, BOOKING_ID));
@@ -322,11 +315,10 @@ class BookingServiceTest {
     void cancel_whenAdminCancelsScheduledTripPastItsDepartureTime_shouldReject() {
         Booking booking = mock(Booking.class);
         SeatState trip = mock(SeatState.class);
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.lockForChange(BOOKING_ID, 99L, true, BookingRepository.Change.CANCEL))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(booking, trip)));
         when(booking.getStatus()).thenReturn(BookingStatus.CONFIRMED);
 
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(trip));
         // The lifecycle job has not yet moved the trip to IN_PROGRESS.
         when(trip.status()).thenReturn(TripStatus.SCHEDULED);
         when(trip.departureTime()).thenReturn(java.time.LocalDateTime.of(2026, 1, 1, 6, 59));
@@ -339,12 +331,11 @@ class BookingServiceTest {
     void cancel_whenAdminCancelsInsideCustomerWindow_shouldStillRestoreSeats() {
         Booking booking = mock(Booking.class);
         SeatState trip = mock(SeatState.class);
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(booking));
+        when(bookingRepository.lockForChange(BOOKING_ID, 99L, true, BookingRepository.Change.CANCEL))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(booking, trip)));
         when(booking.getStatus()).thenReturn(BookingStatus.CONFIRMED);
         when(booking.getTripId()).thenReturn(TRIP_ID);
         when(booking.getQuantity()).thenReturn(1);
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(trip));
         when(trip.status()).thenReturn(TripStatus.SCHEDULED);
         // 07:00 Vietnam time now; departure in 10 minutes is inside the customer cutoff.
         when(trip.departureTime()).thenReturn(java.time.LocalDateTime.of(2026, 1, 1, 7, 10));
@@ -359,9 +350,9 @@ class BookingServiceTest {
     @Test
     void cancel_whenBookingAwaitsRefund_shouldRejectWithoutRestoringSeats() {
         Booking booking = mock(Booking.class);
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(mock(SeatState.class)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(booking));
+        var trip = mock(SeatState.class);
+        when(bookingRepository.lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CANCEL))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(booking, trip)));
 
         when(booking.getStatus()).thenReturn(BookingStatus.REFUND_PENDING);
 
@@ -427,9 +418,8 @@ class BookingServiceTest {
     void confirm_whenHoldIsRunning_shouldConfirm() {
         Booking confirmed = mock(Booking.class);
         SeatState trip = mock(SeatState.class);
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(held(java.time.LocalDateTime.of(2026, 1, 1, 7, 5))));
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(trip));
+        when(bookingRepository.lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CONFIRM))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(held(java.time.LocalDateTime.of(2026, 1, 1, 7, 5)), trip)));
         when(trip.status()).thenReturn(TripStatus.SCHEDULED);
         when(trip.departureTime()).thenReturn(future);
         when(bookingRepository.confirm(BOOKING_ID)).thenReturn(confirmed);
@@ -439,9 +429,9 @@ class BookingServiceTest {
 
     @Test
     void confirm_whenHoldDeadlineHasPassed_shouldRejectAsExpiredBeforeTheJobRuns() {
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(mock(SeatState.class)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(held(java.time.LocalDateTime.of(2026, 1, 1, 7, 0))));
+        var trip = mock(SeatState.class);
+        when(bookingRepository.lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CONFIRM))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(held(java.time.LocalDateTime.of(2026, 1, 1, 7, 0)), trip)));
 
         assertThrows(com.example.busbooking.reservation.internal.booking.HoldExpiredException.class,
                 () -> bookingService.confirm(USER_ID, false, BOOKING_ID));
@@ -451,9 +441,9 @@ class BookingServiceTest {
     @Test
     void confirm_whenHoldAlreadyExpired_shouldRejectAsExpired() {
         Booking expired = mock(Booking.class);
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(mock(SeatState.class)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(expired));
+        var trip = mock(SeatState.class);
+        when(bookingRepository.lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CONFIRM))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(expired, trip)));
         when(expired.getStatus()).thenReturn(BookingStatus.EXPIRED);
 
         assertThrows(com.example.busbooking.reservation.internal.booking.HoldExpiredException.class,
@@ -463,9 +453,9 @@ class BookingServiceTest {
     @Test
     void confirm_whenAlreadyConfirmed_shouldReturnBookingUnchanged() {
         Booking booking = mock(Booking.class);
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(mock(SeatState.class)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(booking));
+        var trip = mock(SeatState.class);
+        when(bookingRepository.lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CONFIRM))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(booking, trip)));
 
         when(booking.getStatus()).thenReturn(BookingStatus.CONFIRMED);
 
@@ -476,7 +466,7 @@ class BookingServiceTest {
     @Test
     void confirm_whenAnotherUsersHold_shouldThrowForbidden() {
 
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, 2L)));
+        when(bookingRepository.lockForChange(BOOKING_ID, 99L, false, BookingRepository.Change.CONFIRM)).thenReturn(Optional.empty());
         assertThrows(ResourceNotFoundException.class, () -> bookingService.confirm(99L, false, BOOKING_ID));
         verify(bookingRepository, never()).confirm(anyLong());
     }
@@ -484,9 +474,8 @@ class BookingServiceTest {
     @Test
     void confirm_whenTripWasCancelled_shouldReject() {
         SeatState trip = mock(SeatState.class);
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(held(java.time.LocalDateTime.of(2026, 1, 1, 7, 5))));
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(trip));
+        when(bookingRepository.lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CONFIRM))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(held(java.time.LocalDateTime.of(2026, 1, 1, 7, 5)), trip)));
         when(trip.status()).thenReturn(TripStatus.CANCELLED);
 
         assertThrows(BusinessException.class, () -> bookingService.confirm(USER_ID, false, BOOKING_ID));
@@ -497,9 +486,8 @@ class BookingServiceTest {
     void cancel_whenHoldIsRunning_shouldReleaseSeats() {
         SeatState trip = mock(SeatState.class);
         Booking cancelled = mock(Booking.class);
-        when(bookingRepository.findOwnership(BOOKING_ID)).thenReturn(Optional.of(new BookingRepository.Ownership(TRIP_ID, USER_ID)));
-        when(bookingRepository.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(held(java.time.LocalDateTime.of(2026, 1, 1, 7, 5))));
-        when(inventory.lockSeats(TRIP_ID)).thenReturn(Optional.of(trip));
+        when(bookingRepository.lockForChange(BOOKING_ID, USER_ID, false, BookingRepository.Change.CANCEL))
+                .thenReturn(Optional.of(new BookingRepository.LockedBooking(held(java.time.LocalDateTime.of(2026, 1, 1, 7, 5)), trip)));
         when(trip.departureTime()).thenReturn(future);
         when(trip.status()).thenReturn(TripStatus.SCHEDULED);
         when(trip.availableSeats()).thenReturn(5);

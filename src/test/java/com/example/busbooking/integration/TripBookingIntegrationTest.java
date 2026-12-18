@@ -315,6 +315,44 @@ class TripBookingIntegrationTest {
     }
 
     @Test
+    void confirmingDifferentBookingsOnOneTripCanOverlap() {
+        var first = bookingService.create(userId, tripId, "First Rider", "0901234567", 1, null);
+        var second = bookingService.create(otherUserId, tripId, "Second Rider", "0901234567", 1, null);
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            new TransactionTemplate(transactions).executeWithoutResult(tx -> {
+                bookingService.confirm(userId, false, first.getId());
+                // Keep the first transaction open. Only the booking rows need exclusive locks.
+                var status = CompletableFuture.supplyAsync(
+                        () -> bookingService.confirm(otherUserId, false, second.getId()).getStatus(), worker);
+                assertThat(status.orTimeout(5, TimeUnit.SECONDS).join()).isEqualTo(BookingStatus.CONFIRMED);
+            });
+        }
+    }
+
+    @Test
+    void confirmationWaitingForTripLockObservesTheCommittedCancellation() throws Exception {
+        var held = bookingService.create(userId, tripId, "Waiting Rider", "0901234567", 1, null);
+        try (var worker = Executors.newSingleThreadExecutor()) {
+            var confirmation = new TransactionTemplate(transactions).execute(tx -> {
+                jdbc.queryForObject("SELECT id FROM trips WHERE id = ? FOR NO KEY UPDATE", Long.class, tripId);
+                int pid = jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class);
+                var pending = worker.submit(() -> bookingService.confirm(userId, false, held.getId()));
+                // Confirmation must wait for the trip before it can lock the booking.
+                org.awaitility.Awaitility.await().atMost(2, TimeUnit.SECONDS).until(() ->
+                        jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM pg_stat_activity "
+                                + "WHERE datname = current_database() AND ? = ANY(pg_blocking_pids(pid)))",
+                                Boolean.class, pid));
+                bookingService.cancel(userId, false, held.getId());
+                return pending;
+            });
+            assertThatThrownBy(() -> confirmation.get(5, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class)
+                    .hasRootCauseMessage("Only held bookings can be confirmed");
+            assertThat(bookingService.get(userId, false, held.getId()).getStatus()).isEqualTo(BookingStatus.CANCELLED);
+        }
+    }
+
+    @Test
     void simultaneousCancellationRetriesRestoreSeatsOnlyOnce() throws Exception {
         var booking = bookingService.create(userId, tripId, "Cancellation Retry", "0901234567", 2, null);
         String token = jwt.issue(userId).value();

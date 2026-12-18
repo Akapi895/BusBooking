@@ -13,6 +13,5 @@ public interface SeatInventory {
 
     Optional<SeatReservation> reserveSeats(Long tripId, int quantity, LocalDateTime now);
     Optional<SeatState> readSeats(Long tripId);
-    Optional<SeatState> lockSeats(Long tripId);
     boolean restoreSeats(Long tripId, int quantity);
 }

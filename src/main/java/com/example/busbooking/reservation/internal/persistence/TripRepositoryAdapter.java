@@ -210,16 +210,6 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
         return springDataTripRepository.findById(tripId).map(tripPersistenceMapper::toDomain).map(this::seatState);
     }
 
-    @Override
-    public Optional<SeatState> lockSeats(Long tripId) {
-        return jdbc.query("""
-                SELECT status, departure_time, available_seats, seat_capacity
-                  FROM trips WHERE id = ? FOR NO KEY UPDATE
-                """, (row, index) -> new SeatState(TripStatus.valueOf(row.getString("status")),
-                row.getObject("departure_time", LocalDateTime.class), row.getInt("available_seats"),
-                row.getInt("seat_capacity")), tripId).stream().findFirst();
-    }
-
     private SeatState seatState(Trip trip) {
         return new SeatState(trip.getStatus(), trip.getDepartureTime(), trip.getAvailableSeats(), trip.getSeatCapacity());
     }
