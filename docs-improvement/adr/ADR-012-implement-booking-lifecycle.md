@@ -23,21 +23,21 @@ Booking của bản gốc chỉ có `CONFIRMED` và `CANCELLED`. Khi nhiều `US
 
 Sau khi giữ được khóa dòng chuyến bằng `UPDATE … RETURNING`, Reservation dùng một câu SQL để kiểm tra hạn mức tài khoản, tạo vé `HELD` và gắn mã vé vào khóa idempotency nếu có. Bước này tách khỏi lệnh trừ ghế để PostgreSQL ở mức `READ COMMITTED` thấy vé mà giao dịch giữ khóa trước đó vừa commit. Quá hạn mức hoặc không gắn được khóa thì giao dịch rollback cả vé, ghế và khóa mới.
 
-Giữ phương án A theo [kết quả chấm lại ASR-03](../08-verification-and-validation.md#chấm-lại-asr-03-ngày-15122026). Cả hai bản đạt SLO của chuyến thường. Bản A có ít phản hồi 503 lần đầu hơn trong phép đo chính và cơ chế tiếp nhận đơn giản hơn.
+Giữ phương án A theo [kết quả chấm lại ASR-02](../appendices/performance-history.md#đánh-giá-lại-asr-02). Cả hai bản đạt SLO của chuyến thường. Bản A có ít phản hồi 503 lần đầu hơn trong phép đo chính và cơ chế tiếp nhận đơn giản hơn.
 
 Sau xác thực, [BookingAdmission](../../src/main/java/com/example/busbooking/reservation/internal/booking/BookingAdmission.java) cấp suất theo chuyến trước khi cấp suất giao dịch. Trên mỗi JVM, các chuyến dùng chung tối đa 160 chỗ chờ theo chuyến trong tổng số 168 chỗ chờ. Nhóm đã phải chờ theo chuyến dùng tối đa 6 trong 8 suất giao dịch. Tổng thời gian chờ tối đa là 2 giây, trong đó các bước chờ suất giao dịch chung chiếm tối đa 500 ms. Yêu cầu đang xếp hàng chưa lấy kết nối DB.
 
 Trước khi ghi, Reservation kiểm tra nhanh số ghế trên chuyến còn mở bán. Nếu thiếu ghế và chưa có khóa idempotency tương ứng, trả `409` sớm. Nếu đã có khóa, xử lý gửi lại trước khi quyết định trừ ghế. Câu lệnh cập nhật có điều kiện quyết định việc trừ ghế. Hạn mức tài khoản được kiểm tra sau khi khóa dòng chuyến.
 
-Giới hạn theo chuyến áp dụng trên từng JVM. Với 1, 2 và 3 JVM, tối đa 2, 4 và 6 yêu cầu cùng chuyến có thể vào giao dịch đồng thời. PostgreSQL tuần tự hóa cập nhật cùng dòng. [Phép đo A/B](../08-verification-and-validation.md#kiểm-tải-ab-trên-1-2-và-3-jvm) ghi nhận chủ yếu hết hạn chờ trước giao dịch, chưa đủ căn cứ để thêm khóa phân tán. Xem xét lại khi thời gian chờ khóa DB tăng theo số JVM.
+Giới hạn theo chuyến áp dụng trên từng JVM. Với 1, 2 và 3 JVM, tối đa 2, 4 và 6 yêu cầu cùng chuyến có thể vào giao dịch đồng thời. PostgreSQL tuần tự hóa cập nhật cùng dòng. [Phép đo A/B](../appendices/performance-history.md#kiểm-tải-ab-trên-1-2-và-3-jvm) ghi nhận chủ yếu hết hạn chờ trước giao dịch, chưa đủ căn cứ để thêm khóa phân tán. Xem xét lại khi thời gian chờ khóa DB tăng theo số JVM.
 
-[Phép đo cô lập tài nguyên](../08-verification-and-validation.md#cô-lập-http-kết-nối-và-máy-phát-tải) chưa chứng minh được lợi ích ổn định của virtual thread và pool xác thực riêng trên 1–3 JVM. Giữ Tomcat với platform thread và một pool HikariCP dùng chung cho xác thực và nghiệp vụ.
+[Phép đo cô lập tài nguyên](../appendices/performance-history.md#cô-lập-http-kết-nối-và-máy-phát-tải) chưa chứng minh được lợi ích ổn định của virtual thread và pool xác thực riêng trên 1–3 JVM. Giữ Tomcat với platform thread và một pool HikariCP dùng chung cho xác thực và nghiệp vụ.
 
 ### Thu hồi ghế hết hạn
 
 Mỗi giao dịch xử lý tối đa 128 chuyến, ưu tiên chuyến có vé quá hạn lâu nhất. Tác vụ khóa chuyến trước khi cập nhật vé và tồn ghế, dùng `SKIP LOCKED` để nhường chuyến đang được giao dịch khác xử lý. Mỗi lượt chạy tiếp tối đa 64 lô và commit riêng từng lô. Khi lô lấy được ít hơn 128 chuyến, tác vụ nhường phần còn lại cho kỳ chạy tiếp theo.
 
-Các giao dịch xác nhận, hủy từng vé và ghi nhận hoàn tiền đọc và khóa các dòng cần thiết qua JDBC rồi cập nhật với `UPDATE ... RETURNING`. Xác nhận và hủy từng vé giữ thứ tự khóa chuyến trước, vé sau. Thời hạn và trạng thái được kiểm tra với dữ liệu đã khóa.
+Các giao dịch xác nhận, hủy từng vé và ghi nhận hoàn tiền đọc và khóa các dòng cần thiết qua JDBC rồi cập nhật với `UPDATE ... RETURNING`. Khi xác nhận hoặc hủy vé, một câu SQL kiểm tra quyền truy cập, khóa chuyến rồi khóa vé. Xác nhận dùng `FOR SHARE` trên chuyến để nhiều vé khác nhau có thể được xác nhận đồng thời. Hủy vé cần hoàn ghế nên dùng `FOR NO KEY UPDATE` trên chuyến. Cả hai thao tác đều khóa vé bằng `FOR NO KEY UPDATE` trước khi kiểm tra thời hạn và trạng thái.
 
 ## Hệ quả (Consequences)
 
@@ -49,6 +49,6 @@ Khi xác nhận hoặc hủy, hệ thống khóa chuyến trước khi khóa vé
 
 Đối chiếu thay đổi trạng thái vé với số ghế còn lại sau từng giao dịch. Xem [`TripBookingIntegrationTest`](../../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java).
 
-**Yêu cầu liên quan** · [ASR-01](../02-architecture-drivers.md#asr-01--tính-đúng-đắn-của-giao-dịch), [ASR-03](../02-architecture-drivers.md#asr-03--xử-lý-chuyến-nóng), [ASR-09](../02-architecture-drivers.md#asr-09--khả-năng-thay-đổi-và-tích-hợp)
+**Yêu cầu liên quan** · [ASR-01](../02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch), [ASR-02](../02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng), [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

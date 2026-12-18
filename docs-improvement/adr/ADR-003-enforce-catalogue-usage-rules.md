@@ -51,6 +51,6 @@ Giữ `workflows` là module hỗ trợ riêng cho các thao tác quản trị c
 | [AdminTripServiceTest](../../src/test/java/com/example/busbooking/business/AdminTripServiceTest.java) | Kiểm tra thứ tự khóa khi tạo, sửa chuyến và xử lý vé khi hủy chuyến. |
 | [WorkflowsModuleTest](../../src/test/java/com/example/busbooking/workflows/WorkflowsModuleTest.java) | Kiểm tra ghi nhật ký khi thiếu tuyến hoặc email và tiếp tục xếp thư cho người nhận đủ thông tin. |
 
-**Yêu cầu liên quan** · [ASR-09](../02-architecture-drivers.md#asr-09--khả-năng-thay-đổi-và-tích-hợp)
+**Yêu cầu liên quan** · [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

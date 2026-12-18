@@ -28,6 +28,6 @@ Thay đổi vai trò cần quyền vận hành DB, cụ thể là role chủ s�
 
 Đối chiếu luồng thiết lập 2FA và điều kiện sử dụng API quản trị sau khi cấp quyền. Xem [`AdminEnrollmentIntegrationTest`](../../src/test/java/com/example/busbooking/integration/AdminEnrollmentIntegrationTest.java). [`MigrationPreflightIntegrationTest`](../../src/test/java/com/example/busbooking/audit/internal/MigrationPreflightIntegrationTest.java) dùng hai role tách biệt để kiểm tra tài khoản ứng dụng không tạo hay nâng được ADMIN, thay đổi vai trò trực tiếp được ghi audit và preflight từ chối khi có quyền `UPDATE (role_id)`.
 
-**Yêu cầu liên quan** · [ASR-06](../02-architecture-drivers.md#asr-06--an-ninh-và-kiểm-soát-truy-cập)
+**Yêu cầu liên quan** · [ASR-04](../02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

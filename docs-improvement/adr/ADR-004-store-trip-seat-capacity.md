@@ -25,6 +25,6 @@ Khi hủy booking, Reservation phải chặn việc trả ghế vượt sức ch
 
 Kiểm tra sức chứa và số ghế còn lại khi quản trị viên cập nhật chuyến. Xem [`AdminTripServiceTest`](../../src/test/java/com/example/busbooking/business/AdminTripServiceTest.java).
 
-**Yêu cầu liên quan** · [ASR-01](../02-architecture-drivers.md#asr-01--tính-đúng-đắn-của-giao-dịch), [ASR-09](../02-architecture-drivers.md#asr-09--khả-năng-thay-đổi-và-tích-hợp)
+**Yêu cầu liên quan** · [ASR-01](../02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch), [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

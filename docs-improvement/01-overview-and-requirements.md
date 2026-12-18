@@ -1,7 +1,7 @@
 # 1. Tổng quan và yêu cầu hệ thống
 
 - [1.1. Mô tả bài toán](#11-mô-tả-bài-toán-description)
-- [1.2. Tác nhân](#12-tác-nhân-actor)
+- [1.2. Tác nhân](#12-tác-nhân-actors)
 - [1.3. Yêu cầu](#13-yêu-cầu-requirements)
 - [1.4. Bối cảnh và giới hạn](#14-bối-cảnh-và-giới-hạn-additional-context)
 
@@ -119,13 +119,13 @@ Bảy đặc tính dưới đây chi phối thiết kế Phase 2. Các quy tắc
 
 | Đặc tính | Ưu tiên | Mục tiêu chính | Yêu cầu kiến trúc |
 |---|---|---|---|
-| Data integrity | Rất cao | Không bán vượt số ghế, tạo vé trùng hay ghi dở giao dịch. Vé đã lưu thành công phải được bảo toàn khi một instance API gặp sự cố hoặc PostgreSQL khởi động lại. | ASR&#8209;01,&nbsp;ASR&#8209;02 |
-| Responsiveness | Rất cao | P95 tra cứu ≤ 300 ms. P95 giữ chỗ chuyến thường, xác nhận, hủy vé và đăng nhập ≤ 500 ms. Giữ cùng giới hạn cho chuyến thường khi có tranh ghế. | ASR&#8209;03,&nbsp;ASR&#8209;04 |
-| Scalability | Rất cao | Các instance xử lý nhất quán trên cùng dữ liệu. Đo thông lượng duy trì được trong giới hạn SLO khi tăng số instance. | ASR&#8209;05 |
-| Modularity | Rất cao | Thay đổi hạn giữ chỗ qua cấu hình. Có thể thay nhà cung cấp email mà vẫn giữ nguyên mã xử lý đặt vé và lớp tiếp nhận yêu cầu. | ASR&#8209;09 |
-| Security | Cao | Kiểm tra quyền trên từng vé, bắt buộc 2FA cho quản trị, thu hồi phiên trên mọi instance và bảo vệ nhật ký kiểm toán tối thiểu 90 ngày. | ASR&#8209;06,&nbsp;ASR&#8209;10 |
-| Fault tolerance | Cao | Duy trì tra cứu và đặt vé khi SMTP gián đoạn. Giữ công việc gửi thư hủy chuyến ít nhất 7 ngày để có thể gửi bù. Tạm dừng nhận đặt vé khi không thể xác minh tồn ghế. | ASR&#8209;07,&nbsp;ASR&#8209;08 |
-| Simplicity | Cao | Khởi chạy cục bộ bằng một lệnh sau khi cấu hình. Tự động kiểm thử, chỉ tự triển khai khi CI thành công và có quy trình quay lui. | ASR&#8209;11 |
+| Data integrity | Rất cao | Không bán vượt số ghế, tạo vé trùng hay ghi dở giao dịch. Vé đã lưu thành công phải được bảo toàn khi một instance API gặp sự cố hoặc PostgreSQL khởi động lại. | ASR&#8209;01,&nbsp;ASR&#8209;05,&nbsp;ASR&#8209;08 |
+| Responsiveness | Rất cao | P95 tra cứu ≤ 300 ms. P95 giữ chỗ chuyến thường, xác nhận, hủy vé và đăng nhập ≤ 500 ms. Với bài tranh ghế, chấm độ trễ chuyến thường sau 30 giây tải Normal. | ASR&#8209;02,&nbsp;ASR&#8209;03 |
+| Scalability | Rất cao | Chịu tải tăng và cô lập chuyến nóng. Mọi instance phải xử lý nhất quán phiên và yêu cầu gửi lại theo AC-06. Đo thông lượng nhiều instance khi cần. | ASR&#8209;02,&nbsp;ASR&#8209;03 |
+| Modularity | Rất cao | Thay đổi hạn giữ chỗ qua cấu hình. Có thể thay nhà cung cấp email mà vẫn giữ nguyên mã xử lý đặt vé và lớp tiếp nhận yêu cầu. | ASR&#8209;07 |
+| Security | Cao | Kiểm tra quyền trên từng vé, bắt buộc 2FA cho quản trị, thu hồi phiên trên mọi instance và bảo vệ nhật ký kiểm toán tối thiểu 90 ngày. | ASR&#8209;04,&nbsp;ASR&#8209;08 |
+| Fault tolerance | Cao | Duy trì tra cứu và đặt vé khi SMTP gián đoạn. Giữ công việc gửi thư hủy chuyến ít nhất 7 ngày để có thể gửi bù. Tạm dừng nhận đặt vé khi không thể xác minh tồn ghế. | ASR&#8209;05,&nbsp;ASR&#8209;06 |
+| Simplicity | Cao | Giới hạn phạm vi thay đổi, giữ một đơn vị triển khai backend và quy trình vận hành đơn giản. | ASR&#8209;07 |
 
 P95 là thời gian mà ít nhất 95% yêu cầu hoàn tất trong giới hạn đó. Theo dõi thêm P99 để phát hiện các yêu cầu chậm ở cuối phân bố.
 

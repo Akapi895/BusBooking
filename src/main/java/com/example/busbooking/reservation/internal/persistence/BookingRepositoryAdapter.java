@@ -3,6 +3,8 @@ package com.example.busbooking.reservation.internal.persistence;
 import com.example.busbooking.platform.api.PageQuery;
 import com.example.busbooking.platform.api.PageResult;
 import com.example.busbooking.reservation.api.commands.TripCancellation;
+import com.example.busbooking.reservation.api.read.TripStatus;
+import com.example.busbooking.reservation.internal.inventory.SeatInventory.SeatState;
 import com.example.busbooking.reservation.internal.booking.Booking;
 import com.example.busbooking.reservation.internal.booking.BookingRepository;
 import com.example.busbooking.reservation.internal.booking.BookingStatus;
@@ -133,11 +135,38 @@ public class BookingRepositoryAdapter implements BookingRepository {
     public Optional<Booking> findById(Long id) {
         return repository.findById(id).map(mapper::toDomain);
     }
-    public Optional<Ownership> findOwnership(Long id) {
-        return jdbc.query("SELECT trip_id, user_id FROM bookings WHERE id = :id",
-                new MapSqlParameterSource("id", id),
-                (row, index) -> new Ownership(row.getLong("trip_id"), row.getLong("user_id")))
-                .stream().findFirst();
+
+    private static final String LOCK_FOR_CHANGE = """
+                WITH locked_trip AS MATERIALIZED (
+                    SELECT t.id, t.status AS trip_status, t.departure_time, t.available_seats, t.seat_capacity
+                      FROM trips t JOIN bookings owner ON owner.trip_id = t.id
+                     WHERE owner.id = :id AND (:admin OR owner.user_id = :user)
+                       FOR %s OF t
+                )
+                SELECT b.id, b.booking_code, b.user_id, b.trip_id, b.passenger_name, b.passenger_phone,
+                       b.quantity, b.unit_price, b.total_amount, b.status, b.booked_at, b.hold_expires_at,
+                       b.cancellation_notice_minutes, t.trip_status, t.departure_time, t.available_seats, t.seat_capacity
+                  FROM locked_trip t JOIN bookings b ON b.trip_id = t.id
+                 WHERE b.id = :id AND (:admin OR b.user_id = :user)
+                   FOR NO KEY UPDATE OF b
+                """;
+    // Confirmation reads trip state only. Shared row locks allow concurrent confirmations
+    // while still conflicting with trip cancellation, departure and seat updates.
+    private static final String LOCK_FOR_CONFIRM = LOCK_FOR_CHANGE.formatted("SHARE");
+    private static final String LOCK_FOR_CANCEL = LOCK_FOR_CHANGE.formatted("NO KEY UPDATE");
+
+    @Override
+    public Optional<LockedBooking> lockForChange(Long bookingId, Long userId, boolean admin, Change change) {
+        // Materialize only the trip lock and immutable identity first. READ COMMITTED can
+        // recheck the booking row after waiting for a concurrent cancellation or expiry.
+        var params = new MapSqlParameterSource("id", bookingId).addValue("user", userId).addValue("admin", admin);
+        String sql = switch (change) {
+            case CONFIRM -> LOCK_FOR_CONFIRM;
+            case CANCEL -> LOCK_FOR_CANCEL;
+        };
+        return jdbc.query(sql, params, (row, index) -> new LockedBooking(readBooking(row), new SeatState(
+                        TripStatus.valueOf(row.getString("trip_status")), row.getObject("departure_time", LocalDateTime.class),
+                        row.getInt("available_seats"), row.getInt("seat_capacity")))).stream().findFirst();
     }
 
     public Optional<Booking> findByIdForUpdate(Long id) {

@@ -42,7 +42,10 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 
 ### Làm nóng trước khi nhận tải
 
-- [PublicReadWarmup](../../src/main/java/com/example/busbooking/discovery/internal/web/PublicReadWarmup.java) gọi nội bộ `GET /api/locations`, `GET /api/trips?size=20` và chi tiết chuyến đầu tiên qua HTTP loopback. Nếu chưa có chuyến, ứng dụng nạp thông tin tuyến và xe qua hợp đồng của Catalogue.
+- Khi bật `catalogue.warmup-enabled`, [PublicReadWarmup](../../src/main/java/com/example/busbooking/discovery/internal/web/PublicReadWarmup.java) gọi `GET /api/locations`, `GET /api/trips?size=20&compact=true` và chi tiết chuyến đầu tiên qua HTTP loopback. Nếu chưa có chuyến, ứng dụng nạp thông tin tuyến và xe qua hợp đồng của Catalogue.
+- Khi có điểm đi và ngày phù hợp, ứng dụng thử lần lượt các truy vấn tìm theo ngày và đọc chi tiết. Có hai truy vấn khi chỉ biết điểm đi. Nếu có cả điểm đến hợp lệ, ứng dụng thử thêm tìm theo điểm đến và theo cặp điểm.
+- Sau khi các truy vấn thử thành công, mỗi truy vấn chạy trên một luồng ảo riêng và có thể tái sử dụng kết nối HTTP. Mỗi truy vấn được gọi tối đa 400 lần, kể cả lần thử. Tất cả dùng chung 5 giây tính từ lần thử đầu tiên.
+- Bước tùy chọn này ngừng phát yêu cầu khi hết thời gian, gặp lỗi I/O hoặc nhận HTTP khác `200`. Ứng dụng đợi các yêu cầu đang chạy kết thúc trước khi báo sẵn sàng, nên tổng thời gian có thể vượt 5 giây.
 - Spring Boot hoàn tất bước này trước khi chuyển sang `ACCEPTING_TRAFFIC`. Compose và Render kiểm tra `/readyz`. Các lệnh gọi trực tiếp đến cổng API có thể đến sớm hơn nếu client bỏ qua readiness.
 
 ## Hệ quả (Consequences)
@@ -59,8 +62,8 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 - [Nâng cấp V7 lên V8 và rollback](../../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java)
 - [Readiness và nạp cache](../../src/test/java/com/example/busbooking/api/ActuatorIntegrationTest.java)
 - [ETag và phản hồi 304](../../src/test/java/com/example/busbooking/integration/LocationManagementIntegrationTest.java)
-- [Kiểm tải và đồng bộ hai JVM](../08-verification-and-validation.md#tối-ưu-cache-và-truy-vấn-đọc-ngày-14122026)
+- [Kiểm tải và đồng bộ hai JVM](../appendices/performance-history.md#tối-ưu-cache-và-truy-vấn-đọc)
 
-**Yêu cầu liên quan** · [ASR-04](../02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu)
+**Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

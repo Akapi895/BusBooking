@@ -19,7 +19,9 @@ import java.net.Proxy;
 import java.net.URI;
 import java.time.Clock;
 import java.util.List;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Exercise the real public read path before Spring Boot publishes ACCEPTING_TRAFFIC. */
 @Component
@@ -53,34 +55,61 @@ class PublicReadWarmup implements ApplicationRunner {
             catalogue.routeIdsBetween(null, null);
         } else {
             long tripId = page.get(0).get("id").asLong();
-            var detail = json.readValue(get(api.resolve("trips/" + tripId)), TripView.class);
+            URI detailUri = api.resolve("trips/" + tripId);
+            var detail = json.readValue(get(detailUri), TripView.class);
             // The broad page uses JPA. Also prepare the independent route/day JDBC path.
             var date = detail.departureTime().toLocalDate();
             trips.searchBookable(List.of(detail.routeId()), date, 0, 20);
             if (detail.origin() != null && !date.isAfter(TravelTime.now(clock).toLocalDate().plusYears(1))) {
+                Long origin = null;
+                Long destination = null;
                 for (var location : locations) {
-                    if (detail.origin().equals(location.get("name").asText())) {
-                        primeFilteredSearch(api.resolve("trips?originId=" + location.get("id").asLong()
-                                + "&departureDate=" + date));
-                        break;
-                    }
+                    String name = location.get("name").asText();
+                    if (name.equals(detail.origin())) origin = location.get("id").asLong();
+                    if (name.equals(detail.destination())) destination = location.get("id").asLong();
+                    if (origin != null && destination != null) break;
+                }
+                if (origin != null) {
+                    String search = "trips?departureDate=" + date + "&originId=" + origin;
+                    URI filtered = api.resolve(search);
+                    primeReads(destination == null || destination.equals(origin)
+                            ? List.of(filtered, detailUri)
+                            : List.of(filtered, api.resolve(search + "&destinationId=" + destination),
+                                    api.resolve("trips?departureDate=" + date + "&destinationId=" + destination), detailUri));
                 }
             }
         }
         log.info("Public read warm-up completed in {} ms", (System.nanoTime() - start) / 1_000_000);
     }
 
-    // Let the driver and JVM prepare a repeatedly used read path before a burst.
-    // Extra calls are sequential, best-effort, and never reserve a seat.
-    private static void primeFilteredSearch(URI uri) {
-        long start = System.nanoTime();
-        for (int i = 0; i < 96 && System.nanoTime() - start < TimeUnit.SECONDS.toNanos(1); i++) {
-            try {
-                get(uri, 250);
-            } catch (IOException unavailable) {
-                log.debug("Stopping optional filtered search warm-up after {} requests", i);
-                break;
+    // Probe each path once, then use one worker per path (two or four). All workers
+    // share the deadline and finish before readiness, even if a dependency is slow.
+    private static void primeReads(List<URI> paths) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        for (URI path : paths) {
+            if (!prime(path, deadline)) return;
+        }
+        var stopped = new AtomicBoolean();
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            for (URI path : paths) {
+                workers.execute(() -> {
+                    for (int i = 1; i < 400 && !stopped.get(); i++) {
+                        if (!prime(path, deadline)) stopped.set(true);
+                    }
+                });
             }
+        }
+    }
+
+    private static boolean prime(URI path, long deadline) {
+        long remainingMs = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+        if (remainingMs <= 0) return false;
+        try {
+            get(path, (int) Math.min(1000, remainingMs));
+            return true;
+        } catch (IOException unavailable) {
+            log.debug("Stopping optional read warm-up", unavailable);
+            return false;
         }
     }
 
@@ -97,11 +126,13 @@ class PublicReadWarmup implements ApplicationRunner {
             if (connection.getResponseCode() != 200) {
                 throw new IOException("Public read warm-up returned HTTP " + connection.getResponseCode());
             }
+            // Draining and closing the response lets the next loopback GET reuse the socket.
             try (var body = connection.getInputStream()) {
                 return body.readAllBytes();
             }
-        } finally {
+        } catch (IOException failure) {
             connection.disconnect();
+            throw failure;
         }
     }
 }

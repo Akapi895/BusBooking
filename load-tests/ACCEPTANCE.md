@@ -6,7 +6,7 @@
 | Trạng thái | Kế hoạch đề xuất ngày 15/12/2026. Kết quả từng lần chạy được công bố riêng. |
 | Quản lý phiên bản | Git lưu lịch sử tài liệu. Ghi commit ứng dụng, SHA-256 của JAR và phiên bản bộ kiểm tải cho mỗi đợt. |
 | Thực thi | [Hướng dẫn chạy trên Kaggle](README.md#2-chạy-trên-kaggle) · [Notebook](notebook/busbooking-architecture-acceptance.ipynb) |
-| Bằng chứng | [Baseline Phase 1](phase1-baseline/README.md) · [Báo cáo Phase 2](../docs-improvement/08-verification-and-validation.md#kết-quả-kiểm-tải-trên-bản-chốt) |
+| Bằng chứng | [Baseline Phase 1](phase1-baseline/README.md) · [Báo cáo Phase 2](../docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) |
 
 - [1. Tổng quan](#1-tổng-quan)
 - [2. Bối cảnh kiểm thử](#2-bối-cảnh-kiểm-thử)
@@ -42,7 +42,7 @@ Các mục 7.1–7.10 dưới đây do dự án cụ thể hóa. Nhóm sử dụ
 | Bao gồm | Tìm chuyến, xem chi tiết, địa điểm, giữ ghế, xác nhận, lịch sử, hủy vé, tranh ghế và phục hồi sau quá tải. |
 | Đo riêng | Đăng nhập, độ mới dữ liệu, độ trễ khi khởi động và tác động của tác vụ nền. Mức tự động hóa ghi tại mục 7.3. |
 | Loại trừ | Trình duyệt, Nginx, chi phí container của [Docker Compose](../docs-improvement/07-deployment-and-operations.md#73-local-deployment), SMTP thực, Render, Neon, nhiều JVM và tự động mở rộng. |
-| Giới hạn kết luận | Năng lực của cấu hình cùng máy đã đo. ASR-05 và tính sẵn sàng dài hạn ở production nằm ngoài đợt này. |
+| Giới hạn kết luận | Năng lực của cấu hình cùng máy đã đo. AC-06 và tính sẵn sàng dài hạn ở production nằm ngoài đợt này. |
 
 ### Cơ sở kiểm thử
 
@@ -50,14 +50,14 @@ Các mục 7.1–7.10 dưới đây do dự án cụ thể hóa. Nhóm sử dụ
 |---|---|
 | [Yêu cầu gốc](../docs-upstream/01-overview-and-requirements.md) · FR-12, BR-10 | Khi đặt đồng thời, số ghế và giao dịch đặt vé phải nhất quán. |
 | [Yêu cầu Phase 2](../docs-improvement/01-overview-and-requirements.md#131-yêu-cầu-nghiệp-vụ-business-requirements) · BReq-01–04, BReq-06 | Chọn hành trình người dùng, trường hợp tranh chấp và kết quả nghiệp vụ cần kiểm tra. |
-| [Yêu cầu kiến trúc](../docs-improvement/02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) · ASR-01, 03, 04, 07 | Xác định quy tắc bắt buộc, SLO nội bộ và chỉ số theo dõi. |
+| [Yêu cầu kiến trúc](../docs-improvement/02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) · ASR-01, ASR-02, ASR-03, ASR-05 | Xác định quy tắc bắt buộc, SLO nội bộ và chỉ số theo dõi. |
 | [Hợp đồng API](../docs-improvement/05-api-design.md) và [thiết kế dữ liệu](../docs-improvement/04-database-design.md) | Kiểm tra phản hồi, danh tính chủ vé, chuyển trạng thái, số tiền và tồn ghế trong DB. |
-| [Số liệu lịch sử](../docs-improvement/08-verification-and-validation.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) | Chọn bài đối chứng và nhận diện sai khác về dữ liệu, môi trường, phiên bản và cách đặt vé. |
+| [Đối chiếu A/B](../docs-improvement/08-verification-and-validation.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) | Chọn bài đối chứng và nhận diện sai khác về dữ liệu, môi trường, phiên bản và cách đặt vé. |
 
 ## 3. Giả định và ràng buộc
 
 - **Bắt buộc** — Không bán vượt sức chứa, tạo vé trùng, sai tiền hoặc hoàn ghế hai lần. Mọi mức tải đều phải giữ các quy tắc này.
-- **Mục tiêu nội bộ** — P95 và tỷ lệ lỗi theo ASR-04 áp dụng cho từng thao tác đã đo. Các ngưỡng này chưa phải cam kết SLA.
+- **Mục tiêu nội bộ** — P95 và tỷ lệ lỗi theo ASR-03 áp dụng cho từng thao tác đã đo. Các ngưỡng này chưa phải cam kết SLA.
 - **Giả định thực nghiệm** — Chưa có lưu lượng production. [Các mức tải](#các-mức-tải-phase-2), tỷ lệ thao tác, lượng dữ liệu, số lần lặp và thời lượng do nhóm chọn để tái lập thí nghiệm.
 - **Tài nguyên** — Ghi CPU khả dụng, quota, RAM, đĩa và cách đặt CPU affinity. Dù chia CPU, client và backend vẫn dùng chung bộ nhớ, cache và I/O.
 - **Tính so sánh** — Khóa phiên bản trước khi đo. Đổi JAR, cấu hình JVM, fixture, CPU, công cụ hoặc cách tính chỉ số phải ghi thành nhóm thí nghiệm riêng.
@@ -100,10 +100,10 @@ Giữ riêng kết quả thô và báo cáo tổng hợp. Chỉ chia sẻ dữ l
 
 | Mục tiêu | Truy vết | Bằng chứng cần có |
 |---|---|---|
-| Phục vụ tra cứu và đặt vé đúng hạn | BReq-01, 02 · ASR-04 | Độ trễ theo thao tác, số mẫu, lỗi và thông lượng từng mức tải. |
+| Phục vụ tra cứu và đặt vé đúng hạn | BReq-01, 02 · ASR-03 | Độ trễ theo thao tác, số mẫu, lỗi và thông lượng từng mức tải. |
 | Bảo toàn giao dịch | BReq-02, 03, 06 · ASR-01 | Kiểm tra trạng thái vé, số tiền, ghế, khóa chống trùng và dữ liệu đã ghi. |
-| Duy trì đặt vé trên chuyến thường | BReq-04 · ASR-03 | So sánh từng cặp chuyến thường chạy riêng và chạy cùng chuyến nóng. |
-| Xác định giới hạn và khả năng phục hồi | BReq-04 · ASR-04, 07 | Khoảng tải đạt/trượt, số liệu tài nguyên và thời gian phục hồi. |
+| Duy trì đặt vé trên chuyến thường | BReq-04 · ASR-02 | So sánh từng cặp chuyến thường chạy riêng và chạy cùng chuyến nóng. |
+| Xác định giới hạn và khả năng phục hồi | BReq-04 · ASR-03, ASR-05 | Khoảng tải đạt/trượt, số liệu tài nguyên và thời gian phục hồi. |
 | Đánh giá cải tiến so với Phase 1 | [Baseline](phase1-baseline/README.md) | Cùng tác vụ, dữ liệu và điều kiện đo. Nếu thiếu, chỉ mô tả từng kết quả. |
 
 ### 7.2. Các loại kiểm thử
@@ -117,23 +117,21 @@ Giữ riêng kết quả thô và báo cáo tổng hợp. Chỉ chia sẻ dữ l
 | Spike Testing | Tăng đột ngột rồi trở về mức thấp trên cùng JVM. | Khả năng trở lại SLO sau đỉnh tải. |
 | Endurance Testing | Duy trì tải trong 60 phút. | Độ ổn định, lỗi tích lũy và xu hướng tài nguyên. |
 
-Smoke là bước kiểm tra môi trường. Recovery là phép đo sau quá tải. [Scalability Testing theo ASR-05](../docs-improvement/02-architecture-drivers.md#asr-05--khả-năng-mở-rộng) cần thí nghiệm riêng.
+Smoke là bước kiểm tra môi trường. Recovery là phép đo sau quá tải. [Scalability Testing theo AC-06](../docs-improvement/02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints) cần thí nghiệm riêng.
 
 ### 7.3. Hành vi sử dụng (Operational Profiles)
 
 | Tác nhân và hành trình | Phép đo đang có | Phạm vi cần bổ sung |
 |---|---|---|
-| GUEST tra cứu | Tìm chuyến, xem chi tiết, lấy địa điểm. Kiểm tra thứ tự, phân trang và nội dung ở tải cố định. | Đo độ trễ hiển thị sau khi giá, tồn ghế hoặc trạng thái thay đổi. |
+| GUEST tra cứu | Tìm chuyến, xem chi tiết và lấy địa điểm. Mixed Read-Write kiểm tra tồn ghế trên chuyến vừa đặt. | Đo độ trễ hiển thị khi giá hoặc trạng thái chuyến thay đổi. |
 | USER giữ chỗ | Mỗi yêu cầu giữ một ghế, trả vé `HELD`. Bài nóng thử lại tối đa một lần theo hướng dẫn của API. | Giữ ghế thành công chưa chứng minh đã xác nhận vé. |
-| USER quản lý vé | Notebook kiểm tra chức năng. Locust mixed có lịch sử và hủy. | Đo toàn hành trình bằng đăng nhập thực trên nền tải cố định. |
+| USER quản lý vé | User Journey đo từ đăng nhập đến hủy vé trên nền Normal, High và Peak của bộ A/B. | Tăng cỡ mẫu để ước lượng phân vị ổn định. |
 | ADMIN vận hành | Notebook kiểm tra chức năng quản trị và API. | Đo độ mới thống kê và thay đổi chuyến dưới tải. |
 
-**Kịch bản bổ sung để kiểm chứng ASR-04** — Chưa có lệnh tự động chạy trọn bài này trong kit.
+**Phạm vi kiểm chứng ASR-03**
 
-1. Dùng tài khoản và chuyến riêng trên nền từng mức tải. Ghi riêng tải bổ sung. Giữ nguyên giới hạn đăng nhập.
-2. Chạy đăng nhập → giữ → xác nhận → hủy. Đọc lịch sử ngay sau mỗi lần ghi, kiểm tra chủ vé, mã vé và trạng thái ở phản hồi đầu tiên.
-3. Thay đổi giá, tồn ghế và trạng thái chuyến trên dữ liệu đối chứng. Ghi thời điểm API xác nhận ghi, sau đó đọc API tra cứu và dashboard mỗi giây đến khi thấy thay đổi hoặc hết 60 giây. Theo dõi riêng những mẫu chưa cập nhật.
-4. Thăm dò 10 chu trình cách nhau 12 giây trong cửa sổ ổn định, lặp 3 lượt mỗi mức. Với 10 mẫu, P95 theo thứ hạng là giá trị lớn nhất. Muốn kết luận về phân vị, lập lượt dài hơn với cỡ mẫu xác định trước và báo độ dao động giữa các lượt.
+- [Mixed Read-Write và User Journey](extended-scenarios.md) đo phản hồi đầu tiên sau ghi, trạng thái vé và hoàn trả ghế. Mỗi mức có 3 lượt, mỗi lượt 10 hành trình cách nhau 12 giây. Với 10 mẫu, P95 theo thứ hạng là giá trị lớn nhất.
+- Phần cần đo riêng gồm giá, trạng thái chuyến và thống kê ADMIN. Sau khi API xác nhận ghi, đọc API tra cứu và dashboard mỗi giây đến khi thấy thay đổi hoặc hết 60 giây. Ghi riêng các mẫu chưa cập nhật.
 
 ### 7.4. Mô hình tải (Load Profiles)
 
@@ -148,7 +146,8 @@ Theo [điều kiện vận hành giả định](../docs-improvement/01-overview-
 | Peak | 500 / 10 | 15.000 / 300 | 60.000 / 1.200 |
 
 - **Tải mở** — [run_read_mix.py](scripts/run_read_mix.py) gửi theo lịch độc lập với phản hồi trước. Trong phần đọc, 60% tìm chuyến, 20% xem chi tiết, 20% lấy địa điểm. Chia đều tìm kiếm theo cặp điểm, điểm đi, điểm đến, ngày, không lọc và trang sâu. Mỗi lượt giữ dùng một chuyến riêng.
-- **Tranh ghế** — [run_hotspot_scaling.py](scripts/run_hotspot_scaling.py) chạy 3 lượt độc lập, mỗi lượt 1 JVM và 1 đợt. Đo 20 yêu cầu thường trên 20 chuyến, sau đó đo 20 yêu cầu tương đương cùng 160 yêu cầu tranh 40 ghế. Giữ cùng nội dung và khóa khi thử lại. Thứ tự cố định có thể làm nhóm sau hưởng lợi từ quá trình làm nóng.
+- **Tranh ghế** — Mỗi lượt `fixed` gọi [run_hotspot_scaling.py](scripts/run_hotspot_scaling.py) với `--steady-state` trên một JVM mới. Chạy tải Normal 30 giây (50 lượt đọc và 1 lượt giữ ghế mỗi giây) trên các chuyến riêng. Chờ đủ phản hồi và đối soát trước khi đo. Không tính độ trễ khởi động vào ASR-02.
+- **Đo theo cặp** — Đo 20 yêu cầu thường trên 20 chuyến, sau đó đo 20 yêu cầu tương đương cùng 160 yêu cầu tranh 40 ghế. Giữ cùng nội dung và khóa khi thử lại. Thứ tự cố định có thể làm nhóm sau hưởng lợi từ lượt chạy riêng.
 - **Tải đóng** — [Locust](scripts/locust_workloads.py) chờ phản hồi rồi nghỉ 0,2–0,6 giây. Khi hệ thống chậm, tốc độ gửi giảm. Số VU mô tả người dùng mô phỏng, không quy đổi trực tiếp thành số tài khoản hay RPS cố định.
 
 | Nhóm Locust | Phân bố thao tác dự kiến |
@@ -156,7 +155,7 @@ Theo [điều kiện vận hành giả định](../docs-improvement/01-overview-
 | `read` | 55% tìm có lọc, 35% chi tiết, 5% danh sách không lọc, 5% địa điểm. |
 | `write` | Giữ một ghế trên dữ liệu phân vùng giữa các worker. |
 | `mixed` | 65% đọc, 20% giữ chỗ, 10% lịch sử, 5% hủy. Khi chưa có vé để hủy, VU chuyển sang đọc. Báo cáo tỷ lệ thực đo. |
-| `hotspot` | Cùng tranh ghế trên các chuyến chung. Bài này tìm giới hạn tải. ASR-03 dùng bài đo cặp riêng. |
+| `hotspot` | Cùng tranh ghế trên các chuyến chung. Bài này tìm giới hạn tải. ASR-02 dùng bài đo cặp riêng. |
 | `open-write` | Sau khi xác nhận ngưỡng ghi, lập lịch ở 50%, 80%, 100%, 120% trung vị thông lượng ghi thành công tại mức đạt. Nhịp 2 giây/VU, báo cáo cả lượt trễ lịch. |
 
 ### 7.5. Môi trường kiểm thử
@@ -191,7 +190,7 @@ So sánh trong từng cột. Nếu cần đối chứng giữa hai nhóm, phải
 | [Cấu hình](config/acceptance.yaml) và [smoke](config/smoke.yaml) | Lưu SLO, thời lượng, tải, fixture, ngân sách và số lần xác nhận. Lưu cấu hình đã hợp nhất theo lượt. |
 | aiohttp, Locust, Requests | Phát tải cố định, mô phỏng VU và tạo đợt tranh ghế. Xem [phiên bản](requirements-kaggle.txt). |
 | [psutil và PostgreSQL](scripts/bbtest/telemetry.py) | Theo dõi CPU, RSS, luồng, I/O, hoạt động DB và chờ khóa trong notebook. |
-| [Đối soát](scripts/bbtest/fixtures.py), [chấm ASR-03](scripts/assess_hotspot.py) | Xác minh giao dịch và tiêu chí từng cặp. |
+| [Đối soát](scripts/bbtest/fixtures.py), [chấm ASR-02](scripts/assess_hotspot.py) | Xác minh giao dịch và tiêu chí từng cặp. |
 | JFR và thread dump | Chẩn đoán ở lượt riêng. Loại lượt có profiler khỏi số liệu chốt năng lực. |
 
 ### 7.8. Chỉ số hiệu năng
@@ -216,9 +215,9 @@ Chấm từng lượt theo thứ tự dưới đây. Giữ nguyên mã thoát, t
 |---|---|---|
 | 1 | ASR-01 · Toàn vẹn | Đối soát vé đã trả thành công, chủ vé, tiền và tồn ghế. Với bài đo cặp, đối chiếu cả chuyến và khóa chống trùng. Bất kỳ sai lệch đã xác minh nào đều làm bài thất bại. |
 | 2 | Hiệu lực phép đo | Đủ mẫu, đúng cấu hình, không hết fixture, không bão hòa bộ phát tải, đối soát có kết quả. Thiếu bằng chứng thì chưa kết luận về backend. Cleanup cần trạng thái PASS ghi sau khi dừng tiến trình. |
-| 3 | ASR-04 · Độ trễ và lỗi | P95 từng nhóm tìm chuyến, chi tiết, địa điểm ≤ 300 ms. P95 giữ ghế thường, xác nhận, hủy và đăng nhập ≤ 500 ms. Lỗi ngoài dự kiến ≤ 0,1%. Vi phạm hợp đồng luôn thất bại. |
+| 3 | ASR-03 · Độ trễ và lỗi | P95 từng nhóm tìm chuyến, chi tiết, địa điểm ≤ 300 ms. P95 giữ ghế thường, xác nhận, hủy và đăng nhập ≤ 500 ms. Lỗi ngoài dự kiến ≤ 0,1%. Vi phạm hợp đồng luôn thất bại. |
 | 4 | Tải cố định | Kiểm tra riêng `latency_pass`, `throughput_pass`, `accounted`, `generator_valid` và `reconciled`. Chấm tốc độ theo số phản hồi hợp lệ cuối lượt của từng nhóm được lên lịch. Yêu cầu đủ mẫu và không có lỗi. Ghi riêng `wall_clock_throughput_pass` để đối chiếu số hoàn tất trong cửa sổ. Chốt mức tải khi 3/3 lượt đạt. |
-| 5 | ASR-03 · Tranh ghế | Cả 3 cặp đạt `burst_checks_pass`. Mỗi nhóm thường giữ được 20/20 ghế, P95 ≤ 500 ms. Kiểm tra đủ phản hồi và lý do từ chối. Nếu báo hết ghế trong bài mỗi yêu cầu một ghế, không hủy hay hết hạn, tồn cuối phải bằng 0. |
+| 5 | ASR-02 · Tranh ghế | Cả 3 cặp đạt `asr02_pair_pass`. Mỗi nhóm thường giữ được 20/20 ghế, P95 ≤ 500 ms. Thiếu tải chuẩn bị hợp lệ thì cặp chưa đủ điều kiện chấm (`null`). Kiểm tra đủ phản hồi và lý do từ chối. Nếu báo hết ghế trong bài mỗi yêu cầu một ghế, không hủy hay hết hạn, tồn cuối phải bằng 0. |
 | 6 | Capacity | Hai đầu khoảng được xác nhận lặp lại. Khi `confirmed=true` nhưng `stable=false`, chỉ báo khoảng đã quan sát. Báo cáo tự động chỉ xác nhận năng lực khi RSD thông lượng thành công ở mức đạt ≤ 10%. |
 | 7 | Spike và phục hồi | Đạt số VU và có đủ dữ liệu, gồm kết quả của mọi yêu cầu đã bắt đầu, ở cả ba giai đoạn. Đối soát đúng, tải thấp trước và sau đỉnh đạt SLO. Sau chuỗi này, trong tối đa 120 giây cần 5 lần liên tiếp gọi `/api/users/me` trả 200 với độ trễ ≤ 300 ms mỗi lần. |
 | 8 | Endurance | Đo đủ 60 phút, duy trì tải mục tiêu, đạt SLO và đối soát đúng. So sánh 10 phút đầu và cuối về CPU, RSS, chờ DB. Ghi tín hiệu suy giảm chưa giải thích được. |

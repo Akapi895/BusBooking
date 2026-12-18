@@ -49,10 +49,10 @@ Nhóm chọn bảy đặc tính trực tiếp ảnh hưởng đến cách quản
 
 | Yếu tố được cân nhắc | Cách xử lý trong Phase 2 |
 |---|---|
-| Availability | Theo dõi theo chức năng. Các tỷ lệ sẵn sàng trong ASR-07 chỉ là đề xuất cho production. Fault tolerance mô tả cách hệ thống tiếp tục phục vụ khi có lỗi. |
-| Reliability | Đối soát ghế và vé, diễn tập khôi phục và kiểm tra khả năng gửi bù theo ASR-01, ASR-02 và ASR-08. |
-| Elasticity | AC-05 chưa yêu cầu tự động co giãn. ASR-05 đo mức tăng thông lượng khi bổ sung tài nguyên. |
-| Maintainability | Dùng phạm vi thay đổi nghiệp vụ trong ASR-09 để đánh giá lợi ích của Modularity. |
+| Availability | Theo dõi theo chức năng. ASR-05 yêu cầu khôi phục an toàn. Mục tiêu tỷ lệ sẵn sàng ở production chưa được xác nhận. Fault tolerance mô tả cách hệ thống tiếp tục phục vụ khi có lỗi. |
+| Reliability | Đối soát ghế và vé, diễn tập khôi phục và kiểm tra khả năng gửi bù theo ASR-01, ASR-05 và ASR-06. |
+| Elasticity | AC-05 chưa yêu cầu tự động co giãn. AC-06 quy định cách chia sẻ trạng thái giữa các instance. Thử nghiệm tăng thông lượng là tùy chọn. |
+| Maintainability | Dùng phạm vi thay đổi nghiệp vụ trong ASR-07 để đánh giá lợi ích của Modularity. |
 | Overall cost | AC-01 và AC-03 giới hạn chi phí công nghệ và hạ tầng cho mọi phương án. |
 
 ### 2.2.4. Thứ tự ưu tiên (Characteristics Prioritization)
@@ -91,14 +91,14 @@ Phase 1 tổ chức backend theo lớp kỹ thuật, chạy trong một tiến t
 
 ### 2.3.2. Phân tích khoảng cách (Gap Analysis)
 
-| Từ Phase 1 | Điều cần đạt ở Phase 2 | ASR |
+| Từ Phase 1 | Điều cần đạt ở Phase 2 | ASR và ràng buộc |
 |---|---|---|
-| Giao dịch cục bộ giữ nhất quán ghế và vé | Giữ ưu điểm này khi bổ sung giữ chỗ có thời hạn, chống trùng khi gửi lại và khôi phục sau sự cố. | ASR-01, ASR-02 |
-| Hai lượt đo tải rải đều | Bổ sung phép đo tranh ghế, độ trễ chuyến thường, độ mới dữ liệu và thông lượng khi tăng số instance. | ASR-03, ASR-04, ASR-05 |
-| Kiểm tra vai trò và chủ vé | Bắt buộc 2FA cho quản trị, thu hồi phiên trên mọi instance và bảo vệ nhật ký. | ASR-06, ASR-10 |
-| Một backend có thể tự khởi động lại | Đánh giá hoạt động khi mất một instance và khả năng gửi bù qua gián đoạn SMTP. | ASR-07, ASR-08 |
-| Ranh giới nghiệp vụ dựa vào quy ước | Kiểm soát phụ thuộc bằng kiểm thử và đo phạm vi thay đổi một nghiệp vụ. | ASR-09 |
-| Một đơn vị phát hành dễ khởi chạy | Duy trì cách chạy đơn giản, bổ sung kiểm chứng thời gian phát hành và quay lui. | ASR-11 |
+| Giao dịch cục bộ giữ nhất quán ghế và vé | Giữ ưu điểm này khi bổ sung giữ chỗ có thời hạn, chống trùng khi gửi lại và khôi phục sau sự cố. | ASR-01, ASR-05 |
+| Hai lượt đo tải rải đều | Bổ sung phép đo tranh ghế, độ trễ chuyến thường, độ mới dữ liệu và tùy chọn đo thông lượng khi tăng số instance. | ASR-02, ASR-03, AC-06 |
+| Kiểm tra vai trò và chủ vé | Bắt buộc 2FA cho quản trị, thu hồi phiên trên mọi instance và bảo vệ nhật ký. | ASR-04, ASR-08 |
+| Một backend có thể tự khởi động lại | Đánh giá hoạt động khi mất một instance và khả năng gửi bù qua gián đoạn SMTP. | ASR-05, ASR-06 |
+| Ranh giới nghiệp vụ dựa vào quy ước | Kiểm soát phụ thuộc bằng kiểm thử và đo phạm vi thay đổi một nghiệp vụ. | ASR-07 |
+| Một đơn vị phát hành dễ khởi chạy | Duy trì cách chạy đơn giản, bổ sung kiểm chứng thời gian phát hành và quay lui. | ASR-05, ASR-07 |
 
 ## 2.4. Ràng buộc kiến trúc (Architecture Constraints)
 
@@ -111,181 +111,154 @@ Các ràng buộc áp dụng chung cho [ba phương án trong ADR-001](adr/ADR-0
 | AC-03 | Hạ tầng | Demo trên một máy với mục tiêu 1 vCPU, 2 GB RAM, 10 GB đĩa. Gói miễn phí cần chạy đúng chức năng. Đo tải trên cấu hình cố định, ghi rõ giới hạn tài nguyên. | Giới hạn số tiến trình bắt buộc. Tách kiểm tra chức năng trên gói miễn phí khỏi phép đo năng lực phục vụ. |
 | AC-04 | Dữ liệu | PostgreSQL là nguồn quyết định tồn ghế và vé trong giao dịch. Dữ liệu đệm chỉ dùng để hiển thị. Quản lý phiên bản schema, lưu tiền chính xác, dùng dữ liệu giả lập hoặc đã ẩn danh khi kiểm thử. | Kiểm tra lại ghế khi ghi, quản lý thay đổi schema bằng migration và tách dữ liệu kiểm thử khỏi dữ liệu thật. |
 | AC-05 | Phạm vi | Chưa yêu cầu triển khai độc lập từng miền, đa vùng, tự động co giãn, đồng bộ tồn ghế với quầy vé hoặc FIFO tuyệt đối. | Có thể phát hành chung các module và tăng số bản sao toàn backend. Kiểm soát tải không cam kết thứ tự phục vụ tuyệt đối. |
+| AC-06 | Khả năng mở rộng | Backend không phụ thuộc phiên cục bộ hoặc định tuyến cố định theo người dùng. Mọi instance phải xử lý nhất quán việc thu hồi phiên, giới hạn tần suất và yêu cầu gửi lại. | Bảo toàn ASR-01 và ASR-04 khi đổi instance. Cô lập tải theo ASR-02 và kiểm soát độ trễ theo ASR-03. |
+
+**Kiểm tra AC-06.** Khi có nhiều instance, gửi lại cùng yêu cầu và thu hồi phiên qua các instance khác nhau. Kiểm tra các phản hồi, số vé và bộ đếm dùng chung. Có thể đo bổ sung thông lượng đạt SLO trên 1–3 JVM với dữ liệu và tài nguyên cố định. Phase 2 không đặt ngưỡng tăng thông lượng theo số JVM.
 
 ## 2.5. Yêu cầu có ý nghĩa kiến trúc (Architecturally Significant Requirements)
 
-**7 ASR chính** chi phối tính đúng đắn, phục hồi, hiệu năng, mở rộng, an ninh và khả năng phục vụ. **4 ASR thứ cấp** cụ thể hóa yêu cầu gửi thư, thay đổi, dữ liệu và triển khai. Mỗi ASR có tình huống, phản hồi mong đợi, tiêu chí nghiệm thu và cách kiểm chứng. [Ma trận truy vết](#27-truy-vết-yêu-cầu-requirements-traceability) nối từng ASR với nhu cầu nghiệp vụ và quyết định kiến trúc.
+Tám ASR mô tả tình huống có thể làm thay đổi ranh giới giao dịch, cách chia module, quyền truy cập hoặc cách hệ thống ứng phó với tải và sự cố. [Chương 01](01-overview-and-requirements.md) định nghĩa nghiệp vụ. [Chương 08](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) đối chiếu kết quả kiểm chứng.
 
-| Phân loại | Căn cứ và cách đánh giá |
+| Loại tiêu chí | Cách sử dụng |
 |---|---|
-| Nghiệp vụ | Kết quả bắt buộc theo BReq, FR và BR ở chương 01. Một vi phạm toàn vẹn dữ liệu làm thất bại phép thử. |
-| Kiến trúc | Điều kiện bắt buộc trong phạm vi Phase 2, kiểm tra bằng hợp đồng, ranh giới module và tình huống lỗi. |
-| SLO | Mục tiêu kỹ thuật theo thao tác và mức tải. [Bộ kiểm tải](../load-tests/ACCEPTANCE.md#các-mức-tải-phase-2) dùng P95 đọc ≤ 300 ms, ghi ≤ 500 ms và lỗi ngoài dự kiến ≤ 0,1%. Đây là ngưỡng nội bộ. |
-| Giả định kiểm thử | [Tải, dữ liệu và môi trường](01-overview-and-requirements.md#141-điều-kiện-vận-hành) dùng để tái hiện phép đo. |
-| Theo dõi và đề xuất | Chỉ số chẩn đoán, ngân sách kỹ thuật thử nghiệm và mục tiêu tương lai. Báo cáo riêng, không dùng để đánh trượt ASR. |
+| Nghiệp vụ | BReq, FR và BR phải được bảo toàn kể cả khi quá tải hoặc xảy ra lỗi. |
+| Thước đo | Kiểm tra kết quả quan sát được. SLO là mục tiêu kỹ thuật nội bộ theo [kịch bản kiểm tải](../load-tests/ACCEPTANCE.md). P95 và P99 là phân vị 95 và 99 của thời gian phản hồi. |
+| Giả định và chỉ số theo dõi | Mức tải, dữ liệu và môi trường giúp tái hiện phép đo. Các đề xuất chưa được xác nhận không dùng để đánh trượt ASR. |
 
-P95 và P99 lần lượt là phân vị 95 và 99 của thời gian phản hồi. Ghi riêng kết quả lần đầu và sau thử lại. Tách hết ghế, từ chối có kiểm soát và lỗi kỹ thuật. [Ma trận kiểm chứng](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) ghi phạm vi đã đo và phần còn thiếu.
-
-### 2.5.1. Yêu cầu chính (Primary ASRs)
-
-#### ASR-01 · Tính đúng đắn của giao dịch
+### ASR-01 · Tính toàn vẹn giao dịch
 
 | Thuộc tính | Nội dung |
 |---|---|
-| Yêu cầu liên quan | FR-14–18, FR-23–24, BR-09–13, BR-16–18 |
-| Tình huống | Chủ vé, `ADMIN` và tác vụ nền cùng thao tác trên một chuyến. Một yêu cầu có thể bị gửi lại hoặc gặp lỗi giữa giao dịch. |
-| Phản hồi mong đợi | Kiểm tra điều kiện đặt trên dữ liệu chuẩn. Cập nhật vé, số ghế và khóa chống trùng trong cùng giao dịch. Chốt giá và điều kiện hủy trên từng vé. |
-| Cách kiểm chứng | Cho nhiều tài khoản tranh ghế cuối, gửi lại yêu cầu, gây lỗi giữa giao dịch và chạy đồng thời xác nhận, hủy, thu hồi. Đối soát tồn ghế, khóa chống trùng, trạng thái vé và lịch xe sau từng đợt. |
-| Nghiệp vụ | Chỉ giữ trên chuyến `SCHEDULED` chưa khởi hành. Giữ đủ số ghế hoặc từ chối toàn bộ. Tổng ghế `HELD` và `CONFIRMED` của mỗi tài khoản trên một chuyến mặc định tối đa 10. |
-| Nghiệp vụ | Trong 24 giờ, cùng tài khoản, `Idempotency-Key` và nội dung đã chuẩn hóa trả về vé gốc. Từ chối cùng khóa với nội dung khác. Chốt giá và điều kiện hủy khi giữ ghế. |
-| Nghiệp vụ | `HELD` chỉ chuyển sang `CONFIRMED`, `CANCELLED` hoặc `EXPIRED`. Hạn giữ mặc định 10 phút. Chỉ xác nhận trước hạn và trước giờ đi, kể cả khi tác vụ nền chưa chạy. Trả ghế hết hạn đúng một lần. |
-| Nghiệp vụ | Khi hủy từng vé hợp lệ, `CONFIRMED` chuyển sang `CANCELLED`. USER chỉ tự hủy khi thời gian còn lại lớn hơn mốc đã chốt, mặc định 30 phút. ADMIN có thể bỏ qua mốc này. Cả hai phải tuân thủ BR-12. |
-| Nghiệp vụ | Khi hủy chuyến, hủy các vé đang giữ, chuyển vé đã xác nhận sang `REFUND_PENDING` rồi sang `REFUNDED` khi ghi nhận hoàn tiền. Tuân thủ BR-17 về lịch, tuyến, giờ và sức chứa xe thay thế. |
-| Kiến trúc | **0 vi phạm**. Ghế trống bằng sức chứa trừ tổng ghế `HELD` và `CONFIRMED`, luôn từ 0 đến sức chứa. Tạo vé, trừ ghế và ghi khóa chống trùng phải nguyên tử. Hủy chuyến, cập nhật các vé và trả ghế cùng thành công hoặc cùng hoàn tác. |
-| Theo dõi | Đo từ lúc hết hạn đến khi trả ghế, mục tiêu kỹ thuật ≤ 1 phút khi tác vụ nền hoạt động. |
+| Yêu cầu liên quan | BReq-02, BReq-03, BReq-05, BReq-06, FR-14–18, FR-23–24, BR-09–13, BR-16–18, AC-04 |
+| Nguồn tác động | USER, ADMIN, tác vụ nền |
+| Tác động | Giữ, xác nhận, hủy hoặc hết hạn vé đồng thời. Yêu cầu có thể gửi lại hoặc bị ngắt giữa chừng. |
+| Điều kiện | Hoạt động bình thường, tranh chấp hoặc khởi động lại với bộ lưu trữ còn nguyên. |
+| Thành phần chịu tác động | Vé, tồn ghế, trạng thái hoàn tiền, khóa chống trùng. |
+| Phản hồi mong đợi | Cập nhật vé, ghế và khóa chống trùng nguyên tử. Chỉ báo thành công sau khi ghi bền. Giữ giá và điều kiện hủy đã chốt. Khi gửi lại hợp lệ, trả vé gốc. |
+| Thước đo | 0 vé trùng, 0 ghế bán vượt, 0 giao dịch dở dang. Ghế trống bằng sức chứa trừ tổng ghế HELD và CONFIRMED. Trả ghế đúng một lần. Hủy chuyến, cập nhật vé và hoàn trả ghế cùng thành công hoặc cùng hoàn tác. Không mất giao dịch đã ghi bền khi API hoặc PostgreSQL khởi động lại với dữ liệu còn nguyên. |
+| Cách kiểm chứng | Kiểm thử cạnh tranh, gửi lại trong 24 giờ, hết hạn giữ, hủy chuyến, lỗi giữa giao dịch và khởi động lại. Đối soát từng vé, chủ vé, chuyến và khóa. |
+| Quyết định liên quan | [ADR-004](adr/ADR-004-store-trip-seat-capacity.md), [ADR-012](adr/ADR-012-implement-booking-lifecycle.md) |
 
-#### ASR-02 · Độ bền và khôi phục dữ liệu
+### ASR-02 · Cô lập ảnh hưởng của chuyến nóng
 
 | Thuộc tính | Nội dung |
 |---|---|
-| Yêu cầu liên quan | FR-14, FR-16, FR-23, BR-10, BR-13 |
-| Tình huống | Một instance API dừng, PostgreSQL khởi động lại hoặc mất toàn bộ máy chủ dữ liệu. |
-| Phản hồi mong đợi | Ghi bền giao dịch trước khi báo thành công. Khôi phục về trạng thái nhất quán và tạm dừng bán nếu còn phải đối soát. |
-| Cách kiểm chứng | Diễn tập từng loại sự cố trên môi trường riêng. So sánh các vé đã báo thành công với dữ liệu khôi phục, đo khoảng dữ liệu bị mất và thời gian đến khi hệ thống phục vụ lại. |
-| Kiến trúc | Khi mất một instance API hoặc PostgreSQL khởi động lại với bộ lưu trữ còn nguyên, không mất giao dịch đã ghi bền (RPO = 0), không có giao dịch dở dang. Đối soát trước khi mở bán lại. |
-| Đề xuất | Khi mất máy chủ DB, xem xét RPO ≤ 1 phút cho vé, ≤ 5 phút cho dữ liệu khác và RTO ≤ 1 giờ sau khi xây dựng và diễn tập phương án sao lưu, phục hồi. |
+| Yêu cầu liên quan | BReq-04, FR-14, FR-15, BR-09, BR-10, BR-16 |
+| Nguồn tác động | USER đặt vé trên nhiều chuyến |
+| Tác động | Nhiều người cùng tranh số ghế hữu hạn trên một chuyến. |
+| Điều kiện | Trạng thái ổn định sau 30 giây tải Normal trên một JVM mới cho mỗi vòng. |
+| Thành phần chịu tác động | Tiếp nhận yêu cầu giữ ghế và tồn ghế từng chuyến. |
+| Phản hồi mong đợi | Giới hạn thời gian chờ, tiếp tục phục vụ chuyến khác. Phân biệt hết ghế với quá tải tạm thời và hướng dẫn thử lại. |
+| Thước đo | Cả 3 cặp đạt 20/20 yêu cầu thường ở mỗi nhóm và P95 đến HELD ≤ 500 ms khi chạy riêng lẫn khi có tranh chấp. Áp dụng ASR-01 và SLO lỗi của ASR-03. |
+| Cách kiểm chứng | Đo cùng tải thường trước và trong đợt 160 yêu cầu tranh 40 ghế. Thử lại tối đa một lần. Đối soát phản hồi đầu, kết quả cuối và DB. Khi chỉ giữ từng ghế, không hủy hay hết hạn, nếu báo hết ghế thì tồn cuối phải bằng 0. |
+| Quyết định liên quan | [ADR-001](adr/ADR-001-adopt-modular-monolith.md), [ADR-012](adr/ADR-012-implement-booking-lifecycle.md) |
 
-#### ASR-03 · Xử lý chuyến nóng
-
-| Thuộc tính | Nội dung |
-|---|---|
-| Yêu cầu liên quan | FR-14, FR-15, BR-09, BR-10, BR-16 |
-| Tình huống | Hàng trăm người tranh số ghế hữu hạn trên một chuyến trong khi người khác đặt các chuyến thường. |
-| Phản hồi mong đợi | Giới hạn thời gian chờ, phân biệt hết ghế với tạm quá tải, hướng dẫn thử lại và duy trì khả năng đặt chuyến khác. |
-| Cách kiểm chứng | Đo theo cặp, giữ cố định tải chuyến thường rồi thêm chuyến nóng. Tính mức tăng P95 bằng `(P95 chạy cùng / P95 chạy riêng − 1) × 100%`. Đối soát ghế và báo cáo riêng phản hồi đầu, kết quả sau thử lại và lỗi kỹ thuật. |
-| Nghiệp vụ | Không vi phạm ASR-01. Phân biệt hết ghế với tạm quá tải, hướng dẫn thử lại và tiếp tục phục vụ chuyến khác. |
-| Kiến trúc | Giới hạn thời gian chờ. Đối soát đủ phản hồi và khớp từng vé với tài khoản, chuyến, khóa chống trùng của yêu cầu gốc. Trong đợt chỉ giữ từng ghế, không hủy hay hết hạn, nếu có phản hồi hết ghế thì tồn cuối đợt phải bằng 0. |
-| SLO | P95 giữ ghế chuyến thường ≤ 500 ms khi chạy riêng và khi chạy cùng chuyến nóng. Áp dụng SLO lỗi của ASR-04. |
-| Giả định kiểm thử | 160 yêu cầu cho 40 ghế, 20 yêu cầu hợp lệ trên 20 chuyến khác còn chỗ. Các lượt thường phải giữ được ghế. Thử lại tối đa một lần theo hướng dẫn của API. |
-| Theo dõi | Ghi mức tăng P95 theo cặp, P99 nóng gồm thời gian thử lại, thời gian giữ đủ ghế và tỷ lệ từ chối theo từng mức tải. Mốc tăng 20% và P99 nóng 2 giây chỉ dùng để so sánh. Ghi riêng đợt chưa giữ đủ ghế. |
-
-#### ASR-04 · Hiệu năng và độ mới dữ liệu
+### ASR-03 · Khả năng đáp ứng và độ mới dữ liệu
 
 | Thuộc tính | Nội dung |
 |---|---|
-| Yêu cầu liên quan | FR-04, FR-11–18, FR-26, BR-09, BR-11 |
-| Tình huống | Người dùng tìm chuyến, đặt vé và xem lại vé ở các mức tải giả định. |
-| Phản hồi mong đợi | Trả kết quả đúng hạn, giới hạn độ trễ hiển thị và cho phép đọc ngay vé vừa đặt. Khi giữ hoặc xác nhận ghế, luôn kiểm tra nguồn dữ liệu chuẩn. |
-| Cách kiểm chứng | Đo riêng từng thao tác ở từng mức tải. So sánh thời điểm ghi thành công với thời điểm dữ liệu mới xuất hiện trên API tra cứu, lịch sử và dashboard. |
-| Nghiệp vụ | Đọc được vé vừa ghi. Khi giữ và xác nhận vé, kiểm tra trạng thái trên nguồn dữ liệu chuẩn. |
-| SLO | P95 tìm chuyến, xem chi tiết và địa điểm ≤ 300 ms. P95 giữ chỗ chuyến thường, xác nhận, hủy và đăng nhập ≤ 500 ms. Lỗi ngoài dự kiến ≤ 0,1%. Vi phạm hợp đồng hoặc dữ liệu làm phép thử thất bại. |
-| Giả định kiểm thử | Normal, High và Peak lần lượt ở 50/1, 200/10 và 500/10 lượt đọc/giữ ghế mỗi giây. Báo cáo tải gửi, số lượt hoàn tất và độ trễ riêng cho từng cửa sổ khởi động và ổn định. Tăng dần tải trong Stress Test. |
-| Theo dõi | P99 từng thao tác. Ngân sách độ trễ hiển thị dự kiến cho tồn ghế là 30 giây ở Normal và 60 giây ở High, Peak. Giá và thống kê ADMIN tối đa 60 giây, trạng thái chuyến hủy tối đa 30 giây. |
+| Yêu cầu liên quan | BReq-01, BReq-02, BReq-04, BReq-08, FR-04, FR-11–18, FR-26, BR-09, BR-11, AC-04 |
+| Nguồn tác động | GUEST, USER, ADMIN |
+| Tác động | Tra cứu chuyến, đặt vé và đọc lại dữ liệu sau cập nhật. |
+| Điều kiện | Normal, High và Peak. Báo cáo riêng 30 giây đầu sau readiness và 120 giây ổn định. |
+| Thành phần chịu tác động | API tra cứu, xác thực, đặt vé, lịch sử và dashboard. |
+| Phản hồi mong đợi | Hiển thị kết quả đúng hạn, đọc được vé vừa ghi. Kiểm tra nguồn dữ liệu chuẩn khi giữ và xác nhận ghế. |
+| Thước đo | P95 tìm chuyến, xem chi tiết và địa điểm ≤ 300 ms. P95 giữ ghế chuyến thường, xác nhận, hủy và đăng nhập ≤ 500 ms. Lỗi ngoài dự kiến ≤ 0,1%. Vi phạm dữ liệu hoặc hợp đồng làm phép thử thất bại. |
+| Cách kiểm chứng | Đo từng thao tác ở 50/1, 200/10 và 500/10 lượt đọc/giữ ghế mỗi giây. So sánh thời điểm ghi và thời điểm đọc được phiên bản mới. Độ trễ khởi động không tính vào ASR-02. |
+| Quyết định liên quan | [ADR-002](adr/ADR-002-compose-trip-read-models.md), [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md), [ADR-009](adr/ADR-009-use-two-phase-authentication.md) |
 
-#### ASR-05 · Khả năng mở rộng
-
-| Thuộc tính | Nội dung |
-|---|---|
-| Yêu cầu liên quan | FR-12, FR-14, FR-15, AC-03, AC-05 |
-| Tình huống | Tăng số instance API khi nhu cầu tra cứu và giữ chỗ tăng. |
-| Phản hồi mong đợi | Tăng năng lực bằng cách thêm tài nguyên. Yêu cầu có thể đến bất kỳ instance nào mà không phải đổi logic nghiệp vụ. |
-| Cách kiểm chứng | Giữ cố định dữ liệu, tài nguyên mỗi instance, cơ sở dữ liệu và tỷ lệ đọc/ghi. So sánh thông lượng duy trì đạt SLO ở 1, 2 và 3 instance, theo dõi mức bão hòa DB và đo thêm ASR-03. |
-| Kiến trúc | Các instance xử lý nhất quán cùng một phiên và cùng một yêu cầu gửi lại. Không phụ thuộc vào trạng thái phiên cục bộ hay định tuyến cố định theo người dùng. |
-| Giả định kiểm thử | So sánh 1, 2 và 3 JVM với tải rải đều. Tìm thông lượng duy trì cao nhất còn đạt ASR-04 cho từng cấu hình. Kiểm tra riêng tranh ghế theo ASR-03. |
-| Theo dõi | Báo cáo thông lượng, P95, CPU, bộ nhớ, mức bão hòa DB và hiệu suất mở rộng `T(n) / (n × T(1))` với `T` là thông lượng đạt SLO. Không ấn định hệ số tăng tối thiểu. |
-
-#### ASR-06 · An ninh và kiểm soát truy cập
+### ASR-04 · Xác thực và kiểm soát truy cập
 
 | Thuộc tính | Nội dung |
 |---|---|
-| Yêu cầu liên quan | FR-01–10, FR-17, FR-18, FR-24, FR-25, BR-01–05, BR-19 |
-| Tình huống | Người dùng đăng nhập, đổi thiết bị, thu hồi phiên hoặc truy cập tài nguyên được bảo vệ qua nhiều instance. |
-| Phản hồi mong đợi | Mọi instance kiểm tra nhất quán danh tính, quyền trên bản ghi, hiệu lực phiên và giới hạn tần suất. |
-| Cách kiểm chứng | Kiểm thử ma trận quyền, xác minh email, TOTP, đổi và thu hồi phiên giữa các instance. Đo chi phí xác thực và đối chiếu OWASP ASVS Level 2 trong phạm vi dự án. |
-| Nghiệp vụ | Chỉ tài khoản hợp lệ đã xác minh email mới được đăng nhập. Kiểm tra quyền trên từng vé. ADMIN phải hoàn tất 2FA, xác thực lại khi cần và đổi hoặc khôi phục thiết bị theo FR-10. Thu hồi mọi phiên theo BR-19. |
-| Nghiệp vụ | OTP dùng một lần theo BR-03, mặc định 10 phút, tối đa 5 lần sai, gửi lại cách nhau ít nhất 60 giây. |
-| Kiến trúc | Băm mật khẩu, giá trị đối chiếu OTP và refresh token. Mã hóa OTP chờ gửi. Xoay refresh token và kiểm tra hiệu lực phiên trên mọi instance. Access token mặc định 15 phút. Phiên `USER` tối đa 7 ngày; phiên `ADMIN` tối đa 12 giờ và kết thúc sau 30 phút không làm mới. Chia sẻ bộ đếm giới hạn IP và tài khoản khi chạy nhiều instance theo [cấu hình Redis](07-deployment-and-operations.md). |
-| Theo dõi | Đo P95 xác thực để phân tích độ trễ toàn luồng. Phạm vi hiện tại không giới hạn số phiên đồng thời theo vai trò. |
+| Yêu cầu liên quan | BReq-07, BReq-08, FR-01–10, FR-17–18, FR-24–25, BR-01–05, BR-19, AC-06 |
+| Nguồn tác động | GUEST, USER, ADMIN |
+| Tác động | Đăng nhập, đổi thiết bị, thu hồi phiên hoặc truy cập dữ liệu của tài khoản khác. |
+| Điều kiện | Một hoặc nhiều instance, kể cả sau khi thay đổi quyền. |
+| Thành phần chịu tác động | Tài khoản, phiên, vé và API quản trị. |
+| Phản hồi mong đợi | Kiểm tra xác minh email, quyền trên từng bản ghi và hiệu lực phiên. Bảo vệ mật khẩu, OTP và token khi lưu trữ. ADMIN hoàn tất 2FA và xác thực lại khi cần. Thực thi giới hạn tần suất nhất quán. |
+| Thước đo | 0 truy cập trái quyền. Mọi phiên bị thu hồi đều bị từ chối theo BR-19. OTP chỉ dùng một lần. Không dùng lại refresh token đã xoay. |
+| Cách kiểm chứng | Kiểm tra ma trận quyền, thiết lập và phục hồi 2FA, đăng xuất, xoay token, CSRF và thu hồi phiên giữa các instance theo [chương 09](09-security-architecture.md). |
+| Quyết định liên quan | [ADR-007](adr/ADR-007-manage-admin-privileges-externally.md), [ADR-009](adr/ADR-009-use-two-phase-authentication.md), [ADR-011](adr/ADR-011-secure-browser-sessions.md) |
 
-#### ASR-07 · Tính sẵn sàng và chịu lỗi
-
-| Thuộc tính | Nội dung |
-|---|---|
-| Yêu cầu liên quan | FR-12, FR-14–16, FR-23, BR-10, BR-18 |
-| Tình huống | Một instance hoặc dịch vụ phụ trợ dừng hoạt động, nguồn dữ liệu chuẩn gặp lỗi hoặc hệ thống quá tải. |
-| Phản hồi mong đợi | Tiếp tục các chức năng còn đủ dữ liệu để xử lý an toàn. Dừng ghi bị ảnh hưởng khi mất nguồn dữ liệu chuẩn và từ chối đặt vé nếu không xác minh được số ghế. |
-| Cách kiểm chứng | Đo độ sẵn sàng riêng cho từng chức năng. Mô phỏng mất instance, gián đoạn phụ trợ và dừng tác vụ thu hồi. Ghi thời gian phát hiện, chuyển hướng và xử lý tồn đọng. |
-| Nghiệp vụ | Từ chối xác nhận khi vé đã hết hạn dù tác vụ thu hồi dừng. Tạm dừng bán khi không xác minh được tồn ghế. |
-| Kiến trúc | Lỗi SMTP, giám sát hoặc cache không làm sai giao dịch. Tiếp tục phục vụ phần còn đủ dữ liệu an toàn. Giới hạn chờ, hướng dẫn thử lại và xử lý tồn đọng khi phục hồi. |
-| Theo dõi | Đo thời gian phát hiện instance hỏng, loại khỏi luồng phục vụ, cảnh báo tác vụ dừng và giải phóng tồn đọng. |
-| Đề xuất | Sau khi xác định cửa sổ quan sát và cách tính ở production, xem xét mức sẵn sàng của từng chức năng tìm chuyến và đặt vé 99,9%, mùa lễ 99,95%, ADMIN 99,5%. |
-
-### 2.5.2. Yêu cầu thứ cấp (Secondary ASRs)
-
-#### ASR-08 · Xử lý bất đồng bộ tin cậy
+### ASR-05 · Khả năng chịu lỗi và phục hồi
 
 | Thuộc tính | Nội dung |
 |---|---|
-| Yêu cầu liên quan | FR-01–03, FR-06, FR-23, BR-03, BR-13 |
-| Tình huống | SMTP gián đoạn hoặc backend khởi động lại sau khi đã ghi yêu cầu gửi thư. |
-| Phản hồi mong đợi | Ghi bền công việc, tiếp tục sau khi phục hồi, loại OTP hết hạn và cho phép đối soát thư hủy chuyến chưa gửi được. |
-| Cách kiểm chứng | Ngắt và khôi phục SMTP, khởi động lại worker, đo tuổi OTP và đối chiếu lịch sử bàn giao theo người nhận. Kiểm tra cả cảnh báo và [gửi bù thủ công](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). |
-| Nghiệp vụ | Loại OTP hết hạn hoặc bị thay thế. Xếp thông báo hủy chuyến cho từng vé chờ hoàn tiền. |
-| Kiến trúc | [Transactional Outbox](adr/ADR-005-use-transactional-email-outbox.md) ghi cùng giao dịch, tiếp tục sau restart và thử lại khi có thể. Giữ công việc gửi thư hủy chuyến ít nhất 7 ngày khi SMTP gián đoạn. Cảnh báo, đối soát và gửi bù nếu cần. Khi mất xác nhận SMTP, dừng gửi tự động để kiểm tra. |
-| SLO | Khi SMTP hoạt động, P95 từ yêu cầu OTP đến lúc SMTP chấp nhận ≤ 1 phút. Đo riêng thời gian phục hồi và thời gian tới hộp thư nếu có. |
-| Theo dõi | Tỷ lệ gửi trùng, tác vụ chờ xử lý và tác vụ chưa rõ kết quả. Phân biệt thư được SMTP chấp nhận với thư đã tới hộp thư. |
+| Yêu cầu liên quan | BReq-01, BReq-03, BReq-04, BReq-06, BReq-09, FR-12, FR-14–16, FR-23, BR-10, BR-13, AC-03–04 |
+| Nguồn tác động | Dịch vụ phụ trợ, máy chủ dữ liệu, nhóm vận hành |
+| Tác động | Mất instance, gián đoạn cache hoặc SMTP, hỏng lưu trữ hay phát hành thất bại. |
+| Điều kiện | Đang phục vụ, bị suy giảm hoặc phục hồi sau sự cố. |
+| Thành phần chịu tác động | API, dữ liệu giao dịch, tác vụ nền và phiên bản ứng dụng. |
+| Phản hồi mong đợi | Tiếp tục chức năng còn an toàn. Dừng bán nếu không xác minh được tồn ghế. Khôi phục dữ liệu hoặc quay lui ứng dụng và worker tương thích theo [chương 07](07-deployment-and-operations.md#quay-lui-phiên-bản-rollback). |
+| Thước đo | 0 vé được bán khi không xác minh được tồn. Không xác nhận vé hết hạn dù worker dừng. Đối soát khớp trước khi mở bán lại. Phạm vi bảo toàn giao dịch theo ASR-01. |
+| Cách kiểm chứng | Mô phỏng mất dịch vụ, phục hồi bản sao lưu và diễn tập quay lui. Đo thời gian gián đoạn, lượng dữ liệu mất và công việc tồn đọng theo từng loại sự cố. |
+| Quyết định liên quan | [ADR-001](adr/ADR-001-adopt-modular-monolith.md), [ADR-005](adr/ADR-005-use-transactional-email-outbox.md), [ADR-010](adr/ADR-010-use-module-owned-migrations.md) |
 
-#### ASR-09 · Khả năng thay đổi và tích hợp
-
-| Thuộc tính | Nội dung |
-|---|---|
-| Yêu cầu liên quan | FR-14, FR-18, FR-23, BR-09, BR-12, BR-18 |
-| Tình huống | Nhóm thay đổi hạn giữ chỗ, giới hạn ghế, điều kiện hủy hoặc nhà cung cấp thông báo. |
-| Phản hồi mong đợi | Giới hạn phạm vi thay đổi, giữ điều kiện đã chốt trên vé cũ và bảo toàn hợp đồng API cho tới khi có kế hoạch chuyển đổi. |
-| Cách kiểm chứng | Kiểm tra phụ thuộc module và hợp đồng API, đối chiếu vé cũ và mới trên cùng chuyến. Ghi thời gian và danh sách module bị ảnh hưởng trong một lần thay đổi thực tế. |
-| Nghiệp vụ | Khi đổi chính sách hủy, vé cũ giữ nguyên điều kiện đã chốt. |
-| Kiến trúc | Đổi hạn giữ qua cấu hình. Thay đổi giới hạn ghế trong phạm vi nghiệp vụ liên quan. Đổi nhà cung cấp email không sửa controller hay logic đặt vé. Kiểm tra tương thích API và ranh giới module. |
-| Giả định kiểm thử | Dùng tình huống thêm SMS để đánh giá mức độ phụ thuộc. |
-| Theo dõi | Ghi module, hợp đồng và kiểm thử phải thay đổi. Thời gian phát hành dùng để tham khảo. |
-
-#### ASR-10 · Vòng đời dữ liệu và quyền riêng tư
+### ASR-06 · Độ tin cậy của thông báo
 
 | Thuộc tính | Nội dung |
 |---|---|
-| Yêu cầu liên quan | FR-07, FR-17, FR-24–26, BR-05, BR-15, AC-04 |
-| Tình huống | Lịch sử vé và nhật ký tăng theo thời gian. Đơn vị vận hành cần tra cứu, đối soát và giải quyết yêu cầu về dữ liệu cá nhân. |
-| Phản hồi mong đợi | Duy trì truy cập dữ liệu còn hiệu lực, hạn chế dữ liệu thu thập và bảo vệ nhật ký trong thời hạn lưu. |
-| Cách kiểm chứng | Đo truy vấn với dữ liệu giả lập, kiểm tra quyền đọc và xóa, mốc lưu nhật ký, dữ liệu trong log và quyền truy cập bản sao lưu. |
-| Nghiệp vụ | Cho phép tra cứu lịch sử vé đúng quyền và ghi nhật ký theo BR-15. |
-| Kiến trúc | Bảo vệ [nhật ký kiểm toán](adr/ADR-006-isolate-audit-schema.md) ít nhất 90 ngày từ `occurred_at`. Dọn theo lô và giới hạn quyền xóa. Giảm dữ liệu cá nhân thu thập, loại dữ liệu thô khỏi log kỹ thuật và giám sát. Mã hóa và kiểm soát truy cập bản sao lưu. |
-| Giả định kiểm thử | 5 triệu booking là bộ dữ liệu thử quy mô lớn tùy chọn. |
-| Đề xuất | Cần xác nhận thời gian tra cứu trực tuyến 12 tháng, lưu booking 5 năm và chính sách xóa dữ liệu tài khoản trước khi áp dụng. |
+| Yêu cầu liên quan | BReq-06, BReq-09, FR-01–03, FR-06, FR-23, BR-03, BR-13 |
+| Nguồn tác động | Người yêu cầu OTP, ADMIN hủy chuyến, dịch vụ email |
+| Tác động | SMTP gián đoạn hoặc ứng dụng dừng sau khi ghi nhận yêu cầu gửi thư. |
+| Điều kiện | Hoạt động bình thường, mất kết nối và phục hồi. |
+| Thành phần chịu tác động | Mã xác minh và thông báo hủy chuyến cho từng vé chờ hoàn tiền. |
+| Phản hồi mong đợi | Bảo toàn yêu cầu gửi cùng giao dịch. Gửi tiếp sau phục hồi, bỏ OTP hết hạn hoặc bị thay thế. Đối soát khi chưa rõ SMTP đã nhận thư hay chưa. |
+| Thước đo | Không mất yêu cầu hợp lệ sau restart. Giữ công việc thông báo hủy chuyến ít nhất 7 ngày khi SMTP gián đoạn. Khi SMTP hoạt động, P95 từ yêu cầu OTP đến lúc SMTP chấp nhận ≤ 1 phút. |
+| Cách kiểm chứng | Ngắt SMTP, dừng worker và kiểm tra gửi bù theo người nhận. Tách thời điểm SMTP chấp nhận khỏi thời điểm thư tới hộp thư. |
+| Quyết định liên quan | [ADR-005](adr/ADR-005-use-transactional-email-outbox.md) |
 
-#### ASR-11 · Khả năng triển khai
+### ASR-07 · Khả năng thay đổi và tích hợp
 
 | Thuộc tính | Nội dung |
 |---|---|
-| Yêu cầu liên quan | AC-01, AC-03, AC-04, AC-05 |
-| Tình huống | Nhóm phát hành phiên bản mới, có thể kèm migration, và cần quay lui nếu phát hành thất bại. |
-| Phản hồi mong đợi | Đơn giản hóa khởi chạy, duy trì nghiệp vụ chính và cho phép quay lại phiên bản ứng dụng trước. |
-| Cách kiểm chứng | Đo thời gian CI, phát hành và quay lui trên môi trường thử. Chạy thử nâng cấp, migration thất bại và phiên bản trước trên schema mới, đối soát dữ liệu và các tác vụ nền. |
-| Kiến trúc | Sau khi cấu hình, khởi chạy local bằng một lệnh Docker Compose. Chạy CI tự động và chỉ tự triển khai từ `dev` khi CI thành công. Kiểm tra kết nối và quyền DB trước Flyway. Migration lỗi không làm mất dữ liệu. |
-| Kiến trúc | Chuẩn bị và thử phương án quay lui gồm phiên bản ứng dụng, tính tương thích schema, dữ liệu và tác vụ nền. |
-| Theo dõi | Đo thời gian CI, phát hiện lỗi và quay lui. Các mốc tham khảo lần lượt là 15, 5 và 5 phút. |
-| Đề xuất | Triển khai không gián đoạn cần được kiểm chứng riêng. Lịch tránh phát hành vào mùa lễ thuộc chính sách vận hành. |
+| Yêu cầu liên quan | BReq-02, BReq-05, BReq-06, BReq-09, FR-14, FR-18, FR-23, BR-09, BR-12, BR-18, AC-01, AC-04–05 |
+| Nguồn tác động | Nhóm phát triển và vận hành |
+| Tác động | Thay đổi chính sách đặt vé, nhà cung cấp email, API hoặc schema. |
+| Điều kiện | Phát hành phiên bản mới khi vẫn còn vé và công việc theo phiên bản trước. |
+| Thành phần chịu tác động | Hợp đồng module, API, schema và dữ liệu đã chốt trên vé. |
+| Phản hồi mong đợi | Giới hạn phạm vi thay đổi. Giữ điều kiện của vé cũ và bảo toàn hợp đồng tới khi có kế hoạch chuyển đổi. Chuẩn bị phiên bản tương thích để có thể quay lui theo ASR-05. |
+| Thước đo | Đổi hạn giữ qua cấu hình. Thay nhà cung cấp email không sửa controller hay logic đặt vé. Không vi phạm ranh giới module hoặc làm hỏng hợp đồng đã công bố. |
+| Cách kiểm chứng | Kiểm thử kiến trúc, hợp đồng API, vé trước và sau thay đổi, migration lỗi và khả năng chạy ứng dụng cùng worker phiên bản trước trên schema mới. |
+| Quyết định liên quan | [ADR-001](adr/ADR-001-adopt-modular-monolith.md), [ADR-003](adr/ADR-003-enforce-catalogue-usage-rules.md), [ADR-004](adr/ADR-004-store-trip-seat-capacity.md), [ADR-010](adr/ADR-010-use-module-owned-migrations.md), [ADR-012](adr/ADR-012-implement-booking-lifecycle.md) |
+
+### ASR-08 · Khả năng kiểm toán và bảo vệ dữ liệu
+
+| Thuộc tính | Nội dung |
+|---|---|
+| Yêu cầu liên quan | BReq-07, BReq-08, FR-07, FR-17, FR-24–26, BR-05, BR-15, AC-04 |
+| Nguồn tác động | USER, ADMIN và tác vụ lưu trữ |
+| Tác động | Tra cứu lịch sử, đối soát hành động nhạy cảm và dọn nhật ký hết hạn. |
+| Điều kiện | Trong thời hạn lưu, khi sao lưu và khi dọn dữ liệu. |
+| Thành phần chịu tác động | Dữ liệu cá nhân, lịch sử vé, audit log và bản sao lưu. |
+| Phản hồi mong đợi | Ghi nhận hành động theo BR-15, giới hạn quyền đọc và xóa. Giảm dữ liệu thu thập, loại thông tin nhạy cảm khỏi log kỹ thuật và bảo vệ bản sao lưu. |
+| Thước đo | Truy vết được tác nhân, thời điểm và kết quả. Không có thao tác đọc hoặc xóa trái quyền. Không xóa nhật ký trước 90 ngày từ occurred_at. |
+| Cách kiểm chứng | Kiểm thử quyền truy cập, mốc lưu, nội dung nhật ký, tính toàn vẹn và quyền trên bản sao lưu. |
+| Quyết định liên quan | [ADR-006](adr/ADR-006-isolate-audit-schema.md), [ADR-010](adr/ADR-010-use-module-owned-migrations.md) |
+
+### Các chỉ số theo dõi ngoài tiêu chí nghiệm thu
+
+| Phạm vi | Nội dung |
+|---|---|
+| ASR-01, ASR-02 | Độ trễ trả ghế hết hạn, P99 chuyến nóng, thời gian giữ đủ ghế và mức tăng P95 theo cặp. Mốc tăng 20% và P99 nóng 2 giây chỉ dùng để so sánh. |
+| ASR-03 | Theo dõi P99 từng thao tác. Đề xuất độ trễ hiển thị tồn ghế tối đa 30 giây ở Normal và 60 giây ở High, Peak. Giá và thống kê ADMIN tối đa 60 giây, trạng thái hủy chuyến tối đa 30 giây. |
+| ASR-05 | Khi mất máy chủ dữ liệu, đề xuất RPO ≤ 1 phút cho vé, ≤ 5 phút cho dữ liệu khác và RTO ≤ 1 giờ. Cần xác nhận qua diễn tập. Theo dõi tính sẵn sàng theo chức năng. Chưa cam kết tỷ lệ sẵn sàng ở production. |
+| ASR-06 | Đo tỷ lệ gửi trùng, số công việc tồn và số thư chưa rõ kết quả. Kiểm tra [gửi bù thủ công](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến) khi SMTP mất xác nhận. |
+| ASR-08 | Chưa xác nhận thời hạn tra cứu và lưu trữ booking hay chính sách xóa tài khoản. Mốc 90 ngày chỉ áp dụng cho nhật ký kiểm toán. |
 
 ## 2.6. Đánh đổi kiến trúc (Architecture Trade-offs)
 
 Hai quyết định khi mất kết nối cho thấy cách áp dụng thứ tự ưu tiên. Nếu mất kết nối với nơi quyết định số ghế, hệ thống phải dừng nhận đặt vé bị ảnh hưởng. Nếu mất kết nối SMTP, hệ thống vẫn có thể hủy chuyến khi lưu được cả thay đổi nghiệp vụ lẫn công việc gửi thư.
 
-| Đặc tính cần cân bằng | Quyết định cho BusBooking | Chi phí hoặc giới hạn chấp nhận | ASR |
+| Đặc tính cần cân bằng | Quyết định cho BusBooking | Chi phí hoặc giới hạn chấp nhận | ASR và ràng buộc |
 |---|---|---|---|
-| Data integrity và Responsiveness | Kiểm tra tồn ghế và ghi vé trong cùng giao dịch. Giới hạn số yêu cầu đi vào giao dịch. | Có thể phải chờ hoặc thử lại khi nhiều người tranh ghế. | ASR-01, ASR-03 |
-| Data integrity và Availability | Từ chối ghi khi không xác minh được ghế. | Tạm ngừng bán trên phần dữ liệu bị ảnh hưởng. | ASR-01, ASR-02, ASR-07 |
-| Scalability và Simplicity | Tăng số bản sao của toàn backend trước khi cân nhắc tách dịch vụ. | Mỗi bản sao chạy đủ các module. Tăng số bản sao vẫn có thể làm tăng tranh chấp trên cùng chuyến. | ASR-03, ASR-05, ASR-11 |
-| Security và Responsiveness | Kiểm tra quyền, phiên và điều kiện 2FA trên yêu cầu được bảo vệ. | Cần đo và kiểm soát chi phí xác thực trên đường xử lý yêu cầu. | ASR-04, ASR-06 |
-| Modularity và Simplicity | Tách trách nhiệm bằng hợp đồng và kiểm thử phụ thuộc trong cùng một ứng dụng. | Nhóm phải duy trì các hợp đồng và phát hành chung. | ASR-09, ASR-11 |
-| Fault tolerance và Simplicity | Ghi yêu cầu gửi thư trong giao dịch, chuyển thư qua SMTP sau khi giao dịch thành công. | Cần quản lý hàng đợi, phát hiện lỗi, đối soát và xử lý khả năng gửi trùng. | ASR-07, ASR-08 |
+| Data integrity và Responsiveness | Kiểm tra tồn ghế và ghi vé trong cùng giao dịch. Giới hạn số yêu cầu đi vào giao dịch. | Có thể phải chờ hoặc thử lại khi nhiều người tranh ghế. | ASR-01, ASR-02 |
+| Data integrity và Availability | Từ chối ghi khi không xác minh được ghế. | Tạm ngừng bán trên phần dữ liệu bị ảnh hưởng. | ASR-01, ASR-05 |
+| Scalability và Simplicity | Tăng số bản sao của toàn backend trước khi cân nhắc tách dịch vụ. | Mỗi bản sao chạy đủ các module. Tăng số bản sao vẫn có thể làm tăng tranh chấp trên cùng chuyến. | ASR-02, ASR-03, AC-06 |
+| Security và Responsiveness | Kiểm tra quyền, phiên và điều kiện 2FA trên yêu cầu được bảo vệ. | Cần đo và kiểm soát chi phí xác thực trên đường xử lý yêu cầu. | ASR-03, ASR-04 |
+| Modularity và Simplicity | Tách trách nhiệm bằng hợp đồng và kiểm thử phụ thuộc trong cùng một ứng dụng. | Nhóm phải duy trì các hợp đồng và phát hành chung. | ASR-07 |
+| Fault tolerance và Simplicity | Ghi yêu cầu gửi thư trong giao dịch, chuyển thư qua SMTP sau khi giao dịch thành công. | Cần quản lý hàng đợi, phát hiện lỗi, đối soát và xử lý khả năng gửi trùng. | ASR-05, ASR-06 |
 
 [ADR-001](adr/ADR-001-adopt-modular-monolith.md#các-phương-án) so sánh Modular Monolith, Service-Based và Space-Based trên cơ sở các ưu tiên này. [Chương 03](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture) mô tả cách triển khai phương án đã chọn.
 
@@ -295,20 +268,17 @@ Mỗi dòng nối [nhu cầu nghiệp vụ](01-overview-and-requirements.md#131-
 
 | Nhu cầu nghiệp vụ | Đặc tính | ASR | Quyết định liên quan |
 |---|---|---|---|
-| BReq-02, BReq-03, BReq-05, BReq-06 | Data integrity | [ASR-01](#asr-01--tính-đúng-đắn-của-giao-dịch) | [ADR-004](adr/ADR-004-store-trip-seat-capacity.md), [ADR-012](adr/ADR-012-implement-booking-lifecycle.md) |
-| BReq-03, BReq-06 | Data integrity, Fault tolerance | [ASR-02](#asr-02--độ-bền-và-khôi-phục-dữ-liệu) | [ADR-010](adr/ADR-010-use-module-owned-migrations.md) |
-| BReq-04 | Responsiveness, Scalability | [ASR-03](#asr-03--xử-lý-chuyến-nóng) | [ADR-001](adr/ADR-001-adopt-modular-monolith.md), [ADR-012](adr/ADR-012-implement-booking-lifecycle.md) |
-| BReq-01, BReq-02, BReq-04, BReq-08 | Responsiveness | [ASR-04](#asr-04--hiệu-năng-và-độ-mới-dữ-liệu) | [ADR-002](adr/ADR-002-compose-trip-read-models.md), [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md), [ADR-009](adr/ADR-009-use-two-phase-authentication.md) |
-| BReq-04 | Scalability | [ASR-05](#asr-05--khả-năng-mở-rộng) | [ADR-001](adr/ADR-001-adopt-modular-monolith.md) |
-| BReq-07, BReq-08 | Security | [ASR-06](#asr-06--an-ninh-và-kiểm-soát-truy-cập) | [ADR-007](adr/ADR-007-manage-admin-privileges-externally.md), [ADR-009](adr/ADR-009-use-two-phase-authentication.md), [ADR-011](adr/ADR-011-secure-browser-sessions.md) |
-| BReq-01, BReq-04, BReq-09 | Fault tolerance | [ASR-07](#asr-07--tính-sẵn-sàng-và-chịu-lỗi) | [ADR-001](adr/ADR-001-adopt-modular-monolith.md), [ADR-005](adr/ADR-005-use-transactional-email-outbox.md) |
-| BReq-06, BReq-09 | Fault tolerance | [ASR-08](#asr-08--xử-lý-bất-đồng-bộ-tin-cậy) | [ADR-005](adr/ADR-005-use-transactional-email-outbox.md) |
-| BReq-02, BReq-05, BReq-06, BReq-09 | Modularity, Simplicity | [ASR-09](#asr-09--khả-năng-thay-đổi-và-tích-hợp) | [ADR-001](adr/ADR-001-adopt-modular-monolith.md), [ADR-003](adr/ADR-003-enforce-catalogue-usage-rules.md), [ADR-004](adr/ADR-004-store-trip-seat-capacity.md), [ADR-012](adr/ADR-012-implement-booking-lifecycle.md) |
-| BReq-07, BReq-08 | Security, Data integrity | [ASR-10](#asr-10--vòng-đời-dữ-liệu-và-quyền-riêng-tư) | [ADR-006](adr/ADR-006-isolate-audit-schema.md), [ADR-010](adr/ADR-010-use-module-owned-migrations.md) |
-| BReq-04 | Simplicity, Fault tolerance | [ASR-11](#asr-11--khả-năng-triển-khai) | [ADR-010](adr/ADR-010-use-module-owned-migrations.md) |
+| BReq-02, BReq-03, BReq-05, BReq-06 | Data integrity | [ASR-01](#asr-01--tính-toàn-vẹn-giao-dịch) · Transactional Integrity | [ADR-004](adr/ADR-004-store-trip-seat-capacity.md), [ADR-012](adr/ADR-012-implement-booking-lifecycle.md) |
+| BReq-04 | Responsiveness, Scalability | [ASR-02](#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng) · Hotspot Isolation | [ADR-001](adr/ADR-001-adopt-modular-monolith.md), [ADR-012](adr/ADR-012-implement-booking-lifecycle.md) |
+| BReq-01, BReq-02, BReq-04, BReq-08 | Responsiveness, Scalability | [ASR-03](#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu) · Responsiveness and Data Freshness | [ADR-002](adr/ADR-002-compose-trip-read-models.md), [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md), [ADR-009](adr/ADR-009-use-two-phase-authentication.md) |
+| BReq-07, BReq-08 | Security | [ASR-04](#asr-04--xác-thực-và-kiểm-soát-truy-cập) · Authentication and Access Control | [ADR-007](adr/ADR-007-manage-admin-privileges-externally.md), [ADR-009](adr/ADR-009-use-two-phase-authentication.md), [ADR-011](adr/ADR-011-secure-browser-sessions.md) |
+| BReq-01, BReq-03, BReq-04, BReq-06, BReq-09 | Fault tolerance, Data integrity | [ASR-05](#asr-05--khả-năng-chịu-lỗi-và-phục-hồi) · Fault Tolerance and Recoverability | [ADR-001](adr/ADR-001-adopt-modular-monolith.md), [ADR-005](adr/ADR-005-use-transactional-email-outbox.md), [ADR-010](adr/ADR-010-use-module-owned-migrations.md) |
+| BReq-06, BReq-09 | Fault tolerance | [ASR-06](#asr-06--độ-tin-cậy-của-thông-báo) · Reliable Notification Delivery | [ADR-005](adr/ADR-005-use-transactional-email-outbox.md) |
+| BReq-02, BReq-05, BReq-06, BReq-09 | Modularity, Simplicity | [ASR-07](#asr-07--khả-năng-thay-đổi-và-tích-hợp) · Modifiability and Integration | [ADR-001](adr/ADR-001-adopt-modular-monolith.md), [ADR-003](adr/ADR-003-enforce-catalogue-usage-rules.md), [ADR-004](adr/ADR-004-store-trip-seat-capacity.md), [ADR-010](adr/ADR-010-use-module-owned-migrations.md), [ADR-012](adr/ADR-012-implement-booking-lifecycle.md) |
+| BReq-07, BReq-08 | Security, Data integrity | [ASR-08](#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu) · Auditability and Data Protection | [ADR-006](adr/ADR-006-isolate-audit-schema.md), [ADR-010](adr/ADR-010-use-module-owned-migrations.md) |
 
-**Ví dụ truy vết** · BReq-04 yêu cầu duy trì bán vé lúc cao điểm. [ASR-03](#asr-03--xử-lý-chuyến-nóng) giữ giới hạn P95 chuyến thường ở 500 ms và theo dõi mức tăng so với đối chứng. LC-16 kiểm soát tải, LC-17 cấp ghế và LC-18 quản lý giữ chỗ. [Phép đo trên chuyến nóng](08-verification-and-validation.md#kiểm-tải-ab-sau-khi-sửa-bộ-chấm-asr-03) kiểm tra cả tính đúng đắn lẫn độ trễ.
+**Ví dụ truy vết** · BReq-04 yêu cầu duy trì bán vé lúc cao điểm. [ASR-02](#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng) giữ giới hạn P95 chuyến thường ở 500 ms và theo dõi mức tăng so với đối chứng. LC-16 kiểm soát tải, LC-17 cấp ghế và LC-18 quản lý giữ chỗ. [Phép đo trên chuyến nóng](08-verification-and-validation.md#giữ-ghế-trên-chuyến-thường-asr-02) kiểm tra cả tính đúng đắn lẫn độ trễ.
 
-[Danh sách 27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components) ghi các ASR chi phối từng thành phần. ASR-11 áp dụng chung cho cả 9 module vì chúng được đóng gói và phát hành cùng nhau. [Ma trận kiểm chứng](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) ghi nhận kết quả và giới hạn của từng phép đo.
+[Danh sách 27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components) ghi các ASR chi phối từng thành phần. AC-06 áp dụng cho cả 9 module. [Ma trận kiểm chứng](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) ghi nhận kết quả và giới hạn của từng phép đo.
 
 **Đọc tiếp** · [Mục lục](README.md) · [ADR-001 · Lựa chọn kiểu kiến trúc](adr/ADR-001-adopt-modular-monolith.md) · [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture)

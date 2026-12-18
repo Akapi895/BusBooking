@@ -3,6 +3,7 @@ package com.example.busbooking.reservation.internal.booking;
 import com.example.busbooking.platform.api.PageQuery;
 import com.example.busbooking.platform.api.PageResult;
 import com.example.busbooking.reservation.internal.inventory.SeatCommitments;
+import com.example.busbooking.reservation.internal.inventory.SeatInventory.SeatState;
 
 import java.util.List;
 import java.util.Optional;
@@ -12,7 +13,8 @@ public interface BookingRepository extends SeatCommitments {
     boolean hasInsufficientSeatsForNewHold(long tripId, int quantity, long userId, String key,
                                            java.time.LocalDateTime now);
 
-    record Ownership(Long tripId, Long userId) { }
+    enum Change { CONFIRM, CANCEL }
+    record LockedBooking(Booking booking, SeatState trip) { }
 
     List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status);
     List<Booking> findForAdmin(Long userId, Long tripId, BookingStatus status,
@@ -21,7 +23,8 @@ public interface BookingRepository extends SeatCommitments {
     /** Called after reserving seats on the trip. Empty when the account quota would be exceeded. */
     Optional<Booking> insertHold(Booking hold, int seatLimit, String reservedKey);
     Optional<Booking> findById(Long bookingId);
-    Optional<Ownership> findOwnership(Long bookingId);
+    /** Check access before locking. Lock the trip first, then read and lock the current booking. */
+    Optional<LockedBooking> lockForChange(Long bookingId, Long userId, boolean admin, Change change);
     Optional<Booking> findByIdForUpdate(Long bookingId);
     List<Booking> findByUserId(Long userId);
     List<Booking> findByUserId(Long userId, int page, int size);

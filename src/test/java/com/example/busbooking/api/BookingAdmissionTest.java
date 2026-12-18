@@ -4,14 +4,69 @@ import com.example.busbooking.reservation.internal.booking.BookingAdmission;
 import com.example.busbooking.reservation.internal.booking.BookingBusyException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.*;
 
 class BookingAdmissionTest {
     private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+
+    @ParameterizedTest
+    @CsvSource({"168, 4", "176, 0"})
+    void distinguishesQueueOverflowFromTimeoutDuringASimultaneousBurst(int capacity, int rejected)
+            throws Exception {
+        // Hold the transactions open so that queue capacity is independent of database speed.
+        var admission = new BookingAdmission(2, 8, capacity, 10000, metrics);
+        var running = new CountDownLatch(8);
+        var release = new CompletableFuture<Void>();
+        var waiters = new ArrayList<Thread>();
+        var outcomes = new ArrayList<FutureTask<Boolean>>();
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            try {
+                for (int i = 0; i < 8; i++) {
+                    int trip = Math.max(1, i); // Two on trip 1 and six on distinct trips.
+                    workers.submit(() -> admission.run(trip, () -> {
+                        running.countDown();
+                        return release.join();
+                    }));
+                }
+                assertThat(running.await(3, TimeUnit.SECONDS)).isTrue();
+                // A burst of 160 for trip 1 and 20 for other trips, including the eight already running.
+                for (int i = 0; i < 172; i++) {
+                    int trip = i < 158 ? 1 : i;
+                    var outcome = new FutureTask<>(() -> {
+                        try {
+                            return admission.run(trip, () -> true);
+                        } catch (BookingBusyException busy) {
+                            return false;
+                        }
+                    });
+                    outcomes.add(outcome);
+                    waiters.add(Thread.startVirtualThread(outcome));
+                }
+                org.awaitility.Awaitility.await().atMost(3, TimeUnit.SECONDS).until(() ->
+                        waiters.stream().allMatch(t -> !t.isAlive() || t.getState() == Thread.State.TIMED_WAITING));
+                assertThat(waiters.stream().filter(t -> !t.isAlive()).count()).isEqualTo(rejected);
+            } finally {
+                release.complete(null);
+            }
+            int successful = 0;
+            for (var outcome : outcomes) {
+                if (outcome.get(3, TimeUnit.SECONDS)) successful++;
+            }
+            assertThat(successful).isEqualTo(172 - rejected);
+            assertThat(metrics.counter("booking.hold.rejections", "reason", "queue_full").count())
+                    .isEqualTo(rejected);
+        }
+    }
 
     @Test
     void longerTripBudgetDoesNotExtendTheGlobalQueue() {
@@ -42,7 +97,7 @@ class BookingAdmissionTest {
     @Test
     void otherTripCanWaitForAShortGlobalSpikeAndTimeoutReleasesItsTripPermit() throws Exception {
         var admission = new BookingAdmission(1, 1, 1, 5000, metrics);
-        var result = new java.util.concurrent.FutureTask<>(() -> admission.run(2, () -> "next"));
+        var result = new FutureTask<>(() -> admission.run(2, () -> "next"));
         Thread waiter = new Thread(result);
         admission.run(1, () -> {
             waiter.start();
@@ -117,7 +172,7 @@ class BookingAdmissionTest {
     @Test
     void tripBacklogLeavesRoomForAnUnrelatedWaiter() throws Exception {
         var admission = new BookingAdmission(1, 1, 4, 5000, metrics);
-        var waiters = new java.util.ArrayList<Thread>();
+        var waiters = new ArrayList<Thread>();
         var completed = new java.util.concurrent.atomic.AtomicInteger();
         admission.run(1, () -> {
             for (int i = 0; i < 3; i++) {

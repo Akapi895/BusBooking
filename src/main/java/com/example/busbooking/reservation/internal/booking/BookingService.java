@@ -178,8 +178,9 @@ public class BookingService {
 
     @Transactional
     public Booking confirm(Long userId, boolean admin, Long bookingId) {
-        SeatState trip = lockTripForBooking(userId, admin, bookingId);
-        Booking booking = lockedBooking(bookingId);
+        var locked = lockForChange(userId, admin, bookingId, BookingRepository.Change.CONFIRM);
+        SeatState trip = locked.trip();
+        Booking booking = locked.booking();
         if (booking.getStatus() == BookingStatus.CONFIRMED) return booking;
         if (booking.getStatus() == BookingStatus.EXPIRED) throw new HoldExpiredException();
         if (booking.getStatus() != BookingStatus.HELD) {
@@ -201,8 +202,9 @@ public class BookingService {
 
     @Transactional
     public Booking cancel(Long userId, boolean admin, Long bookingId) {
-        SeatState trip = lockTripForBooking(userId, admin, bookingId);
-        Booking booking = lockedBooking(bookingId);
+        var locked = lockForChange(userId, admin, bookingId, BookingRepository.Change.CANCEL);
+        SeatState trip = locked.trip();
+        Booking booking = locked.booking();
         if (booking.getStatus() == BookingStatus.CANCELLED) {
             return booking;
         }
@@ -245,13 +247,10 @@ public class BookingService {
         return refunded;
     }
 
-    private SeatState lockTripForBooking(Long userId, boolean admin, Long bookingId) {
-        // Read immutable IDs without loading a Booking entity into the persistence context.
-        var owner = bookingRepository.findOwnership(bookingId)
+    private BookingRepository.LockedBooking lockForChange(
+            Long userId, boolean admin, Long bookingId, BookingRepository.Change change) {
+        return bookingRepository.lockForChange(bookingId, userId, admin, change)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking not found with id: " + bookingId));
-        verifyAccess(userId, admin, owner.userId(), bookingId);
-        return inventory.lockSeats(owner.tripId())
-                .orElseThrow(() -> new ResourceNotFoundException("Trip not found with id: " + owner.tripId()));
     }
 
     private Booking lockedBooking(Long bookingId) {
