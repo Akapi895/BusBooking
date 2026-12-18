@@ -28,6 +28,6 @@ Giao diện chỉ làm mới khi access token hết hạn (15 phút), nên mốc
 
 Kiểm tra hợp đồng HTTP của phiên trình duyệt và điều kiện làm mới phiên. Xem [`AuthHttpIntegrationTest`](../../src/test/java/com/example/busbooking/api/AuthHttpIntegrationTest.java). Hạn phiên `ADMIN` được kiểm tra trong [`AdminSessionHardeningIntegrationTest`](../../src/test/java/com/example/busbooking/integration/AdminSessionHardeningIntegrationTest.java) và `AuthServiceTest`.
 
-**Yêu cầu liên quan** · [ASR-06](../02-architecture-drivers.md#asr-06--an-ninh-và-kiểm-soát-truy-cập)
+**Yêu cầu liên quan** · [ASR-04](../02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

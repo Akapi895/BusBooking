@@ -498,6 +498,6 @@ SELECT * FROM public.retry_trip_notice(123);
 2. Chỉ triển khai lại phiên bản tương thích với schema, dữ liệu và hàng đợi hiện tại. Nếu không có phiên bản tương thích, ưu tiên phát hành bản sửa lỗi. Tránh chạy tiến trình gửi thư V5 với dữ liệu V7.
 3. Kiểm tra lại trạng thái sẵn sàng, giao diện, đăng nhập và hàng đợi. Ghi nhận thời gian phục hồi và dữ liệu bị ảnh hưởng.
 
-[ASR-02 và ASR-11](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) chưa có kết quả đo phục hồi dữ liệu và quay lui phiên bản. Các bước trên là hướng dẫn diễn tập.
+Ghi kết quả diễn tập vào [ma trận kiểm chứng](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr). ASR-05 kiểm tra phục hồi và quay lui. ASR-07 kiểm tra tương thích giữa ứng dụng, schema và worker. Hiện chưa có số đo phục hồi và quay lui.
 
 **Đọc tiếp** · [Mục lục](README.md) · [08 · Kiểm chứng và đánh giá](08-verification-and-validation.md)

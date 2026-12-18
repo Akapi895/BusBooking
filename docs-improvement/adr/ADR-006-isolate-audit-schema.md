@@ -63,6 +63,6 @@ Logger `security.audit` phục vụ chẩn đoán. Java phát log sau `INSERT`, 
 
 Kiểm tra sự kiện đã ghi và khả năng hoàn tác thay đổi khi ghi nhật ký cùng giao dịch thất bại. Xem [`AuditTrailIntegrationTest`](../../src/test/java/com/example/busbooking/audit/internal/AuditTrailIntegrationTest.java), [`AuditFailureRollsBackChangeIntegrationTest`](../../src/test/java/com/example/busbooking/audit/internal/AuditFailureRollsBackChangeIntegrationTest.java).
 
-**Yêu cầu liên quan** · [ASR-10](../02-architecture-drivers.md#asr-10--vòng-đời-dữ-liệu-và-quyền-riêng-tư)
+**Yêu cầu liên quan** · [ASR-08](../02-architecture-drivers.md#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

@@ -46,6 +46,6 @@ Xem [kiểm tra Flyway và quyền](../08-verification-and-validation.md#nâng-c
 
 Kiểm tra schema sau khi chạy Flyway. Đo khả năng khôi phục dữ liệu bằng diễn tập riêng. Xem [`FlywaySchemaIntegrationTest`](../../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java).
 
-**Yêu cầu liên quan** · [ASR-02](../02-architecture-drivers.md#asr-02--độ-bền-và-khôi-phục-dữ-liệu), [ASR-10](../02-architecture-drivers.md#asr-10--vòng-đời-dữ-liệu-và-quyền-riêng-tư), [ASR-11](../02-architecture-drivers.md#asr-11--khả-năng-triển-khai)
+**Yêu cầu liên quan** · [ASR-05](../02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi), [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp), [ASR-08](../02-architecture-drivers.md#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

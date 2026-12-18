@@ -7,7 +7,7 @@
 | Chương | Câu hỏi cần trả lời |
 |---|---|
 | [01 · Tổng quan và yêu cầu](01-overview-and-requirements.md) | Ai sử dụng hệ thống và những quy tắc nào phải được bảo đảm? |
-| [02 · Các yếu tố chi phối kiến trúc](02-architecture-drivers.md) | Vì sao chọn [7 đặc tính](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) và [11 ASR](02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability) liên quan đến quyết định nào? |
+| [02 · Các yếu tố chi phối kiến trúc](02-architecture-drivers.md) | Vì sao chọn [7 đặc tính](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) và [8 ASR](02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability) liên quan đến quyết định nào? |
 | [03 · Kiến trúc hệ thống](03-system-architecture.md) | [27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components) được [phân bổ vào 9 module](03-system-architecture.md#331-phân-chia-module-module-decomposition) ra sao? [Ánh xạ 26 FR và 20 BR](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) |
 | [04 · Thiết kế cơ sở dữ liệu](04-database-design.md) | Bảng, ràng buộc, chỉ mục và migration nằm ở đâu? |
 | [05 · Thiết kế API](05-api-design.md) | Client gọi API nào và cần quyền gì? |
@@ -24,11 +24,12 @@
 
 - [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture) · [Sơ đồ 27 thành phần](diagrams/logical-components/) · [Các sơ đồ hệ thống](diagrams/README.md) · [Sơ đồ luồng dữ liệu bảo mật](diagrams/security-dfd/)
 - [Đặc tả OpenAPI](openapi.json) và [hướng dẫn đồng bộ](05-api-design.md#đồng-bộ-openapi)
-- [Đối chiếu tiêu chuẩn](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn) và [việc còn mở](08-verification-and-validation.md#87-giới-hạn-và-việc-còn-mở)
+- [Kết quả A/B trên Kaggle](08-verification-and-validation.md#84-đánh-giá-hiệu-năng) và [phụ lục kiểm tải local](appendices/performance-history.md)
+- [Đối chiếu tiêu chuẩn](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn) và [kiểm chứng tiếp theo](08-verification-and-validation.md#87-giới-hạn-và-kiểm-chứng-tiếp-theo)
 
 ## So sánh với bản gốc
 
-Bảng dưới so sánh [mã nguồn gốc](https://github.com/BuiHuy16/Bus-booking-system/tree/fd6b5f3026412d2359d70bfad681fc0773c8bcae) và [tài liệu gốc](../docs-upstream/) với nhánh `dev`. [Baseline API](08-verification-and-validation.md#baseline-hiệu-năng-api) được đo riêng tại `919bcef`.
+Bảng dưới so sánh [mã nguồn gốc](https://github.com/BuiHuy16/Bus-booking-system/tree/fd6b5f3026412d2359d70bfad681fc0773c8bcae) và [tài liệu gốc](../docs-upstream/) với nhánh `dev`. [Baseline API](appendices/performance-history.md#baseline-hiệu-năng-api) được đo riêng tại `919bcef`.
 
 | Hạng mục | Bản gốc `fd6b5f3` | Hiện tại |
 |---|---|---|

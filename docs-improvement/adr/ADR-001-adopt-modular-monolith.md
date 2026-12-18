@@ -22,7 +22,7 @@ Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.m
 | Engineering | Maintainability, Testability, Deployability, Evolvability | — |
 | Operational | Responsiveness, Scalability, Elasticity, Fault tolerance | — |
 
-**Responsiveness** phản ánh thời gian chờ, còn **Performance** bao gồm cả thông lượng. **Fault tolerance** thể hiện khả năng tiếp tục phục vụ khi xảy ra lỗi. Ba hình không chấm riêng Data integrity, Security, Availability hay Reliability. BusBooking kiểm tra các yêu cầu này qua ASR-01–02 và ASR-06–07.
+**Responsiveness** phản ánh thời gian chờ, còn **Performance** bao gồm cả thông lượng. **Fault tolerance** thể hiện khả năng tiếp tục phục vụ khi xảy ra lỗi. Ba hình không chấm riêng Data integrity, Security, Availability hay Reliability. BusBooking kiểm tra các yêu cầu này qua ASR-01, ASR-04 và ASR-05.
 
 ### Các phương án
 
@@ -61,8 +61,8 @@ Hai điều kiện bắt buộc chi phối cách phân công trách nhiệm. Khi
 
 - **Thay đổi và phát hành.** Nhóm giữ cấu trúc phân lớp với ports và adapters bên trong từng module. CI kiểm tra ranh giới, nhưng mọi thay đổi vẫn cần phát hành lại cả backend. Hợp đồng và quyền sở hữu bảng tạo điểm tách nếu sau này cần dịch vụ riêng.
 - **Đọc dữ liệu.** [Ghép dữ liệu qua hợp đồng](ADR-002-compose-trip-read-models.md) có thể tăng số truy vấn. [Bản sao danh mục](ADR-008-cache-catalogue-snapshots.md) giảm chi phí đọc. [Sức chứa chốt trên chuyến](ADR-004-store-trip-seat-capacity.md) cho phép `reservation` kiểm tra tồn ghế độc lập.
-- **Chịu lỗi.** Mọi bản sao đều có thể chạy tác vụ gửi email. Các worker phối hợp bằng `SKIP LOCKED` và lease, chưa bầu leader. Cần kiểm chứng riêng khả năng phục hồi khi mất máy chủ PostgreSQL theo ASR-02.
-- **Cô lập tải.** Trong [phép đo cục bộ ngày 13/12/2026](../08-verification-and-validation.md#đo-tranh-ghế-trên-local-ngày-13122026), trên hai JVM, P95 giữ ghế chuyến thường tăng từ 37 ms lên 154 ms khi có tranh ghế ở chuyến khác. Kết quả đạt ngưỡng tuyệt đối 500 ms của ASR-04 nhưng vượt mức tăng cho phép 20% của ASR-03. Phép đo ngắn trên một máy chưa chứng minh năng lực mùa lễ.
+- **Chịu lỗi.** Mọi bản sao đều có thể chạy tác vụ gửi email. Các worker phối hợp bằng `SKIP LOCKED` và lease, chưa bầu leader. Cần kiểm chứng riêng khả năng phục hồi khi mất máy chủ PostgreSQL theo ASR-05.
+- **Cô lập tải.** Trong [phép đo tranh ghế](../appendices/performance-history.md#tranh-ghế-trên-một-và-nhiều-jvm), trên hai JVM, P95 giữ ghế chuyến thường tăng từ 37 ms lên 154 ms khi có tranh ghế ở chuyến khác. P95 dưới 500 ms. ASR-02 chỉ theo dõi mức tăng tương đối. Phép đo lịch sử này chưa áp dụng quy trình tải Normal trước khi đo. Phép đo ngắn trên một máy chưa chứng minh năng lực mùa lễ.
 
 ### Khi nào cần xem xét lại?
 
@@ -75,6 +75,8 @@ Hai điều kiện bắt buộc chi phối cách phân công trách nhiệm. Khi
 
 Kiểm tra chiều phụ thuộc, API công khai và quyền sở hữu dữ liệu của các module. Xem [`ModularityTests`](../../src/test/java/com/example/busbooking/architecture/ModularityTests.java), [`ArchitectureRulesTest`](../../src/test/java/com/example/busbooking/architecture/ArchitectureRulesTest.java).
 
-**Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--xử-lý-chuyến-nóng), [ASR-05](../02-architecture-drivers.md#asr-05--khả-năng-mở-rộng), [ASR-07](../02-architecture-drivers.md#asr-07--tính-sẵn-sàng-và-chịu-lỗi), [ASR-09](../02-architecture-drivers.md#asr-09--khả-năng-thay-đổi-và-tích-hợp)
+**Ràng buộc mở rộng** · [AC-06](../02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints) yêu cầu các instance dùng chung trạng thái cần thiết để xác thực, thu hồi phiên và chống trùng. Phase 2 chưa yêu cầu triển khai độc lập hoặc tự động co giãn.
+
+**Yêu cầu liên quan** · [ASR-02](../02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng), [ASR-05](../02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi), [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

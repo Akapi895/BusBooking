@@ -88,11 +88,34 @@ Xem [hướng dẫn gỡ lỗi backend bằng IDE](docs-improvement/06-code-orga
 
 ## 5. API và kiểm thử
 
-- Tài liệu api đầy đủ: [thiết kế API](docs-improvement/05-api-design.md); Swagger cung cấp đặc tả tại `http://localhost:8086/v3/api-docs` khi backend chạy và docs được bật.
-- **File api json:** [api json file](docs-improvement/openapi.json)
+- [Thiết kế API](docs-improvement/05-api-design.md) · [Đặc tả OpenAPI](docs-improvement/openapi.json) · [OpenAPI local](http://localhost:8086/v3/api-docs) khi bật Springdoc
+- [Kiểm thử tự động trên database riêng](docs-improvement/08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động) · [Hướng dẫn kiểm tải](load-tests/README.md)
 
-- **Kiểm thử tự động:** JUnit/Mockito và integration test; chạy `.\mvnw.cmd test` sau khi khởi động **database test riêng** (`busbooking_test` trên `127.0.0.1:55433`, biến `TEST_DB_*`) như Running Guide mục 6.7.
-- **Load test Pha 1 (Kaggle CPU, Locust):** tại 20 người dùng ảo, snapshot CSV ghi GET **2.834 request / 48,01 RPS**, POST **2.789 / 47,21 RPS**; console cuối lượt ghi tương ứng **2.864 / 48,05 RPS** và **2.816 / 47,16 RPS**. Cả hai nguồn ghi 0 lỗi; nguyên nhân chênh lệch và mốc thống kê chuẩn **chưa xác minh**. Đây là *baseline thử nghiệm*, không phải giới hạn hiệu năng của hệ thống. Xem [tổng quan kiểm thử tải](load-tests/README.md) và [baseline Pha 1](load-tests/phase1-baseline/README.md).
+### So sánh hiệu năng Phase 1 và Phase 2
+
+**Bản tích hợp `102b973`** — [Kết quả Kaggle trên cùng cặp JAR](load-tests/results/kaggle-102b973.md) · [CSV từng lượt](load-tests/results/kaggle-102b973.csv). P95 đặt vé chuyến thường khi có tranh ghế giảm 72,5%. Đặt vé ở Write, Normal, High và Soak chậm hơn. Cả 90 hành trình USER hoàn tất.
+
+**Trước khi tích hợp** — Kaggle CPU, ngày 16–17/12/2026. Các cột Phase 1 và Phase 2 là trung vị P95 của những vòng A/B hợp lệ. Giá trị thấp hơn nghĩa là phản hồi nhanh hơn.
+
+| Kịch bản | Thao tác | Phase 1 (ms) | Phase 2 (ms) | Thay đổi | Cặp hợp lệ |
+|---|---|---:|---:|---:|---:|
+| Read | Tìm tuyến theo ngày | 12,06 | 5,82 | Giảm 51,7% | 3/3 |
+| Write | Đặt vé thành công | 17,92 | 23,33 | Tăng 30,2% | 3/3 |
+| Normal | Tìm tuyến theo ngày | 13,12 | 5,64 | Giảm 57,0% | 3/3 |
+| Normal | Đặt vé thành công | 24,80 | 28,62 | Tăng 15,4% | 3/3 |
+| High | Tìm tuyến theo ngày | 15,20 | 3,72 | Giảm 75,5% | 3/3 |
+| High | Đặt vé thành công | 24,56 | 21,83 | Giảm 11,1% | 3/3 |
+| Peak | 500 lượt đọc và 10 lượt đặt/s | — | — | Chưa đủ dữ liệu | 0/3 |
+| Hotspot | Đặt vé chuyến thường khi có tranh ghế | 2.804,12 | 656,80 | Giảm 76,6% | 2/3 |
+| Hotspot | Đặt vé thành công trên chuyến nóng | 2.393,95 | 1.419,04 | Giảm 40,7% | 2/3 |
+| Soak · 60 phút | Tìm tuyến theo ngày | 10,92 | 5,15 | Giảm 52,8% | 1/1 |
+| Soak · 60 phút | Đặt vé thành công | 11,76 | 17,80 | Tăng 51,4% | 1/1 |
+
+- **Đặt vé** ở Phase 1 hoàn tất trong một lần gọi. Phase 2 giữ ghế rồi xác nhận. Hai bước này làm thay đổi khối lượng công việc của mỗi lượt đặt.
+- **Peak** dừng sớm ở Phase 1 trong cả ba vòng. Phase 2 hoàn tất 183.600/183.600 thao tác, trong đó 183.597 kết thúc trong cửa sổ đo. Không ghi nhận lỗi khi khởi động hoặc trong lúc đo.
+- **ASR-02** đạt [3/3 cặp local](load-tests/results/asr02-steady-78d0e088.csv) trên một JVM sau 30 giây tải Normal. P95 giữ ghế chuyến thường khi tranh chấp từ 101,67 đến 159,74 ms. Đo riêng giai đoạn khởi động theo ASR-03.
+
+Các kịch bản dùng ba bản JAR Phase 2 trước khi tích hợp vào `dev` tại `102b973`. Xem [phiên bản, kết quả từng vòng và giới hạn so sánh](docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng). [Baseline Locust Phase 1](load-tests/phase1-baseline/README.md) dùng mô hình tải khác nên được báo cáo riêng.
 
 ## 6. Tài liệu dự án
 
@@ -101,7 +124,7 @@ Xem [mục lục tài liệu](docs-improvement/README.md) hoặc đọc theo [tr
 | Tài liệu | Nội dung |
 |---|---|
 | [01 · Tổng quan và yêu cầu](docs-improvement/01-overview-and-requirements.md) | Ai sử dụng hệ thống và những quy tắc nào phải được bảo đảm? |
-| [02 · Các yếu tố chi phối kiến trúc](docs-improvement/02-architecture-drivers.md) | Vì sao chọn [7 đặc tính](docs-improvement/02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) và [11 ASR](docs-improvement/02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability) liên quan đến quyết định nào? |
+| [02 · Các yếu tố chi phối kiến trúc](docs-improvement/02-architecture-drivers.md) | Vì sao chọn [7 đặc tính](docs-improvement/02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) và [8 ASR](docs-improvement/02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability) liên quan đến quyết định nào? |
 | [03 · Kiến trúc hệ thống](docs-improvement/03-system-architecture.md) | [27 Logical Components](docs-improvement/03-system-architecture.md#321-thành-phần-logic-logical-components) được [phân bổ vào 9 module](docs-improvement/03-system-architecture.md#331-phân-chia-module-module-decomposition) ra sao? [Ánh xạ 26 FR và 20 BR](docs-improvement/03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) |
 | [04 · Thiết kế cơ sở dữ liệu](docs-improvement/04-database-design.md) | Bảng, ràng buộc, chỉ mục và migration nằm ở đâu? |
 | [05 · Thiết kế API](docs-improvement/05-api-design.md) | Client gọi API nào và cần quyền gì? |

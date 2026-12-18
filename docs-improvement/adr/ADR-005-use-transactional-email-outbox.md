@@ -46,6 +46,6 @@ Gửi email đồng bộ kéo dài giao dịch. Nếu worker tự ghép dữ li�
 - [`SmtpDeliveryTest`](../../src/test/java/com/example/busbooking/notification/internal/SmtpDeliveryTest.java) kiểm tra mất phản hồi sau `DATA`, phản hồi `451` và giới hạn thời gian còn lại của OTP.
 - [`SmtpMailpitSmokeIT`](../../src/test/java/com/example/busbooking/notification/SmtpMailpitSmokeIT.java) kiểm tra đường gửi từ lúc ghi tác vụ trong giao dịch đến khi Mailpit nhận thư.
 
-**Yêu cầu liên quan** · [ASR-07](../02-architecture-drivers.md#asr-07--tính-sẵn-sàng-và-chịu-lỗi), [ASR-08](../02-architecture-drivers.md#asr-08--xử-lý-bất-đồng-bộ-tin-cậy)
+**Yêu cầu liên quan** · [ASR-05](../02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi), [ASR-06](../02-architecture-drivers.md#asr-06--độ-tin-cậy-của-thông-báo)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

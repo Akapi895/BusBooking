@@ -41,7 +41,7 @@ Ngược lại, nếu chỉ đưa BCrypt ra ngoài transaction thì có khoảng
 | Số phép chạy đồng thời | Khi `AUTH_BCRYPT_MAX_CONCURRENT=0`, đặt `N = max(1, availableProcessors − 1)`. Có thể đặt N trực tiếp bằng số nguyên dương. Giới hạn số phép đồng thời không đảm bảo dành riêng một lõi CPU. |
 | Hàng đợi | Tối đa `min(2 × N, 16)` luồng HTTP chờ. Mỗi phép chờ tối đa 300 ms, theo thứ tự vào hàng. Không tạo executor riêng. |
 | Quá tải | Trả `503 SERVICE_UNAVAILABLE` với `Retry-After: 1` nếu hết chỗ chờ hoặc quá hạn. Giới hạn tần suất theo IP và tài khoản vẫn trả `429`. |
-| Kiểm chứng | [Kết quả A/B](../08-verification-and-validation.md#quản-lý-tài-nguyên-ứng-dụng) và [chỉ số vận hành](../07-deployment-and-operations.md#giám-sát-tài-nguyên-ứng-dụng). |
+| Kiểm chứng | [Kết quả A/B](../appendices/performance-history.md#quản-lý-tài-nguyên-ứng-dụng) và [chỉ số vận hành](../07-deployment-and-operations.md#giám-sát-tài-nguyên-ứng-dụng). |
 
 ### Đọc tài khoản trong giao dịch đăng nhập
 
@@ -66,6 +66,6 @@ Trước readiness, Identity khởi tạo đọc và kiểm tra dữ liệu JSON
 
 Kiểm tra đăng nhập đồng thời và thay đổi trạng thái tài khoản trong lúc xác thực. Xem [`LoginConcurrencyIntegrationTest`](../../src/test/java/com/example/busbooking/integration/LoginConcurrencyIntegrationTest.java). Khóa TOTP được kiểm tra trong [`AdminSessionHardeningIntegrationTest`](../../src/test/java/com/example/busbooking/integration/AdminSessionHardeningIntegrationTest.java).
 
-**Yêu cầu liên quan** · [ASR-04](../02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu), [ASR-06](../02-architecture-drivers.md#asr-06--an-ninh-và-kiểm-soát-truy-cập)
+**Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu), [ASR-04](../02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

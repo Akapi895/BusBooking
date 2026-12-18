@@ -12,10 +12,20 @@
 |---|---|---|
 | So sánh Phase 1 và Phase 2 | [Bộ kiểm tải A/B](phase-comparison/README.md) chạy cả hai JAR trong cùng một lượt | `preflight.json` và `comparison.json` |
 | Môi trường và luồng tối thiểu | [Notebook](notebook/busbooking-architecture-acceptance.ipynb) · `smoke` | `SMOKE_PASS` |
-| Normal, High, Peak · ASR-04 | Notebook · `fixed` gọi [run_read_mix.py](scripts/run_read_mix.py) | 9 báo cáo, mỗi báo cáo có `cold` và `steady` |
-| Tranh ghế · ASR-03 | Notebook · `fixed` gọi [run_hotspot_scaling.py](scripts/run_hotspot_scaling.py) và [assess_hotspot.py](scripts/assess_hotspot.py) | 3 cặp đo và kết quả đối soát |
+| Normal, High, Peak · ASR-03 | Notebook · `fixed` gọi [run_read_mix.py](scripts/run_read_mix.py) | 9 báo cáo, mỗi báo cáo có `cold` và `steady` |
+| Tranh ghế · ASR-02 | Notebook · `fixed` gọi [run_hotspot_scaling.py](scripts/run_hotspot_scaling.py) với `--steady-state` và [assess_hotspot.py](scripts/assess_hotspot.py) | 3 cặp đo sau 30 giây tải Normal mỗi vòng và kết quả đối soát |
 | Chức năng, cạnh tranh, tìm ngưỡng, spike và tải dài | Notebook · `acceptance` | `REPORT.md`, `summary.json` và ZIP bằng chứng |
-| Độ mới và toàn bộ vòng đời vé dưới tải | [Kịch bản bổ sung](ACCEPTANCE.md#73-hành-vi-sử-dụng-operational-profiles) | Chưa có lệnh tự động cho toàn bộ kịch bản |
+| Tăng tải ghi, đọc sau ghi, hành trình USER và tranh ghế | [Kịch bản bổ sung](extended-scenarios.md) chạy trên cùng cặp JAR với bộ A/B | `summary.json` từng lượt và `comparison.json` |
+
+[ASR-02 · Ba cặp sau tải Normal](results/asr02-steady-78d0e088.csv) · Bộ chấm ghi `asr02_pair_pass`. Khi bật `--request-timing`, dùng JAR và bộ phát cùng phiên bản để ghép mã yêu cầu `asr02-…` với log `asr02_ns`.
+
+[Peak và Hotspot sau khi cải thiện khởi động](results/kaggle-78d0e088.md) · [Hai bản Phase 2](results/kaggle-78d0e088-direct.csv) · [Đối chiếu với Phase 1 và đo bổ sung](results/kaggle-78d0e088.csv)
+
+[Bảy kịch bản trước khi thay đổi warm-up](results/kaggle-b13d4d65.md) · [CSV từng lượt](results/kaggle-b13d4d65.csv)
+
+[Kết quả trước tối ưu tại `102b973`](results/kaggle-102b973.md) · [CSV từng lượt](results/kaggle-102b973.csv)
+
+[Tối ưu đặt vé trong Phase 2](results/booking-optimization.md) · So sánh trước và sau thay đổi ở Write, Peak và Hotspot.
 
 **Notebook Kaggle** — Nghiệm thu Phase 2 với một JVM. Sau smoke, chạy `fixed` và `acceptance` theo từng phiên để lưu báo cáo riêng.
 

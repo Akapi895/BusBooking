@@ -55,8 +55,8 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
 - [Ghép thông tin chuyến với danh mục](../../src/test/java/com/example/busbooking/discovery/DiscoveryModuleTest.java)
 - [Gộp yêu cầu trùng và phục hồi sau lỗi](../../src/test/java/com/example/busbooking/discovery/TripControllerTest.java)
 - [Thứ tự và tổng số chuyến khi phân trang](../../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java)
-- [Kiểm tải phân trang và khởi động nguội](../08-verification-and-validation.md#phân-trang-và-khởi-động-nguội-ngày-14122026)
+- [Kiểm tải phân trang và khởi động nguội](../appendices/performance-history.md#phân-trang-và-khởi-động-nguội)
 
-**Yêu cầu liên quan** · [ASR-04](../02-architecture-drivers.md#asr-04--hiệu-năng-và-độ-mới-dữ-liệu)
+**Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

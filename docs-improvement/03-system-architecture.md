@@ -45,37 +45,37 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 ### 3.2.1. Thành phần logic (Logical Components)
 
 - **LC** — Mã thành phần logic, đánh số liên tục theo 8 nhóm nghiệp vụ.
-- **ASR** — Số hiệu [yêu cầu kiến trúc chi phối](02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements). Mã `03` tương ứng `ASR-03`. ASR-11 áp dụng cho toàn bộ backend.
+- **ASR** — Số hiệu [yêu cầu kiến trúc chi phối](02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements). Mã `02` tương ứng `ASR-02`. AC-06 áp dụng cho toàn bộ backend.
 
 | Mã | Logical Component | Nhóm nghiệp vụ | Trách nhiệm | ASR |
 |---|---|---|---|---|
-| LC-01 | Account Registration | Identity & Access | Chuẩn hóa email, tạo USER chưa xác minh nếu email mới và trả thông báo chung. | 06, 08 |
-| LC-02 | Account Verification | Identity & Access | Cấp, cấp lại và kiểm tra OTP xác minh email. Vô hiệu hóa mã cũ khi cấp lại. | 06, 08 |
-| LC-03 | Account Profile | Identity & Access | Cho phép chủ tài khoản xem và sửa các trường hồ sơ được phép. | 06, 10 |
-| LC-04 | Authentication | Identity & Access | Kiểm tra thông tin đăng nhập và TOTP, giới hạn lượt thử và xử lý đổi mật khẩu. | 04, 05, 06 |
-| LC-05 | Authenticator Enrollment | Identity & Access | Thiết lập, thay và khôi phục TOTP của ADMIN theo quy trình cấp quyền. | 06, 10 |
-| LC-06 | Authorization | Identity & Access | Kiểm tra vai trò và điều kiện 2FA. Các thao tác trên vé kiểm tra thêm quyền sở hữu. | 06, 09 |
-| LC-07 | Session Management | Identity & Access | Cấp, xoay vòng và thu hồi phiên trên các instance API. | 05, 06, 07 |
-| LC-08 | Password Recovery | Identity & Access | Yêu cầu và kiểm tra OTP đặt lại mật khẩu, đổi mật khẩu và thu hồi phiên cũ. | 06, 08 |
-| LC-09 | Location Lookup | Search & Discovery | Tra cứu công khai điểm đi và điểm đến theo từ khóa. | 04, 05 |
-| LC-10 | Trip Discovery | Search & Discovery | Tìm, lọc, phân trang và xem chi tiết chuyến. Số ghế hiển thị chỉ để tham khảo. | 04, 05, 07 |
-| LC-11 | Fleet Administration | Catalogue | Quản lý nhà xe, xe và sức chứa. Kiểm tra các chuyến đang sử dụng xe. | 01, 06, 09 |
-| LC-12 | Route Network Administration | Catalogue | Quản lý địa điểm và tuyến. Bảo vệ hành trình đã được tham chiếu. | 06, 09 |
-| LC-13 | Trip Scheduling | Trip Operations | Lập và sửa lịch, tránh trùng xe và bảo vệ các cam kết với vé đã nhận. | 01, 06, 09 |
-| LC-14 | Trip Cancellation | Trip Operations | Hủy chuyến, hủy vé đang giữ, chuyển vé đã xác nhận sang chờ hoàn tiền, trả ghế và xếp thư. | 01, 02, 07, 08 |
-| LC-15 | Trip Lifecycle | Trip Operations | Chuyển trạng thái chuyến theo giờ khởi hành và giờ đến, cho phép chạy bù. | 01, 07 |
-| LC-16 | Booking Admission Control | Booking | Giới hạn số yêu cầu giữ chỗ đồng thời và thời gian chờ trước giao dịch. | 03, 05, 07 |
-| LC-17 | Seat Inventory | Booking | Kiểm tra sức chứa và hạn mức, bảo toàn tồn ghế khi cấp hoặc trả. | 01, 02, 03, 05, 07 |
-| LC-18 | Booking Hold Lifecycle | Booking | Giữ chỗ, chốt giá và điều kiện hủy, chống đặt trùng, xác nhận hoặc thu hồi chỗ hết hạn. | 01, 03, 04, 05, 07, 09 |
-| LC-19 | Personal Booking Inquiry | Booking | Trả lịch sử và chi tiết vé của USER đang truy cập, gồm cả vé vừa đặt. | 04, 06, 10 |
-| LC-20 | Administrative Booking Inquiry | Booking | Cho ADMIN tra cứu toàn hệ thống theo tài khoản, chuyến, trạng thái và xem chi tiết. | 06, 10 |
-| LC-21 | Booking Cancellation | Booking | Hủy từng vé theo quyền và chính sách áp dụng cho vé đó, trả ghế đúng một lần. | 01, 04, 06, 09 |
-| LC-22 | Refund Tracking | Booking | Ghi nhận kết quả hoàn tiền bên ngoài theo xác nhận của ADMIN. | 01, 02, 06, 10 |
-| LC-23 | OTP Email Delivery | Notification | Gửi mã xác minh email và đặt lại mật khẩu còn hiệu lực. Bỏ qua mã hết hạn hoặc bị thay thế. | 06, 07, 08, 09 |
-| LC-24 | Event Email Delivery | Notification | Gửi thông báo đăng ký và hủy chuyến. Thử lại và hỗ trợ gửi bù thư hủy chuyến. | 07, 08, 09 |
-| LC-25 | Audit Logging | Audit | Ghi sự kiện nhạy cảm, bảo vệ dữ liệu và áp dụng thời hạn lưu nhật ký. | 02, 06, 09, 10 |
-| LC-26 | Audit Inquiry | Audit | Cho ADMIN lọc, phân trang và tra cứu sự kiện theo khoảng thời gian. | 04, 06, 10 |
-| LC-27 | Dashboard Reporting | Reporting | Tổng hợp số liệu danh mục, chuyến và vé theo trạng thái cho ADMIN. | 04, 06, 09, 10 |
+| LC-01 | Account Registration | Identity & Access | Chuẩn hóa email, tạo USER chưa xác minh nếu email mới và trả thông báo chung. | 04, 06 |
+| LC-02 | Account Verification | Identity & Access | Cấp, cấp lại và kiểm tra OTP xác minh email. Vô hiệu hóa mã cũ khi cấp lại. | 04, 06 |
+| LC-03 | Account Profile | Identity & Access | Cho phép chủ tài khoản xem và sửa các trường hồ sơ được phép. | 04, 08 |
+| LC-04 | Authentication | Identity & Access | Kiểm tra thông tin đăng nhập và TOTP, giới hạn lượt thử và xử lý đổi mật khẩu. | 03, 04 |
+| LC-05 | Authenticator Enrollment | Identity & Access | Thiết lập, thay và khôi phục TOTP của ADMIN theo quy trình cấp quyền. | 04, 08 |
+| LC-06 | Authorization | Identity & Access | Kiểm tra vai trò và điều kiện 2FA. Các thao tác trên vé kiểm tra thêm quyền sở hữu. | 04, 07 |
+| LC-07 | Session Management | Identity & Access | Cấp, xoay vòng và thu hồi phiên trên các instance API. | 04, 05 |
+| LC-08 | Password Recovery | Identity & Access | Yêu cầu và kiểm tra OTP đặt lại mật khẩu, đổi mật khẩu và thu hồi phiên cũ. | 04, 06 |
+| LC-09 | Location Lookup | Search & Discovery | Tra cứu công khai điểm đi và điểm đến theo từ khóa. | 03 |
+| LC-10 | Trip Discovery | Search & Discovery | Tìm, lọc, phân trang và xem chi tiết chuyến. Số ghế hiển thị chỉ để tham khảo. | 03, 05 |
+| LC-11 | Fleet Administration | Catalogue | Quản lý nhà xe, xe và sức chứa. Kiểm tra các chuyến đang sử dụng xe. | 01, 04, 07 |
+| LC-12 | Route Network Administration | Catalogue | Quản lý địa điểm và tuyến. Bảo vệ hành trình đã được tham chiếu. | 04, 07 |
+| LC-13 | Trip Scheduling | Trip Operations | Lập và sửa lịch, tránh trùng xe và bảo vệ các cam kết với vé đã nhận. | 01, 04, 07 |
+| LC-14 | Trip Cancellation | Trip Operations | Hủy chuyến, hủy vé đang giữ, chuyển vé đã xác nhận sang chờ hoàn tiền, trả ghế và xếp thư. | 01, 05, 06 |
+| LC-15 | Trip Lifecycle | Trip Operations | Chuyển trạng thái chuyến theo giờ khởi hành và giờ đến, cho phép chạy bù. | 01, 05 |
+| LC-16 | Booking Admission Control | Booking | Giới hạn số yêu cầu giữ chỗ đồng thời và thời gian chờ trước giao dịch. | 02, 05 |
+| LC-17 | Seat Inventory | Booking | Kiểm tra sức chứa và hạn mức, bảo toàn tồn ghế khi cấp hoặc trả. | 01, 02, 05 |
+| LC-18 | Booking Hold Lifecycle | Booking | Giữ chỗ, chốt giá và điều kiện hủy, chống đặt trùng, xác nhận hoặc thu hồi chỗ hết hạn. | 01, 02, 03, 05, 07 |
+| LC-19 | Personal Booking Inquiry | Booking | Trả lịch sử và chi tiết vé của USER đang truy cập, gồm cả vé vừa đặt. | 03, 04, 08 |
+| LC-20 | Administrative Booking Inquiry | Booking | Cho ADMIN tra cứu toàn hệ thống theo tài khoản, chuyến, trạng thái và xem chi tiết. | 04, 08 |
+| LC-21 | Booking Cancellation | Booking | Hủy từng vé theo quyền và chính sách áp dụng cho vé đó, trả ghế đúng một lần. | 01, 03, 04, 07 |
+| LC-22 | Refund Tracking | Booking | Ghi nhận kết quả hoàn tiền bên ngoài theo xác nhận của ADMIN. | 01, 04, 05, 08 |
+| LC-23 | OTP Email Delivery | Notification | Gửi mã xác minh email và đặt lại mật khẩu còn hiệu lực. Bỏ qua mã hết hạn hoặc bị thay thế. | 04, 05, 06, 07 |
+| LC-24 | Event Email Delivery | Notification | Gửi thông báo đăng ký và hủy chuyến. Thử lại và hỗ trợ gửi bù thư hủy chuyến. | 05, 06, 07 |
+| LC-25 | Audit Logging | Audit | Ghi sự kiện nhạy cảm, bảo vệ dữ liệu và áp dụng thời hạn lưu nhật ký. | 04, 05, 07, 08 |
+| LC-26 | Audit Inquiry | Audit | Cho ADMIN lọc, phân trang và tra cứu sự kiện theo khoảng thời gian. | 03, 04, 08 |
+| LC-27 | Dashboard Reporting | Reporting | Tổng hợp số liệu danh mục, chuyến và vé theo trạng thái cho ADMIN. | 03, 04, 07, 08 |
 
 ### 3.2.2. Ánh xạ yêu cầu (Requirements Mapping)
 

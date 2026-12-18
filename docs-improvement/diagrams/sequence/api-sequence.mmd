@@ -79,11 +79,10 @@ sequenceDiagram
     FE->>Sec: POST /api/bookings/{bookingId}/confirm<br/>Bearer JWT
     Sec-->>API: Authenticated principal (USER / ADMIN)
     API->>Service: confirm(userId, isAdmin, bookingId)
-    Service->>Repo: findOwnership(bookingId) & verifyAccess
-    Service->>Repo: lock trip first, then booking
-    Repo->>DB: SELECT trip FOR UPDATE, then SELECT booking FOR UPDATE
+    Service->>Repo: lockForChange(bookingId, userId, admin, CONFIRM)
+    Repo->>DB: Check access, lock trip FOR SHARE then booking FOR NO KEY UPDATE
     DB-->>Repo: Locked trip and booking rows
-    Repo-->>Service: Booking
+    Repo-->>Service: LockedBooking
     alt Already CONFIRMED
         Service-->>API: Unchanged BookingResponse
         API-->>FE: 200 OK
