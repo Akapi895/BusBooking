@@ -179,6 +179,7 @@ Các mục dưới đây giữ kết quả trước khi tích hợp để đối
 - [Phiên bản và phương pháp đo](#phiên-bản-và-phương-pháp-đo)
 - [Peak và thời gian khởi động](#peak-và-thời-gian-khởi-động)
 - [Hotspot và độ trễ đặt vé](#hotspot-và-độ-trễ-đặt-vé)
+- [Đồng bộ bộ kiểm tải A/B](#kiểm-tra-tính-đồng-bộ-của-bộ-kiểm-tải-ab)
 - [Nghiệm thu ASR-02](#giữ-ghế-trên-chuyến-thường-asr-02)
 
 ### Đối chiếu hiệu năng Phase 1 và Phase 2
@@ -243,6 +244,14 @@ Vòng 2 bị loại vì 98/160 yêu cầu chuyến nóng của Phase 1 được 
 | Chuyến nóng, chỉ tính vé thành công | 2.393,95 | 1.419,04 | 40,7% |
 
 Đối soát DB của đợt Peak và Hotspot đạt 18/18 lượt, bao gồm các lượt đối chứng. Đối soát đúng vé và tồn ghế vẫn chưa đủ để chấp nhận cặp có lịch phát tải sai.
+
+### Kiểm tra tính đồng bộ của bộ kiểm tải A/B
+
+Bản `4272a6a` (Phase 1) và `8f1e7a7` (Phase 2) dùng chung 11 tệp đã đối chiếu SHA-256. Smoke local đạt 11/11 cặp gồm 7 kịch bản gốc, Mixed Read-Write và User Journey trên 3 mức tải nền. Mỗi cặp khớp lịch phát và đối soát dữ liệu. Phase 1 đặt trực tiếp, Phase 2 giữ ghế rồi xác nhận.
+
+Windows ghi một lỗi đóng socket sau khi phát tải Hotspot. Nhóm nóng và hai nhóm thường nhận đủ 55/55 phản hồi HTTP ở Phase 1 và 105/105 ở Phase 2.
+
+Smoke chỉ kiểm tra luồng thực thi. Cửa sổ đo Soak rút còn 3 giây. Các kết quả hiệu năng lịch sử giữ nguyên theo từng phiên bản đã đo.
 
 ### Giữ ghế trên chuyến thường (ASR-02)
 
@@ -432,7 +441,7 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 | Ưu tiên kiểm chứng | Điều kiện để kết luận |
 |---|---|
 | Phát hành và quay lui | Đo thời gian CI, phát hiện lỗi và quay lui. Các mốc tham khảo 15, 5 và 5 phút chỉ dùng theo dõi. Diễn tập [quay lui phiên bản](07-deployment-and-operations.md#quay-lui-phiên-bản-rollback) trên môi trường thử. |
-| Cùng một bản phát hành | Cố định SHA-256 của hai JAR. Chạy lại [cả bảy kịch bản](../load-tests/phase-comparison/README.md) và công bố cả những cặp bị loại. |
+| Cùng một bản phát hành | Cố định SHA-256 của hai JAR. Chạy đủ tải [9 kịch bản A/B](../load-tests/phase-comparison/README.md) trên cùng cặp JAR và công bố cả những cặp bị loại. |
 | Nghiệm thu Peak | Đối chiếu số lượt phát, số lượt hoàn tất trong cửa sổ và độ mới dữ liệu theo [quy trình tải cố định](../load-tests/README.md#23-đo-tải-cố-định-và-tranh-ghế). |
 | Tải kéo dài | Soak 60 phút ở tốc độ cố định chỉ có một cặp. [Endurance Testing](../load-tests/ACCEPTANCE.md#cách-tìm-ngưỡng-và-đo-tải-dài) ở 65% mức người dùng ảo đã xác nhận là phép đo riêng. |
 | Triển khai thực tế | Xác minh phiên bản trên Render và lịch sử Flyway trên Neon trước khi áp dụng kết luận cho môi trường cloud. |
