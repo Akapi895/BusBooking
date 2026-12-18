@@ -53,18 +53,22 @@ def run(rt):
                 result = json.loads((output / "summary.json").read_text(encoding="utf-8"))
                 correctness_failure = (not result["reconciled"]
                                        or any(result[w]["correctness_failures"] for w in ("cold", "steady")))
-                trial_passed = code == 0
+                outcome = "PASS" if code == 0 else "FAIL"
             else:
-                code = hotspot([*args, "--backends", "1", "--clients", "160", "--regular-clients", "20", "--retry"])
+                code = hotspot([*args, "--backends", "1", "--clients", "160", "--regular-clients", "20",
+                                "--retry", "--steady-state"])
                 result = json.loads((output / "summary.json").read_text(encoding="utf-8"))
                 assessment = assess(result)
                 save(output / "assessment.json", assessment)
                 burst = result["runs"]["1"]
                 correctness_failure = any(not all(group[field] for field in
                                                   ("inventory_verified", "request_bindings_verified", "shortage_consistent"))
-                                          for group in (burst, burst["regular_alone"], burst["regular_mixed"]))
-                trial_passed = code == 0 and assessment["burst_checks_pass"]
-            outcome = "PASS" if trial_passed else "FAIL"
+                                          for group in (burst, burst["regular_alone"], burst["regular_mixed"],
+                                                        burst["warmup"]["holds"]))
+                verdict = assessment["asr02_pair_pass"]
+                outcome = "PASS" if code == 0 and verdict else "FAIL"
+                if verdict is None:
+                    outcome = "INCOMPLETE"
             if correctness_failure:
                 outcome = "CORRECTNESS_FAILURE"
             trials.append({"round": repeat, "case": case, "status": outcome, "exit_code": code,

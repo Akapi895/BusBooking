@@ -50,7 +50,7 @@ class RequestTimingConfig {
     @Bean
     FilterRegistrationBean<OncePerRequestFilter> requestTimingFilter() {
         var log = LoggerFactory.getLogger(RequestTimingConfig.class);
-        var sample = Pattern.compile("asr03-[0-9a-f]{32}");
+        var sample = Pattern.compile("asr02-[0-9a-f]{32}");
         var filter = new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
@@ -65,7 +65,7 @@ class RequestTimingConfig {
                 try {
                     chain.doFilter(request, response);
                 } finally {
-                    log.info("asr03_ns {} {}", id, RequestTiming.finish());
+                    log.info("asr02_ns {} {}", id, RequestTiming.finish());
                 }
             }
         };

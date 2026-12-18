@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from analyze_hold_timing import analyze
 from run_hotspot_scaling import load_timings, timed_samples
-from assess_hotspot import compare
+from assess_hotspot import assess, compare
 from run_hotspot_scaling import backend_counters, group_report, hold, main, report_diagnostics, summarize
 
 
@@ -35,8 +35,8 @@ class TimingTest(unittest.TestCase):
             analyze({"jar_sha256": "test", "runs": {"1": burst}})
 
     def test_join_requires_complete_matching_request(self):
-        trace = "asr03-" + "1" * 32
-        line = "asr03_ns " + trace + " {jwt=1000000, principal=2000000, principal_pool=2000000, " \
+        trace = "asr02-" + "1" * 32
+        line = "asr02_ns " + trace + " {jwt=1000000, principal=2000000, principal_pool=2000000, " \
                "admission=2000000, tx_open_pool=1000000, inventory=1000000, commit=1000000, response=1000000}"
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "backend-1.log"
@@ -64,6 +64,22 @@ class HotspotAcceptanceTest(unittest.TestCase):
                      "runs": {str(i): {"bursts": [self.row]} for i in (1, 2, 3)}}
 
         self.candidate = dict(self.data, jar_sha256="b" * 64)
+
+    def test_only_measure_after_normal_warmup_counts_for_asr02(self):
+        self.data["runs"] = {"1": self.row}
+        self.assertIsNone(assess(self.data)["asr02_pair_pass"])
+        self.data["steady_state"] = True
+        self.assertIsNone(assess(self.data)["asr02_pair_pass"])
+        self.row["warmup"] = {
+            "seconds": 30, "read_status": {"200": 1500},
+            "holds": {"pass": True, "status_counts": {"201": 30}, "p95_ms": 2000,
+                      "inventory_verified": True, "request_bindings_verified": True},
+        }
+        self.assertTrue(assess(self.data)["asr02_pair_pass"])
+        self.row["regular_mixed"]["p95_ms"] = 501
+        self.assertFalse(assess(self.data)["asr02_pair_pass"])
+        self.row["warmup"]["holds"]["inventory_verified"] = False
+        self.assertIsNone(assess(self.data)["asr02_pair_pass"])
 
     def test_false_shortage_fails_even_if_old_report_marked_pass(self):
         self.row.update(available_seats=39, status_counts={"201": 1, "409": 159}, all_seats_held_ms=None)
@@ -159,7 +175,8 @@ class HotspotSummaryTest(unittest.TestCase):
                 self.assertEqual(main(), 0)
             overrides = {"max-in-flight-per-trip": 4, "admission-wait-ms": 500, "max-waiting": 128}
             for call in scenario.call_args_list:
-                self.assertEqual(call.kwargs, {"retry": True, "regular": 20, "layout": None, "timing": False, "warm_regular": False})
+                self.assertEqual(call.kwargs, {"retry": True, "regular": 20, "layout": None, "timing": False,
+                                               "warm_regular": False, "steady_state": False})
             self.assertEqual([call.args[3:] for call in scenario.call_args_list],
                              [(80, 1, 5, overrides), (80, 2, 5, overrides)])
 

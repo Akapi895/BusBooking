@@ -1,4 +1,4 @@
-"""Local ASR-04 checks on a fresh JVM and a private, pre-seeded PostgreSQL database."""
+"""Local ASR-03 checks on a fresh JVM and a private, pre-seeded PostgreSQL database."""
 import argparse
 import asyncio
 import base64

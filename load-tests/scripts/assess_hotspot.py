@@ -1,4 +1,4 @@
-"""Check the measured ASR-03 burst criteria separately from inventory correctness."""
+"""Check the measured ASR-02 burst criteria separately from inventory correctness."""
 import argparse
 import json
 import re
@@ -71,8 +71,18 @@ def assess(data):
             "regular_median_p95_ms": {group: median(r[group]["p95_ms"] for r in rows)
                                       for group in ("regular_alone", "regular_mixed")},
         }
+    passed = all(not any(run["failed_bursts"].values()) for run in report.values())
+    # Raw bursts remain useful for diagnostics, but cannot certify a steady-state pair.
+    warm = data["runs"].get("1", {}).get("warmup", {})
+    holds = warm.get("holds", {})
+    eligible = (data.get("steady_state") is True and set(report) == {"1"}
+                and report["1"]["bursts"] == 1 and data["clients"] == 160
+                and data["regular_clients"] == 20 and data["capacity"] == 40 and data.get("retry") is True
+                and warm.get("seconds") == 30 and warm.get("read_status") == {"200": 1500}
+                and holds.get("status_counts") == {"201": 30} and holds.get("pass") is True
+                and holds.get("inventory_verified") is True and holds.get("request_bindings_verified") is True)
     return {"jar_sha256": data["jar_sha256"], "profiles": data.get("profiles"), "runs": report,
-            "burst_checks_pass": all(not any(run["failed_bursts"].values()) for run in report.values())}
+            "burst_checks_pass": passed, "asr02_pair_pass": passed if eligible else None}
 
 
 def compare(a, b):

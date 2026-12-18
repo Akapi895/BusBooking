@@ -227,7 +227,7 @@ def send_burst(urls, users, trips, key, hot_count, retry, sync=False, offset=0, 
         }
         headers = {"Authorization": "Bearer " + jwt(user_id, key), "Idempotency-Key": f"burst-{trip_id}-{offset + index}"}
         if timing and index >= hot_count:
-            headers["X-Request-Id"] = "asr03-" + secrets.token_hex(16)
+            headers["X-Request-Id"] = "asr02-" + secrets.token_hex(16)
         with requests.Session() as client:
             client.trust_env = False
             if warm_regular and "X-Request-Id" in headers:
@@ -273,7 +273,7 @@ def load_timings(root):
     traces = {}
     for path in root.glob("backend-*.log"):
         for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-            match = re.search(r"asr03_ns (asr03-[0-9a-f]{32}) [{]([^}]+)[}]", line)
+            match = re.search(r"asr02_ns (asr02-[0-9a-f]{32}) [{]([^}]+)[}]", line)
             if match:
                 durations = Counter({k: int(v) for k, v in re.findall(r"([a-z_]+)=([0-9]+)", match[2])})
                 traces.setdefault(match[1], []).append(durations)
@@ -402,7 +402,39 @@ def report_diagnostics(report, delta):
         report["regular_p95_within_budget"] = regular_p95_pass(report)
 
 
-def scenario(jar, root, admin, clients, backend_count, bursts, admission, *, retry=False, regular=0, layout=None, timing=False, warm_regular=False):
+def warm_normal(url, users, trips, key, runtime):
+    """Thirty seconds at Normal on unrelated trips. Drain before measuring either arm."""
+    def read(i):
+        trip = trips[i % len(trips)]
+        query = f"/api/trips?departureDate={trip['date']}"
+        origin = f"&originId={trip['origin']}"
+        destination = f"&destinationId={trip['destination']}"
+        path = ("/api/locations", f"/api/trips/{trip['id']}", query + origin,
+                query + destination, query + origin + destination)[i % 5]
+        with requests.Session() as client:
+            client.trust_env = False
+            return client.get(url + path, timeout=10).status_code
+
+    reads, holds = [], []
+    with ThreadPoolExecutor(max_workers=32) as pool:
+        start = time.perf_counter()
+        for i in range(1500):
+            time.sleep(max(0, start + i / 50 - time.perf_counter()))
+            reads.append(pool.submit(read, i))
+            if i % 50 == 0:
+                n = i // 50
+                holds.append(pool.submit(send_burst, [url], [users[n]], [trips[n]["id"]], key, 1, False))
+        time.sleep(max(0, start + 30 - time.perf_counter()))
+    elapsed = time.perf_counter() - start
+    with runtime.connect() as connection:
+        check = group_report(connection, [task.result()[0] for task in holds])
+    # Each one-client burst has its own clock. Report throughput over the whole preparation window.
+    check["elapsed_seconds"] = round(elapsed, 3)
+    check["bookings_per_second"] = round(check["held_bookings"] / elapsed, 2)
+    return {"seconds": 30, "read_status": dict(Counter(str(task.result()) for task in reads)), "holds": check}
+
+
+def scenario(jar, root, admin, clients, backend_count, bursts, admission, *, retry=False, regular=0, layout=None, timing=False, warm_regular=False, steady_state=False):
     root.mkdir()
     key = base64.b64encode(secrets.token_bytes(32)).decode()
     with scratch_database(admin) as dsn, ExitStack() as processes:
@@ -421,15 +453,18 @@ def scenario(jar, root, admin, clients, backend_count, bursts, admission, *, ret
                 cpu_ids=cpu_ids, timing=timing))
 
         urls = [launch(1)]
-        runtime = FixtureRuntime(root, dsn, clients + regular)
-        runtime.config["fixture"]["trips"] = max(100, bursts * (1 + 2 * regular))
+        extra = 30 if steady_state else 0
+        runtime = FixtureRuntime(root, dsn, clients + regular + extra)
+        runtime.config["fixture"]["trips"] = max(100, bursts * (1 + 2 * regular) + extra)
         fixture = Fixtures(runtime).prepare(snapshot=False)
         for index in range(2, backend_count + 1):
             ports.append(free_port())
             urls.append(launch(index))
         results = []
         trips = iter(trip["id"] for trip in fixture["trips"])
-        users = fixture["users"]
+        users = fixture["users"][:clients + regular]
+        if steady_state:
+            warmup = warm_normal(urls[0], fixture["users"][-extra:], fixture["trips"][-extra:], key, runtime)
         for _ in range(bursts):
             hot_id = next(trips)
             if regular:
@@ -465,6 +500,8 @@ def scenario(jar, root, admin, clients, backend_count, bursts, admission, *, ret
             report["unattributed_503"] = busy - sum(report["rejections"].values())
             results.append(report)
         if bursts == 1:
+            if steady_state:
+                results[0]["warmup"] = warmup
             return results[0]
         return {"pass": all(run["pass"] for run in results), "bursts": results}
 
@@ -488,7 +525,11 @@ def main(argv=None):
     parser.add_argument("--isolate", action="store_true", help="Separate JVM, hot and regular generator CPUs.")
     parser.add_argument("--request-timing", action="store_true", help="Trace regular holds under the request-timing profile.")
     parser.add_argument("--warm-regular", action="store_true", help="Probe regular HTTP sessions before each timed burst.")
+    parser.add_argument("--steady-state", action="store_true",
+                        help="Run 30 s of Normal traffic before the single-JVM ASR-02 pair.")
     args = parser.parse_args(argv)
+    if args.steady_state and (args.backends != [1] or args.bursts != 1 or not args.regular_clients):
+        parser.error("--steady-state requires --backends 1, --bursts 1 and regular clients")
     if args.warm_regular and not args.request_timing:
         parser.error("--warm-regular requires --request-timing")
     layout = None
@@ -539,6 +580,7 @@ def main(argv=None):
         "cpu_layout": layout,
         "profiles": ["request-timing"] if args.request_timing else [],
         "warm_regular": args.warm_regular,
+        "steady_state": args.steady_state,
         "capacity": CAPACITY,
         "dispatch": "round robin to loopback HTTP ports",
         "runs": {},
@@ -547,6 +589,7 @@ def main(argv=None):
         summary["runs"][str(count)] = scenario(
             args.jar.resolve(), args.output / f"{count}-backend", admin, args.clients, count, args.bursts, admission,
             retry=args.retry, regular=args.regular_clients, layout=layout, timing=args.request_timing, warm_regular=args.warm_regular,
+            steady_state=args.steady_state,
         )
         if digest(args.jar) != summary["jar_sha256"]:
             raise RuntimeError("JAR changed during measurement. Repeat with a fixed build.")
