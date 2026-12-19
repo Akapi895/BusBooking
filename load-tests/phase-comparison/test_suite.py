@@ -40,7 +40,35 @@ class ScenarioSuiteTest(unittest.TestCase):
                                    ([dict(pair, schedule_match=False)], 0, False),
                                    ([dict(pair, comparable=False)], 0, False)]:
                 (folder / "comparison.json").write_text(json.dumps({"pairs": rows}))
-                self.assertEqual(suite.collect(group, folder, code)[1], ok)
+                self.assertEqual(suite.collect(group, folder, code, smoke=True)[1], ok)
+
+    def test_reduction_uses_pairs_and_excludes_smoke_and_invalid_samples(self):
+        group, = suite.plan(["S2"], False)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            rows = []
+            for n, (a, b) in enumerate([(10, 1), (100, 120), (1000, 200)], 1):
+                rows.append(dict(profile="hotspot", round=n, schedule_match=True, comparable=True))
+                for phase, value in (("phase2", b), ("phase1", a)):
+                    path = folder / f"round-{n}" / "hotspot" / phase
+                    path.mkdir(parents=True)
+                    metric = dict(count=20, p95_ms=value)
+                    sample = dict(latency=dict(booking=metric, sold_out=metric, empty=dict(count=0),
+                                               zero=dict(count=1, p95_ms=0)))
+                    report = dict(phase=phase, profile="hotspot", round=n, clean_run=True,
+                                  regular_alone=sample, warmup=sample, journey=dict(end_to_end=metric))
+                    (path / "summary.json").write_text(json.dumps(report))
+            (folder / "comparison.json").write_text(json.dumps(dict(pairs=rows)))
+            result, ok = suite.collect(group, folder, 0)
+            self.assertTrue(ok)
+            metrics = result["S2"]["paired_p95"]["hotspot"]
+            self.assertEqual(set(metrics), {"regular_alone.booking", "journey.end_to_end"})
+            self.assertEqual(metrics["regular_alone.booking"]["median_reduction_pct"], 80)
+            self.assertNotIn("paired_p95", suite.collect(group, folder, 0, smoke=True)[0]["S2"])
+            rows[0]["comparable"] = False
+            rows[2]["schedule_match"] = False
+            only = suite.paired_p95(folder, rows)["hotspot"]["regular_alone.booking"]
+            self.assertEqual((only["count"], only["median_reduction_pct"]), (1, -20))
 
     def test_plan_needs_no_database_or_kit(self):
         with patch("builtins.print") as out, patch.object(suite, "verify") as check:

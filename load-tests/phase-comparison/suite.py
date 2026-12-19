@@ -1,7 +1,9 @@
 """Plan S1-S8 or run paired scenarios from a verified kit. Default: core S1-S4."""
 import argparse
+from collections import defaultdict
 import json
 from pathlib import Path
+from statistics import median
 import subprocess
 import sys
 
@@ -30,7 +32,46 @@ def plan(selected, smoke, diagnostics=False):
     return groups
 
 
-def collect(group, folder, exit_code):
+def measured_p95(report):
+    """Use successful operations in the measured window, never warm-up or failed attempts."""
+    metrics = {}
+    for window in ("measure", "regular_alone", "regular_during_hotspot"):
+        sample = report if window == "measure" else report.get(window, {})
+        for operation, stats in sample.get("latency", {}).items():
+            if operation != "sold_out" and stats["count"]:
+                metrics[f"{window}.{operation}"] = stats["p95_ms"]
+    # Individual journey steps differ between direct booking and hold/confirm.
+    journey = report.get("journey", {}).get("end_to_end")
+    if journey and journey["count"]:
+        metrics["journey.end_to_end"] = journey["p95_ms"]
+    return metrics
+
+
+def paired_p95(folder, rows):
+    by_profile = {}
+    for row in rows:
+        if row["schedule_match"] is not True or row["comparable"] is not True:
+            continue
+        profile, number = row["profile"], row["round"]
+        path = folder / f"round-{number}" / profile
+        reports = [json.loads((path / phase / "summary.json").read_text(encoding="utf-8"))
+                   for phase in ("phase1", "phase2")]
+        for phase, report in zip(("phase1", "phase2"), reports):
+            if (report["phase"], report["profile"], report["round"], report["clean_run"]) != (
+                    phase, profile, number, True):
+                raise ValueError(f"Inconsistent paired evidence: {path / phase}")
+        a, b = map(measured_p95, reports)
+        metrics = by_profile.setdefault(profile, defaultdict(list))
+        for key in sorted(a.keys() & b.keys()):
+            if a[key] > 0:
+                metrics[key].append(dict(round=number, phase1_ms=a[key], phase2_ms=b[key],
+                                         reduction_pct=100 * (a[key] - b[key]) / a[key]))
+    return {profile: {key: dict(pairs=values, count=len(values),
+                                median_reduction_pct=median(item["reduction_pct"] for item in values))
+                      for key, values in metrics.items()} for profile, metrics in by_profile.items()}
+
+
+def collect(group, folder, exit_code, *, smoke=False):
     path = folder / "comparison.json"
     pairs = json.loads(path.read_text(encoding="utf-8"))["pairs"] if path.exists() else []
     expected = {(n, p) for n in range(1, group["rounds"] + 1) for p in group["profiles"]}
@@ -44,6 +85,8 @@ def collect(group, folder, exit_code):
         results[key] = dict(**describe(key), profiles=planned, expected_pairs=group["rounds"] * len(planned),
                             observed_pairs=len(rows), comparable_pairs=valid,
                             evidence=f"{folder.name}/comparison.json")
+        if complete and not smoke:
+            results[key]["paired_p95"] = paired_p95(folder, rows)
     ok = complete and exit_code == 0 and all(r["observed_pairs"] == r["comparable_pairs"]
                                                for r in results.values())
     return results, ok
@@ -96,7 +139,7 @@ def main(argv=None):
         if args.smoke:
             command.append("--smoke")
         code = subprocess.run(command, check=False).returncode
-        results, ok = collect(group, folder, code)
+        results, ok = collect(group, folder, code, smoke=args.smoke)
         group.update(exit_code=code, complete_and_comparable=ok)
         report["scenarios"].update(results)
         success &= ok

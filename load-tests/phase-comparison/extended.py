@@ -1,4 +1,4 @@
-"""Supplementary diagnostics on a verified A/B kit. No changes to the seven reference profiles."""
+"""Run S3/S4 and optional diagnostics on a verified A/B kit."""
 import argparse
 import asyncio
 import base64
@@ -324,7 +324,7 @@ async def burst(url, profile, users, trips, key, cfg, control):
                     if not exc.retry_after:
                         raise
                     stats.retries["attempted"] += 1
-                    await asyncio.sleep(exc.retry_after + (i * 137 % 500) / 1000)
+                    await ab.wait_until(perf_counter() + exc.retry_after + (i * 137 % 500) / 1000)
                     outcome, ack = await send(None)
                     stats.retries[outcome] += 1
                 if ack:
@@ -391,14 +391,18 @@ def regular_served(sample, size):
             and sample.get("hold_latency", {}).get("count") == size)
 
 
-def regular_pass(sample, size):
-    return regular_served(sample, size) and 0 < sample["hold_latency"]["p95_ms"] <= 500
-
-
-def hold_target(profile, valid, control, during, size):
-    if profile != "steady-hold":
-        return None  # Keep response times and correctness checks, without grading cold latency.
-    return valid and all(regular_pass(r, size) for r in (control, during))
+def burst_diagnostic(report, control, size):
+    """Check execution and integrity only. The fixed Phase 2 runner grades ASR-02."""
+    during = report["regular_during_hotspot"]
+    matched = control["schedule_sha256"] == during["schedule_sha256"]
+    report.update(regular_alone=control, regular_schedule_match=matched, purpose="diagnostic",
+                  hold_target_met=None)
+    report["clean_run"] &= matched and control["clean_run"] and all(
+        regular_served(r, size) for r in (control, during))
+    return dict(round=report["round"], profile=report["profile"], clean=report["clean_run"],
+                purpose="diagnostic", hold_target_met=None,
+                alone_hold_p95_ms=control.get("hold_latency", {}).get("p95_ms"),
+                during_hold_p95_ms=during.get("hold_latency", {}).get("p95_ms"))
 
 
 def clean(report):
@@ -511,13 +515,7 @@ def main():
                     report = asyncio.run(measure(phase, profile, folder))
                     report["round"] = number
                     if profile in BURSTS:
-                        during = report["regular_during_hotspot"]
-                        matched = control["schedule_sha256"] == during["schedule_sha256"]
-                        report.update(regular_alone=control, regular_schedule_match=matched)
-                        report["clean_run"] &= matched and control["clean_run"] and all(
-                            regular_served(r, cfg.regular_clients) for r in (control, during))
-                        report["hold_target_met"] = hold_target(
-                            profile, report["clean_run"], control, during, cfg.regular_clients) if not cfg.smoke else None
+                        singles.append(burst_diagnostic(report, control, cfg.regular_clients))
                     ab.save(folder / "summary.json", report)
                     results.append(report)
                     print(number, profile, phase, "clean" if report["clean_run"] else "check summary", flush=True)
@@ -525,12 +523,9 @@ def main():
                     match = ab.schedule_signatures(results[0]) == ab.schedule_signatures(results[1])
                     pairs.append(dict(scenario=ab.ab_scenario(profile), round=number, profile=profile, schedule_match=match,
                                       comparable=match and all(r["clean_run"] for r in results)))
-                else:
-                    singles.append(dict(round=number, profile=profile, clean=report["clean_run"],
-                                        hold_target_met=report.get("hold_target_met")))
                 ab.save(cfg.output / "comparison.json", dict(pairs=pairs, singles=singles))
     return int(not all(p["comparable"] for p in pairs) or
-               any(not s["clean"] or s["hold_target_met"] is False for s in singles))
+               any(not s["clean"] for s in singles))
 
 
 if __name__ == "__main__":
