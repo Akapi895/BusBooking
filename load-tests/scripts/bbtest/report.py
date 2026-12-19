@@ -60,6 +60,8 @@ def build(root):
     capacity_ok = bool(searches) and all(s.get("confirmed") and s.get("stable") for s in searches.values())
     config = read("config.json", {})
     expected_workloads = config.get("workloads", [])
+    scoped = "supplementary" in config
+    requested = set(config.get("supplementary", ("S5", "S6", "S7")))
     capacity_ok = capacity_ok and set(expected_workloads) == set(searches)
     recovery_path = root / "recovery.jsonl"
     recoveries, invalid_recovery = read_journal(recovery_path)
@@ -78,6 +80,8 @@ def build(root):
     workload = endurance.get("workload") or spike.get("workload") or soak.get("workload")
     anchor = searches.get(workload, {})
     # Older reports did not include an explicit anchor. New evidence must agree with the search.
+    if scoped and (workload != "mixed" or "anchor_vu" not in endurance):
+        spike_ok = soak_ok = False
     if "anchor_vu" in endurance:
         low = endurance["anchor_vu"]
         anchored = (workload in LOCUST_OP and anchor.get("confirmed") and anchor.get("stable")
@@ -90,15 +94,23 @@ def build(root):
                        and soak.get("vu") == max(1, int(low * 0.65)))
         else:
             spike_ok = soak_ok = False
-    endurance_ok = spike_ok and soak_ok
+    endurance_ok = ("S7" not in requested or spike_ok) and ("S5" not in requested or soak_ok)
     correctness_ok = not any(has_correctness_failure(stage)
                              for stage in [*stages, *open_model.get("levels", []), spike, soak])
     recovery_ok = bool(recoveries) and not invalid_recovery and all(r["status"] == "PASS" for r in recoveries)
-    full_profile = (config.get("profile") == "acceptance" and config.get("concurrency", {}).get("rounds", 0) >= 100
-                    and set(expected_workloads) == {"read", "write", "mixed", "hotspot"}
-                    and load.get("confirm_repeats", 0) >= 3 and soak_seconds >= MIN_SOAK_SECONDS)
+    valid_profile = (config.get("profile") == "acceptance" and config.get("concurrency", {}).get("rounds", 0) >= 100
+                     and "S6" in requested and requested <= {"S5", "S6", "S7"}
+                     and load.get("confirm_repeats", 0) >= 3
+                     and ("S5" not in requested or soak_seconds >= MIN_SOAK_SECONDS))
+    full_profile = (valid_profile and requested == {"S5", "S6", "S7"}
+                    and set(expected_workloads) == {"read", "write", "mixed", "hotspot"})
+    search_probes = [r for r in recoveries if r.get("scenario", "S6") == "S6"]
+    search_ok = (capacity_ok and bool(search_probes) and not invalid_recovery
+                 and all(r["status"] == "PASS" for r in search_probes)
+                 and not any(has_correctness_failure(s) for s in stages if s.get("scenario") == "S6"))
     cleanup = read("cleanup.json", {"status": "UNKNOWN"})
-    overall_ok = (functional_ok and correctness_ok and capacity_ok and endurance_ok and recovery_ok and full_profile
+    overall_ok = (functional_ok and correctness_ok and search_ok and endurance_ok and recovery_ok
+                  and (full_profile or (scoped and valid_profile))
                   and architecture["status"] == "PASS" and coverage["status"] == "PASS" and not fatal
                   and cleanup["status"] == "PASS")
     smoke = read("smoke.json", {})
@@ -109,13 +121,15 @@ def build(root):
                 and all(c["status"] == "PASS" for c in cases)
                 and len(stages) == 4 and {s["workload"] for s in stages} == {"read", "write", "mixed", "open-write"}
                 and all(s["status"] == "PASS" and s.get("stats", {}).get("complete") for s in stages))
-    overall = "SMOKE_PASS" if smoke_ok else ("PASS_WITH_DECLARED_LIMITATIONS" if overall_ok else "FAIL_OR_INCOMPLETE")
+    passed = "PASS_WITH_DECLARED_LIMITATIONS" if full_profile else "SUPPLEMENTARY_PASS"
+    overall = "SMOKE_PASS" if smoke_ok else (passed if overall_ok else "FAIL_OR_INCOMPLETE")
     evidence = {"functional_status": "SMOKE_ONLY" if smoke_mode else ("PASS" if functional_ok else "FAIL_OR_INCOMPLETE"),
                 "missing_cases": missing_cases,
                 "overall_status": overall, "mode": config.get("profile"),
                 "smoke_status": "PASS" if smoke_ok else ("FAIL_OR_INCOMPLETE" if smoke_mode else "NOT_REQUESTED"),
                 "full_acceptance_profile": full_profile,
-                "endurance_status": "NOT_REQUESTED" if smoke_mode else ("PASS" if endurance_ok else "FAIL_OR_INCOMPLETE"),
+                "endurance_status": "NOT_REQUESTED" if smoke_mode or not requested.intersection({"S5", "S7"})
+                                    else ("PASS" if endurance_ok else "FAIL_OR_INCOMPLETE"),
                 "recovery_status": "NOT_REQUESTED" if smoke_mode else ("PASS" if recovery_ok else "FAIL_OR_INCOMPLETE"),
                 "invalid_recovery_rows": invalid_recovery, "cleanup_status": cleanup["status"],
                 "workload_correctness_failure": not correctness_ok,
@@ -128,16 +142,15 @@ def build(root):
                     "JAR boundary scan does not prove every architectural property"]}
     evidence["scenarios"] = {}
     if not smoke_mode:
-        search_probes = [r for r in recoveries if r.get("scenario", "S6") == "S6"]
-        search_ok = (capacity_ok and bool(search_probes) and not invalid_recovery
-                     and all(r["status"] == "PASS" for r in search_probes)
-                     and not any(has_correctness_failure(s) for s in stages if s.get("scenario") == "S6"))
         for key, measured, ok in (("S6", searches, search_ok),
                                   ("S7", spike, spike_ok), ("S5", soak, soak_ok)):
             selected = workload if key != "S6" and workload in LOCUST_OP else None
             row = describe(key, workload=selected)
-            row["status"] = ("NOT_MEASURED" if not measured else
-                             "PASS" if ok and full_profile and cleanup["status"] == "PASS" and not fatal
+            if key == "S6":
+                row["operational_profiles"] = [LOCUST_OP[w] for w in expected_workloads]
+            row["status"] = ("NOT_REQUESTED" if key not in requested else
+                             "NOT_MEASURED" if not measured else
+                             "PASS" if ok and valid_profile and cleanup["status"] == "PASS" and not fatal
                              else "FAIL_OR_INCOMPLETE")
             if key != "S6":
                 row.update(workload=workload, anchor_vu=endurance.get("anchor_vu"))

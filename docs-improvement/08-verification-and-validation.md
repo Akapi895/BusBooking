@@ -167,7 +167,15 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 
 ## 8.4. Đánh giá hiệu năng
 
-[Ma trận 7 kịch bản kiến trúc](../load-tests/ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc) phân biệt đối chứng hai pha (S1–S5) với phép tìm ngưỡng và phục hồi riêng của Phase 2 (S6–S7). Số bài và phiên bản trong các báo cáo lịch sử giữ nguyên theo từng đợt. [Thí nghiệm kiểm chứng ADR](../load-tests/ACCEPTANCE.md#kiểm-chứng-quyết-định-kiến-trúc) cần đối chứng riêng để xác định nguyên nhân thay đổi hiệu năng.
+[Kế hoạch kiểm tải](../load-tests/ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc) chia 8 kịch bản thành ba nhóm. Đối soát mọi giao dịch phát sinh theo ASR-01.
+
+| Nhóm | Phạm vi | Kết luận có thể rút ra |
+|---|---|---|
+| Core Architecture Verification | S1 Load, S2 Hotspot, S3 Mixed Read-Write, S4 User Journey | 24 cặp A/B mặc định. So sánh đến CONFIRMED. Đo riêng đến HELD trên Phase 2 để chấm ASR-02 và phần giữ ghế của ASR-03. |
+| Scalability Evaluation | [S8 User, Transaction, Data](../load-tests/ACCEPTANCE.md#s8--scalability-testing) | 24 lượt Phase 2 trên cùng cấu hình. Báo xu hướng theo từng trục của ASR-03. Chưa xác định mức tải tối đa. |
+| Supplementary Testing | S6 Capacity và Stress, S5 Endurance, S7 Spike tùy chọn | Tìm ngưỡng, kiểm tra độ ổn định và phục hồi sau đỉnh tải. S7 chỉ cung cấp một phần bằng chứng cho ASR-05. |
+
+Số lượt trên là kế hoạch. Các báo cáo lịch sử giữ nguyên số bài, phiên bản và phạm vi đã đo. [Thí nghiệm kiểm chứng ADR](../load-tests/ACCEPTANCE.md#kiểm-chứng-quyết-định-kiến-trúc) cần đối chứng riêng để xác định nguyên nhân thay đổi hiệu năng.
 
 **Peak và Hotspot sau khi thay đổi warm-up** — [Bản local `78d0e088`](../load-tests/results/kaggle-78d0e088.md) giảm trung vị P95 giữ ghế trong 30 giây đầu ở Peak từ 643 xuống 51 ms so với `b13d4d65`. Thời gian đến readiness tăng 2,42 giây. Khi tranh ghế, P95 đặt vé chuyến thường giảm 84,3% so với Phase 1. Riêng bước giữ ghế vẫn có một vòng mất 631 ms.
 
@@ -415,7 +423,7 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 | Yêu cầu | Đánh giá | Cơ sở đánh giá |
 |---|---|---|
 | Loại kiểm thử | Đáp ứng | [Kế hoạch kiểm thử hiệu năng](../load-tests/ACCEPTANCE.md#72-các-loại-kiểm-thử) phân biệt tải dự kiến, cạnh tranh, năng lực, quá tải, tải đột biến và tải dài. Smoke kiểm tra môi trường. Phục hồi được đo sau quá tải. |
-| Mục tiêu độ trễ và lỗi | Đáp ứng | [ASR-03](02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu) đặt SLO nội bộ. [Cấu hình](../load-tests/config/acceptance.yaml) dùng P95 đọc ≤ 300 ms, ghi ≤ 500 ms và lỗi ngoài dự kiến ≤ 0,1%. |
+| Mục tiêu độ trễ và lỗi | Đáp ứng | [ASR-03](02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng) đặt SLO nội bộ. [Cấu hình](../load-tests/config/acceptance.yaml) dùng P95 đọc ≤ 300 ms, ghi ≤ 500 ms và lỗi ngoài dự kiến ≤ 0,1%. |
 | Phép đo hiệu năng | Đáp ứng | [Quy tắc đo](../load-tests/ACCEPTANCE.md#78-chỉ-số-hiệu-năng) tách độ trễ, thông lượng, tài nguyên và năng lực phục vụ. [Kết quả A/B](#đối-chiếu-hiệu-năng-phase-1-và-phase-2) chỉ áp dụng cho phiên bản và môi trường đã đo. |
 | Kiểm tra bộ công cụ | Đáp ứng | [CI](../.github/workflows/ci.yml) chạy kiểm thử bộ phát tải. [Quy trình Kaggle](../load-tests/README.md#2-chạy-trên-kaggle) cần chạy riêng để đánh giá ứng dụng. |
 
@@ -429,7 +437,7 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 |---|---|---|---|
 | [`ASR-01`](02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch)<br>Tính toàn vẹn giao dịch | Một phần | [Đặt và hủy vé](#đặt-vé-và-quản-lý-chuyến), 18/18 lượt đối soát Peak và Hotspot đạt. | Kiểm tra giao dịch đồng thời và độ bền sau khi PostgreSQL khởi động lại. |
 | [`ASR-02`](02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng)<br>Cô lập ảnh hưởng của chuyến nóng | Đạt trong phạm vi đo | [Ba cặp local sau tải Normal](#kết-quả-ở-trạng-thái-ổn-định) đạt 3/3. | Một JVM, đo đến `HELD`. Theo dõi riêng độ trễ khởi động trong ASR-03. |
-| [`ASR-03`](02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu)<br>Khả năng đáp ứng và độ mới dữ liệu | Một phần | [Peak trên `78d0e088`](../load-tests/results/kaggle-78d0e088.md#so-sánh-với-phase-1) hoàn tất 183.600 thao tác, hai phản hồi đến sau cửa sổ đo. | Độ trễ lúc khởi động còn vượt ngưỡng. Chưa đủ dữ liệu về độ mới, đăng nhập và hủy vé trên cùng bản. |
+| [`ASR-03`](02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)<br>Khả năng đáp ứng và mở rộng | Một phần | [Peak trên `78d0e088`](../load-tests/results/kaggle-78d0e088.md#so-sánh-với-phase-1) hoàn tất 183.600 thao tác, hai phản hồi đến sau cửa sổ đo. | Độ trễ lúc khởi động còn vượt ngưỡng. Cần đo độ mới, đăng nhập, hủy vé và đủ ba trục S8 trên cùng bản. |
 | [`ASR-04`](02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập)<br>Xác thực và kiểm soát truy cập | Một phần | [Xác thực](#hợp-đồng-openapi-của-luồng-xác-thực), [thiết lập và khôi phục 2FA](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị), giới hạn tần suất. | Đối chiếu quyền, thu hồi phiên và bộ đếm khi có nhiều instance. |
 | [`ASR-05`](02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi)<br>Khả năng chịu lỗi và phục hồi | Một phần | [Readiness](appendices/performance-history.md#dashboard-kiểm-tra-sẵn-sàng-và-giới-hạn-giữ-ghế), [dừng worker](#xử-lý-bất-đồng-bộ-và-phục-hồi) và sự cố Redis. | Diễn tập mất instance, phục hồi PostgreSQL, đối soát và quay lui ứng dụng cùng worker. Chưa đo RPO/RTO khi mất máy chủ. |
 | [`ASR-06`](02-architecture-drivers.md#asr-06--độ-tin-cậy-của-thông-báo)<br>Độ tin cậy của thông báo | Một phần | [Mailpit](#xử-lý-bất-đồng-bộ-và-phục-hồi) ghi nhận P95 từ HTTP đến SMTP là 1,117 giây với 20 lần đăng ký tuần tự. | Đo trên SMTP thực và kiểm tra thời gian phục hồi khi tải tăng. |
@@ -443,7 +451,7 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 | Ưu tiên kiểm chứng | Điều kiện để kết luận |
 |---|---|
 | Phát hành và quay lui | Đo thời gian CI, phát hiện lỗi và quay lui. Các mốc tham khảo 15, 5 và 5 phút chỉ dùng theo dõi. Diễn tập [quay lui phiên bản](07-deployment-and-operations.md#quay-lui-phiên-bản-rollback) trên môi trường thử. |
-| Cùng một bản phát hành | Cố định SHA-256 của hai JAR. Chạy đủ tải [9 bài A/B](../load-tests/phase-comparison/README.md) của S1–S5 trên cùng cặp JAR và công bố cả những cặp bị loại. |
+| Cùng một bản phát hành | Cố định SHA-256 của hai JAR. Chạy đủ [24 cặp A/B](../load-tests/phase-comparison/README.md) của S1–S4 trên cùng cặp JAR và công bố cả những cặp bị loại. |
 | Nghiệm thu Peak | Đối chiếu số lượt phát, số lượt hoàn tất trong cửa sổ và độ mới dữ liệu theo [quy trình tải cố định](../load-tests/README.md#23-đo-tải-cố-định-và-tranh-ghế). |
 | Tải kéo dài | Soak 60 phút ở tốc độ cố định chỉ có một cặp. [Endurance Testing](../load-tests/ACCEPTANCE.md#cách-tìm-ngưỡng-và-đo-tải-dài) ở 65% mức người dùng ảo đã xác nhận là phép đo riêng. |
 | Triển khai thực tế | Xác minh phiên bản trên Render và lịch sử Flyway trên Neon trước khi áp dụng kết luận cho môi trường cloud. |

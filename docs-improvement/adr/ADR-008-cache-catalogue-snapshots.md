@@ -64,6 +64,6 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 - [ETag và phản hồi 304](../../src/test/java/com/example/busbooking/integration/LocationManagementIntegrationTest.java)
 - [Kiểm tải và đồng bộ hai JVM](../appendices/performance-history.md#tối-ưu-cache-và-truy-vấn-đọc)
 
-**Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu)
+**Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

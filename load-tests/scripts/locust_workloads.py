@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import random
 import time
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 
 import gevent
 from locust import HttpUser, events, task
@@ -33,6 +33,7 @@ STATS = defaultdict(lambda: {"started": 0, "requests": 0, "unexpected_errors": 0
                            "successful_in_window": 0, "rejected_in_window": 0,
                            "status_codes": Counter(), "read": Counter(), "write": Counter(), "endpoints": {}})
 SCHEDULE = None
+DRAINING = False
 EXHAUSTED = False
 ACKNOWLEDGED = 0
 LAGS, CPU = [], []
@@ -41,6 +42,8 @@ JOURNAL = open(DIRECTORY / f"bookings-{INDEX}.csv", "a", encoding="utf-8", buffe
 
 
 def current_phase():
+    if DRAINING:
+        return "drain"
     if SCHEDULE is None:
         return "ramp"
     now = time.time()
@@ -84,7 +87,8 @@ def completed(request_type, name, response_time, response_length, response=None,
         row[context["family"]][str(math.ceil(response_time))] += 1
         code = response.status_code if response is not None else 0
         row["status_codes"][str(code)] += 1
-        endpoint = row["endpoints"].setdefault(name, {"requests": 0, "errors": 0, "histogram_ms": Counter()})
+        endpoint = row["endpoints"].setdefault(name, {"requests": 0, "errors": 0, "histogram_ms": Counter(),
+                                                    "error_codes": Counter()})
         endpoint["requests"] += 1
         endpoint["histogram_ms"][str(math.ceil(response_time))] += 1
         if context.get("expected_rejection"):
@@ -92,6 +96,7 @@ def completed(request_type, name, response_time, response_length, response=None,
         elif exception is not None:
             row["unexpected_errors"] += 1
             endpoint["errors"] += 1
+            endpoint["error_codes"][context.get("error_code", "CONTRACT_ASSERTION")] += 1
         if context.get("assertion"):
             row["assertions"] += 1
         end = context.get("segment_end") if key.startswith("segment-") else (SCHEDULE or {}).get("measure_end", 0)
@@ -121,8 +126,14 @@ def dump(environment, final=False):
 
 @events.init.add_listener
 def monitor(environment, **kwargs):
+    # Locust fires quitting BEFORE it stops users, but quit AFTER in-flight tasks exit.
+    @environment.events.quit.add_listener
+    def finished(**kwargs):
+        JOURNAL.close()
+        dump(environment, final=True)
+
     def loop():
-        global SCHEDULE
+        global SCHEDULE, DRAINING
         process = psutil.Process()
         process.cpu_percent()
         ready = False
@@ -138,6 +149,12 @@ def monitor(environment, **kwargs):
         gevent.spawn(ticker)
         while True:
             gevent.sleep(1)
+            if DRAINING:
+                break
+            if (DIRECTORY / "drain").exists():
+                DRAINING = True
+                environment.runner.quit()
+                break
             LAGS.append(stalls[0])
             stalls[0] = 0.0
             CPU.append(process.cpu_percent())
@@ -171,16 +188,16 @@ def monitor(environment, **kwargs):
                         last_shape = i
             dump(environment)
             if SCHEDULE and time.time() >= SCHEDULE["measure_end"] + LOAD["drain_seconds"]:
+                DRAINING = True
                 environment.runner.quit()
                 break
     gevent.spawn(loop)
 
 
 @events.quitting.add_listener
-def finished(environment, **kwargs):
-    JOURNAL.flush()
-    JOURNAL.close()
-    dump(environment, final=True)
+def stop_dispatch(**kwargs):
+    global DRAINING
+    DRAINING = True
 
 
 PACING = SETTINGS.get("pacing")
@@ -203,7 +220,7 @@ class AcceptanceUser(HttpUser):
             EXHAUSTED = True
             raise StopUser()
         self.token = jwt(self.uid, os.environ["BB_JWT_SECRET"])
-        self.owned = []
+        self.confirmed = deque()
         self.sequence = 0
         if PACING:
             # Random phase per VU so arrivals are spread across the period.
@@ -226,7 +243,8 @@ class AcceptanceUser(HttpUser):
                         SCHEDULE["sequence"][i + 1]["at"] if i + 1 < len(SCHEDULE["sequence"]) else
                         SCHEDULE["measure_end"] - SCHEDULE["measure_start"])
             STATS[context["segment"]]["started"] += 1
-        name = method + " " + ("/api/trips/{id}" if path.startswith("/api/trips/") else
+        name = method + " " + ("/api/bookings/{id}/confirm" if path.endswith("/confirm") else
+            "/api/trips/{id}" if path.startswith("/api/trips/") else
             "/api/bookings/{id}" if path.startswith("/api/bookings/") else path.split("?", 1)[0])
         if "?" in path:
             name += " [filtered]"
@@ -247,6 +265,8 @@ class AcceptanceUser(HttpUser):
                 context["expected_rejection"] = True
                 response.success()
             elif response.status_code != expected:
+                code = data.get("error") if isinstance(data, dict) else None
+                context["error_code"] = code if isinstance(code, str) and code.isidentifier() and len(code) <= 64 else f"HTTP_{response.status_code}"
                 response.failure(f"HTTP {response.status_code}")
             elif validate and not validate(data):
                 context["assertion"] = True
@@ -255,10 +275,8 @@ class AcceptanceUser(HttpUser):
                 response.success()
                 if method == "POST" and path == "/api/bookings":
                     context["booking_ack"] = True
-                    self.owned.append(data["id"])
-                    # Compact all-phase acknowledgement journal, no tokens or response bodies.
-                    JOURNAL.write(f"{data['id']},{self.uid},{phase}\n")
-            return data
+                    JOURNAL.write(f"{data['id']},{self.uid},{phase},{headers['Idempotency-Key']}\n")
+                return data
 
     def read(self):
         trip = random.choice(TRIPS)
@@ -280,8 +298,17 @@ class AcceptanceUser(HttpUser):
         self.sequence += 1
         body = {"tripId": trip, "passengerName": SETTINGS["marker"] + f"-{self.uid}-{self.sequence}",
                 "passengerPhone": "0901234567", "quantity": 1}
-        self.call("POST", "/api/bookings", "write", body, True, 201,
-                  lambda data: booking_valid(data, self.uid, trip, 1, FIXTURE["price"]), hot)
+        mixed = SETTINGS["workload"] == "mixed"
+        held = self.call("POST", "/api/bookings", "write", body, True, 201,
+                         lambda data: booking_valid(data, self.uid, trip, 1, FIXTURE["price"])
+                         and (not mixed or data["status"] == "HELD"), hot)
+        if mixed and held:
+            booking = held["id"]
+            confirmed = self.call("POST", f"/api/bookings/{booking}/confirm", "write", authenticated=True,
+                                  validate=lambda data: booking_valid(data, self.uid, trip, 1, FIXTURE["price"])
+                                  and data["id"] == booking and data["status"] == "CONFIRMED")
+            if confirmed:
+                self.confirmed.append(booking)
 
     @task
     def exercise(self):
@@ -311,8 +338,8 @@ class AcceptanceUser(HttpUser):
             elif choice < 0.95:
                 self.call("GET", "/api/users/me/bookings", authenticated=True,
                           validate=lambda data: isinstance(data, list))
-            elif self.owned:
-                booking = self.owned.pop(0)
+            elif self.confirmed:
+                booking = self.confirmed.popleft()
                 self.call("DELETE", f"/api/bookings/{booking}", "write", authenticated=True,
                           validate=lambda data: isinstance(data, dict) and data.get("id") == booking and data.get("status") == "CANCELLED")
             else:

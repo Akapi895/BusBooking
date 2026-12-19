@@ -10,20 +10,24 @@ Chạy từ thư mục gốc của kit đã giải nén, sau khi cài phụ thu�
 python -B load-tests/phase-comparison/suite.py --plan
 python -B load-tests/phase-comparison/suite.py --smoke --output ../ab-smoke
 python -B load-tests/phase-comparison/suite.py --scenario S2 S3 --output ../ab-selected
-python -B load-tests/phase-comparison/suite.py --output ../ab-full
+python -B load-tests/phase-comparison/suite.py --output ../ab-core
+python -B load-tests/phase-comparison/suite.py --group supplementary --output ../ab-soak
+python -B load-tests/phase-comparison/suite.py --group all --diagnostics --output ../ab-expanded
 ```
 
-| Mã | Bài A/B | Đo đầy đủ |
-|---|---|---|
-| S1 | `read`, `write`, `normal`, `high`, `peak` | 3 cặp mỗi bài |
-| S2 | `hotspot` | 3 cặp đến CONFIRMED. Nghiệm thu giữ ghế riêng trên Phase 2. |
-| S3 | `mixed` | 3 cặp đọc sau ghi |
-| S4 | `journey-normal`, `journey-high`, `journey-peak` | 3 cặp mỗi mức |
-| S5 | `soak` | 1 cặp, 60 phút mỗi pha |
+| Nhóm | Mã | Cấu hình | Cặp đủ tải |
+|---|---|---|---:|
+| Core Architecture Verification | S1 | `normal`, `high`, `peak` | 9 |
+| Core Architecture Verification | S2 | `hotspot` đến CONFIRMED | 3 |
+| Core Architecture Verification | S3 | `mixed` đọc sau ghi | 3 |
+| Core Architecture Verification | S4 | `journey-normal`, `journey-high`, `journey-peak` | 9 |
+| Supplementary Testing | S5 | `soak` tùy chọn, 60 phút mỗi pha | 1 |
+| Scalability Evaluation | S8 | User, Transaction, Data trên Phase 2 | — |
 
-- `--plan` chỉ in danh mục và nhóm lệnh. Mặc định chạy S1–S5, tổng 31 cặp đủ tải hoặc 11 cặp smoke. Chọn nhóm riêng khi ngân sách phiên có hạn. Mỗi lệnh cần thư mục đầu ra mới.
-- `suite.json` ghi mã kịch bản, loại kiểm thử, hành vi OP, tải LP, ASR, số cặp và đường dẫn tới `comparison.json`. `PAIRS_COMPARABLE` chỉ xác nhận đủ cặp so sánh. `SMOKE_PASS` chỉ xác minh luồng chạy. Kiểm tra SLO và đối soát riêng.
-- S6 tìm ngưỡng, S7 đo phục hồi sau đỉnh tải. Hai bài dùng chế độ `acceptance` riêng trên Phase 2, không chạy trong ZIP A/B. Các biến thể chẩn đoán có `scenario=null` và nằm ngoài tổng số cặp.
+- Mặc định `--group core` chạy 24 cặp A/B hoặc 8 cặp smoke. `--plan` chỉ in kế hoạch. Mỗi lượt chạy cần một thư mục đầu ra mới.
+- `--group supplementary` chỉ chạy S5 trong kit A/B. `--group all` gộp S1–S5 thành 25 cặp. Thêm `--diagnostics` khi có S1 để đo `read` và `write` riêng, tổng cộng 31 cặp hoặc 11 cặp smoke khi chọn toàn bộ.
+- `suite.json` ghi nhóm, mã, OP, LP, ASR, số cặp và đường dẫn tới `comparison.json`. `PAIRS_COMPARABLE` xác nhận đủ cặp so sánh. `SMOKE_PASS` xác minh luồng chạy. Kiểm tra SLO và đối soát riêng.
+- Kit Phase 2 trên `dev` chạy `fixed` để đo đến HELD, `acceptance` cho S6, S5 và S7 tùy chọn, `scalability` cho S8. Các phép đo này nằm ngoài số cặp A/B.
 
 ## Kiểm tra trước khi phát tải
 
@@ -33,7 +37,7 @@ Mỗi lần mở JVM, runner chờ Phase 1 trả HTTP 200 tại `/api/locations`
 2. So sánh SHA-256 của danh sách người dùng và lịch chuyến theo giờ Việt Nam. Kiểm tra API địa điểm, chi tiết và ba bộ lọc tìm kiếm trên bản sao riêng. Mẫu gồm các tuyến, chuyến ở hai phía của mốc nửa đêm nếu có và ngày cuối. Đối chiếu ID, giờ đi, giờ đến, số ghế, giá và trạng thái.
 3. Đọc `preflight.json`. Runner chỉ phát tải khi cả hai pha vượt qua kiểm tra. Các lượt gọi kiểm tra tách khỏi số liệu đo.
 
-## Chín kịch bản chung
+## Cấu hình tải A/B
 
 | Kịch bản | Tải phát vào | Phạm vi đo |
 |---|---:|---|
@@ -82,13 +86,12 @@ Set-Location target/phase-kit
 python -B load-tests/phase-comparison/build_kit.py --verify
 python -m pip install -r load-tests/phase-comparison/requirements.txt
 python -B -m unittest discover -s load-tests/phase-comparison -v
-python -B load-tests/phase-comparison/run.py --output ../phase-comparison-smoke --smoke --profile read write normal high peak hotspot soak
-python -B load-tests/phase-comparison/extended.py --smoke --profile mixed journey-normal journey-high journey-peak --output ../extended-smoke
+python -B load-tests/phase-comparison/suite.py --smoke --output ../ab-smoke
 ```
 
-Runner trong ZIP kiểm tra manifest trước khi tạo DB và tự chọn JAR theo pha. Khi chạy từ mã nguồn ngoài ZIP, truyền cả `--phase1-jar` và `--phase2-jar`. Giữ ZIP cùng báo cáo để có thể chạy lại đúng hai bản đã đo.
+Runner trong ZIP kiểm tra manifest trước khi tạo DB và tự chọn JAR theo pha. Khi gọi trực tiếp `run.py` hoặc `extended.py` ngoài ZIP, truyền cả `--phase1-jar` và `--phase2-jar`. Giữ ZIP cùng báo cáo để có thể chạy lại đúng hai bản đã đo.
 
-Smoke rút ngắn cả Soak còn 3 giây đo. Bộ cơ bản dùng 200 chuyến, 60 người dùng, 45 yêu cầu tranh 40 ghế và 5 yêu cầu chuyến thường. Đọc `comparison.json`, `environment.json` và `summary.json` từng lượt. `environment.json` ghi cấu hình kịch bản và SHA-256 của harness và hai JAR. Mỗi lượt có `oracle.passed` cho đối soát dữ liệu và `clean_run` cho toàn bộ điều kiện chạy. Chỉ dùng smoke để xác nhận luồng thực thi.
+Nếu chọn thêm S5, smoke rút ngắn Soak còn 3 giây đo. Bộ cơ bản dùng 200 chuyến, 60 người dùng, 45 yêu cầu tranh 40 ghế và 5 yêu cầu chuyến thường. Đọc `comparison.json`, `environment.json` và `summary.json` từng lượt. `environment.json` ghi cấu hình kịch bản và SHA-256 của harness và hai JAR. Mỗi lượt có `oracle.passed` cho đối soát dữ liệu và `clean_run` cho toàn bộ điều kiện chạy. Chỉ dùng smoke để xác nhận luồng thực thi.
 
 ## Chạy trên Kaggle CPU
 
@@ -97,12 +100,10 @@ Gắn ZIP A/B dưới dạng Kaggle Dataset riêng. Chạy trong thư mục đã
 ```bash
 python -B load-tests/phase-comparison/build_kit.py --verify
 python -m pip install -r load-tests/phase-comparison/requirements.txt
-python -B load-tests/phase-comparison/run.py \
-  --output /kaggle/working/phase-comparison --client-cpus 2 --profile read write normal high peak hotspot soak
-python -B load-tests/phase-comparison/extended.py --client-cpus 2 --output /kaggle/working/extended --profile mixed journey-normal journey-high journey-peak
+python -B load-tests/phase-comparison/suite.py --output /kaggle/working/ab-core --client-cpus 2
 ```
 
-Mặc định chạy Normal, High, Peak và Hotspot, mỗi bài 3 vòng. Với tải cố định, warm-up 30 giây rồi đo 120 giây. Có thể chỉ định `--profile read write` hoặc `--profile soak --rounds 1` và thư mục kết quả mới. `--client-cpus 2` yêu cầu phiên có ít nhất 3 CPU khả dụng. Tùy chọn này phân affinity của bộ phát tải và JVM. Cấu hình CPU của PostgreSQL theo cách nó được khởi động trong notebook.
+Mặc định chạy S1–S4, ba vòng mỗi cấu hình. Với tải cố định, warm-up 30 giây rồi đo 120 giây. Khi gọi trực tiếp `run.py`, có thể chỉ định `--profile read write` hoặc `--profile soak --rounds 1` và thư mục kết quả mới. `--client-cpus 2` yêu cầu phiên có ít nhất 3 CPU khả dụng. Tùy chọn này phân affinity của bộ phát tải và JVM. Cấu hình CPU của PostgreSQL theo cách nó được khởi động trong notebook.
 
 ## Đọc kết quả
 

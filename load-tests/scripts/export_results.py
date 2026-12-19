@@ -3,7 +3,7 @@ import argparse
 import json
 from pathlib import Path
 
-from bbtest import fixed
+from bbtest import fixed, scalability
 from bbtest.report import archive, build
 
 
@@ -14,6 +14,6 @@ if __name__ == "__main__":
     if not args.run.is_dir() or not (args.run / "config.json").is_file():
         parser.error("Select an existing acceptance run directory with config.json")
     config = json.loads((args.run / "config.json").read_text(encoding="utf-8"))
-    build_report = fixed.build if config.get("execution_mode") == "fixed" else build
+    build_report = {"fixed": fixed.build, "scalability": scalability.build}.get(config.get("execution_mode"), build)
     print("STATUS:", build_report(args.run)["overall_status"])
     print("ARCHIVE:", archive(args.run))

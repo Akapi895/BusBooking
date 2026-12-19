@@ -224,7 +224,7 @@ class Runtime:
                       "-d", self.db, "-Fc", "--no-owner", "-f", self.root / "baseline.dump"], env=env)
         self.start_app()
 
-    def restore(self):
+    def restore(self, before_start=None):
         self.stop(self.app)
         with self.admin() as conn:
             conn.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname=%s", (self.db,))
@@ -233,7 +233,9 @@ class Runtime:
         env = os.environ.copy()
         env["PGPASSWORD"] = self.password
         self.command([self.pgbin / "pg_restore", "-h", "127.0.0.1", "-p", self.pg_port, "-U", self.role,
-                      "-d", self.db, "--no-owner", "--exit-on-error", self.root / "baseline.dump"], env=env)
+                        "-d", self.db, "--no-owner", "--exit-on-error", self.root / "baseline.dump"], env=env)
+        if before_start:
+            before_start()
         self.start_app()
 
     def manifest(self):

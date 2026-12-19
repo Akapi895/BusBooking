@@ -346,7 +346,7 @@ async def workload(url, phase, profile, users, trips, key, args, *, control=Fals
                             raise
                         sample.retries["attempted"] += 1
                         # Reproducible 0–500 ms jitter within the UI's retry range.
-                        await asyncio.sleep(failure.retry_after + (index * 137 % 500) / 1000)
+                        await wait_until(perf_counter() + failure.retry_after + (index * 137 % 500) / 1000)
                         try:
                             outcome, acknowledgement = await book(*params, due=due)
                         except (InvalidResponse, aiohttp.ClientError, TimeoutError):

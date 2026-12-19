@@ -34,12 +34,12 @@ def canonical(path):
 
 def verification_code(text):
     # Match the actual SMTP message's code line, not six-digit Instant fractions.
-    match = re.search(r"^Mã xác minh email của bạn:\s*([0-9]{6})\s*$", text, re.MULTILINE)
+    match = re.search(r"^Mã xác minh email của bạn:\s*([0-9]{8})\s*$", text, re.MULTILINE)
     return match.group(1) if match else None
 
 
 def reset_code(text):
-    match = re.search(r"^Mã đặt lại mật khẩu của bạn:\s*([0-9]{6})\s*$", text, re.MULTILINE)
+    match = re.search(r"^Mã đặt lại mật khẩu của bạn:\s*([0-9]{8})\s*$", text, re.MULTILINE)
     return match.group(1) if match else None
 
 

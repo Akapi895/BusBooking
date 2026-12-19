@@ -105,8 +105,9 @@ def quantiles(values):
     return {"n": len(values), **{f"p{p}": round(percentile(values, p / 100), 2) for p in (95, 99)}}
 
 
-def summarize(samples, errors, seconds, reads, holds, kinds, cpu_pct, read_rate=500):
-    profile, read_target, hold_rate = LOADS[read_rate]
+def summarize(samples, errors, seconds, reads, holds, kinds, cpu_pct, read_rate=500, hold_rate=None):
+    profile, read_target, default_holds = LOADS[read_rate]
+    hold_rate = default_holds if hold_rate is None else hold_rate
     metrics = {k: quantiles(values) for k, values in samples.items() if values}
     late = sum(t > 100 for t in samples["lag"])
     valid = bool(samples["lag"]) and min(samples["lag"]) >= 0 and late <= 0.05 * len(samples["lag"]) and cpu_pct <= 90
@@ -128,11 +129,21 @@ def summarize(samples, errors, seconds, reads, holds, kinds, cpu_pct, read_rate=
                 passed=valid and within and not errors and complete and accounted)
 
 
-async def measure(url, tokens, day, seconds, kinds, ready, rate):
+def valid_history(response, body, uid, total):
+    return (int(response.headers["X-Total-Count"]) == total and len(body) == min(20, total)
+            and len({item["id"] for item in body}) == len(body)
+            and all(item["bookingCode"].startswith(f"S8-{uid}-") and item["status"] == "CONFIRMED"
+                    for item in body))
+
+
+async def measure(url, tokens, day, seconds, kinds, ready, rate, *, hold_rate=None, history_per_user=0):
     import aiohttp
 
     durations = [30, seconds] if seconds else [30]
-    hold_interval = rate // LOADS[rate][2]
+    hold_rate = LOADS[rate][2] if hold_rate is None else hold_rate
+    if hold_rate <= 0 or rate % hold_rate:
+        raise ValueError("Hold rate must divide read rate")
+    hold_interval = rate // hold_rate
     samples = [defaultdict(list) for _ in durations]
     errors = [Counter() for _ in durations]
     starts = [Counter() for _ in durations]
@@ -166,6 +177,11 @@ async def measure(url, tokens, day, seconds, kinds, ready, rate):
                     key = str(uuid.UUID(int=index + 1))  # Same request keys on isolated database copies.
                     req = client.post("/api/bookings", headers={"Authorization": auth, "Idempotency-Key": key},
                                       json=dict(tripId=trip, quantity=1, passengerName="Test Passenger", passengerPhone="0901234567"))
+                elif history_per_user and i % 20 == 0:
+                    # S8: replace one location lookup in twenty reads. Separate readers from writers.
+                    kind = "history"
+                    uid, auth = tokens[-1 - i // 20]
+                    req = client.get("/api/users/me/bookings?size=20", headers={"Authorization": auth})
                 elif kind == "locations":
                     req = client.get("/api/locations")
                 elif kind == "detail":
@@ -185,6 +201,8 @@ async def measure(url, tokens, day, seconds, kinds, ready, rate):
                         valid = booking_valid(body, uid, trip, 1, 150000) and body["status"] == "HELD"
                         if valid:
                             acks.append((body["id"], uid, trip, key))
+                    elif kind == "history":
+                        valid = valid_history(resp, body, uid, history_per_user)
                     elif kind == "locations":
                         valid = len(body) == 101 and body[0]["name"].startswith("Load Station")
                     elif kind == "detail":
@@ -208,7 +226,7 @@ async def measure(url, tokens, day, seconds, kinds, ready, rate):
             await wait_until(due)
             if i == 30 * rate:
                 cpu.append(time.process_time())
-            for hold in ((False, True) if i % hold_interval == 12 else (False,)):
+            for hold in ((False, True) if i % hold_interval == 12 % hold_interval else (False,)):
                 task = asyncio.create_task(issue(i, due, hold))
                 pending.add(task)
                 task.add_done_callback(pending.discard)
@@ -225,7 +243,8 @@ async def measure(url, tokens, day, seconds, kinds, ready, rate):
     for w, duration in enumerate(durations):
         counts = [sum(30 * w <= t < 30 * w + duration for t in values) for values in ends.values()]
         cpu_pct = (cpu[w + 1] - cpu[w]) * 100 / duration if w + 1 < len(cpu) else 0
-        report = summarize(samples[w], errors[w], duration, *counts, kinds, cpu_pct, rate)
+        measured_kinds = (*kinds, "history") if history_per_user else kinds
+        report = summarize(samples[w], errors[w], duration, *counts, measured_kinds, cpu_pct, rate, hold_rate)
         if abort and abort["seconds_from_start"] < 30 * w + duration:
             report.update(passed=False, dispatch_aborted=True)
         report["correctness_failures"] = correctness_failures[w]
@@ -240,7 +259,7 @@ async def measure(url, tokens, day, seconds, kinds, ready, rate):
     return reports, acks, round((start - ready) * 1000, 2)
 
 
-def reconcile(dsn, acks):
+def reconcile(dsn, acks, history=0):
     with psycopg.connect(**dsn) as conn:
         rows = conn.execute("""
             SELECT b.id, b.user_id, b.trip_id, i.request_key::text
@@ -252,7 +271,7 @@ def reconcile(dsn, acks):
                 (SELECT count(*) FROM trips t WHERE t.available_seats <> t.seat_capacity -
                     (SELECT count(*) FROM bookings b WHERE b.trip_id=t.id))
         """).fetchone()
-    return counts == (len(acks), len(acks), 0) and sorted(rows) == sorted(acks)
+    return counts == (history + len(acks), len(acks), 0) and sorted(rows) == sorted(acks)
 
 
 def run_one(args, jar, output, dsn, key, tokens, day, cpus):

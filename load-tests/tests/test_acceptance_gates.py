@@ -24,6 +24,9 @@ class AcceptanceGatesTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.config = select(ROOT / "config", "acceptance")
+        # Historical full reports had no explicit scenario selection.
+        self.config.pop("supplementary")
+        self.config["workloads"] = ["read", "write", "mixed", "hotspot"]
         self.searches = {name: {"confirmed": True, "stable": True, "stop_reason": "BRACKETED"}
                          for name in self.config["workloads"]}
         stats = dict(complete=True, requests=100, pending=0, unexpected_errors=0, generator_limited=False)
@@ -46,6 +49,71 @@ class AcceptanceGatesTest(unittest.TestCase):
         save(self.root / "cleanup.json", {"status": "PASS"})
         append(self.root / "recovery.jsonl", {"status": "PASS"})
         self.assertEqual(build(self.root)["overall_status"], "PASS_WITH_DECLARED_LIMITATIONS")
+
+    def test_default_supplementary_requires_confirmed_mixed_soak_without_spike(self):
+        config = select(ROOT / "config", "acceptance")
+        self.assertEqual(config["workloads"], ["mixed", "write"])
+        self.assertEqual(config["supplementary"], ["S6", "S5"])
+        searches = {w: dict(self.searches[w], low_observed=25) for w in config["workloads"]}
+        runner = Runner(SimpleNamespace(config=config, root=self.root), None, ROOT / "scripts")
+        runner.searches = searches
+        runner.stage = Mock(return_value=dict(self.endurance["soak"], workload="mixed", vu=16))
+        save(self.root / "config.json", config)
+        save(self.root / "searches.json", searches)
+        runner.endurance()
+        runner.stage.assert_called_once_with("mixed", 16, 3600, "soak")
+        result = build(self.root)
+        self.assertEqual(result["overall_status"], "SUPPLEMENTARY_PASS")
+        self.assertFalse(result["full_acceptance_profile"])
+        self.assertEqual(result["scenarios"]["S7"]["status"], "NOT_REQUESTED")
+        self.assertEqual(result["scenarios"]["S6"]["operational_profiles"], ["OP6", "OP2"])
+        self.assertEqual(result["scenarios"]["S5"]["status"], "PASS")
+        searches["mixed"]["stable"] = False
+        save(self.root / "searches.json", searches)
+        runner.endurance()
+        self.assertEqual(runner.stage.call_count, 1)
+        result = build(self.root)
+        self.assertEqual(result["scenarios"]["S5"]["status"], "NOT_MEASURED")
+        self.assertEqual(result["overall_status"], "FAIL_OR_INCOMPLETE")
+
+    def test_capacity_only_does_not_claim_spike_or_soak(self):
+        config = select(ROOT / "config", "acceptance", {"supplementary": ["S6"], "workloads": ["mixed"]})
+        save(self.root / "config.json", config)
+        save(self.root / "searches.json", {"mixed": self.searches["mixed"]})
+        (self.root / "endurance.json").unlink()
+        runner = Runner(SimpleNamespace(config=config, root=self.root), None, ROOT / "scripts")
+        runner.endurance()
+        self.assertFalse((self.root / "endurance.json").exists())
+        result = build(self.root)
+        self.assertEqual(result["overall_status"], "SUPPLEMENTARY_PASS")
+        self.assertEqual(result["endurance_status"], "NOT_REQUESTED")
+        for key in ("S5", "S7"):
+            self.assertEqual(result["scenarios"][key]["status"], "NOT_REQUESTED")
+
+    def test_spike_can_run_without_soak(self):
+        config = select(ROOT / "config", "acceptance", {"supplementary": ["S6", "S7"], "workloads": ["mixed"]})
+        runner = Runner(SimpleNamespace(config=config, root=self.root), None, ROOT / "scripts")
+        runner.searches = {"mixed": dict(self.searches["mixed"], low_observed=25)}
+        spike = self.endurance["spike"]
+        spike["workload"] = "mixed"
+        for segment, users in zip(spike["segments"], (5, 50, 5)):
+            segment["vu"] = users
+        runner.stage = Mock(return_value=spike)
+        runner.recovery_probe = Mock(return_value={"status": "PASS"})
+        save(self.root / "config.json", config)
+        save(self.root / "searches.json", runner.searches)
+        runner.endurance()
+        self.assertEqual(runner.stage.call_count, 1)
+        result = build(self.root)
+        self.assertEqual(result["scenarios"]["S5"]["status"], "NOT_REQUESTED")
+        self.assertEqual(result["scenarios"]["S7"]["status"], "PASS")
+        self.assertEqual(result["overall_status"], "SUPPLEMENTARY_PASS")
+
+    def test_invalid_supplementary_selections(self):
+        for overrides in ({"supplementary": ["S7"]}, {"supplementary": ["S6", "S8"]},
+                          {"workloads": ["write"]}, {"supplementary": ["S6", "S6"]}):
+            with self.assertRaises(ValueError):
+                select(ROOT / "config", "acceptance", overrides)
 
     def test_s6_selects_stable_mixed_anchor_and_preserves_s7_before_soak(self):
         runner = Runner(SimpleNamespace(config=self.config, root=self.root), None, ROOT / "scripts")

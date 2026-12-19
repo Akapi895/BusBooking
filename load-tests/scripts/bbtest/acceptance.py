@@ -199,7 +199,8 @@ class Acceptance:
         _, confirmed = self.request("POST", f"/api/bookings/{booking['id']}/confirm", expected=200)
         assert confirmed["status"] == "CONFIRMED"
         self.request("GET", f"/api/bookings/{booking['id']}", expected=200)
-        self.request("GET", f"/api/bookings/{booking['id']}", self.fx.data["users"][0], expected=403)
+        _, hidden = self.request("GET", f"/api/bookings/{booking['id']}", self.fx.data["users"][0], expected=404)
+        assert hidden["error"] == "NOT_FOUND"
         _, history = self.request("GET", "/api/users/me/bookings", expected=200)
         assert any(b["id"] == booking["id"] for b in history)
         self.request("GET", "/api/admin/bookings?tripId=" + str(trip["id"]), "ADMIN", expected=200)
@@ -438,7 +439,7 @@ class Acceptance:
             {"email": pending["email"]}) for _ in range(2)])
         assert sorted(v[0] for v in values) == [202, 429]
         current = self.otp(pending["email"])
-        wrong = "000000" if current != "000000" else "111111"
+        wrong = "00000000" if current != "00000000" else "11111111"
         for _ in range(5):
             self.request("POST", "/api/auth/verify-email", None, {"email": pending["email"], "code": wrong, "password": self.fx.password}, 400)
         self.request("POST", "/api/auth/verify-email", None, {"email": pending["email"], "code": current, "password": self.fx.password}, 400)
@@ -452,7 +453,7 @@ class Acceptance:
         import hashlib
         import hmac
         pending = self.fx.new_user(verified=False)
-        code = "123456"
+        code = "12345678"
         hashed = hmac.new(base64.b64decode(self.rt.otp_secret), (pending["email"] + "\n" + code).encode(), hashlib.sha256).hexdigest()
         with self.rt.connect() as conn:
             conn.execute("INSERT INTO email_verifications(user_id,code_hash,sent_at,expires_at,failed_attempts) "

@@ -166,11 +166,13 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(classify(dict(stats, missed_arrivals=2), load), "SLO_BREACH")
 
     def test_reset_code_reads_only_the_reset_email(self):
-        self.assertEqual(reset_code("Mã đặt lại mật khẩu của bạn: 654321\nMã có hiệu lực trong 10 phút"), "654321")
-        self.assertIsNone(reset_code("Mã xác minh email của bạn: 012345"))
+        self.assertEqual(reset_code("Mã đặt lại mật khẩu của bạn: 65432100\nMã có hiệu lực trong 10 phút"), "65432100")
+        self.assertIsNone(reset_code("Mã đặt lại mật khẩu của bạn: 654321"))
+        self.assertIsNone(reset_code("Mã xác minh email của bạn: 01234567"))
 
     def test_otp_ignores_six_digit_timestamp_fraction(self):
-        self.assertEqual(verification_code("Mã xác minh email của bạn: 012345\nĐến 2026-11-15T12:00:00.123456Z (UTC)."), "012345")
+        self.assertEqual(verification_code("Mã xác minh email của bạn: 01234567\nĐến 2026-11-15T12:00:00.123456Z (UTC)."), "01234567")
+        self.assertIsNone(verification_code("Mã xác minh email của bạn: 012345"))
 
     def test_fixture_jwt_matches_current_hs256_claim_contract(self):
         secret = base64.b64encode(b"x" * 32).decode()

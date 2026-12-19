@@ -13,14 +13,14 @@ import suite
 
 class ScenarioSuiteTest(unittest.TestCase):
     def test_full_plan_preserves_all_profiles_and_shortens_only_soak(self):
-        plan = suite.plan(suite.AB_PROFILES, False)
+        plan = suite.plan(suite.AB_PROFILES, False, diagnostics=True)
         profiles = [p for group in plan for p in group["profiles"]]
         self.assertCountEqual(profiles, [*run.PROFILES, "mixed", *extended.JOURNEYS])
         self.assertEqual([g["rounds"] for g in plan], [3, 3, 1])
         self.assertEqual(plan[-1]["profiles"], ["soak"])
         self.assertEqual(suite.ab_scenario("mixed"), "S3")
         self.assertIsNone(suite.ab_scenario("steady-hold"))
-        self.assertEqual(set(suite.SCENARIOS) - set(suite.AB_PROFILES), {"S6", "S7"})
+        self.assertEqual(set(suite.SCENARIOS) - set(suite.AB_PROFILES), {"S6", "S7", "S8"})
         for key in suite.SCENARIOS:
             self.assertEqual(suite.describe(key)["load_profile"], "LP" + key[1:])
 
@@ -46,6 +46,29 @@ class ScenarioSuiteTest(unittest.TestCase):
         with patch("builtins.print") as out, patch.object(suite, "verify") as check:
             self.assertEqual(suite.main(["--plan"]), 0)
             check.assert_not_called()
-            self.assertEqual(len(json.loads(out.call_args.args[0])["catalog"]), 7)
+            plan = json.loads(out.call_args.args[0])
+            self.assertEqual(len(plan["catalog"]), 8)
+            self.assertEqual(plan["expected_pairs"], 24)
+            self.assertEqual(plan["phase2_only"]["scalability"], ["S8"])
+            self.assertEqual([s["scenario"] for s in plan["catalog"] if s["group"] == "core"],
+                             ["S1", "S2", "S3", "S4"])
+            self.assertEqual(plan["paired"][0]["profiles"], ["normal", "high", "peak", "hotspot"])
         self.assertIn("load-tests/scripts/bbtest/scenarios.py", build_kit.FILES)
         self.assertIn("load-tests/phase-comparison/suite.py", build_kit.FILES)
+
+    def test_paired_scopes(self):
+        for flags, count in [(["--smoke"], 8), (["--group", "supplementary"], 1),
+                             (["--group", "all"], 25), (["--group", "all", "--diagnostics"], 31),
+                             (["--group", "all", "--diagnostics", "--smoke"], 11),
+                             (["--scenario", "S1", "--diagnostics"], 15)]:
+            with self.subTest(flags=flags), patch("builtins.print") as out:
+                suite.main(["--plan", *flags])
+                plan = json.loads(out.call_args.args[0])
+                self.assertEqual(plan["expected_pairs"], count)
+                self.assertEqual(sum(g["rounds"] * len(g["profiles"]) for g in plan["paired"]), count)
+
+    def test_invalid_selection(self):
+        for args in (["--group", "supplementary", "--diagnostics"], ["--scenario", "S8"],
+                     ["--scenario", "S2", "--group", "core"]):
+            with patch("sys.stderr"), self.assertRaises(SystemExit):
+                suite.main(["--plan", *args])

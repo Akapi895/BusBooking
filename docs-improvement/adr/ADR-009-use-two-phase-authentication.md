@@ -66,6 +66,6 @@ Trước readiness, Identity khởi tạo đọc và kiểm tra dữ liệu JSON
 
 Kiểm tra đăng nhập đồng thời và thay đổi trạng thái tài khoản trong lúc xác thực. Xem [`LoginConcurrencyIntegrationTest`](../../src/test/java/com/example/busbooking/integration/LoginConcurrencyIntegrationTest.java). Khóa TOTP được kiểm tra trong [`AdminSessionHardeningIntegrationTest`](../../src/test/java/com/example/busbooking/integration/AdminSessionHardeningIntegrationTest.java).
 
-**Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu), [ASR-04](../02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập)
+**Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng), [ASR-04](../02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

@@ -66,7 +66,7 @@ Một phiên độc lập đo P95 giữ ghế trên 20 chuyến thường khi 16
 | Sau 30 giây Normal | Chỉ giữ | 207, 224, 289 | 3/3 |
 | Sau 30 giây Normal | Có xác nhận | 295, 207, 244 | 3/3 |
 
-Một lượt chỉ giữ bị loại vì bộ phát mất 116 ms để phát 160 yêu cầu, vượt giới hạn 100 ms. Các lượt hợp lệ trong phiên bổ sung không thay thế vòng 631 ms của phép đo chính. Chưa nghiệm thu toàn bộ [ASR-03](../../docs-improvement/02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu) vì còn vượt ngưỡng khi khởi động và chưa kiểm tra độ mới dữ liệu, đăng nhập, hủy vé trên cùng bản.
+Một lượt chỉ giữ bị loại vì bộ phát mất 116 ms để phát 160 yêu cầu, vượt giới hạn 100 ms. Các lượt hợp lệ trong phiên bổ sung không thay thế vòng 631 ms của phép đo chính. Chưa nghiệm thu toàn bộ [ASR-03](../../docs-improvement/02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng) vì còn vượt ngưỡng khi khởi động và chưa kiểm tra độ mới dữ liệu, đăng nhập, hủy vé trên cùng bản.
 
 ## Kiểm soát phép đo
 

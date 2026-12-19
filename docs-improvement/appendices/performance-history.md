@@ -371,7 +371,7 @@ So sánh `462d645` với bản có [kiểm tra phiên bản và làm nóng API](
 
 *Ngày kiểm thử 14/12/2026*
 
-**Đạt mức Peak Load của [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu) với chuyến thường.** Mỗi cửa sổ 300 giây hoàn tất 150.000 lượt đọc và 3.000 lượt giữ ghế thành công. Tổng cộng 459.000 yêu cầu chính, không có lỗi.
+**Đạt mức Peak Load của [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng) với chuyến thường.** Mỗi cửa sổ 300 giây hoàn tất 150.000 lượt đọc và 3.000 lượt giữ ghế thành công. Tổng cộng 459.000 yêu cầu chính, không có lỗi.
 
 | Điều kiện | Cách đo |
 |---|---|
@@ -471,7 +471,7 @@ So sánh bản V8 đã có kiểm tra phiên bản và làm nóng với bản b�
 - Cả ba lần đạt ngưỡng độ trễ đọc, mỗi lần có 2 lượt đọc hoàn tất sau giây thứ 30. Cả ba cửa sổ thiếu 2 lượt đọc so với mục tiêu 15.000. P99 giữ ghế vượt 1.000 ms ở lần 1 và 3.
 - Không có yêu cầu gửi trễ quá 100 ms. Độ trễ trên đường giữ ghế khi khởi động cần được đo riêng để xác định nguyên nhân.
 
-**Tải ổn định trong 120 giây của lần 3** — Đạt 60.000 lượt đọc và 1.200 lượt giữ ghế hoàn tất trong cửa sổ. Mỗi nhóm đạt ngưỡng độ trễ [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu).
+**Tải ổn định trong 120 giây của lần 3** — Đạt 60.000 lượt đọc và 1.200 lượt giữ ghế hoàn tất trong cửa sổ. Mỗi nhóm đạt ngưỡng độ trễ [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng).
 
 | Thao tác | Số yêu cầu theo lịch | P95 (ms) | P99 (ms) |
 |---|---:|---:|---:|
@@ -607,7 +607,7 @@ Cả hai cửa sổ đạt SLO độ trễ. Bộ thử cố định vẫn báo t
 
 *Ngày kiểm thử 15/12/2026*
 
-- **Phạm vi** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu) trên JAR `dd3d421e2f18`, một JVM mới và DB tạm mới cho từng mức. Heap tối đa 512 MiB. JVM dùng 12 CPU logic, bộ phát tải dùng 4 CPU logic còn lại trên cùng máy. PostgreSQL 16 trên Docker giới hạn 2 CPU và 2 GiB.
+- **Phạm vi** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng) trên JAR `dd3d421e2f18`, một JVM mới và DB tạm mới cho từng mức. Heap tối đa 512 MiB. JVM dùng 12 CPU logic, bộ phát tải dùng 4 CPU logic còn lại trên cùng máy. PostgreSQL 16 trên Docker giới hạn 2 CPU và 2 GiB.
 - **Kịch bản** · [run_read_mix.py](../../load-tests/scripts/run_read_mix.py) với 50.000 chuyến và 10.000 USER. Normal, High, Peak lần lượt gửi 50/1, 200/10 và 500/10 lượt đọc/giữ mỗi giây. Trong tải đọc có 60% tìm chuyến, 20% chi tiết và 20% địa điểm. Mỗi lần giữ một ghế trên một chuyến riêng.
 - **Cách chấm** · Đếm số phản hồi hoàn tất trong 30 giây từ khi sẵn sàng và 120 giây tiếp theo. Số trước dấu / là lượt hoàn tất, số sau là mục tiêu. Độ trễ tính từ lịch gửi đến khi kiểm tra xong phản hồi. P95 đọc là giá trị cao nhất trong 8 nhóm. Ngưỡng đọc 300 ms, giữ ghế 500 ms.
 

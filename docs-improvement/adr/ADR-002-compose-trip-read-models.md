@@ -57,6 +57,6 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
 - [Thứ tự và tổng số chuyến khi phân trang](../../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java)
 - [Kiểm tải phân trang và khởi động nguội](../appendices/performance-history.md#phân-trang-và-khởi-động-nguội)
 
-**Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu)
+**Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
 
 [Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

@@ -1,7 +1,9 @@
 # All durations are seconds. No maximum VU: budgets/validity determine stopping.
 seed: 20261115
 profile: acceptance
-workloads: [read, write, mixed, hotspot]
+# S6 provides the confirmed mixed load for optional S7 (spike) and S5 (soak).
+supplementary: [S6, S5]
+workloads: [mixed, write]
 fixture:
   users: 10000
   trips: 50000

@@ -1,6 +1,6 @@
 # Kiểm thử hiệu năng BusBooking · Hướng dẫn thực thi
 
-- [Mô hình ISTQB và 7 kịch bản kiến trúc](ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc)
+- [Mô hình ISTQB và 8 kịch bản kiến trúc](ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc)
 - [1. Chọn bài kiểm thử](#1-chọn-bài-kiểm-thử)
 - [2. Chạy trên Kaggle](#2-chạy-trên-kaggle)
 - [So sánh Phase 1 và Phase 2](phase-comparison/README.md)
@@ -9,24 +9,18 @@
 
 Đọc [Performance Test Plan](ACCEPTANCE.md) trước khi chạy. [Chương 08](../docs-improvement/08-verification-and-validation.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) lưu kết quả đã đo. Giữ nguyên [baseline Phase 1](phase1-baseline/README.md) và [mốc kỹ thuật `919bcef`](results/phase2-before-after.json).
 
-Chọn theo [câu hỏi kiến trúc](ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc). S1–S5 dùng 9 bài A/B. S6–S7 dùng riêng `acceptance` của Phase 2. Tên `mixed` của A/B chỉ phép đọc sau ghi trên cùng chuyến. Trong Locust, `mixed` phối hợp đọc, giữ ghế, lịch sử và hủy vé.
-
-| Cần kiểm chứng | Công cụ | Đầu ra chính |
+| Nhóm | Cách chạy | Bằng chứng |
 |---|---|---|
-| S1–S5 · Đối chứng hai pha | [Bộ kiểm tải A/B](phase-comparison/README.md#chạy-theo-kịch-bản-kiến-trúc) · `suite.py` trên cùng cặp JAR | `suite.json`, `preflight.json` và `comparison.json` |
-| Môi trường và luồng tối thiểu | [Notebook](notebook/busbooking-architecture-acceptance.ipynb) · `smoke` | `SMOKE_PASS` |
-| S1 · Normal, High, Peak · ASR-03 | Notebook · `fixed` gọi [run_read_mix.py](scripts/run_read_mix.py) | 9 báo cáo, mỗi báo cáo có `cold` và `steady` |
-| S2 · Tranh ghế · ASR-02 | Notebook · `fixed` gọi [run_hotspot_scaling.py](scripts/run_hotspot_scaling.py) với `--steady-state` và [assess_hotspot.py](scripts/assess_hotspot.py) | 3 cặp đo sau 30 giây tải Normal mỗi vòng và kết quả đối soát |
-| S6 · Tìm ngưỡng và vượt tải | Notebook · `acceptance` | `searches.json`, `stages.json` và `recovery.jsonl` |
-| S7 · Spike và phục hồi | Cùng phiên `acceptance`, sau S6 | `endurance.json` ghi tải tham chiếu, ba giai đoạn và kết quả phục hồi trước khi bắt đầu Soak |
-| S5 · Endurance Phase 2 | Cùng phiên `acceptance`, sau S7 | `endurance.json` bổ sung kết quả tải dài |
-| Tăng tải ghi, đọc sau ghi, hành trình USER và tranh ghế | [Kịch bản bổ sung](extended-scenarios.md) chạy trên cùng cặp JAR với bộ A/B | `summary.json` từng lượt và `comparison.json` |
+| Chuẩn bị | Notebook `smoke` | `SMOKE_PASS` kiểm tra môi trường và luồng tối thiểu |
+| Core Architecture Verification | [Kit A/B](phase-comparison/README.md#chạy-theo-kịch-bản-kiến-trúc) · `suite.py` mặc định S1–S4 | 24 cặp đến CONFIRMED hoặc 8 cặp smoke. Đọc `suite.json`, `preflight.json`, `comparison.json`. |
+| Core Architecture Verification | Notebook `fixed` · S1 và S2 | 9 lượt Normal, High, Peak và 3 cặp tranh ghế đến HELD trên Phase 2 |
+| Scalability Evaluation | Notebook `scalability` · S8 | [24 lượt User, Transaction, Data](ACCEPTANCE.md#s8--scalability-testing) trên Phase 2, xem `scenarios.S8.series` |
+| Supplementary Testing | Notebook `acceptance` · S6, S5 và S7 tùy chọn | `searches.json`, `stages.json`, `recovery.jsonl`, `endurance.json` |
+| Supplementary Testing | Kit A/B · `suite.py --group supplementary` | S5 tùy chọn, 1 cặp Soak 60 phút mỗi pha |
 
-**Đọc báo cáo**
-
-- Chạy `python -B load-tests/phase-comparison/suite.py --plan` trong repo để xem danh mục S1–S7. Chạy S1–S5 trong kit A/B. Mặc định có 31 cặp đủ tải, gồm một cặp Soak. Smoke gồm 11 cặp rút gọn.
-- Trong kit Kaggle Phase 2, đọc `summary.json` theo khóa `scenarios` và đối chiếu `REPORT.md`. `fixed` đo đến HELD. Kết quả A/B đo đến CONFIRMED.
-- Với `acceptance`, S7 và S5 cần ngưỡng VU ổn định đã xác nhận từ S6. Thiếu ngưỡng thì ghi `NOT_MEASURED`. Trạng thái từng bài không thay thế `overall_status` hay kết luận toàn bộ ASR.
+- Xem kế hoạch bằng `python -B load-tests/phase-comparison/suite.py --plan`. Thêm `--diagnostics` cho Read-only và Write-only. `--group all --diagnostics` tái lập phạm vi 31 cặp A/B hoặc 11 cặp smoke.
+- A/B `mixed` kiểm tra đọc sau ghi trên cùng chuyến. Locust `mixed` phối hợp đọc, giữ ghế, xác nhận, lịch sử và hủy vé. Xem [các phép đo bổ sung](extended-scenarios.md).
+- Trong kit Phase 2, đọc `summary.json` theo khóa `scenarios` và đối chiếu `REPORT.md`. S5 và S7 cần ngưỡng Mixed ổn định đã xác nhận từ S6. Thiếu ngưỡng ghi `NOT_MEASURED`. Bài không chọn ghi `NOT_REQUESTED`.
 
 [ASR-02 · Ba cặp sau tải Normal](results/asr02-steady-78d0e088.csv) · Bộ chấm ghi `asr02_pair_pass`. Khi bật `--request-timing`, dùng JAR và bộ phát cùng phiên bản để ghép mã yêu cầu `asr02-…` với log `asr02_ns`.
 
@@ -38,7 +32,7 @@ Chọn theo [câu hỏi kiến trúc](ACCEPTANCE.md#ma-trận-kịch-bản-kiế
 
 [Tối ưu đặt vé trong Phase 2](results/booking-optimization.md) · So sánh trước và sau thay đổi ở Write, Peak và Hotspot.
 
-**Notebook Kaggle** — Nghiệm thu Phase 2 với một JVM. Sau smoke, chạy `fixed` và `acceptance` theo từng phiên để lưu báo cáo riêng.
+**Notebook Kaggle** — Nghiệm thu Phase 2 với một JVM. Sau smoke, chạy từng chế độ trong phiên riêng.
 
 **Hotspot trên Windows** — Đặt thư mục `bin` của JDK 21 lên đầu `PATH`. Nếu `java` khởi chạy JVM qua tiến trình con, `run_hotspot_scaling.py` áp dụng CPU affinity và dừng cả cây tiến trình.
 
@@ -83,8 +77,16 @@ python -B load-tests/scripts/package_kaggle.py --jar $jar
 1. Dùng phiên mới, cùng kit. Đặt `MODE = 'acceptance'` rồi Run All từ đầu. Không chạy lại cell thực thi với cùng `RUN`.
 2. Kiểm tra [cấu hình](config/acceptance.yaml) và `config.json` đã hợp nhất. Notebook chạy kiểm thử Python trước khi khởi động hệ thống. Ghi nhận cấu hình thực tế trước khi so sánh.
 3. Kiểm tra kiến trúc 9 module, Flyway V1–V13 và độ bao phủ API. Xem [danh sách ca](scripts/bbtest/acceptance.py) về nghiệp vụ, phân quyền, đồng thời, rollback, thử lại, gián đoạn SMTP và PostgreSQL. Fault injection chỉ tác động đến dịch vụ tạm của suite.
-4. Theo dõi lần lượt read, write, mixed, hotspot. Tải ZIP checkpoint sau phần chức năng và sau từng workload. Kiểm tra thời gian còn lại trước spike, phục hồi, soak và bài ghi theo lịch.
+4. Theo dõi Mixed và Write, sau đó Soak 60 phút khi có ngưỡng Mixed hợp lệ. Tải ZIP checkpoint sau phần chức năng và từng workload.
 5. Đối chiếu [cách xác nhận ngưỡng](ACCEPTANCE.md#cách-tìm-ngưỡng-và-đo-tải-dài) và từng trạng thái. Runner có thể tiếp tục thu bằng chứng khi một nhóm thất bại. Ghi riêng các lượt có JFR.
+
+| Phạm vi Phase 2 | Thiết lập trước khi chạy notebook |
+|---|---|
+| S8 riêng | `MODE = 'scalability'`, giữ `OVERRIDES = {}` và dùng phiên CPU riêng |
+| S6 và S5 mặc định | `MODE = 'acceptance'`, giữ `OVERRIDES = {}` |
+| Chỉ S6 | `OVERRIDES = {'supplementary': ['S6']}` trong chế độ `acceptance` |
+| S6 và Spike, bỏ Soak | `OVERRIDES = {'supplementary': ['S6', 'S7']}` trong chế độ `acceptance` |
+| Toàn bộ nhóm bổ sung | `OVERRIDES = {'supplementary': ['S6', 'S7', 'S5'], 'workloads': ['mixed', 'write', 'read', 'hotspot']}` trong chế độ `acceptance` |
 
 ### 2.5. Đọc và lưu kết quả
 
@@ -97,6 +99,8 @@ python -B load-tests/scripts/package_kaggle.py --jar $jar
 | Thiếu `throughput_pass` dù `latency_pass=true` | Kiểm tra số yêu cầu hợp lệ sau drain theo nhóm được lên lịch. `wall_clock_throughput_pass` ghi riêng số hoàn tất trước biên cửa sổ. |
 | `FIXED_PASS` | Đủ ba vòng Normal, High, Peak và tranh ghế theo tiêu chí tự động. |
 | `FIXTURE_EXHAUSTED`, `BUDGET_EXHAUSTED`, `INCOMPLETE`, `UNKNOWN` | Nêu rõ giới hạn. Chưa thể chốt phần thiếu. |
+| `SCALABILITY_PASS` | Đủ 24 lượt S8 đạt và dọn môi trường thành công. So sánh riêng từng trục trong `scenarios.S8.series`. |
+| `SUPPLEMENTARY_PASS` | Đạt trong phạm vi đã chọn. Các bài bỏ qua không được tính là đạt. |
 | `PASS_WITH_DECLARED_LIMITATIONS` | Suite acceptance đạt điều kiện tự động trong phạm vi đã công bố. Đọc riêng báo cáo `fixed` và bằng chứng độ mới dữ liệu. |
 | `FAIL_OR_INCOMPLETE` hoặc exit 2 | Đọc `fatal.json` nếu có, tìm ca trượt hoặc bằng chứng thiếu. Phân biệt lỗi hệ thống với lỗi môi trường. |
 
@@ -107,6 +111,12 @@ python -B load-tests/scripts/package_kaggle.py --jar $jar
 | Từng lượt | `stages/*/result.json`, `resources.jsonl`, `worker-*-history.jsonl`, `bookings-*.csv` |
 | Ngưỡng và phục hồi | `searches.json`, `recovery.jsonl`, `endurance.json`, `open-model.json` |
 | Tổng hợp | `REPORT.md`, `summary.json`, `stage-summary.csv`, `throughput.svg`, `bottlenecks.json` và ZIP |
+
+**Đối soát Locust sau khi dừng**
+
+- Kiểm tra `stats.drained`, `stats.pending` và `oracle.status`. Khi quá tải, runner yêu cầu các worker ngừng phát, chờ request đang xử lý và đóng journal sau khi dừng người dùng ảo.
+- So sánh `oracle.committed`, `acknowledged` và `journal_acknowledgements` trên toàn lượt, gồm cả làm nóng. Mỗi dòng CSV ghi Booking ID, USER ID, giai đoạn và Idempotency Key của dữ liệu giả lập.
+- Xem `oracle.idempotency_mismatches`, `oracle.booking_states` và `stats.endpoints` theo API. `error_codes` lưu mã lỗi nghiệp vụ nếu có. Lượt dừng sớm không dùng để công bố RPS ổn định.
 
 Tải ZIP từ cell cuối hoặc Kaggle Output. Kiểm tra nội dung trước khi chia sẻ. Chuyển các kết luận đã duyệt sang [mẫu báo cáo](ACCEPTANCE.md#mẫu-báo-cáo-kết-thúc). Đồ thị thể hiện RPS hoàn tất, có thể bao gồm phản hồi từ chối. `bottlenecks.json` nêu giả thuyết cần kiểm chứng.
 

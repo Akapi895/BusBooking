@@ -43,7 +43,9 @@ def aggregate(workers, seconds, load, phase_name="measure"):
         for family in histograms:
             histograms[family].update(phase.get(family, {}))
         for name, endpoint in phase.get("endpoints", {}).items():
-            dest = result["endpoints"].setdefault(name, {"requests": 0, "errors": 0, "histogram_ms": Counter()})
+            dest = result["endpoints"].setdefault(name, {"requests": 0, "errors": 0, "histogram_ms": Counter(),
+                                                        "error_codes": Counter()})
+            dest["error_codes"].update(endpoint.get("error_codes", {}))
             dest["requests"] += endpoint["requests"]
             dest["errors"] += endpoint["errors"]
             dest["histogram_ms"].update(endpoint["histogram_ms"])
@@ -98,22 +100,29 @@ class Runner:
         oracle = self.fx.verify(marker, acknowledged)
         # The oracle checks acknowledged IDs/owners, not just aggregate counts.
         with self.rt.connect() as conn:
-            conn.execute("CREATE TEMP TABLE acceptance_acks(id bigint PRIMARY KEY,user_id bigint)")
-            with conn.cursor().copy("COPY acceptance_acks(id,user_id) FROM STDIN") as copy:
+            conn.execute("CREATE TEMP TABLE acceptance_acks(id bigint PRIMARY KEY,user_id bigint,request_key text)")
+            with conn.cursor().copy("COPY acceptance_acks(id,user_id,request_key) FROM STDIN") as copy:
                 for path in directory.glob("bookings-*.csv"):
                     with open(path, encoding="utf-8") as stream:
                         for line in stream:
-                            booking_id, uid, _phase = line.strip().split(",")
-                            copy.write_row((int(booking_id), int(uid)))
+                            booking_id, uid, _phase, key = line.strip().split(",")
+                            copy.write_row((int(booking_id), int(uid), key))
             oracle["acknowledgements_missing_or_wrong_owner"] = conn.execute(
                 "SELECT count(*) FROM acceptance_acks a LEFT JOIN bookings b ON b.id=a.id "
                 "WHERE b.id IS NULL OR b.user_id<>a.user_id OR b.passenger_name NOT LIKE %s", (marker + "%",)).fetchone()[0]
-            if oracle["acknowledgements_missing_or_wrong_owner"]:
+            oracle["idempotency_mismatches"] = conn.execute(
+                "SELECT count(*) FROM acceptance_acks a LEFT JOIN booking_idempotency i "
+                "ON i.user_id=a.user_id AND i.request_key=a.request_key "
+                "WHERE i.booking_id IS DISTINCT FROM a.id").fetchone()[0]
+            oracle["booking_states"] = dict(conn.execute(
+                "SELECT b.status, count(*) FROM bookings b JOIN acceptance_acks a ON a.id=b.id GROUP BY b.status"))
+            if oracle["acknowledgements_missing_or_wrong_owner"] or oracle["idempotency_mismatches"]:
                 oracle["status"] = "FAIL"
             oracle["journal_acknowledgements"] = conn.execute("SELECT count(*) FROM acceptance_acks").fetchone()[0]
-            if oracle["journal_acknowledgements"] != acknowledged and oracle["status"] != "FAIL":
+            if oracle["status"] != "FAIL" and (oracle["journal_acknowledgements"] != acknowledged
+                                               or oracle["committed"] != acknowledged):
                 oracle["status"] = "UNKNOWN"
-                oracle["reason"] = "Acknowledgement journal incomplete"
+                oracle["reason"] = "Committed bookings, acknowledgements and journal do not match"
         return oracle
 
     def stage(self, workload, vu, seconds=None, label="discovery", profiled=False, sequence=None, worker_override=None, pacing=None):
@@ -192,10 +201,12 @@ class Runner:
                         break
                     time.sleep(2)
         finally:
-            # Signal all generators before waiting for any one of them to drain.
-            for proc in processes:
-                if proc.poll() is None:
-                    proc.terminate()
+            # Let all workers stop dispatching and drain together before forced termination.
+            if any(proc.poll() is None for proc in processes):
+                (directory / "drain").touch()
+                deadline = time.monotonic() + self.load["drain_seconds"] + 5
+                while any(proc.poll() is None for proc in processes) and time.monotonic() < deadline:
+                    time.sleep(0.1)
             for proc in processes:
                 self.rt.stop(proc)
             for handle in handles:
@@ -203,11 +214,15 @@ class Runner:
             collector.stop()
         snapshots = self.worker_files(directory, workers)
         stats = aggregate(snapshots, seconds, self.load)
+        drained = len(snapshots) == workers and all(
+            w.get("complete") and all(p["started"] == p["requests"] for p in w["phases"].values())
+            for w in snapshots)
+        stats["drained"] = drained
         measured_seconds = 0
         if schedule is not None and len(snapshots) == workers:
             finished_at = min(worker["epoch"] for worker in snapshots)
             measured_seconds = max(0, min(seconds, finished_at - schedule["measure_start"]))
-        stats["complete"] = stats["complete"] and measured_seconds >= seconds
+        stats["complete"] = drained and measured_seconds >= seconds
         if sequence:
             # Shaped stages intentionally include ramp intervals; verify each segment below instead.
             stats.pop("target_not_maintained", None)
@@ -218,7 +233,7 @@ class Runner:
         except Exception as error:
             oracle = {"status": "UNKNOWN", "error": type(error).__name__}
         status = classify(stats, self.load, oracle)
-        if reason == "OVERLOAD" and not stats["generator_limited"] and oracle.get("status") == "PASS" and not stats.get("all_phase_assertions", 0):
+        if reason == "OVERLOAD" and drained and not stats["generator_limited"] and oracle.get("status") == "PASS" and not stats.get("all_phase_assertions", 0):
             status = "OVERLOAD"  # Incomplete latency remains explicit; this is not an SLO pass.
         elif reason in INVALID and status != "CORRECTNESS_FAILURE":
             status = reason
@@ -251,7 +266,7 @@ class Runner:
             # A planned-duration denominator on an aborted run would fabricate throughput.
             for key in ("completed_rps", "successful_rps", "expected_rejection_rps", "start_rps"):
                 stats[key] = None
-        scenario = {"spike": "S7", "soak": "S5"}.get(label, "S6")
+        scenario = {"spike": "S7", "soak": "S5", "scalability": "S8"}.get(label, "S6")
         if self.rt.config.get("profile") == "smoke" or workload == "open-write" or profiled:
             scenario = None
         result = {"scenario": scenario, "workload": workload, "vu": vu, "workers": workers, "label": label,
@@ -403,23 +418,27 @@ class Runner:
         return result
 
     def endurance(self):
-        candidates = [(name, search["low_observed"]) for name, search in self.searches.items()
-                      if search.get("confirmed") and search.get("stable")]
-        if not candidates:
-            save(self.rt.root / "endurance.json", {"status": "UNKNOWN", "reason": "No stable, repeat-confirmed passing load"})
+        selected = self.rt.config.get("supplementary", ("S6", "S7", "S5"))
+        if not {"S5", "S7"}.intersection(selected):
             return
-        workload, low = next((pair for pair in candidates if pair[0] == "mixed"), candidates[0])
-        # Restore before the sequence, never between its low/peak/recovery segments.
-        base = max(1, int(low * 0.2))
-        high = math.ceil(low * 2)
-        spike_seconds = self.load["spike_seconds"]
-        duration = 60 + spike_seconds + self.load["recovery_seconds"]
-        spike = self.stage(workload, base, duration, "spike", sequence=[
-            {"at": 0, "vu": base}, {"at": 60, "vu": high}, {"at": 60 + spike_seconds, "vu": base}])
-        recovery = self.recovery_probe(workload, scenario="S7")
-        # Keep the spike evidence even if the subsequent hour-long trial is interrupted.
-        evidence = {"workload": workload, "anchor_vu": low, "spike": spike, "recovery": recovery,
-                    "scope": "anchored to confirmed low, same immutable baseline"}
-        save(self.rt.root / "endurance.json", evidence)
-        evidence["soak"] = self.stage(workload, max(1, int(low * 0.65)), self.load["soak_seconds"], "soak")
-        save(self.rt.root / "endurance.json", evidence)
+        workload = "mixed"
+        search = self.searches.get(workload, {})
+        if not (search.get("confirmed") and search.get("stable")):
+            save(self.rt.root / "endurance.json", {"status": "UNKNOWN", "reason": "No stable mixed capacity"})
+            return
+        low = search["low_observed"]
+        evidence = {"workload": workload, "anchor_vu": low, "scope": "confirmed mixed lower bound"}
+        if "S7" in selected:
+            # Restore before the sequence, never between its low/peak/recovery segments.
+            base = max(1, int(low * 0.2))
+            high = math.ceil(low * 2)
+            spike_seconds = self.load["spike_seconds"]
+            duration = 60 + spike_seconds + self.load["recovery_seconds"]
+            spike = self.stage(workload, base, duration, "spike", sequence=[
+                {"at": 0, "vu": base}, {"at": 60, "vu": high}, {"at": 60 + spike_seconds, "vu": base}])
+            recovery = self.recovery_probe(workload, scenario="S7")
+            evidence.update(spike=spike, recovery=recovery)
+            save(self.rt.root / "endurance.json", evidence)
+        if "S5" in selected:
+            evidence["soak"] = self.stage(workload, max(1, int(low * 0.65)), self.load["soak_seconds"], "soak")
+            save(self.rt.root / "endurance.json", evidence)

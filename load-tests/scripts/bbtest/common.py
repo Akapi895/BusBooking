@@ -144,7 +144,17 @@ def validate_config(config):
             raise ValueError("load." + key + " must be positive")
     if load["drain_seconds"] <= load["connect_timeout"] + load["read_timeout"]:
         raise ValueError("Drain must exceed connect + read timeout")
-    if set(config["workloads"]) - {"read", "write", "mixed", "hotspot"}:
+    workloads = config["workloads"]
+    if not workloads or len(workloads) != len(set(workloads)):
+        raise ValueError("Choose distinct workloads")
+    if config.get("profile") == "acceptance" and "supplementary" in config:
+        selected = config["supplementary"]
+        if (not isinstance(selected, list) or "S6" not in selected or len(set(selected)) != len(selected)
+                or set(selected) - {"S5", "S6", "S7"}):
+            raise ValueError("Select S6 once and optionally S5 and S7")
+        if len(selected) > 1 and "mixed" not in workloads:
+            raise ValueError("S5 and S7 require a mixed capacity search")
+    if set(workloads) - {"read", "write", "mixed", "hotspot"}:
         raise ValueError("Unknown workload")
     if config.get("profile") not in ("acceptance", "smoke"):
         raise ValueError("profile must be acceptance or smoke")

@@ -43,7 +43,7 @@ Phép đo trên Kaggle ngày 18/12/2026 so sánh hai bản **cùng dùng quy tr�
 
 - B sẵn sàng sau 22,69 giây so với 21,45 giây của A. Mỗi phiên bản hoàn thành 183.600 thao tác ở cửa sổ ổn định. Không ghi nhận HTTP 503 ở cả hai cửa sổ của A và B, nên chưa chứng minh đã loại bỏ lỗi này.
 - B cải thiện giữ ghế lúc khởi động ở 3/3 cặp, nhưng P95 vẫn là 802, 275 và 362 ms. Tìm theo cặp điểm vẫn vượt 300 ms trong 30 giây đầu ở cả 3 lượt. Trong 120 giây tiếp theo, toàn luồng B chậm hơn ở 2/3 cặp. Chênh lệch 1,19 ms chưa đủ để kết luận xu hướng dài hạn.
-- Ở phiên đo riêng bước làm nóng, P95 giữ ghế 30 giây đầu giảm từ 747 xuống 42 ms. Cùng bản B có độ trễ khác nhau giữa hai phiên. Kết quả chưa đủ để nghiệm thu toàn bộ [ASR-03](../../docs-improvement/02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-độ-mới-dữ-liệu).
+- Ở phiên đo riêng bước làm nóng, P95 giữ ghế 30 giây đầu giảm từ 747 xuống 42 ms. Cùng bản B có độ trễ khác nhau giữa hai phiên. Kết quả chưa đủ để nghiệm thu toàn bộ [ASR-03](../../docs-improvement/02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng).
 
 ## Hotspot
 
