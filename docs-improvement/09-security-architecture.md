@@ -207,7 +207,7 @@ Phân quyền được thực thi ở hai lớp. P3 áp dụng ma trận route �
 
 ### Kiểm tra đầu vào và toàn vẹn nghiệp vụ (Input Validation and Business Logic)
 
-Đầu vào được kiểm tra tại lớp web bằng DTO có kiểu. Quy tắc nghiệp vụ quan trọng được giữ ở cả service và ràng buộc cơ sở dữ liệu ([ADR-004](adr/ADR-004-store-trip-seat-capacity.md), [ADR-012](adr/ADR-012-implement-booking-lifecycle.md)).
+Đầu vào được kiểm tra tại lớp web bằng DTO có kiểu. Quy tắc nghiệp vụ quan trọng được giữ ở cả service và ràng buộc cơ sở dữ liệu ([ADR-004](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md), [ADR-012](adr/ADR-012-control-booking-concurrency-and-admission.md)).
 
 | Biện pháp kiểm soát | Thành phần thực thi | Mối đe dọa | Kiểm chứng |
 |---|---|---|---|
@@ -252,7 +252,7 @@ P8 ghi sự kiện kiểm toán vào D5 trong giao dịch nghiệp vụ và sao 
 
 ### Cấu hình an toàn và chuỗi cung ứng phần mềm (Secure Configuration and Software Supply Chain)
 
-Cấu hình mặc định của ứng dụng ưu tiên an toàn. Quyền cơ sở dữ liệu được tách giữa migration và runtime ([ADR-010](adr/ADR-010-use-module-owned-migrations.md)). Image và phụ thuộc được kiểm soát trong pipeline build.
+Cấu hình mặc định của ứng dụng ưu tiên an toàn. Quyền cơ sở dữ liệu được tách giữa migration và runtime ([ADR-010](adr/ADR-010-manage-data-ownership-and-schema.md)). Image và phụ thuộc được kiểm soát trong pipeline build.
 
 | Biện pháp kiểm soát | Thành phần thực thi | Mối đe dọa | Kiểm chứng |
 |---|---|---|---|

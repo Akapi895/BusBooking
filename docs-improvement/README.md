@@ -34,8 +34,8 @@ Bảng dưới so sánh [mã nguồn gốc](https://github.com/BuiHuy16/Bus-book
 | Hạng mục | Bản gốc `fd6b5f3` | Hiện tại |
 |---|---|---|
 | Backend | Phân lớp theo kỹ thuật | [Modular Monolith](adr/ADR-001-adopt-modular-monolith.md#quyết-định-decision) với Spring Modulith và ArchUnit kiểm tra ranh giới |
-| PostgreSQL | 9 bảng, Flyway V1–V16 | [15 bảng, Flyway V1–V13](adr/ADR-010-use-module-owned-migrations.md) trong cùng DB, gồm 14 bảng `public` và `audit.audit_log` |
-| Đặt vé | Xác nhận hoặc hủy | [Giữ ghế, xác nhận, hết hạn và hoàn tiền](adr/ADR-012-implement-booking-lifecycle.md) |
+| PostgreSQL | 9 bảng, Flyway V1–V16 | [15 bảng, Flyway V1–V14](adr/ADR-010-manage-data-ownership-and-schema.md) trong cùng DB, gồm 14 bảng `public` và `audit.audit_log` |
+| Đặt vé | Xác nhận hoặc hủy | [Giữ ghế, xác nhận, hết hạn và hoàn tiền](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md) |
 | Tài khoản | JWT mặc định 24 giờ | [JWT 15 phút và refresh cookie](adr/ADR-011-secure-browser-sessions.md), [2FA cho ADMIN](adr/ADR-007-manage-admin-privileges-externally.md) |
 | Kiểm thử | 37 lớp `*Test` | [Kiểm thử tích hợp, trình duyệt, kiến trúc và kiểm tải](08-verification-and-validation.md) |
 | Vận hành | Docker Compose cơ bản | [Compose với Nginx, Redis và giám sát tùy chọn](07-deployment-and-operations.md), CI và Render |

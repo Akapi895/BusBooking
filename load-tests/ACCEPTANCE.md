@@ -160,16 +160,18 @@ Ba nhóm dưới đây phân loại theo mục đích kiểm chứng của BusBo
 
 ASR-01 áp dụng cho mọi thao tác ghi. ASR-02 chấm riêng khả năng cô lập chuyến nóng. ASR-03 quy định SLO chung và theo dõi độ mới dữ liệu cùng xu hướng theo tải. S7 chỉ kiểm chứng phục hồi sau quá tải trong ASR-05. Các bằng chứng còn lại theo [ma trận ASR](../docs-improvement/08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr).
 
-| Kịch bản | Hành vi × tải | Phép đo hiện có | Căn cứ kết luận |
-|---|---|---|---|
-| S1 · Phục vụ đọc và đặt vé trên dữ liệu tách biệt | (OP1 + OP2) × LP1 | A/B `normal`, `high`, `peak`. Thêm `--diagnostics` khi cần đo riêng `read`, `write`. Phase 2 dùng thêm `fixed`. | ASR-03 · P95 từng thao tác, lỗi và giao dịch thành công/s. Tách 30 giây đầu khỏi 120 giây ổn định. |
-| S2 · Cô lập chuyến nóng | OP3 × LP2 | A/B `hotspot` đến xác nhận. Chỉ `fixed` trên Phase 2 đo hai nhóm trên cùng JVM để chấm ASR-02. | ASR-01, ASR-02 · Đối soát tồn và vé. Chấm P95 đến giữ ghế ở hai nhóm thường theo mục 7.9. |
-| S3 · Độ mới dữ liệu sau đặt vé | OP4 × LP3 | A/B `mixed` trong [extended.py](phase-comparison/extended.py) | ASR-01, ASR-03 · Lượt đọc cũ sau xác nhận, lỗi kiểm chứng và thời gian tới phản hồi mới đầu tiên. |
-| S4 · Phối hợp Identity, Discovery và Reservation | OP5 trên nền OP1 + OP2, tải LP4 | A/B `journey-normal`, `journey-high`, `journey-peak` | ASR-01, ASR-03 · Hành trình hoàn tất, độ trễ từng bước và toàn luồng, lịch sử vé và số ghế được trả. |
-| S5 · Ổn định khi vận hành liên tục | (OP1 + OP2) hoặc OP6, tải LP5 | Endurance Phase 2 ở 65% ngưỡng Mixed. A/B `soak` tùy chọn. | ASR-01, ASR-03 · Đủ 60 phút, SLO, đối soát và xu hướng 10 phút đầu/cuối nếu có chuỗi số liệu. |
-| S6 · Giới hạn xử lý và hành vi khi quá tải | OP1, OP2, OP3 hoặc OP6 × LP6 | Phase 2 · `acceptance` tìm ngưỡng và thăm dò vượt ngưỡng | ASR-01, ASR-03 · Khoảng đạt/trượt, thông lượng, lỗi, từ chối và toàn vẹn dữ liệu khi quá tải. |
-| S7 · Phục hồi sau đỉnh tải | OP6 × LP7 | Phase 2 · `acceptance` trên cùng JVM | ASR-03, ASR-05 · Kiểm tra SLO trước/sau đỉnh và khả năng phục hồi theo mục 7.9. Chỉ đánh giá sự cố quá tải. |
-| S8 · Scalability | OP6 hoặc OP1 + OP2 và phần lịch sử của OP5 × LP8 | Phase 2 · [User, Transaction, Data](scripts/bbtest/scalability.py) | ASR-01, ASR-03 · P95, thông lượng, lỗi và đối soát qua từng mức trên cùng cấu hình. |
+| Kịch bản | Hành vi × tải | Phép đo hiện có | Căn cứ kết luận | ADR liên quan |
+|---|---|---|---|---|
+| S1 · Phục vụ đọc và đặt vé trên dữ liệu tách biệt | (OP1 + OP2) × LP1 | A/B `normal`, `high`, `peak`. Thêm `--diagnostics` khi cần đo riêng `read`, `write`. Phase 2 dùng thêm `fixed`. | ASR-03 · P95 từng thao tác, lỗi và giao dịch thành công/s. Tách 30 giây đầu khỏi 120 giây ổn định. | ADR-002, ADR-004, ADR-008, ADR-012 |
+| S2 · Cô lập chuyến nóng | OP3 × LP2 | A/B `hotspot` đến xác nhận. Chỉ `fixed` trên Phase 2 đo hai nhóm trên cùng JVM để chấm ASR-02. | ASR-01, ASR-02 · Đối soát tồn và vé. Chấm P95 đến giữ ghế ở hai nhóm thường theo mục 7.9. | ADR-004, ADR-012 |
+| S3 · Độ mới dữ liệu sau đặt vé | OP4 × LP3 | A/B `mixed` trong [extended.py](phase-comparison/extended.py) | ASR-01, ASR-03 · Lượt đọc cũ sau xác nhận, lỗi kiểm chứng và thời gian tới phản hồi mới đầu tiên. | ADR-002, ADR-004, ADR-012 |
+| S4 · Phối hợp Identity, Discovery và Reservation | OP5 trên nền OP1 + OP2, tải LP4 | A/B `journey-normal`, `journey-high`, `journey-peak` | ASR-01, ASR-03 · Hành trình hoàn tất, độ trễ từng bước và toàn luồng, lịch sử vé và số ghế được trả. | ADR-002, ADR-004, ADR-009, ADR-012 |
+| S5 · Ổn định khi vận hành liên tục | (OP1 + OP2) hoặc OP6, tải LP5 | Endurance Phase 2 ở 65% ngưỡng Mixed. A/B `soak` tùy chọn. | ASR-01, ASR-03 · Đủ 60 phút, SLO, đối soát và xu hướng 10 phút đầu/cuối nếu có chuỗi số liệu. | ADR-004, ADR-012 |
+| S6 · Giới hạn xử lý và hành vi khi quá tải | OP1, OP2, OP3 hoặc OP6 × LP6 | Phase 2 · `acceptance` tìm ngưỡng và thăm dò vượt ngưỡng | ASR-01, ASR-03 · Khoảng đạt/trượt, thông lượng, lỗi, từ chối và toàn vẹn dữ liệu khi quá tải. | ADR-004, ADR-012 |
+| S7 · Phục hồi sau đỉnh tải | OP6 × LP7 | Phase 2 · `acceptance` trên cùng JVM | ASR-03, ASR-05 · Kiểm tra SLO trước/sau đỉnh và khả năng phục hồi theo mục 7.9. Chỉ đánh giá sự cố quá tải. | ADR-012 |
+| S8 · Scalability | OP6 hoặc OP1 + OP2 và phần lịch sử của OP5 × LP8 | Phase 2 · [User, Transaction, Data](scripts/bbtest/scalability.py) | ASR-01, ASR-03 · P95, thông lượng, lỗi và đối soát qua từng mức trên cùng cấu hình. | ADR-002, ADR-004, ADR-012 |
+
+Mã ADR đối chiếu với [danh mục quyết định](../docs-improvement/adr/README.md). Bộ chạy xuất trường `phase2_adrs` trong `scenarios` theo phạm vi kịch bản. Đánh giá riêng từng quyết định cần đối chứng kiểm soát hoặc kiểm thử tương ứng.
 
 #### Giới hạn diễn giải
 
@@ -195,12 +197,13 @@ Ba trục dưới đây là cách BusBooking thiết kế phép đo. Các mức 
 
 #### Kiểm chứng quyết định kiến trúc
 
-So sánh hai phiên bản cho thấy tác động tổng hợp. Để giải thích nguyên nhân, giữ cố định JAR Phase 2, dữ liệu, lịch phát và tài nguyên, chỉ thay đổi một yếu tố. Hai thí nghiệm kiểm soát bên dưới cần cấu hình riêng trước khi chạy.
+So sánh hai phiên bản cho thấy tác động tổng hợp. Để giải thích nguyên nhân, giữ cố định JAR Phase 2, dữ liệu, lịch phát và tài nguyên, chỉ thay đổi một yếu tố. Hai thí nghiệm kiểm soát đầu cần cấu hình riêng trước khi chạy. S2 dùng kịch bản có sẵn để kiểm chứng cô lập chuyến nóng.
 
 | Quyết định | Đối chứng trên cùng phiên bản | Bằng chứng cần có |
 |---|---|---|
 | [ADR-002 · Ghép dữ liệu chuyến](../docs-improvement/adr/ADR-002-compose-trip-read-models.md) và [ADR-008 · Catalogue Snapshot](../docs-improvement/adr/ADR-008-cache-catalogue-snapshots.md) | Chạy S1 ở High với `CATALOGUE_SNAPSHOT_TTL` lần lượt là `0` và `30s`. Xác minh cấu hình có hiệu lực và cùng kết quả tra cứu. | So sánh P95 tìm kiếm, SQL/lượt đọc và thời gian chờ connection. S3 đo độ mới tồn ghế, chưa kiểm tra làm mới danh mục. |
-| [ADR-001 · Modular Monolith](../docs-improvement/adr/ADR-001-adopt-modular-monolith.md) và [ADR-012 · Vòng đời vé](../docs-improvement/adr/ADR-012-implement-booking-lifecycle.md) | Lặp S1 ở High khi không có việc tồn và khi worker thu hồi một lô giữ chỗ hết hạn trên nhóm chuyến khác. | Đo P95 giữ ghế, tỷ lệ từ chối, thời gian chờ khóa và thời gian xử lý hết lô. Đối soát cả hai nhóm. Qua đó đánh giá cạnh tranh tài nguyên giữa API và worker. |
+| [ADR-004 · Tồn ghế và vòng đời vé](../docs-improvement/adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md) và [ADR-012 · Đồng thời và tiếp nhận](../docs-improvement/adr/ADR-012-control-booking-concurrency-and-admission.md) | Lặp S1 ở High khi không có việc tồn và khi worker thu hồi một lô giữ chỗ hết hạn trên nhóm chuyến khác. | Đo P95 giữ ghế, tỷ lệ từ chối, thời gian chờ khóa và thời gian xử lý hết lô. Đối soát cả hai nhóm. Qua đó đánh giá cạnh tranh tài nguyên giữa API và worker. |
+| [ADR-012 · Cô lập chuyến nóng](../docs-improvement/adr/ADR-012-control-booking-concurrency-and-admission.md) | S2 trong `fixed` đo chuyến thường chạy riêng và cùng đợt tranh ghế sau tải Normal. | Đối soát tồn ghế theo ADR-004. So P95, số lượt thành công, từ chối và lỗi; chấm ASR-02 theo mục 7.9. |
 
 Đánh giá hiệu năng và tính đúng đắn cùng nhau. Thiếu số liệu SQL, khóa hoặc tài nguyên thì ghi rõ phần chưa đo. Chỉ kết luận về tác động của yếu tố đã thay đổi.
 

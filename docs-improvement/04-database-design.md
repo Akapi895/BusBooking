@@ -500,7 +500,7 @@ Các index phục vụ job nền:
 
 ## 4.6. Migration theo module
 
-[Flyway](adr/ADR-010-use-module-owned-migrations.md) dựng trực tiếp 15 bảng trên hai schema. Mỗi migration thuộc một module sở hữu dữ liệu. `discovery`, `reporting`, `workflows` và `platform` không sở hữu bảng. V3 giữ nguyên tên `V3__core.sql` và checksum để tương thích với lịch sử Flyway. V3 tạo các bảng của `reservation` sau `identity` và `catalogue` vì khóa ngoại của chuyến và vé tham chiếu hai module này.
+[Flyway](adr/ADR-010-manage-data-ownership-and-schema.md) dựng trực tiếp 15 bảng trên hai schema. Mỗi migration thuộc một module sở hữu dữ liệu. `discovery`, `reporting`, `workflows` và `platform` không sở hữu bảng. V3 giữ nguyên tên `V3__core.sql` và checksum để tương thích với lịch sử Flyway. V3 tạo các bảng của `reservation` sau `identity` và `catalogue` vì khóa ngoại của chuyến và vé tham chiếu hai module này.
 
 | Migration | Bảng |
 |---|---|
@@ -521,7 +521,7 @@ Các index phục vụ job nền:
 
 ## 4.7. Migration và vận hành schema
 
-Khởi tạo trên DB trống theo [hướng dẫn phân quyền và nạp dữ liệu mẫu](07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql). [ADR-010](adr/ADR-010-use-module-owned-migrations.md#thay-đổi-so-với-bản-gốc) so sánh hai lịch sử Flyway độc lập. Khi thay đổi entity hoặc DDL, đối chiếu [ERD](diagrams/erd/README.md) và [kiểm tra Java với schema](08-verification-and-validation.md#đối-chiếu-java-với-schema).
+Khởi tạo trên DB trống theo [hướng dẫn phân quyền và nạp dữ liệu mẫu](07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql). [ADR-010](adr/ADR-010-manage-data-ownership-and-schema.md#thay-đổi-so-với-bản-gốc) so sánh hai lịch sử Flyway độc lập. Khi thay đổi entity hoặc DDL, đối chiếu [ERD](diagrams/erd/README.md) và [kiểm tra Java với schema](08-verification-and-validation.md#đối-chiếu-java-với-schema).
 
 Kiểm tra lịch xe chồng lấn trước khi nhập dữ liệu từ hệ thống khác.
 
