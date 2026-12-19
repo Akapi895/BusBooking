@@ -2,6 +2,12 @@
 
 [Bộ kiểm tải chung để đối chiếu Phase 1 và Phase 2](phase-comparison/README.md)
 
+- **Core Architecture Verification** · S1–S4 mặc định gồm 24 cặp A/B hoặc 8 cặp smoke.
+- **Scalability Evaluation** · S8 đo riêng User, Transaction và Data trên nhánh `dev`.
+- **Supplementary Testing** · Chọn `--group supplementary` để so sánh S5. S6, S7 và Soak theo ngưỡng Mixed dùng kit Phase 2.
+
+Các số liệu dưới đây thuộc đợt đo baseline ban đầu.
+
 **Ngày kiểm thử:** 27/10/2026  
 **Môi trường:** Kaggle Notebook - CPU, không sử dụng GPU  
 **Hệ thống:** BusBooking (Java/Spring Boot, PostgreSQL)  
