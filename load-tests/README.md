@@ -12,13 +12,14 @@
 | Nhóm | Cách chạy | Bằng chứng |
 |---|---|---|
 | Chuẩn bị | Notebook `smoke` | `SMOKE_PASS` kiểm tra môi trường và luồng tối thiểu |
-| Core Architecture Verification | [Kit A/B](phase-comparison/README.md#chạy-theo-kịch-bản-kiến-trúc) · `suite.py` mặc định S1–S4 | 24 cặp đến CONFIRMED hoặc 8 cặp smoke. Đọc `suite.json`, `preflight.json`, `comparison.json`. |
+| Core Architecture Verification | [Kit A/B](phase-comparison/README.md#chạy-theo-kịch-bản-kiến-trúc) · `suite.py` mặc định S1–S4 | 18 cặp đến CONFIRMED hoặc 6 cặp smoke. Đọc `suite.json`, `preflight.json`, `comparison.json`. |
 | Core Architecture Verification | Notebook `fixed` · S1 và S2 | 9 lượt Normal, High, Peak và 3 cặp tranh ghế đến HELD trên Phase 2 |
 | Scalability Evaluation | Notebook `scalability` · S8 | [24 lượt User, Transaction, Data](ACCEPTANCE.md#s8--scalability-testing) trên Phase 2, xem `scenarios.S8.series` |
 | Supplementary Testing | Notebook `acceptance` · S6, S5 và S7 tùy chọn | `searches.json`, `stages.json`, `recovery.jsonl`, `endurance.json` |
 | Supplementary Testing | Kit A/B · `suite.py --group supplementary` | S5 tùy chọn, 1 cặp Soak 60 phút mỗi pha |
 
-- Xem kế hoạch bằng `python -B load-tests/phase-comparison/suite.py --plan`. Thêm `--diagnostics` cho Read-only và Write-only. `--group all --diagnostics` tái lập phạm vi 31 cặp A/B hoặc 11 cặp smoke.
+- Xem kế hoạch bằng `python -B load-tests/phase-comparison/suite.py --plan`. S4 mặc định chạy High. Thêm `--journey-levels normal high peak` để chạy cả ba mức hoặc `--diagnostics` để đo thêm cả Read-only và Write-only của S1. `--group all --diagnostics` tái lập phạm vi 31 cặp A/B hoặc 11 cặp smoke.
+- [Đối chứng ADR](phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) dùng `adr.py` trên cùng JAR Phase 2. Đo riêng tác động của cache và tải đăng nhập, ngoài 18 cặp A/B.
 - A/B `mixed` kiểm tra đọc sau ghi trên cùng chuyến. Locust `mixed` phối hợp đọc, giữ ghế, xác nhận, lịch sử và hủy vé. Xem [các phép đo bổ sung](extended-scenarios.md).
 - Trong kit Phase 2, đọc `summary.json` theo khóa `scenarios` (ASR và `phase2_adrs`) và đối chiếu `REPORT.md`. Xem [ma trận kịch bản](ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc) để biết phạm vi bằng chứng. S5 và S7 cần ngưỡng Mixed ổn định đã xác nhận từ S6. Thiếu ngưỡng ghi `NOT_MEASURED`. Bài không chọn ghi `NOT_REQUESTED`.
 - Đọc `paired_p95` trong [kết quả A/B](phase-comparison/README.md) để xem trung vị tỷ lệ giảm P95 theo từng cặp hợp lệ. Smoke không tổng hợp hiệu năng.
@@ -79,13 +80,14 @@ python -B load-tests/scripts/package_kaggle.py --jar $jar
 1. Dùng phiên mới, cùng kit. Đặt `MODE = 'acceptance'` rồi Run All từ đầu. Không chạy lại cell thực thi với cùng `RUN`.
 2. Kiểm tra [cấu hình](config/acceptance.yaml) và `config.json` đã hợp nhất. Notebook chạy kiểm thử Python trước khi khởi động hệ thống. Ghi nhận cấu hình thực tế trước khi so sánh.
 3. Kiểm tra kiến trúc 9 module, Flyway V1–V14 và độ bao phủ API. Xem [danh sách ca](scripts/bbtest/acceptance.py) về nghiệp vụ, phân quyền, đồng thời, rollback, thử lại, gián đoạn SMTP và PostgreSQL. Fault injection chỉ tác động đến dịch vụ tạm của suite.
-4. Theo dõi Mixed và Write, sau đó Soak 60 phút khi có ngưỡng Mixed hợp lệ. Tải ZIP checkpoint sau phần chức năng và từng workload.
+4. Theo dõi Mixed, sau đó Soak 60 phút khi có ngưỡng Mixed hợp lệ. Tải ZIP checkpoint sau phần chức năng và từng workload.
 5. Đối chiếu [cách xác nhận ngưỡng](ACCEPTANCE.md#cách-tìm-ngưỡng-và-đo-tải-dài) và từng trạng thái. Runner có thể tiếp tục thu bằng chứng khi một nhóm thất bại. Ghi riêng các lượt có JFR.
 
 | Phạm vi Phase 2 | Thiết lập trước khi chạy notebook |
 |---|---|
 | S8 riêng | `MODE = 'scalability'`, giữ `OVERRIDES = {}` và dùng phiên CPU riêng |
-| S6 và S5 mặc định | `MODE = 'acceptance'`, giữ `OVERRIDES = {}` |
+| S6 Mixed và S5 mặc định | `MODE = 'acceptance'`, giữ `OVERRIDES = {}` |
+| S6 Mixed và Write, sau đó S5 | `OVERRIDES = {'workloads': ['mixed', 'write']}` trong chế độ `acceptance` |
 | Chỉ S6 | `OVERRIDES = {'supplementary': ['S6']}` trong chế độ `acceptance` |
 | S6 và Spike, bỏ Soak | `OVERRIDES = {'supplementary': ['S6', 'S7']}` trong chế độ `acceptance` |
 | Toàn bộ nhóm bổ sung | `OVERRIDES = {'supplementary': ['S6', 'S7', 'S5'], 'workloads': ['mixed', 'write', 'read', 'hotspot']}` trong chế độ `acceptance` |

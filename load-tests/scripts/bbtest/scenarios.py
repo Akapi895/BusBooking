@@ -6,11 +6,12 @@ GROUPS = {
     "supplementary": ("S5", "S6", "S7"),
 }
 DIAGNOSTICS = ("read", "write")
+JOURNEY_LEVELS = ("normal", "high", "peak")
 AB_PROFILES = {
     "S1": ("normal", "high", "peak"),
     "S2": ("hotspot",),
     "S3": ("mixed",),
-    "S4": ("journey-normal", "journey-high", "journey-peak"),
+    "S4": tuple(f"journey-{level}" for level in JOURNEY_LEVELS),
     "S5": ("soak",),
 }
 SCENARIOS = {
