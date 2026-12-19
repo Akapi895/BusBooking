@@ -225,7 +225,7 @@ Nếu chuyển nguyên `AdminTripController` vào `reservation`, việc gọi `T
 
 - Mỗi module chỉ truy vấn trực tiếp các bảng mình sở hữu. Các module khác tham chiếu bằng ID và lấy dữ liệu qua hợp đồng.
 - `discovery`, `reporting`, `workflows` và `platform` không sở hữu bảng riêng.
-- `reservation` chốt sức chứa khi gán xe cho chuyến. Thay đổi danh mục về sau không tự sửa sức chứa đã chốt. [ADR-004](adr/ADR-004-store-trip-seat-capacity.md)
+- `reservation` chốt sức chứa khi gán xe cho chuyến. Thay đổi danh mục về sau không tự sửa sức chứa đã chốt. [ADR-004](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md)
 
 [Ánh xạ bảng và module](04-database-design.md#41-tổng-quan) · [ERD](diagrams/erd/)
 
@@ -313,7 +313,7 @@ Module chủ trì hoặc `workflows` mở giao dịch. Các hợp đồng ghi d�
 1. Hai nhóm cùng thấy 3 ghế trống khi [tìm chuyến](01-overview-and-requirements.md#bf-02-tìm-kiếm-chuyến-xe). Mỗi nhóm yêu cầu 2 ghế.
 2. LC-16 kiểm soát số yêu cầu trên từng JVM trước khi mở giao dịch. Các bản sao backend cùng cập nhật một dòng chuyến trong PostgreSQL.
 3. LC-17 dùng `UPDATE … RETURNING` có điều kiện. Sau khi nhóm đầu giữ thành công, chỉ còn 1 ghế. Nếu chưa có ghế được trả, yêu cầu 2 ghế còn lại bị từ chối toàn bộ.
-4. Nếu mất phản hồi, nhóm đã giữ chỗ gửi lại cùng khóa và nội dung để nhận vé gốc theo BR-16. [ADR-012](adr/ADR-012-implement-booking-lifecycle.md)
+4. Nếu mất phản hồi, nhóm đã giữ chỗ gửi lại cùng khóa và nội dung để nhận vé gốc theo BR-16. [ADR-004](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md)
 
 ### 3.4.4. Xử lý lỗi khi thực thi (Failure Handling)
 

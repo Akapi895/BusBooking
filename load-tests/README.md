@@ -20,7 +20,7 @@
 
 - Xem kế hoạch bằng `python -B load-tests/phase-comparison/suite.py --plan`. Thêm `--diagnostics` cho Read-only và Write-only. `--group all --diagnostics` tái lập phạm vi 31 cặp A/B hoặc 11 cặp smoke.
 - A/B `mixed` kiểm tra đọc sau ghi trên cùng chuyến. Locust `mixed` phối hợp đọc, giữ ghế, xác nhận, lịch sử và hủy vé. Xem [các phép đo bổ sung](extended-scenarios.md).
-- Trong kit Phase 2, đọc `summary.json` theo khóa `scenarios` và đối chiếu `REPORT.md`. S5 và S7 cần ngưỡng Mixed ổn định đã xác nhận từ S6. Thiếu ngưỡng ghi `NOT_MEASURED`. Bài không chọn ghi `NOT_REQUESTED`.
+- Trong kit Phase 2, đọc `summary.json` theo khóa `scenarios` (ASR và `phase2_adrs`) và đối chiếu `REPORT.md`. Xem [ma trận kịch bản](ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc) để biết phạm vi bằng chứng. S5 và S7 cần ngưỡng Mixed ổn định đã xác nhận từ S6. Thiếu ngưỡng ghi `NOT_MEASURED`. Bài không chọn ghi `NOT_REQUESTED`.
 - Đọc `paired_p95` trong [kết quả A/B](phase-comparison/README.md) để xem trung vị tỷ lệ giảm P95 theo từng cặp hợp lệ. Smoke không tổng hợp hiệu năng.
 - Chỉ nghiệm thu ASR-02 bằng `fixed`, đọc `scenarios.S2.status` trong `summary.json`. A/B `hotspot` so sánh đến xác nhận, `steady-hold` chỉ dùng để chẩn đoán.
 
