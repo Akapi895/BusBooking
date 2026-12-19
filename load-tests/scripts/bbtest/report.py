@@ -8,6 +8,7 @@ from .common import save, read_journal
 from .contracts import ENDPOINTS, REQUIRED_CASES
 from .adaptive import classify
 from .bottlenecks import inspect_stage
+from .scenarios import describe, LOCUST_OP
 
 
 MIN_SOAK_SECONDS = 3600
@@ -66,13 +67,30 @@ def build(root):
     spike = endurance.get("spike", {})
     soak = endurance.get("soak", {})
     soak_seconds = load.get("soak_seconds", 0)
-    endurance_ok = (
+    soak_ok = (
         soak_seconds >= MIN_SOAK_SECONDS and soak.get("seconds") == soak_seconds
         and soak.get("measured_seconds", 0) >= soak_seconds and soak.get("status") == "PASS"
         and soak.get("oracle", {}).get("status") == "PASS"
         and classify(soak.get("stats", {}), load) == "PASS"
-        and complete_spike(spike, load) and endurance.get("recovery", {}).get("status") == "PASS"
+        and not has_correctness_failure(soak)
     )
+    spike_ok = complete_spike(spike, load) and endurance.get("recovery", {}).get("status") == "PASS"
+    workload = endurance.get("workload") or spike.get("workload") or soak.get("workload")
+    anchor = searches.get(workload, {})
+    # Older reports did not include an explicit anchor. New evidence must agree with the search.
+    if "anchor_vu" in endurance:
+        low = endurance["anchor_vu"]
+        anchored = (workload in LOCUST_OP and anchor.get("confirmed") and anchor.get("stable")
+                    and isinstance(low, int) and low > 0 and anchor.get("low_observed") == low)
+        if anchored:
+            base = max(1, int(low * 0.2))
+            spike_ok = (spike_ok and spike.get("workload") == workload
+                        and [s.get("vu") for s in spike["segments"]] == [base, 2 * low, base])
+            soak_ok = (soak_ok and soak.get("workload") == workload
+                       and soak.get("vu") == max(1, int(low * 0.65)))
+        else:
+            spike_ok = soak_ok = False
+    endurance_ok = spike_ok and soak_ok
     correctness_ok = not any(has_correctness_failure(stage)
                              for stage in [*stages, *open_model.get("levels", []), spike, soak])
     recovery_ok = bool(recoveries) and not invalid_recovery and all(r["status"] == "PASS" for r in recoveries)
@@ -108,22 +126,45 @@ def build(root):
                     "Capacity search uses the closed-loop VU model; only the write open-model trials control the arrival rate",
                     "Pool occupancy unavailable unless independently exposed; no guessed pool size",
                     "JAR boundary scan does not prove every architectural property"]}
+    evidence["scenarios"] = {}
+    if not smoke_mode:
+        search_probes = [r for r in recoveries if r.get("scenario", "S6") == "S6"]
+        search_ok = (capacity_ok and bool(search_probes) and not invalid_recovery
+                     and all(r["status"] == "PASS" for r in search_probes)
+                     and not any(has_correctness_failure(s) for s in stages if s.get("scenario") == "S6"))
+        for key, measured, ok in (("S6", searches, search_ok),
+                                  ("S7", spike, spike_ok), ("S5", soak, soak_ok)):
+            selected = workload if key != "S6" and workload in LOCUST_OP else None
+            row = describe(key, workload=selected)
+            row["status"] = ("NOT_MEASURED" if not measured else
+                             "PASS" if ok and full_profile and cleanup["status"] == "PASS" and not fatal
+                             else "FAIL_OR_INCOMPLETE")
+            if key != "S6":
+                row.update(workload=workload, anchor_vu=endurance.get("anchor_vu"))
+                if not selected:
+                    row["operational_profiles"] = []
+            evidence["scenarios"][key] = row
     save(root / "summary.json", evidence)
     bottlenecks = [inspect_stage(root, stage) for stage in stages if stage.get("directory")]
     save(root / "bottlenecks.json", bottlenecks)
     with open(root / "stage-summary.csv", "w", newline="", encoding="utf-8") as stream:
-        fields = ["workload", "label", "vu", "status", "rps", "read_p95_ms", "write_p95_ms", "errors", "profiled"]
+        fields = ["scenario", "workload", "label", "vu", "status", "rps", "read_p95_ms", "write_p95_ms", "errors", "profiled"]
         writer = csv.DictWriter(stream, fieldnames=fields)
         writer.writeheader()
         for stage in stages:
             stats = stage.get("stats", {})
-            writer.writerow({"workload": stage["workload"], "label": stage["label"], "vu": stage["vu"], "status": stage["status"],
+            writer.writerow({"scenario": stage.get("scenario"), "workload": stage["workload"], "label": stage["label"], "vu": stage["vu"], "status": stage["status"],
                 "rps": stats.get("completed_rps"), "read_p95_ms": stats.get("read_p95_ms"), "write_p95_ms": stats.get("write_p95_ms"),
                 "errors": stats.get("unexpected_errors"), "profiled": stage.get("profiled", False)})
     lines = ["# BusBooking architecture acceptance", "", "## Authority", "",
              "Unchanged uploaded JAR; external test fixtures and fault schedules. All timings are environment/workload specific.",
              "No pass is inferred from a missing trial. Profiled replays are excluded from capacity bounds.", "",
              "## Functional, concurrency and failure contracts", "", "| Case | Result | Seconds |", "|---|---|---:|"]
+    if not smoke_mode:
+        rows = [f"| {key} | {s['name']} | {s['load_profile']} | {s['status']} |"
+                for key, s in evidence["scenarios"].items()]
+        lines[2:2] = ["## Phase 2 scenarios", "", "| Scenario | Objective | Load | Status |",
+                      "|---|---|---|---|", *rows, ""]
     if smoke_mode:
         lines[0] = "# BusBooking — sequential smoke check"
         lines[4:4] = ["**Smoke only:** checks startup, auth/business flow, one-VU load, data oracle and output export.",

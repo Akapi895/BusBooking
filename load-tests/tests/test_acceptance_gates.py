@@ -1,4 +1,7 @@
 import copy
+import json
+from types import SimpleNamespace
+from unittest.mock import Mock
 from pathlib import Path
 import sys
 import tempfile
@@ -12,6 +15,7 @@ from bbtest.common import append, save
 from bbtest.configuration import select
 from bbtest.contracts import ENDPOINTS, REQUIRED_CASES
 from bbtest.report import build
+from bbtest.runner import Runner
 
 
 class AcceptanceGatesTest(unittest.TestCase):
@@ -42,6 +46,59 @@ class AcceptanceGatesTest(unittest.TestCase):
         save(self.root / "cleanup.json", {"status": "PASS"})
         append(self.root / "recovery.jsonl", {"status": "PASS"})
         self.assertEqual(build(self.root)["overall_status"], "PASS_WITH_DECLARED_LIMITATIONS")
+
+    def test_s6_selects_stable_mixed_anchor_and_preserves_s7_before_soak(self):
+        runner = Runner(SimpleNamespace(config=self.config, root=self.root), None, ROOT / "scripts")
+        runner.searches = {"read": dict(confirmed=True, stable=True, low_observed=100),
+                           "mixed": dict(confirmed=True, stable=True, low_observed=25)}
+        runner.stage = Mock(side_effect=[{"workload": "mixed"}, InterruptedError()])
+        runner.recovery_probe = Mock(return_value={"status": "PASS"})
+        with self.assertRaises(InterruptedError):
+            runner.endurance()
+        spike, soak = runner.stage.call_args_list
+        self.assertEqual(spike.args, ("mixed", 5, 240, "spike"))
+        self.assertEqual(spike.kwargs["sequence"], [
+            {"at": 0, "vu": 5}, {"at": 60, "vu": 50}, {"at": 120, "vu": 5}])
+        self.assertEqual(soak.args, ("mixed", 16, 3600, "soak"))
+        runner.recovery_probe.assert_called_once_with("mixed", scenario="S7")
+        saved = json.loads((self.root / "endurance.json").read_text())
+        self.assertEqual(saved["anchor_vu"], 25)
+        self.assertIn("spike", saved)
+        self.assertNotIn("soak", saved)
+
+    def test_s7_survives_missing_soak_without_claiming_full_acceptance(self):
+        self.searches["mixed"]["low_observed"] = 25
+        save(self.root / "searches.json", self.searches)
+        self.endurance.update(workload="mixed", anchor_vu=25)
+        self.endurance["spike"]["workload"] = "mixed"
+        for segment, users in zip(self.endurance["spike"]["segments"], (5, 50, 5)):
+            segment["vu"] = users
+        del self.endurance["soak"]
+        save(self.root / "endurance.json", self.endurance)
+        result = build(self.root)
+        self.assertEqual(result["scenarios"]["S7"]["status"], "PASS")
+        self.assertEqual(result["scenarios"]["S5"]["status"], "NOT_MEASURED")
+        self.assertEqual(result["scenarios"]["S6"]["status"], "PASS")
+        self.assertEqual(result["overall_status"], "FAIL_OR_INCOMPLETE")
+        self.endurance["anchor_vu"] = 26
+        save(self.root / "endurance.json", self.endurance)
+        self.assertEqual(build(self.root)["scenarios"]["S7"]["status"], "FAIL_OR_INCOMPLETE")
+
+    def test_unconfirmed_capacity_does_not_produce_spike_or_soak_results(self):
+        save(self.root / "searches.json", {})
+        save(self.root / "endurance.json", {"status": "UNKNOWN"})
+        report = build(self.root)
+        self.assertEqual({v["status"] for v in report["scenarios"].values()}, {"NOT_MEASURED"})
+
+    def test_failed_spike_does_not_erase_completed_endurance(self):
+        self.endurance["recovery"]["status"] = "FAIL"
+        append(self.root / "recovery.jsonl", {"scenario": "S7", "status": "FAIL"})
+        save(self.root / "endurance.json", self.endurance)
+        result = build(self.root)
+        self.assertEqual(result["scenarios"]["S7"]["status"], "FAIL_OR_INCOMPLETE")
+        self.assertEqual(result["scenarios"]["S5"]["status"], "PASS")
+        self.assertEqual(result["scenarios"]["S6"]["status"], "PASS")
+        self.assertEqual(result["overall_status"], "FAIL_OR_INCOMPLETE")
 
     def test_open_model_correctness_failure_blocks_acceptance(self):
         save(self.root / "open-model.json", {
@@ -97,7 +154,12 @@ class FixedReportTest(unittest.TestCase):
             save(root / "fixed-trials.json", trials)
             self.assertEqual(fixed.build(root)["overall_status"], "FAIL_OR_INCOMPLETE")
             save(root / "cleanup.json", {"status": "PASS"})
-            self.assertEqual(fixed.build(root)["overall_status"], "FIXED_PASS")
+            result = fixed.build(root)
+            self.assertEqual(result["overall_status"], "FIXED_PASS")
+            self.assertEqual(result["scenarios"]["S1"]["expected_trials"], 9)
+            self.assertEqual(result["scenarios"]["S2"]["expected_trials"], 3)
+            self.assertEqual(result["scenarios"]["S2"]["endpoint"], "HELD")
             trials[-1] = dict(trials[0])
             save(root / "fixed-trials.json", trials)
+            self.assertEqual(fixed.build(root)["scenarios"]["S2"]["status"], "FAIL_OR_INCOMPLETE")
             self.assertEqual(fixed.build(root)["overall_status"], "FAIL_OR_INCOMPLETE")

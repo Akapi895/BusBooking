@@ -251,7 +251,10 @@ class Runner:
             # A planned-duration denominator on an aborted run would fabricate throughput.
             for key in ("completed_rps", "successful_rps", "expected_rejection_rps", "start_rps"):
                 stats[key] = None
-        result = {"workload": workload, "vu": vu, "workers": workers, "label": label,
+        scenario = {"spike": "S7", "soak": "S5"}.get(label, "S6")
+        if self.rt.config.get("profile") == "smoke" or workload == "open-write" or profiled:
+            scenario = None
+        result = {"scenario": scenario, "workload": workload, "vu": vu, "workers": workers, "label": label,
                   "warmup_seconds": warmup,
                   "status": status, "seconds": seconds, "measured_seconds": measured_seconds,
                   "wall_seconds": time.monotonic() - start,
@@ -365,7 +368,7 @@ class Runner:
         save(self.rt.root / "open-model.json", result)
         return result
 
-    def recovery_probe(self, workload):
+    def recovery_probe(self, workload, scenario="S6"):
         """No restart/restore between overload and recovery observation."""
         import requests
         from .common import jwt
@@ -393,7 +396,7 @@ class Runner:
                 time.sleep(1)
         finally:
             collector.stop()
-        result = {"workload": workload, "status": "PASS" if healthy >= 5 else "FAIL",
+        result = {"scenario": scenario, "workload": workload, "status": "PASS" if healthy >= 5 else "FAIL",
                   "elapsed": time.monotonic() - start, "samples": samples,
                   "scope": "five consecutive authenticated probes; no restart; not a full queue-drain proof"}
         append(path, result)
@@ -413,7 +416,10 @@ class Runner:
         duration = 60 + spike_seconds + self.load["recovery_seconds"]
         spike = self.stage(workload, base, duration, "spike", sequence=[
             {"at": 0, "vu": base}, {"at": 60, "vu": high}, {"at": 60 + spike_seconds, "vu": base}])
-        recovery = self.recovery_probe(workload)
-        soak = self.stage(workload, max(1, int(low * 0.65)), self.load["soak_seconds"], "soak")
-        save(self.rt.root / "endurance.json", {"spike": spike, "recovery": recovery, "soak": soak,
-             "scope": "anchored to confirmed low, same immutable baseline"})
+        recovery = self.recovery_probe(workload, scenario="S7")
+        # Keep the spike evidence even if the subsequent hour-long trial is interrupted.
+        evidence = {"workload": workload, "anchor_vu": low, "spike": spike, "recovery": recovery,
+                    "scope": "anchored to confirmed low, same immutable baseline"}
+        save(self.rt.root / "endurance.json", evidence)
+        evidence["soak"] = self.stage(workload, max(1, int(low * 0.65)), self.load["soak_seconds"], "soak")
+        save(self.rt.root / "endurance.json", evidence)

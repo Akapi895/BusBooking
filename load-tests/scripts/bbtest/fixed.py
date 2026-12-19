@@ -10,6 +10,7 @@ from psycopg import sql
 
 from .common import cgroup_snapshot, digest, effective_cpus, save
 from .report import archive
+from .scenarios import ab_scenario, describe
 
 
 CASES = (("normal", 50), ("high", 200), ("peak", 500), ("hotspot", None))
@@ -71,7 +72,7 @@ def run(rt):
                     outcome = "INCOMPLETE"
             if correctness_failure:
                 outcome = "CORRECTNESS_FAILURE"
-            trials.append({"round": repeat, "case": case, "status": outcome, "exit_code": code,
+            trials.append({"scenario": ab_scenario(case), "round": repeat, "case": case, "status": outcome, "exit_code": code,
                            "directory": output.relative_to(rt.root).as_posix()})
             save(rt.root / "fixed-trials.json", trials)
             build(rt.root)
@@ -94,12 +95,23 @@ def build(root):
     success = expected == passed and len(trials) == len(expected) and cleanup["status"] == "PASS" and not fatal
     summary = {"overall_status": "FIXED_PASS" if success else "FAIL_OR_INCOMPLETE", "mode": "fixed",
                "cleanup_status": cleanup["status"], "fatal": fatal, "trials": trials, "expected_trials": len(expected)}
+    summary["scenarios"] = {}
+    for key in ("S1", "S2"):
+        required = {(n, p) for n, p in expected if ab_scenario(p) == key}
+        rows = [t for t in trials if ab_scenario(t["case"]) == key]
+        observed = {(t["round"], t["case"]) for t in rows}
+        passed_all = (required == observed and len(rows) == len(required)
+                      and all(t["status"] == "PASS" for t in rows)
+                      and cleanup["status"] == "PASS" and not fatal)
+        summary["scenarios"][key] = dict(**describe(key), expected_trials=len(required),
+                                         observed_trials=len(rows), endpoint="HELD",
+                                         status="PASS" if passed_all else "FAIL_OR_INCOMPLETE")
     save(root / "summary.json", summary)
     lines = ["# BusBooking · Fixed-rate and paired hotspot tests", "", f"**{summary['overall_status']}**",
              "", "Covers read and hold latency, throughput, and paired hotspot bursts on one JVM.",
              "Full booking lifecycle, data freshness and adaptive capacity are evaluated separately.",
-             "", f"Cleanup {cleanup['status']}", "", "| Round | Workload | Result | Evidence |",
-             "|---:|---|---|---|"]
-    lines.extend(f"| {t['round']} | {t['case']} | {t['status']} | {t['directory']}/summary.json |" for t in trials)
+             "", f"Cleanup {cleanup['status']}", "", "| Scenario | Round | Workload | Result | Evidence |",
+             "|---|---:|---|---|---|"]
+    lines.extend(f"| {ab_scenario(t['case'])} | {t['round']} | {t['case']} | {t['status']} | {t['directory']}/summary.json |" for t in trials)
     (root / "REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return summary
