@@ -2,6 +2,29 @@
 
 Chạy một lần từ `upstream-loadtest` hoặc `dev` với cả hai JAR. Runner sử dụng PostgreSQL 16 tại `127.0.0.1` và lấy mật khẩu từ `PGPASSWORD`. Mỗi lượt chạy trên một JVM và một bản sao database riêng. Thứ tự đo luân phiên Phase 1 → Phase 2 rồi Phase 2 → Phase 1.
 
+## Chạy theo kịch bản kiến trúc
+
+Chạy từ thư mục gốc của kit đã giải nén, sau khi cài phụ thuộc và chuẩn bị PostgreSQL theo hướng dẫn bên dưới.
+
+```bash
+python -B load-tests/phase-comparison/suite.py --plan
+python -B load-tests/phase-comparison/suite.py --smoke --output ../ab-smoke
+python -B load-tests/phase-comparison/suite.py --scenario S2 S3 --output ../ab-selected
+python -B load-tests/phase-comparison/suite.py --output ../ab-full
+```
+
+| Mã | Bài A/B | Đo đầy đủ |
+|---|---|---|
+| S1 | `read`, `write`, `normal`, `high`, `peak` | 3 cặp mỗi bài |
+| S2 | `hotspot` | 3 cặp đến CONFIRMED. Nghiệm thu giữ ghế riêng trên Phase 2. |
+| S3 | `mixed` | 3 cặp đọc sau ghi |
+| S4 | `journey-normal`, `journey-high`, `journey-peak` | 3 cặp mỗi mức |
+| S5 | `soak` | 1 cặp, 60 phút mỗi pha |
+
+- `--plan` chỉ in danh mục và nhóm lệnh. Mặc định chạy S1–S5, tổng 31 cặp đủ tải hoặc 11 cặp smoke. Chọn nhóm riêng khi ngân sách phiên có hạn. Mỗi lệnh cần thư mục đầu ra mới.
+- `suite.json` ghi mã kịch bản, loại kiểm thử, hành vi OP, tải LP, ASR, số cặp và đường dẫn tới `comparison.json`. `PAIRS_COMPARABLE` chỉ xác nhận đủ cặp so sánh. `SMOKE_PASS` chỉ xác minh luồng chạy. Kiểm tra SLO và đối soát riêng.
+- S6 tìm ngưỡng, S7 đo phục hồi sau đỉnh tải. Hai bài dùng chế độ `acceptance` riêng trên Phase 2, không chạy trong ZIP A/B. Các biến thể chẩn đoán có `scenario=null` và nằm ngoài tổng số cặp.
+
 ## Kiểm tra trước khi phát tải
 
 Mỗi lần mở JVM, runner chờ Phase 1 trả HTTP 200 tại `/api/locations` và Phase 2 trả HTTP 200 kèm `status=UP` tại `/readyz`. Phase 1 chưa có readiness probe. Phase 2 phải hoàn tất các bước khởi động và kiểm tra DB trước khi phát tải. Thời gian chờ này nằm ngoài cửa sổ warm-up và đo.

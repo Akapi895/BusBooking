@@ -433,6 +433,7 @@ def main():
     cfg.output.mkdir(parents=True, exist_ok=False)
     first_day = datetime.now(ab.VIETNAM).date() + timedelta(days=30)
     ab.save(cfg.output / "environment.json", dict(kit=kit, settings=vars(cfg), first_day=first_day,
+            scenarios={p: ab.ab_scenario(p) for p in cfg.profile},
             harness=ab.digest(Path(__file__)), server_cpus=server, jvm_args=ab.JVM_ARGS))
     key = base64.b64encode(secrets.token_bytes(32)).decode()
     templates = {}
@@ -485,7 +486,7 @@ def main():
             else:
                 state = "CANCELLED" if profile in JOURNEYS else "HELD"
                 oracle = reconcile_states(db, records, extra, state, trips, phase)
-        result.update(phase=phase, profile=profile, postgres_version=version, oracle=oracle)
+        result.update(scenario=ab.ab_scenario(profile), phase=phase, profile=profile, postgres_version=version, oracle=oracle)
         result["clean_run"] = clean(result)
         return result
 
@@ -522,7 +523,7 @@ def main():
                     print(number, profile, phase, "clean" if report["clean_run"] else "check summary", flush=True)
                 if profile not in BURSTS:
                     match = ab.schedule_signatures(results[0]) == ab.schedule_signatures(results[1])
-                    pairs.append(dict(round=number, profile=profile, schedule_match=match,
+                    pairs.append(dict(scenario=ab.ab_scenario(profile), round=number, profile=profile, schedule_match=match,
                                       comparable=match and all(r["clean_run"] for r in results)))
                 else:
                     singles.append(dict(round=number, profile=profile, clean=report["clean_run"],
