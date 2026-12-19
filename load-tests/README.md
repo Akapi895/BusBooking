@@ -1,5 +1,6 @@
 # Kiểm thử hiệu năng BusBooking · Hướng dẫn thực thi
 
+- [Mô hình ISTQB và 7 kịch bản kiến trúc](ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc)
 - [1. Chọn bài kiểm thử](#1-chọn-bài-kiểm-thử)
 - [2. Chạy trên Kaggle](#2-chạy-trên-kaggle)
 - [So sánh Phase 1 và Phase 2](phase-comparison/README.md)
@@ -8,14 +9,24 @@
 
 Đọc [Performance Test Plan](ACCEPTANCE.md) trước khi chạy. [Chương 08](../docs-improvement/08-verification-and-validation.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) lưu kết quả đã đo. Giữ nguyên [baseline Phase 1](phase1-baseline/README.md) và [mốc kỹ thuật `919bcef`](results/phase2-before-after.json).
 
+Chọn theo [câu hỏi kiến trúc](ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc). S1–S5 dùng 9 bài A/B. S6–S7 dùng riêng `acceptance` của Phase 2. Tên `mixed` của A/B chỉ phép đọc sau ghi trên cùng chuyến. Trong Locust, `mixed` phối hợp đọc, giữ ghế, lịch sử và hủy vé.
+
 | Cần kiểm chứng | Công cụ | Đầu ra chính |
 |---|---|---|
-| So sánh Phase 1 và Phase 2 | [Bộ kiểm tải A/B](phase-comparison/README.md) chạy cả hai JAR trong cùng một lượt | `preflight.json` và `comparison.json` |
+| S1–S5 · Đối chứng hai pha | [Bộ kiểm tải A/B](phase-comparison/README.md#chạy-theo-kịch-bản-kiến-trúc) · `suite.py` trên cùng cặp JAR | `suite.json`, `preflight.json` và `comparison.json` |
 | Môi trường và luồng tối thiểu | [Notebook](notebook/busbooking-architecture-acceptance.ipynb) · `smoke` | `SMOKE_PASS` |
-| Normal, High, Peak · ASR-03 | Notebook · `fixed` gọi [run_read_mix.py](scripts/run_read_mix.py) | 9 báo cáo, mỗi báo cáo có `cold` và `steady` |
-| Tranh ghế · ASR-02 | Notebook · `fixed` gọi [run_hotspot_scaling.py](scripts/run_hotspot_scaling.py) với `--steady-state` và [assess_hotspot.py](scripts/assess_hotspot.py) | 3 cặp đo sau 30 giây tải Normal mỗi vòng và kết quả đối soát |
-| Chức năng, cạnh tranh, tìm ngưỡng, spike và tải dài | Notebook · `acceptance` | `REPORT.md`, `summary.json` và ZIP bằng chứng |
+| S1 · Normal, High, Peak · ASR-03 | Notebook · `fixed` gọi [run_read_mix.py](scripts/run_read_mix.py) | 9 báo cáo, mỗi báo cáo có `cold` và `steady` |
+| S2 · Tranh ghế · ASR-02 | Notebook · `fixed` gọi [run_hotspot_scaling.py](scripts/run_hotspot_scaling.py) với `--steady-state` và [assess_hotspot.py](scripts/assess_hotspot.py) | 3 cặp đo sau 30 giây tải Normal mỗi vòng và kết quả đối soát |
+| S6 · Tìm ngưỡng và vượt tải | Notebook · `acceptance` | `searches.json`, `stages.json` và `recovery.jsonl` |
+| S7 · Spike và phục hồi | Cùng phiên `acceptance`, sau S6 | `endurance.json` ghi tải tham chiếu, ba giai đoạn và kết quả phục hồi trước khi bắt đầu Soak |
+| S5 · Endurance Phase 2 | Cùng phiên `acceptance`, sau S7 | `endurance.json` bổ sung kết quả tải dài |
 | Tăng tải ghi, đọc sau ghi, hành trình USER và tranh ghế | [Kịch bản bổ sung](extended-scenarios.md) chạy trên cùng cặp JAR với bộ A/B | `summary.json` từng lượt và `comparison.json` |
+
+**Đọc báo cáo**
+
+- Chạy `python -B load-tests/phase-comparison/suite.py --plan` trong repo để xem danh mục S1–S7. Chạy S1–S5 trong kit A/B. Mặc định có 31 cặp đủ tải, gồm một cặp Soak. Smoke gồm 11 cặp rút gọn.
+- Trong kit Kaggle Phase 2, đọc `summary.json` theo khóa `scenarios` và đối chiếu `REPORT.md`. `fixed` đo đến HELD. Kết quả A/B đo đến CONFIRMED.
+- Với `acceptance`, S7 và S5 cần ngưỡng VU ổn định đã xác nhận từ S6. Thiếu ngưỡng thì ghi `NOT_MEASURED`. Trạng thái từng bài không thay thế `overall_status` hay kết luận toàn bộ ASR.
 
 [ASR-02 · Ba cặp sau tải Normal](results/asr02-steady-78d0e088.csv) · Bộ chấm ghi `asr02_pair_pass`. Khi bật `--request-timing`, dùng JAR và bộ phát cùng phiên bản để ghép mã yêu cầu `asr02-…` với log `asr02_ns`.
 

@@ -167,6 +167,8 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 
 ## 8.4. Đánh giá hiệu năng
 
+[Ma trận 7 kịch bản kiến trúc](../load-tests/ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc) phân biệt đối chứng hai pha (S1–S5) với phép tìm ngưỡng và phục hồi riêng của Phase 2 (S6–S7). Số bài và phiên bản trong các báo cáo lịch sử giữ nguyên theo từng đợt. [Thí nghiệm kiểm chứng ADR](../load-tests/ACCEPTANCE.md#kiểm-chứng-quyết-định-kiến-trúc) cần đối chứng riêng để xác định nguyên nhân thay đổi hiệu năng.
+
 **Peak và Hotspot sau khi thay đổi warm-up** — [Bản local `78d0e088`](../load-tests/results/kaggle-78d0e088.md) giảm trung vị P95 giữ ghế trong 30 giây đầu ở Peak từ 643 xuống 51 ms so với `b13d4d65`. Thời gian đến readiness tăng 2,42 giây. Khi tranh ghế, P95 đặt vé chuyến thường giảm 84,3% so với Phase 1. Riêng bước giữ ghế vẫn có một vòng mất 631 ms.
 
 **Bảy kịch bản trước khi đổi warm-up** — [So sánh với Phase 1 trên Kaggle](../load-tests/results/kaggle-b13d4d65.md) dùng JAR Phase 2 `b13d4d65` và có 16/19 cặp gốc hợp lệ. P95 đặt vé giảm 18,8% ở High và 83,5% trên chuyến thường khi có tranh ghế. P95 tăng ở Write, Normal và Soak. Phase 2 hoàn tất tải Peak, Phase 1 dừng sớm.
@@ -441,7 +443,7 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 | Ưu tiên kiểm chứng | Điều kiện để kết luận |
 |---|---|
 | Phát hành và quay lui | Đo thời gian CI, phát hiện lỗi và quay lui. Các mốc tham khảo 15, 5 và 5 phút chỉ dùng theo dõi. Diễn tập [quay lui phiên bản](07-deployment-and-operations.md#quay-lui-phiên-bản-rollback) trên môi trường thử. |
-| Cùng một bản phát hành | Cố định SHA-256 của hai JAR. Chạy đủ tải [9 kịch bản A/B](../load-tests/phase-comparison/README.md) trên cùng cặp JAR và công bố cả những cặp bị loại. |
+| Cùng một bản phát hành | Cố định SHA-256 của hai JAR. Chạy đủ tải [9 bài A/B](../load-tests/phase-comparison/README.md) của S1–S5 trên cùng cặp JAR và công bố cả những cặp bị loại. |
 | Nghiệm thu Peak | Đối chiếu số lượt phát, số lượt hoàn tất trong cửa sổ và độ mới dữ liệu theo [quy trình tải cố định](../load-tests/README.md#23-đo-tải-cố-định-và-tranh-ghế). |
 | Tải kéo dài | Soak 60 phút ở tốc độ cố định chỉ có một cặp. [Endurance Testing](../load-tests/ACCEPTANCE.md#cách-tìm-ngưỡng-và-đo-tải-dài) ở 65% mức người dùng ảo đã xác nhận là phép đo riêng. |
 | Triển khai thực tế | Xác minh phiên bản trên Render và lịch sử Flyway trên Neon trước khi áp dụng kết luận cho môi trường cloud. |

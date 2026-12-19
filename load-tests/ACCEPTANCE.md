@@ -2,8 +2,8 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Phạm vi | Phase 2 · Local Deployment trên Kaggle CPU · 1 JVM |
-| Trạng thái | Kế hoạch đề xuất ngày 15/12/2026. Kết quả từng lần chạy được công bố riêng. |
+| Phạm vi | Đối chứng Phase 1–2 và nghiệm thu Phase 2 · Local Deployment trên Kaggle CPU · 1 JVM backend tại một thời điểm |
+| Trạng thái | Thiết kế thí nghiệm theo [7 kịch bản kiến trúc](#ma-trận-kịch-bản-kiến-trúc). Kết quả công bố riêng theo phiên bản. |
 | Quản lý phiên bản | Git lưu lịch sử tài liệu. Ghi commit ứng dụng, SHA-256 của JAR và phiên bản bộ kiểm tải cho mỗi đợt. |
 | Thực thi | [Hướng dẫn chạy trên Kaggle](README.md#2-chạy-trên-kaggle) · [Notebook](notebook/busbooking-architecture-acceptance.ipynb) |
 | Bằng chứng | [Baseline Phase 1](phase1-baseline/README.md) · [Báo cáo Phase 2](../docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) |
@@ -40,7 +40,7 @@ Các mục 7.1–7.10 dưới đây do dự án cụ thể hóa. Nhóm sử dụ
 | Phạm vi | Nội dung |
 |---|---|
 | Bao gồm | Tìm chuyến, xem chi tiết, địa điểm, giữ ghế, xác nhận, lịch sử, hủy vé, tranh ghế và phục hồi sau quá tải. |
-| Đo riêng | Đăng nhập, độ mới dữ liệu, độ trễ khi khởi động và tác động của tác vụ nền. Mức tự động hóa ghi tại mục 7.3. |
+| Đo riêng | Đăng nhập, độ mới dữ liệu, độ trễ khi khởi động và tác động của tác vụ nền. Phạm vi tự động hóa ghi tại mục 7.4. |
 | Loại trừ | Trình duyệt, Nginx, chi phí container của [Docker Compose](../docs-improvement/07-deployment-and-operations.md#73-local-deployment), SMTP thực, Render, Neon, nhiều JVM và tự động mở rộng. |
 | Giới hạn kết luận | Năng lực của cấu hình cùng máy đã đo. AC-06 và tính sẵn sàng dài hạn ở production nằm ngoài đợt này. |
 
@@ -108,32 +108,76 @@ Giữ riêng kết quả thô và báo cáo tổng hợp. Chỉ chia sẻ dữ l
 
 ### 7.2. Các loại kiểm thử
 
-| Loại | Cách thực hiện | Kết quả cần đọc |
-|---|---|---|
-| Load Testing | Phát tải theo lịch cố định ở Normal, High, Peak. | Độ trễ và thông lượng khi tải tăng. |
-| Concurrency Testing | Tranh ghế cuối, thử lại, hủy đồng thời và đo cặp chuyến thường. | Tính nhất quán và mức ảnh hưởng giữa các chuyến. |
-| Capacity Testing | Tìm và xác nhận hai đầu khoảng tải cho từng nhóm thao tác. | Mức cao nhất đã xác nhận đạt, mức kế tiếp đã xác nhận trượt. |
-| Stress Testing | Vượt ngưỡng từng bước, theo dõi từ chối và phục hồi. | Dấu hiệu bão hòa, cách suy giảm và toàn vẹn dữ liệu. |
-| Spike Testing | Tăng đột ngột rồi trở về mức thấp trên cùng JVM. | Khả năng trở lại SLO sau đỉnh tải. |
-| Endurance Testing | Duy trì tải trong 60 phút. | Độ ổn định, lỗi tích lũy và xu hướng tài nguyên. |
+[ISTQB CT-PT §1.2](https://istqb.org/wp-content/uploads/2024/11/ISTQB-CT-PT_Syllabus_v1.0_2018.pdf#page=12) phân loại theo mục tiêu. [§4.2.3–4.2.4](https://istqb.org/wp-content/uploads/2024/11/ISTQB-CT-PT_Syllabus_v1.0_2018.pdf#page=40) hướng dẫn mô tả hành vi rồi xác định số lượng và thời điểm phát tải. BusBooking ghép hai yếu tố đó với tiêu chí đánh giá trong [ma trận kịch bản](#ma-trận-kịch-bản-kiến-trúc).
 
-Smoke là bước kiểm tra môi trường. Recovery là phép đo sau quá tải. [Scalability Testing theo AC-06](../docs-improvement/02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints) cần thí nghiệm riêng.
+| Test Type | Câu hỏi kiến trúc | Kịch bản |
+|---|---|---|
+| Load Testing | Luồng đọc, ghi và hành trình USER có đáp ứng mục tiêu ở tải dự kiến? | S1, S3, S4 |
+| Concurrency Testing | Truy cập đồng thời vào cùng dữ liệu có làm sai giao dịch hoặc chậm chuyến khác? | S2, S3 |
+| Endurance Testing | Độ trễ, lỗi hoặc mức sử dụng tài nguyên có tăng theo thời gian? | S5 |
+| Capacity Testing | Mức tải cao nhất đã xác nhận còn đạt SLO trên cấu hình này là bao nhiêu? | S6 |
+| Stress Testing | Khi vượt ngưỡng, hệ thống từ chối hoặc suy giảm thế nào? | S6, giai đoạn vượt ngưỡng |
+| Spike Testing | Sau đỉnh tải đột ngột, hệ thống có tự trở lại trạng thái ổn định? | S7 |
+| Scalability Testing | Khi tăng quy mô dữ liệu hoặc tài nguyên, năng lực thay đổi thế nào? | Ngoài phạm vi. Một cấu hình cố định chỉ cho biết giới hạn đã quan sát. |
+
+Smoke xác minh môi trường và luồng thực thi. Đo phục hồi nằm trong S6 và S7. [Ranh giới module](../docs-improvement/08-verification-and-validation.md#83-kiến-trúc-và-kiểm-toán) được kiểm tra riêng.
 
 ### 7.3. Hành vi sử dụng (Operational Profiles)
 
-| Tác nhân và hành trình | Phép đo đang có | Phạm vi cần bổ sung |
+| Mã | Ai thực hiện thao tác nào? | Dữ liệu và kết quả cần kiểm tra |
 |---|---|---|
-| GUEST tra cứu | Tìm chuyến, xem chi tiết và lấy địa điểm. Mixed Read-Write kiểm tra tồn ghế trên chuyến vừa đặt. | Đo độ trễ hiển thị khi giá hoặc trạng thái chuyến thay đổi. |
-| USER giữ chỗ | Mỗi yêu cầu giữ một ghế, trả vé `HELD`. Bài nóng thử lại tối đa một lần theo hướng dẫn của API. | Giữ ghế thành công chưa chứng minh đã xác nhận vé. |
-| USER quản lý vé | User Journey đo từ đăng nhập đến hủy vé trên nền Normal, High và Peak của bộ A/B. | Tăng cỡ mẫu để ước lượng phân vị ổn định. |
-| ADMIN vận hành | Notebook kiểm tra chức năng quản trị và API. | Đo độ mới thống kê và thay đổi chuyến dưới tải. |
+| OP1 | GUEST tra cứu địa điểm, tìm chuyến, xem chi tiết | Bộ A/B phân bổ 20% địa điểm, 60% tìm có lọc và 20% chi tiết. Kiểm tra đúng chuyến và dữ liệu trả về. |
+| OP2 | USER đặt một ghế | Phase 1 đặt trực tiếp. Phase 2 giữ rồi xác nhận. A/B đo đến `CONFIRMED`. Phép đo riêng đến `HELD` chỉ áp dụng cho Phase 2. |
+| OP3 | Nhiều USER tranh ghế trên cùng chuyến | Kiểm tra sức chứa, vé và lý do từ chối. S2 có thêm nhóm USER đặt các chuyến riêng để đo ảnh hưởng. |
+| OP4 | GUEST xem chuyến đang được USER đặt, sau đó đọc lại | Mỗi chuyến có một lượt đặt. Đọc lại qua tìm kiếm và chi tiết sau xác nhận. Kiểm tra số ghế từ 40 xuống 39. |
+| OP5 | USER đăng nhập, tìm chuyến, xem chi tiết, đặt, kiểm tra lịch sử và hủy | Kiểm tra chủ vé, trạng thái sau từng lần ghi và tồn ghế từ 40 xuống 39 rồi về 40. |
+| OP6 | USER đọc, giữ ghế, xem lịch sử và hủy vé trong cùng phiên | Tải hỗn hợp theo [phân bố Locust](#phân-bố-thao-tác-locust). Ghi tỷ lệ thực tế và thời gian nghỉ. |
 
-**Phạm vi kiểm chứng ASR-03**
-
-- [Mixed Read-Write và User Journey](extended-scenarios.md) đo phản hồi đầu tiên sau ghi, trạng thái vé và hoàn trả ghế. Mỗi mức có 3 lượt, mỗi lượt 10 hành trình cách nhau 12 giây. Với 10 mẫu, P95 theo thứ hạng là giá trị lớn nhất.
-- Phần cần đo riêng gồm giá, trạng thái chuyến và thống kê ADMIN. Sau khi API xác nhận ghi, đọc API tra cứu và dashboard mỗi giây đến khi thấy thay đổi hoặc hết 60 giây. Ghi riêng các mẫu chưa cập nhật.
+Hành vi dựa trên [yêu cầu nghiệp vụ](#cơ-sở-kiểm-thử). Chưa có thống kê production để xác nhận tỷ lệ thao tác.
 
 ### 7.4. Mô hình tải (Load Profiles)
+
+| Mã | Cách phát tải | Số lượng và thời gian khi đo đầy đủ |
+|---|---|---|
+| LP1 | Tốc độ cố định, mỗi mức dùng JVM riêng | Normal 50/1, High 200/10, Peak 500/10 lượt đọc/ghi mỗi giây. Chuẩn bị 30 giây, đo 120 giây. Đối chứng riêng ở 50/0 và 0/10. |
+| LP2 | Đợt tranh ghế có đối chứng | 20 yêu cầu thường trên 20 chuyến trong một giây. Lặp lại cùng lịch và thêm 160 yêu cầu đồng thời trên một chuyến 40 ghế. |
+| LP3 | Đọc và ghi trên cùng chuyến | 200 đọc và 10 đặt/s, thêm 2 lượt kiểm chứng mỗi lần đặt thành công. Chuẩn bị 30 giây, đo 120 giây. |
+| LP4 | Hành trình trên nền LP1 | 10 hành trình riêng trong 120 giây ở mỗi mức, bắt đầu từ giây 6, cách nhau 12 giây. |
+| LP5 | Tải kéo dài | A/B duy trì 50 đọc và 10 đặt/s trong 60 phút. Phase 2 có phép đo riêng ở 65% số người dùng ảo (VU) tại mức đã xác nhận trong 60 phút. |
+| LP6 | Tăng tải theo bậc và thu hẹp khoảng | Bắt đầu ở 20 VU, tăng khoảng 1,6 lần mỗi bậc. [Xác nhận hai đầu khoảng](#cách-tìm-ngưỡng-và-đo-tải-dài) theo từng hành vi. |
+| LP7 | Tăng đột ngột rồi trở lại tải thấp | Trên cùng JVM, chạy 20% → 200% → 20% mức VU đã xác nhận, lần lượt 60 → 60 → 120 giây. |
+
+#### Ma trận kịch bản kiến trúc
+
+**7 kịch bản** phân theo câu hỏi cần trả lời. [9 bài A/B](phase-comparison/README.md) phục vụ S1–S5. Ba mức User Journey tạo ba cặp riêng, tổng cộng 11 cặp nếu mỗi cấu hình chạy một vòng. S6 và S7 dùng [bộ nghiệm thu Phase 2](config/acceptance.yaml).
+
+| Kịch bản | Hành vi × tải | Phép đo hiện có | Căn cứ kết luận |
+|---|---|---|---|
+| S1 · Phục vụ đọc và đặt vé trên dữ liệu tách biệt | (OP1 + OP2) × LP1 | A/B `normal`, `high`, `peak`. Chạy `read`, `write` riêng để phân tích. Phase 2 dùng thêm `fixed`. | ASR-03 · P95 từng thao tác, lỗi và giao dịch thành công/s. Tách 30 giây đầu khỏi 120 giây ổn định. |
+| S2 · Cô lập chuyến nóng | OP3 × LP2 | A/B `hotspot` đến xác nhận. Trong `fixed`, script tranh ghế dùng `--steady-state`. | ASR-01, ASR-02 · Đối soát tồn và vé. Chấm P95 đến giữ ghế ở hai nhóm thường theo mục 7.9. |
+| S3 · Độ mới dữ liệu sau đặt vé | OP4 × LP3 | A/B `mixed` trong [extended.py](phase-comparison/extended.py) | ASR-01, ASR-03 · Lượt đọc cũ sau xác nhận, lỗi kiểm chứng và thời gian tới phản hồi mới đầu tiên. |
+| S4 · Phối hợp Identity, Discovery và Reservation | OP5 trên nền OP1 + OP2, tải LP4 | A/B `journey-normal`, `journey-high`, `journey-peak` | ASR-01, ASR-03 · Hành trình hoàn tất, độ trễ từng bước và toàn luồng, lịch sử vé và số ghế được trả. |
+| S5 · Ổn định khi vận hành liên tục | (OP1 + OP2) hoặc OP6, tải LP5 | A/B `soak`. Đo riêng Endurance trong `acceptance`. | ASR-01, ASR-03 · Đủ 60 phút, SLO, đối soát và xu hướng 10 phút đầu/cuối nếu có chuỗi số liệu. |
+| S6 · Giới hạn xử lý và hành vi khi quá tải | OP1, OP2, OP3 hoặc OP6 × LP6 | Phase 2 · `acceptance` tìm ngưỡng và thăm dò vượt ngưỡng | ASR-01, ASR-03 · Khoảng đạt/trượt, thông lượng, lỗi, từ chối và toàn vẹn dữ liệu khi quá tải. |
+| S7 · Phục hồi sau đỉnh tải | Ưu tiên OP6 × LP7 | Phase 2 · `acceptance` trên cùng JVM | ASR-03, ASR-05 · Kiểm tra SLO trước/sau đỉnh và khả năng phục hồi theo mục 7.9. Chỉ đánh giá sự cố quá tải. |
+
+#### Giới hạn diễn giải
+
+- **S1 và S2** · Một lượt đặt A/B tính một vé xác nhận dù số HTTP request khác nhau. Trong `fixed`, thao tác ghi dừng ở giữ ghế. Cold Start thuộc ASR-03. ASR-02 cần ba cặp riêng sau 30 giây Normal, mỗi nhóm thường đạt 20/20 và P95 đến `HELD` ≤ 500 ms.
+- **S3 và S4** · [Hai lượt đọc kiểm chứng](extended-scenarios.md) cho biết dữ liệu tại thời điểm quan sát. Chưa xác định được thời điểm cập nhật chính xác. Với 10 hành trình mỗi mức mỗi vòng, P95 là mẫu lớn nhất. Báo số mẫu và từng vòng, chưa kết luận phân vị ổn định cho đăng nhập hay hủy vé.
+- **S5–S7** · Giữ riêng kết quả theo mô hình tải và cấu hình JVM. Thiếu ngưỡng VU đã xác nhận thì chưa đủ cơ sở chạy theo tỷ lệ của ngưỡng đó. Chưa có đối chứng A/B cho S6 và S7.
+- **Đo riêng khi cần** · Để kiểm tra độ mới của giá, trạng thái chuyến và thống kê ADMIN, đọc lại mỗi giây sau khi ghi trong tối đa 60 giây. Ghi riêng các mẫu chưa cập nhật. Phép đo này chưa có trong S3.
+
+#### Kiểm chứng quyết định kiến trúc
+
+So sánh hai phiên bản cho thấy tác động tổng hợp. Để giải thích nguyên nhân, giữ cố định JAR Phase 2, dữ liệu, lịch phát và tài nguyên, chỉ thay đổi một yếu tố. Hai thí nghiệm kiểm soát bên dưới cần cấu hình riêng trước khi chạy.
+
+| Quyết định | Đối chứng trên cùng phiên bản | Bằng chứng cần có |
+|---|---|---|
+| [ADR-002 · Ghép dữ liệu chuyến](../docs-improvement/adr/ADR-002-compose-trip-read-models.md) và [ADR-008 · Catalogue Snapshot](../docs-improvement/adr/ADR-008-cache-catalogue-snapshots.md) | Chạy S1 ở High với `CATALOGUE_SNAPSHOT_TTL` lần lượt là `0` và `30s`. Xác minh cấu hình có hiệu lực và cùng kết quả tra cứu. | So sánh P95 tìm kiếm, SQL/lượt đọc và thời gian chờ connection. S3 đo độ mới tồn ghế, chưa kiểm tra làm mới danh mục. |
+| [ADR-001 · Modular Monolith](../docs-improvement/adr/ADR-001-adopt-modular-monolith.md) và [ADR-012 · Vòng đời vé](../docs-improvement/adr/ADR-012-implement-booking-lifecycle.md) | Lặp S1 ở High khi không có việc tồn và khi worker thu hồi một lô giữ chỗ hết hạn trên nhóm chuyến khác. | Đo P95 giữ ghế, tỷ lệ từ chối, thời gian chờ khóa và thời gian xử lý hết lô. Đối soát cả hai nhóm. Qua đó đánh giá cạnh tranh tài nguyên giữa API và worker. |
+
+Đánh giá hiệu năng và tính đúng đắn cùng nhau. Thiếu số liệu SQL, khóa hoặc tài nguyên thì ghi rõ phần chưa đo. Chỉ kết luận về tác động của yếu tố đã thay đổi.
 
 #### Các mức tải Phase 2
 
@@ -149,6 +193,8 @@ Theo [điều kiện vận hành giả định](../docs-improvement/01-overview-
 - **Tranh ghế** — Mỗi lượt `fixed` gọi [run_hotspot_scaling.py](scripts/run_hotspot_scaling.py) với `--steady-state` trên một JVM mới. Chạy tải Normal 30 giây (50 lượt đọc và 1 lượt giữ ghế mỗi giây) trên các chuyến riêng. Chờ đủ phản hồi và đối soát trước khi đo. Không tính độ trễ khởi động vào ASR-02.
 - **Đo theo cặp** — Đo 20 yêu cầu thường trên 20 chuyến, sau đó đo 20 yêu cầu tương đương cùng 160 yêu cầu tranh 40 ghế. Giữ cùng nội dung và khóa khi thử lại. Thứ tự cố định có thể làm nhóm sau hưởng lợi từ lượt chạy riêng.
 - **Tải đóng** — [Locust](scripts/locust_workloads.py) chờ phản hồi rồi nghỉ 0,2–0,6 giây. Khi hệ thống chậm, tốc độ gửi giảm. Số VU mô tả người dùng mô phỏng, không quy đổi trực tiếp thành số tài khoản hay RPS cố định.
+
+#### Phân bố thao tác Locust
 
 | Nhóm Locust | Phân bố thao tác dự kiến |
 |---|---|
@@ -253,10 +299,12 @@ Thực hiện theo [hướng dẫn chạy trên Kaggle](README.md#2-chạy-trên
 
 #### Đối chứng Phase 1 và Phase 2
 
-- [Baseline lịch sử](phase1-baseline/README.md) dùng Locust 20 VU, 60 giây từng bài, 5 chuyến cho đọc và 1.000 chuyến cho đặt trực tiếp. Commit tạo JAR chưa xác minh. [Mốc `919bcef`](results/phase2-before-after.json) là thí nghiệm khác.
-- Muốn tái lập, kiểm tra JAR theo [manifest](phase1-baseline/results/busbooking_baseline/manifest.json). Dùng cùng tài nguyên, phiên bản công cụ, dữ liệu nghiệp vụ, tải, thời gian nghỉ và khoảng đo. Tách DB từng bản. Chạy ba cặp AB, BA, AB với A là Phase 1.
-- Với đọc, tái lập tỷ lệ danh sách/chi tiết 3:1 và so kết quả tương đương. Với ghi, đo từ yêu cầu đầu đến vé xác nhận, gồm giữ và xác nhận ở Phase 2. Báo vé xác nhận/s và tỷ lệ thành công. Cần kịch bản thích ứng với từng hợp đồng API.
-- Không dùng trực tiếp script A/B cùng schema cho hai phase khác hợp đồng. Không chia tải gửi 500 lượt/s của Phase 2 cho 48,01 lượt/s quan sát ở Phase 1 để tính hệ số tăng tốc.
+1. Đóng gói [bộ A/B chung](phase-comparison/README.md). Cố định SHA-256 hai JAR, công cụ, dữ liệu logic, tài nguyên và lịch phát. Mỗi pha dùng schema riêng. Kiểm tra `preflight.json` trước khi phân tích.
+2. Chạy S1–S4 theo ba cặp AB, BA, AB với A là Phase 1. S5 có thể chạy một cặp 60 phút mỗi pha bằng `--profile soak --rounds 1`. Một cặp chỉ mô tả lượt quan sát.
+3. Chỉ tính chênh lệch khi `comparable=true`. Báo cả số cặp hợp lệ, lý do loại, số mẫu và min–max từng pha. Nếu một pha dừng sớm, ghi mức tải chưa hoàn tất. Không so P95 trên hai tập tải khác nhau.
+4. So cùng thao tác tới cùng trạng thái. Tính tỷ lệ giảm P95 từng cặp bằng `(P95 A − P95 B) / P95 A × 100%` khi P95 A dương. Tổng hợp trung vị các tỷ lệ theo từng mức tải. Báo riêng vé xác nhận/s và HTTP request/s. Đủ điều kiện so sánh chưa chứng minh đã đạt SLO.
+
+[Baseline lịch sử](phase1-baseline/README.md) dùng Locust 20 VU, 60 giây mỗi bài, 5 chuyến cho đọc và 1.000 chuyến cho đặt trực tiếp. Commit tạo JAR chưa xác minh. Khi tái lập, kiểm tra [manifest](phase1-baseline/results/busbooking_baseline/manifest.json) và tỷ lệ danh sách/chi tiết 3:1. Giữ riêng mốc này và [thí nghiệm `919bcef`](results/phase2-before-after.json) khỏi phép tính A/B hiện tại.
 
 ## 8. Hoạt động và dự toán
 
@@ -290,12 +338,12 @@ Ghi người phụ trách thực tế trong hồ sơ đợt chạy. Một ngư�
 | A · Chuẩn bị và smoke | Có JAR và kit đã kiểm tra | Dấu vết phiên bản, môi trường và smoke đạt. |
 | B · Nghiệm thu theo mức tải | Smoke đạt, chọn chế độ `fixed` | 9 báo cáo tải cố định, 3 báo cáo tranh ghế và kết quả luồng bổ sung nếu đã triển khai. |
 | C · Ngưỡng và ổn định | Có phiên riêng đủ ngân sách dự kiến | Khoảng tải, spike, phục hồi, endurance và các phần còn thiếu. |
-| D · Đối chứng | Có đủ hai bản và tác vụ tương đương | Kết quả từng cặp hoặc lý do chưa thể so sánh. |
+| D · Đối chứng | Có đủ hai bản và tác vụ tương đương | S1–S5 theo từng cặp hoặc lý do chưa thể so sánh. Đối chứng từng quyết định kiến trúc ghi riêng. |
 | E · Tổng kết | Đã thu và kiểm tra bằng chứng | Báo cáo có phạm vi, kết luận theo ASR và giới hạn sử dụng. |
 
 ### Mẫu báo cáo kết thúc
 
-Ghi ngày, mã lượt, phiên bản, môi trường, nguồn kết quả và thay đổi so với kế hoạch. Mỗi dòng tương ứng một thao tác trong một cửa sổ của một lượt.
+Ghi mã kịch bản S1–S7, hành vi OP, tải LP, ASR, ngày, mã lượt, phiên bản, môi trường, nguồn kết quả và thay đổi so với kế hoạch. Mỗi dòng tương ứng một thao tác trong một cửa sổ của một lượt.
 
 | Bài / lượt | Cửa sổ | Thao tác | Theo lịch / bắt đầu | Hoàn tất / thành công | P95 / P99 (ms) | Lỗi / từ chối | Đối soát | Kết luận |
 |---|---|---|---|---|---|---|---|---|
