@@ -62,7 +62,7 @@ Hai điều kiện bắt buộc chi phối cách phân công trách nhiệm. Khi
 - **Thay đổi và phát hành.** Nhóm giữ cấu trúc phân lớp với ports và adapters bên trong từng module. CI kiểm tra ranh giới, nhưng mọi thay đổi vẫn cần phát hành lại cả backend. Hợp đồng và quyền sở hữu bảng tạo điểm tách nếu sau này cần dịch vụ riêng.
 - **Đọc dữ liệu.** [Ghép dữ liệu qua hợp đồng](ADR-002-compose-trip-read-models.md) có thể tăng số truy vấn. [Bản sao danh mục](ADR-008-cache-catalogue-snapshots.md) giảm chi phí đọc. [Sức chứa chốt trên chuyến](ADR-004-store-trip-seat-capacity.md) cho phép `reservation` kiểm tra tồn ghế độc lập.
 - **Chịu lỗi.** Mọi bản sao đều có thể chạy tác vụ gửi email. Các worker phối hợp bằng `SKIP LOCKED` và lease, chưa bầu leader. Cần kiểm chứng riêng khả năng phục hồi khi mất máy chủ PostgreSQL theo ASR-05.
-- **Cô lập tải.** Trong [phép đo tranh ghế](../appendices/performance-history.md#tranh-ghế-trên-một-và-nhiều-jvm), trên hai JVM, P95 giữ ghế chuyến thường tăng từ 37 ms lên 154 ms khi có tranh ghế ở chuyến khác. P95 dưới 500 ms. ASR-02 chỉ theo dõi mức tăng tương đối. Phép đo lịch sử này chưa áp dụng quy trình tải Normal trước khi đo. Phép đo ngắn trên một máy chưa chứng minh năng lực mùa lễ.
+- **Cô lập tải.** Trong [phép đo tranh ghế](../appendices/performance-history.md#tranh-ghế-trên-một-và-nhiều-jvm), trên hai JVM, P95 giữ ghế chuyến thường tăng từ 37 ms lên 154 ms khi có tranh ghế ở chuyến khác. P95 dưới 500 ms. ASR-02 chấm ngưỡng P95 tuyệt đối. Mức tăng tương đối chỉ dùng để theo dõi. Phép đo lịch sử này chưa áp dụng quy trình tải Normal trước khi đo. Phép đo ngắn trên một máy chưa chứng minh năng lực mùa lễ.
 
 ### Khi nào cần xem xét lại?
 

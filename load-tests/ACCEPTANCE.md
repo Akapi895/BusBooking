@@ -163,7 +163,7 @@ ASR-01 áp dụng cho mọi thao tác ghi. ASR-02 chấm riêng khả năng cô 
 | Kịch bản | Hành vi × tải | Phép đo hiện có | Căn cứ kết luận |
 |---|---|---|---|
 | S1 · Phục vụ đọc và đặt vé trên dữ liệu tách biệt | (OP1 + OP2) × LP1 | A/B `normal`, `high`, `peak`. Thêm `--diagnostics` khi cần đo riêng `read`, `write`. Phase 2 dùng thêm `fixed`. | ASR-03 · P95 từng thao tác, lỗi và giao dịch thành công/s. Tách 30 giây đầu khỏi 120 giây ổn định. |
-| S2 · Cô lập chuyến nóng | OP3 × LP2 | A/B `hotspot` đến xác nhận. Trong `fixed`, script tranh ghế dùng `--steady-state`. | ASR-01, ASR-02 · Đối soát tồn và vé. Chấm P95 đến giữ ghế ở hai nhóm thường theo mục 7.9. |
+| S2 · Cô lập chuyến nóng | OP3 × LP2 | A/B `hotspot` đến xác nhận. Chỉ `fixed` trên Phase 2 đo hai nhóm trên cùng JVM để chấm ASR-02. | ASR-01, ASR-02 · Đối soát tồn và vé. Chấm P95 đến giữ ghế ở hai nhóm thường theo mục 7.9. |
 | S3 · Độ mới dữ liệu sau đặt vé | OP4 × LP3 | A/B `mixed` trong [extended.py](phase-comparison/extended.py) | ASR-01, ASR-03 · Lượt đọc cũ sau xác nhận, lỗi kiểm chứng và thời gian tới phản hồi mới đầu tiên. |
 | S4 · Phối hợp Identity, Discovery và Reservation | OP5 trên nền OP1 + OP2, tải LP4 | A/B `journey-normal`, `journey-high`, `journey-peak` | ASR-01, ASR-03 · Hành trình hoàn tất, độ trễ từng bước và toàn luồng, lịch sử vé và số ghế được trả. |
 | S5 · Ổn định khi vận hành liên tục | (OP1 + OP2) hoặc OP6, tải LP5 | Endurance Phase 2 ở 65% ngưỡng Mixed. A/B `soak` tùy chọn. | ASR-01, ASR-03 · Đủ 60 phút, SLO, đối soát và xu hướng 10 phút đầu/cuối nếu có chuỗi số liệu. |
@@ -173,7 +173,7 @@ ASR-01 áp dụng cho mọi thao tác ghi. ASR-02 chấm riêng khả năng cô 
 
 #### Giới hạn diễn giải
 
-- **S1 và S2** · Một lượt đặt A/B tính một vé xác nhận dù số HTTP request khác nhau. Trong `fixed`, thao tác ghi dừng ở giữ ghế. Cold Start thuộc ASR-03. ASR-02 cần ba cặp riêng sau 30 giây Normal, mỗi nhóm thường đạt 20/20 và P95 đến `HELD` ≤ 500 ms.
+- **S1 và S2** · Một lượt đặt A/B tính một vé xác nhận dù số HTTP request khác nhau. Trong `fixed`, thao tác ghi dừng ở giữ ghế. Cold Start thuộc ASR-03. Các biến thể `cold-*` và `steady-*` của `extended.py` chỉ dùng để chẩn đoán. ASR-02 cần ba cặp riêng sau 30 giây Normal, mỗi nhóm thường đạt 20/20 và P95 đến `HELD` ≤ 500 ms.
 - **S3 và S4** · [Hai lượt đọc kiểm chứng](extended-scenarios.md) cho biết dữ liệu tại thời điểm quan sát. Chưa xác định được thời điểm cập nhật chính xác. Với 10 hành trình mỗi mức mỗi vòng, P95 là mẫu lớn nhất. Báo số mẫu và từng vòng, chưa kết luận phân vị ổn định cho đăng nhập hay hủy vé.
 - **S5–S7** · Giữ riêng kết quả theo mô hình tải và cấu hình JVM. Thiếu ngưỡng VU đã xác nhận thì chưa đủ cơ sở chạy theo tỷ lệ của ngưỡng đó. Chưa có đối chứng A/B cho S6 và S7.
 - **Đo riêng khi cần** · Để kiểm tra độ mới của giá, trạng thái chuyến và thống kê ADMIN, đọc lại mỗi giây sau khi ghi trong tối đa 60 giây. Ghi riêng các mẫu chưa cập nhật. Phép đo này chưa có trong S3.
@@ -251,7 +251,7 @@ So sánh trong từng cột. Nếu cần đối chứng giữa hai nhóm, phải
 | Tranh ghế 1 đợt | 180 USER, 100 chuyến được tạo. Mỗi cặp sử dụng 1 chuyến nóng và 40 chuyến thường riêng biệt. |
 | Acceptance | 10.000 USER, 50.000 chuyến × 40 ghế, 100 tuyến theo [fixture mặc định](scripts/bbtest/fixtures.py). |
 
-- Khởi tạo DB trống bằng Flyway của từng JAR (Phase 2 hiện dùng V1–V13). Không trộn seed demo hoặc dữ liệu production. Tạo dữ liệu ngoài khoảng đo.
+- Khởi tạo DB trống bằng Flyway của từng JAR (Phase 2 hiện dùng V1–V14). Không trộn seed demo hoặc dữ liệu production. Tạo dữ liệu ngoài khoảng đo.
 - Dự trù tài khoản và ghế cho cả giai đoạn tăng tải, làm nóng, ổn định và đo. Không bổ sung ghế giữa lượt.
 - Tải dùng tài khoản mô phỏng đã chuẩn bị trước. Chỉ tính độ trễ đăng nhập khi thực sự gọi API đăng nhập.
 
@@ -290,7 +290,7 @@ Chấm từng lượt theo thứ tự dưới đây. Giữ nguyên mã thoát, t
 | 2 | Hiệu lực phép đo | Đủ mẫu, đúng cấu hình, không hết fixture, không bão hòa bộ phát tải, đối soát có kết quả. Thiếu bằng chứng thì chưa kết luận về backend. Cleanup cần trạng thái PASS ghi sau khi dừng tiến trình. |
 | 3 | ASR-03 · Độ trễ và lỗi | P95 từng nhóm tìm chuyến, chi tiết, địa điểm ≤ 300 ms. P95 giữ ghế thường, xác nhận, hủy và đăng nhập ≤ 500 ms. Lỗi ngoài dự kiến ≤ 0,1%. Vi phạm hợp đồng luôn thất bại. |
 | 4 | Tải cố định | Kiểm tra riêng `latency_pass`, `throughput_pass`, `accounted`, `generator_valid` và `reconciled`. Chấm tốc độ theo số phản hồi hợp lệ cuối lượt của từng nhóm được lên lịch. Yêu cầu đủ mẫu và không có lỗi. Ghi riêng `wall_clock_throughput_pass` để đối chiếu số hoàn tất trong cửa sổ. Chốt mức tải khi 3/3 lượt đạt. |
-| 5 | ASR-02 · Tranh ghế | Cả 3 cặp đạt `asr02_pair_pass`. Mỗi nhóm thường giữ được 20/20 ghế, P95 ≤ 500 ms. Thiếu tải chuẩn bị hợp lệ thì cặp chưa đủ điều kiện chấm (`null`). Kiểm tra đủ phản hồi và lý do từ chối. Nếu báo hết ghế trong bài mỗi yêu cầu một ghế, không hủy hay hết hạn, tồn cuối phải bằng 0. |
+| 5 | ASR-02 · Tranh ghế | Trong `summary.json` của `fixed`, kiểm tra `scenarios.S2.status=PASS`. Cả 3 cặp phải đạt `asr02_pair_pass`. Mỗi nhóm thường giữ được 20/20 ghế, P95 ≤ 500 ms. Thiếu tải chuẩn bị hợp lệ thì cặp chưa đủ điều kiện chấm (`null`). Kiểm tra đủ phản hồi và lý do từ chối. Nếu báo hết ghế trong bài mỗi yêu cầu một ghế, không hủy hay hết hạn, tồn cuối phải bằng 0. |
 | 6 | Capacity | Hai đầu khoảng được xác nhận lặp lại. Khi `confirmed=true` nhưng `stable=false`, chỉ báo khoảng đã quan sát. Báo cáo tự động chỉ xác nhận năng lực khi RSD thông lượng thành công ở mức đạt ≤ 10%. |
 | 7 | Spike và phục hồi | Đạt số VU và có đủ dữ liệu, gồm kết quả của mọi yêu cầu đã bắt đầu, ở cả ba giai đoạn. Đối soát đúng, tải thấp trước và sau đỉnh đạt SLO. Sau chuỗi này, trong tối đa 120 giây cần 5 lần liên tiếp gọi `/api/users/me` trả 200 với độ trễ ≤ 300 ms mỗi lần. |
 | 8 | Endurance | Đo đủ 60 phút, duy trì tải mục tiêu, đạt SLO và đối soát đúng. So sánh 10 phút đầu và cuối về CPU, RSS, chờ DB. Ghi tín hiệu suy giảm chưa giải thích được. |
@@ -328,8 +328,8 @@ Thực hiện theo [hướng dẫn chạy trên Kaggle](README.md#2-chạy-trên
 
 1. Đóng gói [bộ A/B chung](phase-comparison/README.md). Cố định SHA-256 hai JAR, công cụ, dữ liệu logic, tài nguyên và lịch phát. Mỗi pha dùng schema riêng. Kiểm tra `preflight.json` trước khi phân tích.
 2. Chạy S1–S4 theo ba cặp AB, BA, AB với A là Phase 1. S5 có thể chạy một cặp 60 phút mỗi pha bằng `suite.py --group supplementary` với thư mục đầu ra riêng. Một cặp chỉ mô tả lượt quan sát.
-3. Chỉ tính chênh lệch khi `comparable=true`. Báo cả số cặp hợp lệ, lý do loại, số mẫu và min–max từng pha. Nếu một pha dừng sớm, ghi mức tải chưa hoàn tất. Không so P95 trên hai tập tải khác nhau.
-4. So cùng thao tác tới cùng trạng thái. Tính tỷ lệ giảm P95 từng cặp bằng `(P95 A − P95 B) / P95 A × 100%` khi P95 A dương. Tổng hợp trung vị các tỷ lệ theo từng mức tải. Báo riêng vé xác nhận/s và HTTP request/s. Đủ điều kiện so sánh chưa chứng minh đã đạt SLO.
+3. Chỉ ghép cùng vòng, mức tải, nhóm đo và thao tác khi `schedule_match=true` và `comparable=true`. Báo cả số cặp hợp lệ, lý do loại, số mẫu và min–max từng pha. Nếu một pha dừng sớm, ghi mức tải chưa hoàn tất. Không so P95 trên hai tập tải khác nhau.
+4. So cùng thao tác tới cùng trạng thái. Tính tỷ lệ giảm P95 từng cặp bằng `(P95 A − P95 B) / P95 A × 100%` khi P95 A dương. Xem trung vị các tỷ lệ tại `paired_p95` trong `suite.json` theo từng mức tải, nhóm đo và thao tác thành công. Loại warm-up, smoke và lượt hết ghế. Báo riêng vé xác nhận/s và HTTP request/s. Đủ điều kiện so sánh chưa chứng minh đã đạt SLO.
 
 [Baseline lịch sử](phase1-baseline/README.md) dùng Locust 20 VU, 60 giây mỗi bài, 5 chuyến cho đọc và 1.000 chuyến cho đặt trực tiếp. Commit tạo JAR chưa xác minh. Khi tái lập, kiểm tra [manifest](phase1-baseline/results/busbooking_baseline/manifest.json) và tỷ lệ danh sách/chi tiết 3:1. Giữ riêng mốc này và [thí nghiệm `919bcef`](results/phase2-before-after.json) khỏi phép tính A/B hiện tại.
 

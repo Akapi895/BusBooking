@@ -160,6 +160,44 @@ class OpenApiConsoleContractTest {
     }
 
     @Test
+    void errorContractsCoverAuthorizationAndResourceLookupsWithoutHidingSuccess() throws Exception {
+        var api = generatedSpec();
+        var paths = api.get("paths");
+        for (String path : paths.propertyNames()) {
+            var item = paths.get(path);
+            for (String verb : Set.of("get", "post", "put", "delete")) {
+                if (!item.has(verb)) continue;
+                var operation = item.get(verb);
+                var responses = operation.get("responses");
+                assertThat(responses.propertyNames()).as("%s %s", verb, path)
+                        .anyMatch(code -> code.startsWith("2"));
+                if (operation.path("security").toString().contains("bearerAuth")) {
+                    assertThat(responses.has("401")).as("%s %s", verb, path).isTrue();
+                }
+                if (path.startsWith("/api/admin/")) {
+                    assertThat(responses.at("/403/$ref").asString()).isEqualTo("#/components/responses/AdminRequired");
+                }
+                if (path.contains("{")) assertThat(responses.has("404")).as("%s %s", verb, path).isTrue();
+                for (var response : responses) {
+                    if (!response.has("$ref")) continue;
+                    var resolved = api.at(response.get("$ref").asString().substring(1));
+                    assertThat(resolved.at("/content/application~1json/schema/$ref").asString())
+                            .isEqualTo("#/components/schemas/ErrorResponse");
+                }
+            }
+        }
+        assertThat(paths.get("/api/bookings/{bookingId}").at("/get/responses/404/$ref").asString())
+                .isEqualTo("#/components/responses/BookingNotFound");
+        assertThat(paths.get("/api/bookings").at("/post/responses/404/$ref").asString())
+                .isEqualTo("#/components/responses/NotFound");
+        assertThat(paths.get("/api/admin/trips").at("/post/responses/409/$ref").asString())
+                .isEqualTo("#/components/responses/TripConflict");
+        assertThat(paths.get("/api/trips").at("/get/responses").has("401")).isFalse();
+        assertThat(paths.get("/api/auth/2fa/setup").at("/post/responses/403/$ref").asString())
+                .isEqualTo("#/components/responses/AdminEnrollment");
+    }
+
+    @Test
     void documentsTheTwoRoleConsoleAndAccurateSuccessAndPaginationContracts() throws Exception {
         var api = generatedSpec();
         assertThat(api.toString()).doesNotContain("SUPER_ADMIN");

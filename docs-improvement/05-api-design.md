@@ -213,7 +213,7 @@ Mã chống đặt trùng theo [BR-16](01-overview-and-requirements.md#134-quy-t
 **Giới hạn giữ ghế trên mỗi JVM**
 
 - Tối đa 8 giao dịch giữ ghế, trong đó tối đa 2 giao dịch trên cùng chuyến. Nhóm đã phải chờ lấy suất theo chuyến sử dụng tối đa 6 suất giao dịch.
-- Trong 168 chỗ chờ chung, tối đa 160 yêu cầu được chờ ở bước lấy suất theo chuyến, tính trên tất cả các chuyến. Các bước chờ trước giao dịch dùng chung ngân sách 500 ms.
+- Trong 168 chỗ chờ chung, tối đa 160 yêu cầu được chờ ở bước lấy suất theo chuyến, tính trên tất cả các chuyến. Tổng thời gian chờ trước giao dịch tối đa 2.000 ms (`BOOKING_ADMISSION_WAIT_MS`). Sau khi lấy suất theo chuyến, các bước chờ suất giao dịch chung chỉ được dùng phần thời gian còn lại, tối đa 500 ms (`BOOKING_GLOBAL_WAIT_MS`).
 - Khi quá tải hoặc DB tạm thời không sẵn sàng, API trả `503 SERVICE_UNAVAILABLE`. Đợi theo `Retry-After` (1 giây) rồi thử lại với cùng khóa và nội dung.
 - Mỗi tài khoản chỉ có tối đa 2 yêu cầu giữ chỗ, xác nhận hoặc hủy vé đang xử lý trên mỗi instance (`BOOKING_MAX_IN_FLIGHT_PER_USER`); yêu cầu thứ ba bị từ chối ngay bằng cùng mã `503` và `Retry-After`, không chiếm chỗ chờ chung.
 - Body đặt vé có trường lạ trả `400 INVALID_REQUEST`.
@@ -358,6 +358,15 @@ Kết quả lỗi phải được chuẩn hóa bởi exception/security boundary
 
 Swagger UI và JSON OpenAPI phụ thuộc profile/cấu hình đang bật (mặc định bật ở `dev`/`test`, tắt ở profile khác trừ khi `API_DOCS_ENABLED=true`). Bản [`openapi.json`](openapi.json) có đủ 44 operation khớp controller, không còn `/error`. Bản xuất dùng đường dẫn tương đối, không gắn địa chỉ máy chạy kiểm thử. [OpenApiConsoleContractTest](../src/test/java/com/example/busbooking/api/OpenApiConsoleContractTest.java) [đối chiếu bản trong repo với Springdoc](#đồng-bộ-openapi), kiểm tra quyền truy cập phiên, phản hồi giới hạn tần suất và các trường bắt buộc của [phản hồi xác thực](#531-authentication).
 
+Các lỗi dùng schema `ErrorResponse`. Khi đọc đặc tả, tra các phản hồi dùng chung qua `$ref` trong `components.responses`.
+
+| Phạm vi | Phản hồi cần phân biệt |
+|---|---|
+| 20 API `/api/admin/**` | `401` khi thiếu hoặc sai access token, `403` khi thiếu quyền ADMIN đã xác thực 2FA. |
+| `/api/auth/2fa/**` | Cần vai trò ADMIN. Người chưa bật 2FA vẫn được thiết lập lần đầu theo mục 5.3. |
+| Tra cứu, xác nhận và hủy vé | `403` khi thiếu quyền theo vai trò. Với USER, vé của tài khoản khác và vé không tồn tại cùng trả `404`. |
+| Ghi danh mục và quản trị chuyến | `400` khi đầu vào không hợp lệ, `404` khi thiếu tài nguyên được tham chiếu, `409` khi xung đột nghiệp vụ. Xem từng operation để biết mã áp dụng. |
+
 Trong OpenAPI, `refreshCookie`, `csrfCookie` và `csrfHeader` nằm trong cùng một nhóm bắt buộc. `refresh` chỉ chấp nhận nhóm này. `logout` còn chấp nhận `bearerAuth` riêng khi không có refresh cookie. Bản xuất từ profile `test` dùng `busbooking-refresh` và `busbooking-csrf`. Khi bật cookie `Secure`, tên tương ứng là `__Host-busbooking-refresh` và `__Host-busbooking-csrf`. Header luôn là `X-XSRF-TOKEN`.
 
 | API | Schema `200` và các trường bắt buộc | Lưu ý cho client |
@@ -366,10 +375,10 @@ Trong OpenAPI, `refreshCookie`, `csrfCookie` và `csrfHeader` nằm trong cùng 
 | `GET /api/auth/csrf` | `CsrfResponse` gồm `token` | Gọi không cần tham số. Dùng giá trị trả về cho header `X-XSRF-TOKEN`. |
 | `POST /api/auth/2fa/setup` | `TotpSetupResponse` gồm `secret` và `otpauthUri` | Yêu cầu phải có `currentPassword`. Lần thiết lập đầu gửi thêm `setupCode`; khi đổi thiết bị, gửi thêm `code` của thiết bị cũ. Mã thiết lập sai, thiếu hoặc hết hạn trả `400 INVALID_VERIFICATION_CODE`. |
 
-Khi chạy local với cổng `8085`, có thể mở các địa chỉ sau.
-
-- Swagger UI: `http://localhost:8085/swagger-ui/index.html`
-- OpenAPI JSON: `http://localhost:8085/v3/api-docs`
+| Môi trường phát triển | Swagger UI | OpenAPI JSON |
+|---|---|---|
+| Docker Compose mặc định | `http://localhost:8086/swagger-ui/index.html` | `http://localhost:8086/v3/api-docs` |
+| IDE với cổng mặc định | `http://localhost:8085/swagger-ui/index.html` | `http://localhost:8085/v3/api-docs` |
 
 ### Đồng bộ OpenAPI
 
