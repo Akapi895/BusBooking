@@ -24,6 +24,7 @@ from build_kit import JARS, MANIFEST, PHASES, ROOT, verify
 from environment import CAPACITY, JVM_ARGS, LOCATION_COUNT, PRICE, ROUTES, VIETNAM, backend, database, reconcile, seed
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from bbtest.scenarios import ab_scenario
 from bbtest.common import digest, jwt, percentile, save, slot_permutation, slot_trip_index
 
 
@@ -501,6 +502,7 @@ def main():
     settings = {name: value for name, value in vars(args).items() if name not in ("output", "phase1_jar", "phase2_jar")}
     identity_files = [Path(__file__), Path(__file__).with_name("environment.py"),
                       Path(__file__).with_name("requirements.txt"),
+                      ROOT / "load-tests/scripts/bbtest/scenarios.py",
                       Path(__file__).resolve().parents[1] / "scripts" / "bbtest" / "common.py"]
     scenarios = {}
     for profile in args.profile:
@@ -513,6 +515,7 @@ def main():
             scenarios[profile] = dict(reads_per_second=reads, bookings_per_second=bookings,
                                       warmup_seconds=args.warmup, measure_seconds=measurement_seconds(profile, args),
                                       read_mix=READ_MIX)
+        scenarios[profile]["scenario"] = ab_scenario(profile)
     save(args.output / "environment.json", dict(harness={file.name: digest(file) for file in identity_files},
          kit=kit, late_ms=LATE_MS, max_late_ratio=MAX_LATE_RATIO,
          jar_sha256=hashes, settings=settings, platform=platform.platform(), python=platform.python_version(),
@@ -552,7 +555,7 @@ def main():
                     if affinity:
                         client.cpu_affinity(affinity)
             oracle = reconcile(db, ack, phase, {trip.id for trip in trips})
-        report.update(phase=phase, profile=profile, postgres_version=pg_version, oracle=oracle)
+        report.update(scenario=ab_scenario(profile), phase=phase, profile=profile, postgres_version=pg_version, oracle=oracle)
         report["clean_run"] = oracle["passed"] and valid_sample(report) and report.get("filled", True)
         if "warmup" in report:
             report["clean_run"] &= valid_sample(report["warmup"])
@@ -598,7 +601,7 @@ def main():
                     save(folder / "summary.json", report)
                     print(number, profile, phase, "clean" if report["clean_run"] else "check summary", flush=True)
                 matched = schedules["phase1"] == schedules["phase2"]
-                pairs.append(dict(round=number, profile=profile, schedule_match=matched,
+                pairs.append(dict(scenario=ab_scenario(profile), round=number, profile=profile, schedule_match=matched,
                                   comparable=matched and all(r["clean_run"] for r in runs[-2:])))
                 save(args.output / "comparison.json", dict(runs=runs, pairs=pairs))
     return 0 if all(p["comparable"] for p in pairs) else 1
