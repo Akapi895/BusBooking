@@ -2,9 +2,11 @@
 
 [Bộ kiểm tải chung để đối chiếu Phase 1 và Phase 2](phase-comparison/README.md)
 
-- **Core Architecture Verification** · S1–S4 mặc định gồm 24 cặp A/B hoặc 8 cặp smoke.
+- **Core Architecture Verification** · S1–S4 mặc định gồm 18 cặp A/B hoặc 6 cặp smoke. S4 dùng nền High, Normal và Peak là tùy chọn.
 - **Scalability Evaluation** · S8 đo riêng User, Transaction và Data trên nhánh `dev`.
 - **Supplementary Testing** · Chọn `--group supplementary` để so sánh S5. S6, S7 và Soak theo ngưỡng Mixed dùng kit Phase 2.
+
+[Đối chứng cache và tải đăng nhập](phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) chỉ chạy JAR Phase 2 trong kit chung.
 
 Các số liệu dưới đây thuộc đợt đo baseline ban đầu.
 

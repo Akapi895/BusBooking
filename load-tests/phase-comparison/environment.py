@@ -40,7 +40,8 @@ def database(pg_port, pg_user, template="template0"):
 
 
 @asynccontextmanager
-async def backend(jar, db, key, log, startup_seconds, server_cpus, *, phase):
+async def backend(jar, db, key, log, startup_seconds, server_cpus, *, phase,
+                  management_port=0, catalogue_ttl=None, login_limit=None):
     # Phase 1 predates Actuator. Phase 2 serves locations while its ApplicationRunners
     # are still warming up, so never use that endpoint as a fallback for Phase 2.
     probe = {"phase1": "/api/locations", "phase2": "/readyz"}[phase]
@@ -53,11 +54,15 @@ async def backend(jar, db, key, log, startup_seconds, server_cpus, *, phase):
                 "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS", "PGPASSWORD")
     env = {k: v for k, v in os.environ.items() if not k.startswith(prefixes)}
     env.update(SPRING_PROFILES_ACTIVE="dev", SPRING_FLYWAY_LOCATIONS="classpath:db/migration",
-               SERVER_ADDRESS="127.0.0.1", SERVER_PORT=str(port), MANAGEMENT_SERVER_PORT="0",
+               SERVER_ADDRESS="127.0.0.1", SERVER_PORT=str(port), MANAGEMENT_SERVER_PORT=str(management_port),
                DB_URL=f"jdbc:postgresql://127.0.0.1:{db['port']}/{db['dbname']}", DB_USERNAME=db["user"],
                DB_PASSWORD=db["password"], JWT_SECRET=key,
                EMAIL_OTP_SECRET=base64.b64encode(secrets.token_bytes(32)).decode(),
                OTP_OUTBOX_SECRET=base64.b64encode(secrets.token_bytes(32)).decode())
+    if catalogue_ttl is not None:
+        env["CATALOGUE_SNAPSHOT_TTL"] = catalogue_ttl
+    if login_limit is not None:
+        env["AUTH_RATE_LOGIN_LIMIT"] = str(login_limit)
     with log.open("wb") as output:
         app = subprocess.Popen(["java", *JVM_ARGS, "-jar", str(jar)], env=env,
                                cwd=log.resolve().parent, stdout=output, stderr=subprocess.STDOUT)

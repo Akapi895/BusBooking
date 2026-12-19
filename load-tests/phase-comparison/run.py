@@ -4,7 +4,7 @@ import argparse
 import asyncio
 import base64
 from collections import Counter, defaultdict
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 import hashlib
@@ -24,7 +24,7 @@ from build_kit import JARS, MANIFEST, PHASES, ROOT, verify
 from environment import CAPACITY, JVM_ARGS, LOCATION_COUNT, PRICE, ROUTES, VIETNAM, backend, database, reconcile, seed
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from bbtest.scenarios import ab_scenario
+from bbtest.scenarios import AB_PROFILES, ab_scenario
 from bbtest.common import digest, jwt, percentile, save, slot_permutation, slot_trip_index
 
 
@@ -305,7 +305,7 @@ async def wait_until(due):
         await asyncio.sleep(remaining)
 
 
-async def workload(url, phase, profile, users, trips, key, args, *, control=False):
+async def workload(url, phase, profile, users, trips, key, args, *, control=False, measure_hook=None):
     read_rate, booking_rate = rates(profile, args.smoke)
     # The 100 routes alternate between pools. Search results stay comparable when write-only trips sell out.
     read_trips, write_trips = trips[::2], trips[1::2]
@@ -433,8 +433,9 @@ async def workload(url, phase, profile, users, trips, key, args, *, control=Fals
             return sample, sample.summary(reads + bookings, seconds, stopped)
 
         warmup, warmup_report = await window(args.warmup, 0, 0) if args.warmup else (None, None)
-        sample, report = await window(measurement_seconds(profile, args), args.warmup * read_rate,
-                                      args.warmup * booking_rate)
+        async with measure_hook() if measure_hook else nullcontext():
+            sample, report = await window(measurement_seconds(profile, args), args.warmup * read_rate,
+                                          args.warmup * booking_rate)
         if warmup is not None:
             report["warmup"] = warmup_report
             return report, warmup.confirmed + sample.confirmed
