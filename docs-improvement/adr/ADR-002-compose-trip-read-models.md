@@ -56,6 +56,7 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
 - [Gộp yêu cầu trùng và phục hồi sau lỗi](../../src/test/java/com/example/busbooking/discovery/TripControllerTest.java)
 - [Thứ tự và tổng số chuyến khi phân trang](../../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java)
 - [Kiểm tải phân trang và khởi động nguội](../appendices/performance-history.md#phân-trang-và-khởi-động-nguội)
+- [Đối chứng TTL danh mục](../../load-tests/phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) đo tác động của cache lên luồng đọc. Hai lượt cùng dùng cách ghép dữ liệu qua hợp đồng module.
 
 **Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
 

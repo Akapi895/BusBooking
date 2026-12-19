@@ -142,7 +142,7 @@ Hành vi dựa trên [yêu cầu nghiệp vụ](#cơ-sở-kiểm-thử). Chưa c
 | LP1 | Tốc độ cố định, mỗi mức dùng JVM riêng | Normal 50/1, High 200/10, Peak 500/10 lượt đọc/ghi mỗi giây. Chuẩn bị 30 giây, đo 120 giây. Chẩn đoán tùy chọn ở 50/0 và 0/10. |
 | LP2 | Đợt tranh ghế có đối chứng | 20 yêu cầu thường trên 20 chuyến trong một giây. Lặp lại cùng lịch và thêm 160 yêu cầu đồng thời trên một chuyến 40 ghế. |
 | LP3 | Đọc và ghi trên cùng chuyến | 200 đọc và 10 đặt/s, thêm 2 lượt kiểm chứng mỗi lần đặt thành công. Chuẩn bị 30 giây, đo 120 giây. |
-| LP4 | Hành trình trên nền LP1 | 10 hành trình riêng trong 120 giây ở mỗi mức, bắt đầu từ giây 6, cách nhau 12 giây. |
+| LP4 | Hành trình trên nền LP1 | Mặc định High, tùy chọn Normal và Peak. Mỗi mức có 10 hành trình riêng trong 120 giây, bắt đầu từ giây 6, cách nhau 12 giây. |
 | LP5 | Tải kéo dài | A/B duy trì 50 đọc và 10 đặt/s trong 60 phút. Phase 2 có phép đo riêng ở 65% số người dùng ảo (VU) tại mức đã xác nhận trong 60 phút. |
 | LP6 | Tăng tải theo bậc và thu hẹp khoảng | Bắt đầu ở 20 VU, tăng khoảng 1,6 lần mỗi bậc. [Xác nhận hai đầu khoảng](#cách-tìm-ngưỡng-và-đo-tải-dài) theo từng hành vi. |
 | LP7 | Tăng đột ngột rồi trở lại tải thấp | Trên cùng JVM, chạy 20% → 200% → 20% mức VU đã xác nhận, lần lượt 60 → 60 → 120 giây. |
@@ -154,7 +154,7 @@ Ba nhóm dưới đây phân loại theo mục đích kiểm chứng của BusBo
 
 | Nhóm | Phạm vi | Kế hoạch |
 |---|---|---|
-| Core Architecture Verification | S1, S2, S3, S4 | [24 cặp A/B](phase-comparison/README.md) gồm 8 cấu hình × 3 vòng. Chạy thêm `fixed` trên Phase 2 cho S1 và S2. |
+| Core Architecture Verification | S1, S2, S3, S4 | [18 cặp A/B](phase-comparison/README.md) gồm 6 cấu hình × 3 vòng. Chạy thêm `fixed` trên Phase 2 cho S1 và S2. |
 | Scalability Evaluation | S8 | `scalability` chạy 24 lượt Phase 2 trên một JVM, thay đổi riêng User, Transaction và Data. |
 | Supplementary Testing | S6, S5, S7 | `acceptance` chạy S6 rồi S5. S7 tùy chọn sau S6. Chỉ chạy Soak A/B khi cần so sánh độ ổn định hai phiên bản. |
 
@@ -165,9 +165,9 @@ ASR-01 áp dụng cho mọi thao tác ghi. ASR-02 chấm riêng khả năng cô 
 | S1 · Phục vụ đọc và đặt vé trên dữ liệu tách biệt | (OP1 + OP2) × LP1 | A/B `normal`, `high`, `peak`. Thêm `--diagnostics` khi cần đo riêng `read`, `write`. Phase 2 dùng thêm `fixed`. | ASR-03 · P95 từng thao tác, lỗi và giao dịch thành công/s. Tách 30 giây đầu khỏi 120 giây ổn định. | ADR-002, ADR-004, ADR-008, ADR-012 |
 | S2 · Cô lập chuyến nóng | OP3 × LP2 | A/B `hotspot` đến xác nhận. Chỉ `fixed` trên Phase 2 đo hai nhóm trên cùng JVM để chấm ASR-02. | ASR-01, ASR-02 · Đối soát tồn và vé. Chấm P95 đến giữ ghế ở hai nhóm thường theo mục 7.9. | ADR-004, ADR-012 |
 | S3 · Độ mới dữ liệu sau đặt vé | OP4 × LP3 | A/B `mixed` trong [extended.py](phase-comparison/extended.py) | ASR-01, ASR-03 · Lượt đọc cũ sau xác nhận, lỗi kiểm chứng và thời gian tới phản hồi mới đầu tiên. | ADR-002, ADR-004, ADR-012 |
-| S4 · Phối hợp Identity, Discovery và Reservation | OP5 trên nền OP1 + OP2, tải LP4 | A/B `journey-normal`, `journey-high`, `journey-peak` | ASR-01, ASR-03 · Hành trình hoàn tất, độ trễ từng bước và toàn luồng, lịch sử vé và số ghế được trả. | ADR-002, ADR-004, ADR-009, ADR-012 |
+| S4 · Phối hợp Identity, Discovery và Reservation | OP5 trên nền OP1 + OP2, tải LP4 | A/B `journey-high`. Thêm Normal, Peak qua `--journey-levels` khi cần. | ASR-01, ASR-03 · Hành trình hoàn tất, độ trễ từng bước và toàn luồng, lịch sử vé và số ghế được trả. | ADR-002, ADR-004, ADR-009, ADR-012 |
 | S5 · Ổn định khi vận hành liên tục | (OP1 + OP2) hoặc OP6, tải LP5 | Endurance Phase 2 ở 65% ngưỡng Mixed. A/B `soak` tùy chọn. | ASR-01, ASR-03 · Đủ 60 phút, SLO, đối soát và xu hướng 10 phút đầu/cuối nếu có chuỗi số liệu. | ADR-004, ADR-012 |
-| S6 · Giới hạn xử lý và hành vi khi quá tải | OP1, OP2, OP3 hoặc OP6 × LP6 | Phase 2 · `acceptance` tìm ngưỡng và thăm dò vượt ngưỡng | ASR-01, ASR-03 · Khoảng đạt/trượt, thông lượng, lỗi, từ chối và toàn vẹn dữ liệu khi quá tải. | ADR-004, ADR-012 |
+| S6 · Giới hạn xử lý và hành vi khi quá tải | OP1, OP2, OP3 hoặc OP6 × LP6 | Phase 2 · `acceptance` tìm ngưỡng và thăm dò vượt ngưỡng trên Mixed. Write, Read và Hotspot tùy chọn. | ASR-01, ASR-03 · Khoảng đạt/trượt, thông lượng, lỗi, từ chối và toàn vẹn dữ liệu khi quá tải. | ADR-004, ADR-012 |
 | S7 · Phục hồi sau đỉnh tải | OP6 × LP7 | Phase 2 · `acceptance` trên cùng JVM | ASR-03, ASR-05 · Kiểm tra SLO trước/sau đỉnh và khả năng phục hồi theo mục 7.9. Chỉ đánh giá sự cố quá tải. | ADR-012 |
 | S8 · Scalability | OP6 hoặc OP1 + OP2 và phần lịch sử của OP5 × LP8 | Phase 2 · [User, Transaction, Data](scripts/bbtest/scalability.py) | ASR-01, ASR-03 · P95, thông lượng, lỗi và đối soát qua từng mức trên cùng cấu hình. | ADR-002, ADR-004, ADR-012 |
 
@@ -193,16 +193,17 @@ Ba trục dưới đây là cách BusBooking thiết kế phép đo. Các mức 
 - **User** dùng tải đóng. Tách 180 giây làm nóng và 30 giây ổn định khỏi 120 giây đo.
 - **Transaction và Data** dùng tải mở, báo riêng 30 giây đầu và chấm 120 giây ổn định. Mỗi giây gồm 120 tìm chuyến, 40 chi tiết, 30 địa điểm và 10 lịch sử. Nhóm xem lịch sử tách khỏi nhóm giữ ghế. Một giao dịch ghi đo tới HELD.
 - **Dữ liệu** phân đều 10, 100 hoặc 500 vé đã xác nhận trên mỗi USER. Tạo dữ liệu trước khi đo. Kiểm tra tổng vé, chủ vé, khóa chống trùng và tồn ghế. Không so trực tiếp RPS giữa tải đóng và tải mở.
-- **Số lượt** gồm 8 cấu hình × 3 vòng = 24 lượt. Transaction và Data dùng chung mốc 200 đọc/s, 10 giữ/s, 100.000 vé. Đảo thứ tự ở vòng hai. Chỉ tính trung vị P95 khi đủ ba lượt hợp lệ. Báo riêng khi bộ phát quá tải. Không ngoại suy ra ngưỡng tối đa.
+- **Số lượt** gồm 8 cấu hình × 3 vòng = 24 lượt. Transaction và Data dùng chung mốc 200 đọc/s, 10 giữ/s, 100.000 vé. S1 High có cùng tốc độ phát nhưng dùng dữ liệu lịch sử khác nên cần đo riêng. Đảo thứ tự ở vòng hai. Chỉ tính trung vị P95 khi đủ ba lượt hợp lệ. Báo riêng khi bộ phát quá tải. Không ngoại suy ra ngưỡng tối đa.
 
 #### Kiểm chứng quyết định kiến trúc
 
-So sánh hai phiên bản cho thấy tác động tổng hợp. Để giải thích nguyên nhân, giữ cố định JAR Phase 2, dữ liệu, lịch phát và tài nguyên, chỉ thay đổi một yếu tố. Hai thí nghiệm kiểm soát đầu cần cấu hình riêng trước khi chạy. S2 dùng kịch bản có sẵn để kiểm chứng cô lập chuyến nóng.
+So sánh hai phiên bản cho thấy tác động tổng hợp. Để giải thích nguyên nhân, giữ cố định JAR Phase 2, dữ liệu, lịch phát và tài nguyên, chỉ thay đổi một yếu tố. [Bộ đối chứng ADR](phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) chạy riêng với `--experiment cache` hoặc `--experiment login`. Các phép đo sau không tăng số kịch bản hay số cặp A/B mặc định.
 
 | Quyết định | Đối chứng trên cùng phiên bản | Bằng chứng cần có |
 |---|---|---|
-| [ADR-002 · Ghép dữ liệu chuyến](../docs-improvement/adr/ADR-002-compose-trip-read-models.md) và [ADR-008 · Catalogue Snapshot](../docs-improvement/adr/ADR-008-cache-catalogue-snapshots.md) | Chạy S1 ở High với `CATALOGUE_SNAPSHOT_TTL` lần lượt là `0` và `30s`. Xác minh cấu hình có hiệu lực và cùng kết quả tra cứu. | So sánh P95 tìm kiếm, SQL/lượt đọc và thời gian chờ connection. S3 đo độ mới tồn ghế, chưa kiểm tra làm mới danh mục. |
-| [ADR-004 · Tồn ghế và vòng đời vé](../docs-improvement/adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md) và [ADR-012 · Đồng thời và tiếp nhận](../docs-improvement/adr/ADR-012-control-booking-concurrency-and-admission.md) | Lặp S1 ở High khi không có việc tồn và khi worker thu hồi một lô giữ chỗ hết hạn trên nhóm chuyến khác. | Đo P95 giữ ghế, tỷ lệ từ chối, thời gian chờ khóa và thời gian xử lý hết lô. Đối soát cả hai nhóm. Qua đó đánh giá cạnh tranh tài nguyên giữa API và worker. |
+| [ADR-002 · Ghép dữ liệu chuyến](../docs-improvement/adr/ADR-002-compose-trip-read-models.md) và [ADR-008 · Catalogue Snapshot](../docs-improvement/adr/ADR-008-cache-catalogue-snapshots.md) | `adr.py --experiment cache` chạy S1 ở High với `CATALOGUE_SNAPSHOT_TTL` lần lượt là `0` và `30s`. Xác minh cấu hình có hiệu lực và cùng kết quả tra cứu. | So sánh P95 tìm kiếm, số cache hit, thời gian chờ connection và tổng số lệnh SQL nếu có `pg_stat_statements`. S3 đo độ mới tồn ghế, chưa kiểm tra làm mới danh mục. |
+| [ADR-009 · Xác thực hai giai đoạn](../docs-improvement/adr/ADR-009-use-two-phase-authentication.md) | `adr.py --experiment login` so sánh nền High khi có và khi không có thêm 2 đăng nhập/s. | 240 mẫu đăng nhập mỗi lượt có tải, P95 so với 500 ms, lỗi 429 và tác động lên pool, tìm chuyến, đặt vé. S4 chỉ có 10 hành trình mỗi mức. Chưa tách riêng tác động của hai giai đoạn. |
+| [ADR-004 · Tồn ghế và vòng đời vé](../docs-improvement/adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md) và [ADR-012 · Đồng thời và tiếp nhận](../docs-improvement/adr/ADR-012-control-booking-concurrency-and-admission.md) | Thí nghiệm đề xuất, chưa tự động hóa. Lặp S1 ở High khi không có việc tồn và khi worker thu hồi một lô giữ chỗ hết hạn trên nhóm chuyến khác. | Đo P95 giữ ghế, tỷ lệ từ chối, thời gian chờ khóa và thời gian xử lý hết lô. Đối soát cả hai nhóm. Qua đó đánh giá cạnh tranh tài nguyên giữa API và worker. |
 | [ADR-012 · Cô lập chuyến nóng](../docs-improvement/adr/ADR-012-control-booking-concurrency-and-admission.md) | S2 trong `fixed` đo chuyến thường chạy riêng và cùng đợt tranh ghế sau tải Normal. | Đối soát tồn ghế theo ADR-004. So P95, số lượt thành công, từ chối và lỗi; chấm ASR-02 theo mục 7.9. |
 
 Đánh giá hiệu năng và tính đúng đắn cùng nhau. Thiếu số liệu SQL, khóa hoặc tài nguyên thì ghi rõ phần chưa đo. Chỉ kết luận về tác động của yếu tố đã thay đổi.
@@ -319,18 +320,18 @@ Thực hiện theo [hướng dẫn chạy trên Kaggle](README.md#2-chạy-trên
 
 | Giai đoạn | Thiết kế theo [cấu hình mặc định](config/acceptance.yaml) |
 |---|---|
-| Thăm dò | Mặc định chạy `mixed` và `write`. Thêm `read` hoặc `hotspot` khi cần chẩn đoán. Từng workload bắt đầu ở 20 VU, tốc độ tăng 50 VU/s. Tăng mức khoảng 1,6 lần đến khi vi phạm. Nếu chưa có mức đạt, giảm tải để tìm cận dưới. |
+| Thăm dò | Mặc định chạy `mixed`. Thêm `write`, `read` hoặc `hotspot` khi cần chẩn đoán. Từng workload bắt đầu ở 20 VU, tốc độ tăng 50 VU/s. Tăng mức khoảng 1,6 lần đến khi vi phạm. Nếu chưa có mức đạt, giảm tải để tìm cận dưới. |
 | Thu hẹp | Chia đôi khoảng đạt/trượt tới độ phân giải khoảng 5%, tối thiểu 1 VU. Thử thêm 2 mức cao hơn, mỗi lần tăng khoảng 10%. Nếu mức cao hơn lại đạt, ghi nhận mâu thuẫn. |
 | Xác nhận | Luân phiên hai đầu khoảng 3 lần mỗi đầu. Cận dưới đạt cả 3, cận trên vượt SLO hoặc quá tải cả 3. Chưa xác nhận nếu có mâu thuẫn, hết ngân sách trước khi đủ lượt hoặc client quá tải. |
 | Phục hồi | Sau lượt thăm dò quá tải, đo trước khi khởi động lại hoặc phục hồi snapshot. Kiểm tra một API hoạt động trở lại chưa đủ chứng minh đã xử lý hết hàng đợi. |
 | Spike | Chỉ chạy khi chọn S7 và có ngưỡng `mixed` ổn định đã xác nhận. Chạy 20% trong 60 giây → 200% trong 60 giây → 20% trong 120 giây. Giữ nguyên trạng thái trong chuỗi. |
 | Endurance | Chạy S5 ở 65% ngưỡng `mixed` ổn định đã xác nhận. S5 và S7 ghi `NOT_MEASURED` nếu thiếu ngưỡng này, `NOT_REQUESTED` nếu không chọn. |
-| Ghi theo lịch | Chạy `open-write` sau tải dài khi còn ngân sách và có mức ghi đã xác nhận. Ghi tốc độ đặt lịch, thực gửi, thành công và số lượt trễ. Mọi lỗi hợp đồng và toàn vẹn đã quan sát đều chặn kết quả đạt của suite. |
+| Ghi theo lịch | Chỉ chạy `open-write` khi chọn Write ở S6, còn ngân sách và có mức ghi đã xác nhận. Khi bỏ qua Write, `open_model.status` là `NOT_REQUESTED`. Ghi tốc độ đặt lịch, thực gửi, thành công và số lượt trễ. Mọi lỗi hợp đồng và toàn vẹn đã quan sát đều chặn kết quả đạt của suite. |
 
 #### Đối chứng Phase 1 và Phase 2
 
 1. Đóng gói [bộ A/B chung](phase-comparison/README.md). Cố định SHA-256 hai JAR, công cụ, dữ liệu logic, tài nguyên và lịch phát. Mỗi pha dùng schema riêng. Kiểm tra `preflight.json` trước khi phân tích.
-2. Chạy S1–S4 theo ba cặp AB, BA, AB với A là Phase 1. S5 có thể chạy một cặp 60 phút mỗi pha bằng `suite.py --group supplementary` với thư mục đầu ra riêng. Một cặp chỉ mô tả lượt quan sát.
+2. Chạy từng cấu hình S1–S4 theo ba cặp AB, BA, AB với A là Phase 1. S5 có thể chạy một cặp 60 phút mỗi pha bằng `suite.py --group supplementary` với thư mục đầu ra riêng. Một cặp chỉ mô tả lượt quan sát.
 3. Chỉ ghép cùng vòng, mức tải, nhóm đo và thao tác khi `schedule_match=true` và `comparable=true`. Báo cả số cặp hợp lệ, lý do loại, số mẫu và min–max từng pha. Nếu một pha dừng sớm, ghi mức tải chưa hoàn tất. Không so P95 trên hai tập tải khác nhau.
 4. So cùng thao tác tới cùng trạng thái. Tính tỷ lệ giảm P95 từng cặp bằng `(P95 A − P95 B) / P95 A × 100%` khi P95 A dương. Xem trung vị các tỷ lệ tại `paired_p95` trong `suite.json` theo từng mức tải, nhóm đo và thao tác thành công. Loại warm-up, smoke và lượt hết ghế. Báo riêng vé xác nhận/s và HTTP request/s. Đủ điều kiện so sánh chưa chứng minh đã đạt SLO.
 
@@ -341,15 +342,17 @@ Thực hiện theo [hướng dẫn chạy trên Kaggle](README.md#2-chạy-trên
 | Hoạt động | Thời lượng hoặc ngân sách |
 |---|---|
 | Scalability | 24 lượt × 120 giây = 48 phút đo thuần, chưa tính làm nóng, khởi động JVM và nạp dữ liệu. |
-| Smoke | 4 bài × 5 giây đo. Ngân sách phần runner 900 giây. |
+| A/B mặc định | S1, S3 và S4 gồm 15 cặp × 2 phiên bản × 150 giây = 75 phút. Cộng 3 cặp S2, khởi động JVM, chuẩn bị dữ liệu và đối soát. |
+| Đối chứng ADR tùy chọn | Mỗi thí nghiệm gồm 3 cặp × 2 lượt × 150 giây = 15 phút, chưa tính thời gian chuẩn bị và đối soát. |
+| Smoke của notebook | 4 bài × 5 giây đo. Ngân sách phần runner 900 giây. |
 | Tải cố định | 3 mức × 3 lượt × 150 giây = 22 phút 30 giây đo thuần. |
 | Tranh ghế | 3 lượt độc lập. Ghi thời gian thực tế gồm khởi động, thử lại và đối soát. |
-| Luồng bổ sung | 3 mức × 3 lượt × 120 giây ổn định = 18 phút, cộng thời gian tăng tải và theo dõi cập nhật. |
+| Biến thể A/B tùy chọn | Thêm Normal và Peak vào S4 tốn 6 cặp × 2 phiên bản × 150 giây = 30 phút. Read và Write riêng của S1 thêm 30 phút. Soak S5 thêm 60 phút mỗi pha. |
 | Tìm ngưỡng | Mỗi mức thăm dò 60 giây làm nóng + 30 giây ổn định + 120 giây đo. Ngân sách thăm dò 90 phút mỗi workload. |
 | Xác nhận | Mỗi lượt 180 giây làm nóng + 30 giây ổn định + 300 giây đo. Tổng ngân sách mỗi workload gồm thăm dò và xác nhận là 3 giờ. |
 | Spike và tải dài | 4 phút spike, tối đa 2 phút kiểm tra phục hồi sau spike và 60 phút đo endurance. |
 
-Ngân sách chung của runner là 39.600 giây (11 giờ). Hai workload mặc định có tổng hạn mức 6 giờ. Nếu chọn cả bốn, tổng hạn mức riêng là 12 giờ trước cả tải dài. Kiểm tra thời gian phiên, chi phí khởi tạo, ramp-up, drain và dung lượng đĩa trước khi chạy. Khi thiếu ngân sách, giữ kết quả từng phần và lập đợt bổ sung riêng. Không ghép các phiên rút gọn thành một lượt nghiệm thu đầy đủ.
+Ngân sách chung của runner là 39.600 giây (11 giờ). S6 mặc định dành tối đa 3 giờ cho Mixed. Thêm Write nâng tổng hạn mức tìm ngưỡng lên 6 giờ. Nếu chọn cả bốn, tổng hạn mức riêng là 12 giờ trước cả tải dài. Kiểm tra thời gian phiên, chi phí khởi tạo, ramp-up, drain và dung lượng đĩa trước khi chạy. Khi thiếu ngân sách, giữ kết quả từng phần và lập đợt bổ sung riêng. Không ghép các phiên rút gọn thành một lượt nghiệm thu đầy đủ.
 
 ## 9. Phân công trách nhiệm
 
@@ -367,7 +370,7 @@ Ghi người phụ trách thực tế trong hồ sơ đợt chạy. Một ngư�
 | Đợt | Điều kiện bắt đầu | Đầu ra để chuyển bước |
 |---|---|---|
 | A · Chuẩn bị và smoke | Có JAR và kit đã kiểm tra | Dấu vết phiên bản, môi trường và smoke đạt. |
-| B · Core Architecture Verification | Smoke đạt, cùng cặp JAR cho A/B | S1–S4 với 24 cặp dự kiến. Phase 2 đo thêm 9 lượt tải cố định và 3 cặp tranh ghế. Ghi rõ lượt thiếu hoặc bị loại. |
+| B · Core Architecture Verification | Smoke đạt, cùng cặp JAR cho A/B | S1–S4 với 18 cặp dự kiến. Phase 2 đo thêm 9 lượt tải cố định và 3 cặp tranh ghế. Ghi rõ lượt thiếu hoặc bị loại. |
 | C · Scalability Evaluation | Phiên CPU riêng, cùng JAR Phase 2 | S8 với 24 lượt và kết quả riêng từng trục. |
 | D · Supplementary Testing | Chọn mục tiêu và kiểm tra ngân sách | S6 tìm ngưỡng. Dùng ngưỡng Mixed cho S5 và S7 nếu chọn. Đối chứng Soak A/B và kiểm chứng từng ADR ghi riêng. |
 | E · Tổng kết | Đã thu và kiểm tra bằng chứng | Báo cáo có phạm vi, kết luận theo ASR và giới hạn sử dụng. |

@@ -50,9 +50,17 @@ class AcceptanceGatesTest(unittest.TestCase):
         append(self.root / "recovery.jsonl", {"status": "PASS"})
         self.assertEqual(build(self.root)["overall_status"], "PASS_WITH_DECLARED_LIMITATIONS")
 
+    def test_capacity_supports_optional_workloads(self):
+        workloads = ["mixed", "write", "read", "hotspot"]
+        config = select(ROOT / "config", "acceptance", {"workloads": workloads})
+        self.assertEqual(config["workloads"], workloads)
+        save(self.root / "config.json", config)
+        self.assertEqual(build(self.root)["scenarios"]["S6"]["operational_profiles"],
+                         ["OP6", "OP2", "OP1", "OP3"])
+
     def test_default_supplementary_requires_confirmed_mixed_soak_without_spike(self):
         config = select(ROOT / "config", "acceptance")
-        self.assertEqual(config["workloads"], ["mixed", "write"])
+        self.assertEqual(config["workloads"], ["mixed"])
         self.assertEqual(config["supplementary"], ["S6", "S5"])
         searches = {w: dict(self.searches[w], low_observed=25) for w in config["workloads"]}
         runner = Runner(SimpleNamespace(config=config, root=self.root), None, ROOT / "scripts")
@@ -66,7 +74,8 @@ class AcceptanceGatesTest(unittest.TestCase):
         self.assertEqual(result["overall_status"], "SUPPLEMENTARY_PASS")
         self.assertFalse(result["full_acceptance_profile"])
         self.assertEqual(result["scenarios"]["S7"]["status"], "NOT_REQUESTED")
-        self.assertEqual(result["scenarios"]["S6"]["operational_profiles"], ["OP6", "OP2"])
+        self.assertEqual(result["scenarios"]["S6"]["operational_profiles"], ["OP6"])
+        self.assertEqual(result["open_model"]["status"], "NOT_REQUESTED")
         self.assertEqual(result["scenarios"]["S5"]["status"], "PASS")
         searches["mixed"]["stable"] = False
         save(self.root / "searches.json", searches)

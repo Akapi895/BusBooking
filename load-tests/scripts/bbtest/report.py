@@ -54,12 +54,13 @@ def build(root):
     coverage = read("endpoint-coverage.json", {"status": "UNKNOWN"})
     fatal = read("fatal.json", None)
     endurance = read("endurance.json", {"status": "UNKNOWN"})
-    open_model = read("open-model.json", {"status": "UNKNOWN"})
     missing_cases = sorted(REQUIRED_CASES - {c["name"] for c in cases})
     functional_ok = not missing_cases and all(c["status"] == "PASS" for c in cases)
     capacity_ok = bool(searches) and all(s.get("confirmed") and s.get("stable") for s in searches.values())
     config = read("config.json", {})
     expected_workloads = config.get("workloads", [])
+    optional_write = config.get("profile") == "acceptance" and "write" not in expected_workloads
+    open_model = read("open-model.json", {"status": "NOT_REQUESTED" if optional_write else "UNKNOWN"})
     scoped = "supplementary" in config
     requested = set(config.get("supplementary", ("S5", "S6", "S7")))
     capacity_ok = capacity_ok and set(expected_workloads) == set(searches)
@@ -202,7 +203,9 @@ def build(root):
             lines.append(f"| {name} | {level} | {cell('successful_rps', 'median')} | {cell('successful_rps', 'rsd_pct')} | "
                          f"{cell('read_p95_ms', 'median')} | {cell('write_p95_ms', 'median')} | {stable} |")
     lines += ["", "## Open model (fixed arrival rate, booking)", ""]
-    if open_model.get("levels"):
+    if open_model.get("status") == "NOT_REQUESTED":
+        lines.append("Not requested. Select the write workload in S6 to enable these trials.")
+    elif open_model.get("levels"):
         lines += [f"Rates are fractions of the confirmed closed-loop write throughput "
                   f"({open_model['base_closed_successful_rps']:.1f} req/s). {open_model['scope']}.", "",
                   "| Fraction | Target req/s | Offered req/s | Successful req/s | p95 ms | p99 ms | Late arrivals | Result |",

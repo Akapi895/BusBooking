@@ -171,11 +171,17 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 
 | Nhóm | Phạm vi | Kết luận có thể rút ra |
 |---|---|---|
-| Core Architecture Verification | S1 Load, S2 Hotspot, S3 Mixed Read-Write, S4 User Journey | 24 cặp A/B mặc định. So sánh đến CONFIRMED. Dùng `fixed` trên Phase 2 để đo riêng đến `HELD` cho ASR-02 và ASR-03. |
+| Core Architecture Verification | S1 Load, S2 Hotspot, S3 Mixed Read-Write, S4 User Journey | 18 cặp A/B mặc định, gồm 9 cặp S1 và 3 cặp cho từng kịch bản S2, S3, S4. S4 dùng High. So sánh đến CONFIRMED. Dùng `fixed` trên Phase 2 để đo riêng đến `HELD` cho ASR-02 và ASR-03. |
 | Scalability Evaluation | [S8 User, Transaction, Data](../load-tests/ACCEPTANCE.md#s8--scalability-testing) | 24 lượt Phase 2 trên cùng cấu hình. Báo xu hướng theo từng trục của ASR-03. Chưa xác định mức tải tối đa. |
-| Supplementary Testing | S6 Capacity và Stress, S5 Endurance, S7 Spike tùy chọn | Tìm ngưỡng, kiểm tra độ ổn định và phục hồi sau đỉnh tải. S7 chỉ cung cấp một phần bằng chứng cho ASR-05. |
+| Supplementary Testing | S6 Capacity và Stress, S5 Endurance, S7 Spike tùy chọn | Mặc định S6 tìm ngưỡng Mixed cho S5. Có thể chọn thêm Write, Read, Hotspot và đo phục hồi sau đỉnh tải. S7 chỉ cung cấp một phần bằng chứng cho ASR-05. |
 
-Bộ chạy ghi `phase2_adrs` theo [ma trận kịch bản](../load-tests/ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc). Trường này truy vết quyết định Phase 2 liên quan tới phép đo. Số lượt trên là kế hoạch. Các báo cáo lịch sử giữ nguyên số bài, phiên bản và phạm vi đã đo. [Thí nghiệm kiểm chứng ADR](../load-tests/ACCEPTANCE.md#kiểm-chứng-quyết-định-kiến-trúc) cần đối chứng riêng để xác định nguyên nhân thay đổi hiệu năng.
+Bộ chạy ghi `phase2_adrs` theo [ma trận kịch bản](../load-tests/ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc). Trường này truy vết quyết định Phase 2 liên quan tới phép đo. Số lượt trên là kế hoạch. Các báo cáo lịch sử giữ nguyên số bài, phiên bản và phạm vi đã đo. [Thí nghiệm kiểm chứng ADR](../load-tests/ACCEPTANCE.md#kiểm-chứng-quyết-định-kiến-trúc) chạy riêng trên cùng JAR Phase 2.
+
+| Phép đo | Phạm vi kết luận |
+|---|---|
+| `adr.py --experiment cache` | Tác động của TTL danh mục (ADR-008) lên luồng đọc ADR-002. Không tách được chi phí riêng của việc ghép dữ liệu. |
+| `adr.py --experiment login` | P95 đăng nhập và ảnh hưởng lên tải High với ADR-009. Chưa đối chứng với xác thực một giai đoạn. |
+| S2 trong `fixed` | Kiểm tra cô lập theo ADR-012 và đối soát theo ADR-004. Ảnh hưởng riêng của worker thu hồi ghế cần đo thêm. |
 
 **Peak và Hotspot sau khi thay đổi warm-up** — [Bản local `78d0e088`](../load-tests/results/kaggle-78d0e088.md) giảm trung vị P95 giữ ghế trong 30 giây đầu ở Peak từ 643 xuống 51 ms so với `b13d4d65`. Thời gian đến readiness tăng 2,42 giây. Khi tranh ghế, P95 đặt vé chuyến thường giảm 84,3% so với Phase 1. Riêng bước giữ ghế vẫn có một vòng mất 631 ms.
 
@@ -268,7 +274,9 @@ Vòng 2 bị loại vì 98/160 yêu cầu chuyến nóng của Phase 1 được 
 
 ### Kiểm tra tính đồng bộ của bộ kiểm tải A/B
 
-[Bộ đóng gói hiện tại](../load-tests/phase-comparison/build_kit.py) đối chiếu 14 tệp chung. Kế hoạch mặc định gồm 8 cặp smoke cho S1–S4. Chọn `--group all --diagnostics` để chạy 11 cặp smoke gồm cả S5, Read và Write.
+[Bộ đóng gói hiện tại](../load-tests/phase-comparison/build_kit.py) đối chiếu 16 tệp chung. Kế hoạch mặc định gồm 6 cặp smoke cho S1–S4. Chọn `--group all --diagnostics` để chạy 11 cặp smoke gồm cả S5, Read, Write và S4 trên nền Normal, Peak.
+
+**Smoke local** · `176facf` (Phase 1) và `c3271c7` (Phase 2) khớp SHA-256 của 16 tệp chung. Cả 6/6 cặp S1–S4 khớp lịch phát và qua đối soát. Trên cùng JAR Phase 2, cả hai đối chứng ADR chạy được. Bộ đếm ghi 0 cache hit khi tắt và 36 khi bật. Cả 6 lượt đăng nhập thử thành công. Các mẫu này chỉ xác minh công cụ.
 
 **Đối chiếu lịch sử.** Bản `4272a6a` (Phase 1) và `8f1e7a7` (Phase 2) dùng chung 11 tệp đã đối chiếu SHA-256. Smoke local đạt 11/11 cặp gồm 7 kịch bản gốc, Mixed Read-Write và User Journey trên 3 mức tải nền. Mỗi cặp khớp lịch phát và đối soát dữ liệu. Phase 1 đặt trực tiếp, Phase 2 giữ ghế rồi xác nhận.
 
@@ -472,7 +480,7 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 | Ưu tiên kiểm chứng | Điều kiện để kết luận |
 |---|---|
 | Phát hành và quay lui | Đo thời gian CI, phát hiện lỗi và quay lui. Các mốc tham khảo 15, 5 và 5 phút chỉ dùng theo dõi. Diễn tập [quay lui phiên bản](07-deployment-and-operations.md#quay-lui-phiên-bản-rollback) trên môi trường thử. |
-| Cùng một bản phát hành | Cố định SHA-256 của hai JAR. Chạy đủ [24 cặp A/B](../load-tests/phase-comparison/README.md) của S1–S4 trên cùng cặp JAR và công bố cả những cặp bị loại. |
+| Cùng một bản phát hành | Cố định SHA-256 của hai JAR. Chạy đủ [18 cặp A/B](../load-tests/phase-comparison/README.md) của S1–S4 trên cùng cặp JAR và công bố cả những cặp bị loại. |
 | Nghiệm thu Peak | Đối chiếu số lượt phát, số lượt hoàn tất trong cửa sổ và độ mới dữ liệu theo [quy trình tải cố định](../load-tests/README.md#23-đo-tải-cố-định-và-tranh-ghế). |
 | Tải kéo dài | Soak 60 phút ở tốc độ cố định chỉ có một cặp. [Endurance Testing](../load-tests/ACCEPTANCE.md#cách-tìm-ngưỡng-và-đo-tải-dài) ở 65% mức người dùng ảo đã xác nhận là phép đo riêng. |
 | Triển khai thực tế | Xác minh phiên bản trên Render và lịch sử Flyway trên Neon trước khi áp dụng kết luận cho môi trường cloud. |
