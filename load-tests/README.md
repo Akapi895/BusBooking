@@ -21,6 +21,8 @@
 - Xem kế hoạch bằng `python -B load-tests/phase-comparison/suite.py --plan`. Thêm `--diagnostics` cho Read-only và Write-only. `--group all --diagnostics` tái lập phạm vi 31 cặp A/B hoặc 11 cặp smoke.
 - A/B `mixed` kiểm tra đọc sau ghi trên cùng chuyến. Locust `mixed` phối hợp đọc, giữ ghế, xác nhận, lịch sử và hủy vé. Xem [các phép đo bổ sung](extended-scenarios.md).
 - Trong kit Phase 2, đọc `summary.json` theo khóa `scenarios` và đối chiếu `REPORT.md`. S5 và S7 cần ngưỡng Mixed ổn định đã xác nhận từ S6. Thiếu ngưỡng ghi `NOT_MEASURED`. Bài không chọn ghi `NOT_REQUESTED`.
+- Đọc `paired_p95` trong [kết quả A/B](phase-comparison/README.md) để xem trung vị tỷ lệ giảm P95 theo từng cặp hợp lệ. Smoke không tổng hợp hiệu năng.
+- Chỉ nghiệm thu ASR-02 bằng `fixed`, đọc `scenarios.S2.status` trong `summary.json`. A/B `hotspot` so sánh đến xác nhận, `steady-hold` chỉ dùng để chẩn đoán.
 
 [ASR-02 · Ba cặp sau tải Normal](results/asr02-steady-78d0e088.csv) · Bộ chấm ghi `asr02_pair_pass`. Khi bật `--request-timing`, dùng JAR và bộ phát cùng phiên bản để ghép mã yêu cầu `asr02-…` với log `asr02_ns`.
 
@@ -76,7 +78,7 @@ python -B load-tests/scripts/package_kaggle.py --jar $jar
 
 1. Dùng phiên mới, cùng kit. Đặt `MODE = 'acceptance'` rồi Run All từ đầu. Không chạy lại cell thực thi với cùng `RUN`.
 2. Kiểm tra [cấu hình](config/acceptance.yaml) và `config.json` đã hợp nhất. Notebook chạy kiểm thử Python trước khi khởi động hệ thống. Ghi nhận cấu hình thực tế trước khi so sánh.
-3. Kiểm tra kiến trúc 9 module, Flyway V1–V13 và độ bao phủ API. Xem [danh sách ca](scripts/bbtest/acceptance.py) về nghiệp vụ, phân quyền, đồng thời, rollback, thử lại, gián đoạn SMTP và PostgreSQL. Fault injection chỉ tác động đến dịch vụ tạm của suite.
+3. Kiểm tra kiến trúc 9 module, Flyway V1–V14 và độ bao phủ API. Xem [danh sách ca](scripts/bbtest/acceptance.py) về nghiệp vụ, phân quyền, đồng thời, rollback, thử lại, gián đoạn SMTP và PostgreSQL. Fault injection chỉ tác động đến dịch vụ tạm của suite.
 4. Theo dõi Mixed và Write, sau đó Soak 60 phút khi có ngưỡng Mixed hợp lệ. Tải ZIP checkpoint sau phần chức năng và từng workload.
 5. Đối chiếu [cách xác nhận ngưỡng](ACCEPTANCE.md#cách-tìm-ngưỡng-và-đo-tải-dài) và từng trạng thái. Runner có thể tiếp tục thu bằng chứng khi một nhóm thất bại. Ghi riêng các lượt có JFR.
 

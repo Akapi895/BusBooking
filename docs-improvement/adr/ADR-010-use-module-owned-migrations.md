@@ -26,13 +26,29 @@ Số liệu đối chiếu trên PostgreSQL 16 cho hai DB khởi tạo độc l�
 | Chỉ mục, kể cả chỉ mục do ràng buộc tạo | 18 | 40 |
 | Trigger do ứng dụng định nghĩa | 1 | 4 |
 
-V6 bổ sung `bookings.cancellation_notice_minutes` cho Reservation và V7 bổ sung `notification_jobs.failed_at` cho Notification. Mỗi migration thêm một cột và một ràng buộc CHECK. V7 còn tạo hàm `public.retry_trip_notice(bigint)` để người vận hành [xếp lại thư sau khi đối soát](../07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). V8 bổ sung `catalogue_revision` và bốn trigger cho [đồng bộ cache](ADR-008-cache-catalogue-snapshots.md). V9 bổ sung năm chỉ mục trên `trips` và `bookings` cho truy vấn quản trị. V10 của Notification thay chỉ mục lấy việc đến hạn bằng hai chỉ mục theo nhóm ưu tiên. V11 của Identity bổ sung hai cột khóa TOTP, quyền `UPDATE` theo cột trên `users` và hai trigger bảo vệ vai trò. Trigger audit của V11 ghi sang schema `audit`, tương tự tiền lệ ở V5. V12 của Notification thêm loại thư `SECURITY_ALERT` vào ràng buộc `kind`. V13 của Notification thêm index `(supersede_key, created_at)` để mỗi địa chỉ nhận tối đa một thư báo đăng ký mỗi 24 giờ. DB ở V5 chạy tiếp tám migration và giữ nguyên dữ liệu.
-
 Ở mốc V5, năm bảng mới gồm `password_resets` và `refresh_tokens` cho [tài khoản và phiên](ADR-011-secure-browser-sessions.md), `booking_idempotency` cho [yêu cầu đặt vé lặp](ADR-012-implement-booking-lifecycle.md), `notification_jobs` cho [email](ADR-005-use-transactional-email-outbox.md) và `audit.audit_log` cho nhật ký. [Thiết kế DB](../04-database-design.md#41-tổng-quan) liệt kê module sở hữu từng bảng.
 
 - `users` lưu phiên bản token và hai khóa TOTP hiện hành, chờ xác nhận. Bảng `roles` chỉ chứa `USER` và `ADMIN`. `GUEST` là trạng thái chưa đăng nhập.
 - `trips` lưu [sức chứa tại thời điểm gán xe](ADR-004-store-trip-seat-capacity.md). Ràng buộc GiST chặn lịch chồng lấn trên cùng xe. Giờ đi và đến dùng giờ Việt Nam.
 - `bookings` lưu hạn giữ ghế và thời điểm hoàn tiền. Kiểu của `total_amount` tăng từ `NUMERIC(12,2)` lên `NUMERIC(22,2)`.
+
+### Thay đổi sau mốc V5
+
+Từ V5 lên V14, Flyway chạy thêm 9 migration theo thứ tự. [Chương 04](../04-database-design.md#46-migration-theo-module) liệt kê từng tệp SQL.
+
+| Phiên bản | Module | Thay đổi |
+|---|---|---|
+| V6 | Reservation | Chốt thời hạn báo trước khi hủy trên từng vé qua `bookings.cancellation_notice_minutes`. |
+| V7 | Notification | Thêm `notification_jobs.failed_at` và hàm `public.retry_trip_notice(bigint)` để [xếp lại thư sau khi đối soát](../07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). |
+| V8 | Catalogue | Thêm `catalogue_revision` và bốn trigger để [đồng bộ cache](ADR-008-cache-catalogue-snapshots.md). |
+| V9 | Reservation | Thêm năm chỉ mục cho truy vấn quản trị trên `trips` và `bookings`. |
+| V10 | Notification | Tách chỉ mục nhận công việc đến hạn theo hai nhóm ưu tiên. |
+| V11 | Identity | Thêm hai cột khóa TOTP, cấp quyền cập nhật theo cột và tạo hai trigger bảo vệ vai trò, ghi nhật ký vào schema `audit`. |
+| V12 | Notification | Bổ sung loại thư `SECURITY_ALERT`. |
+| V13 | Notification | Thêm chỉ mục `(supersede_key, created_at)` để kiểm tra giới hạn thư báo đăng ký theo địa chỉ trong 24 giờ. |
+| [V14](../../src/main/resources/db/migration/V14__admin_enrollment_code.sql) | Identity | Thêm `users.totp_setup_code_hash`, `users.totp_setup_code_expires_at` và ràng buộc hai cột cùng có giá trị hoặc cùng rỗng. Trigger xóa cả hai khi ADMIN bật 2FA. |
+
+V14 giữ nguyên quyền cập nhật theo cột của V11. Tài khoản ứng dụng có thể kiểm tra mã nhưng không tự cấp mã. Xem [ADR-007](ADR-007-manage-admin-privileges-externally.md).
 
 ## Hệ quả (Consequences)
 

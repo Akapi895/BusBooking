@@ -171,7 +171,7 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 
 | Nhóm | Phạm vi | Kết luận có thể rút ra |
 |---|---|---|
-| Core Architecture Verification | S1 Load, S2 Hotspot, S3 Mixed Read-Write, S4 User Journey | 24 cặp A/B mặc định. So sánh đến CONFIRMED. Đo riêng đến HELD trên Phase 2 để chấm ASR-02 và phần giữ ghế của ASR-03. |
+| Core Architecture Verification | S1 Load, S2 Hotspot, S3 Mixed Read-Write, S4 User Journey | 24 cặp A/B mặc định. So sánh đến CONFIRMED. Dùng `fixed` trên Phase 2 để đo riêng đến `HELD` cho ASR-02 và ASR-03. |
 | Scalability Evaluation | [S8 User, Transaction, Data](../load-tests/ACCEPTANCE.md#s8--scalability-testing) | 24 lượt Phase 2 trên cùng cấu hình. Báo xu hướng theo từng trục của ASR-03. Chưa xác định mức tải tối đa. |
 | Supplementary Testing | S6 Capacity và Stress, S5 Endurance, S7 Spike tùy chọn | Tìm ngưỡng, kiểm tra độ ổn định và phục hồi sau đỉnh tải. S7 chỉ cung cấp một phần bằng chứng cho ASR-05. |
 
@@ -181,7 +181,7 @@ Số lượt trên là kế hoạch. Các báo cáo lịch sử giữ nguyên s�
 
 **Bảy kịch bản trước khi đổi warm-up** — [So sánh với Phase 1 trên Kaggle](../load-tests/results/kaggle-b13d4d65.md) dùng JAR Phase 2 `b13d4d65` và có 16/19 cặp gốc hợp lệ. P95 đặt vé giảm 18,8% ở High và 83,5% trên chuyến thường khi có tranh ghế. P95 tăng ở Write, Normal và Soak. Phase 2 hoàn tất tải Peak, Phase 1 dừng sớm.
 
-**Bản tích hợp `102b973`** — [Kiểm tải trên cùng cặp JAR](../load-tests/results/kaggle-102b973.md) có 16/19 cặp A/B gốc hợp lệ, 3/3 cặp Mixed Read-Write hợp lệ và 90/90 hành trình USER hoàn tất. Hotspot sau làm nóng đạt mục tiêu ở 11/11 lượt hợp lệ. P95 ngay sau khởi động còn dao động trên ngưỡng 500 ms.
+**Bản tích hợp `102b973`** — [Kiểm tải trên cùng cặp JAR](../load-tests/results/kaggle-102b973.md) có 16/19 cặp A/B gốc hợp lệ, 3/3 cặp Mixed Read-Write hợp lệ và 90/90 hành trình USER hoàn tất. Trong phép đo chẩn đoán Hotspot sau làm nóng, 11/11 lượt hợp lệ có P95 giữ ghế chuyến thường trong ngưỡng 500 ms. P95 ngay sau khởi động còn dao động trên ngưỡng 500 ms.
 
 Các mục dưới đây giữ kết quả trước khi tích hợp để đối chiếu lịch sử.
 
@@ -207,9 +207,20 @@ Các mục dưới đây giữ kết quả trước khi tích hợp để đối
 | Soak | 50 đọc + 10 đặt/s trong 60 phút | 1/1 | 10,92 → 5,15 | 11,76 → 17,80 |
 
 - **Cách đọc.** Mỗi ô độ trễ ghi Phase 1 → Phase 2. Tìm chuyến theo điểm đi, điểm đến và ngày. Đặt vé tính tới kết quả thành công cuối cùng. Dấu `—` chỉ thao tác ngoài kịch bản.
-- **Cách tính.** Lấy trung vị P95 của từng pha trên cùng tập cặp hợp lệ. Thay đổi tương đối bằng `(P95 Phase 2 / P95 Phase 1 − 1) × 100%`, tính trước khi làm tròn.
+- **Cách tính lịch sử.** Lấy trung vị P95 của từng pha trên cùng tập cặp hợp lệ. Thay đổi tương đối bằng `(P95 Phase 2 / P95 Phase 1 − 1) × 100%`, tính trước khi làm tròn.
 - **Phạm vi.** Kết quả tra cứu phụ thuộc API. Ví dụ ở Read, P95 xem chi tiết chuyến tăng từ 4,60 lên 6,22 ms dù tìm kiếm nhanh hơn.
 - **Đối soát.** [CSV từng vòng](../load-tests/results/kaggle-ab-2026-12.csv) giữ cả vòng bị loại. Lọc `comparable=True` rồi chọn `measure` cho tải cố định, `during` cho chuyến thường khi có tranh ghế. Dùng `pair_all_p95_ms` cho tìm kiếm và `booking_ok_p95_ms` cho đặt thành công.
+
+#### Cách tổng hợp P95 theo cặp
+
+[Quy trình hiện tại](../load-tests/ACCEPTANCE.md#đối-chứng-phase-1-và-phase-2) ghép cùng vòng, cùng tải, cùng nhóm đo và cùng thao tác. Với A là P95 Phase 1 dương và B là P95 Phase 2, tính `100 × (A − B) / A` cho từng cặp hợp lệ rồi lấy trung vị. Số dương biểu thị độ trễ giảm. Một cặp chỉ mô tả lượt đo đó.
+
+| Tính lại từ cùng [CSV lịch sử](../load-tests/results/kaggle-ab-2026-12.csv) | Cặp | So sánh hai trung vị | Trung vị tỷ lệ từng cặp |
+|---|---:|---:|---:|
+| Read · Tìm chuyến theo tuyến và ngày | 3/3 | Giảm 51,7% | Giảm 50,1% |
+| Write · Đặt vé thành công | 3/3 | Tăng 30,2% | Tăng 27,6% |
+
+Hai dòng trên minh họa ảnh hưởng của cách tổng hợp trên JAR Phase 2 `4f2018a1`. Các lượt đọc trong ví dụ đều thành công. [Bộ A/B hiện tại](../load-tests/phase-comparison/README.md) dùng độ trễ thao tác thành công và lưu từng cặp trong `suite.json` tại `scenarios.<mã>.paired_p95`.
 
 ### Phiên bản và phương pháp đo
 
@@ -257,7 +268,9 @@ Vòng 2 bị loại vì 98/160 yêu cầu chuyến nóng của Phase 1 được 
 
 ### Kiểm tra tính đồng bộ của bộ kiểm tải A/B
 
-Bản `4272a6a` (Phase 1) và `8f1e7a7` (Phase 2) dùng chung 11 tệp đã đối chiếu SHA-256. Smoke local đạt 11/11 cặp gồm 7 kịch bản gốc, Mixed Read-Write và User Journey trên 3 mức tải nền. Mỗi cặp khớp lịch phát và đối soát dữ liệu. Phase 1 đặt trực tiếp, Phase 2 giữ ghế rồi xác nhận.
+[Bộ đóng gói hiện tại](../load-tests/phase-comparison/build_kit.py) đối chiếu 14 tệp chung. Kế hoạch mặc định gồm 8 cặp smoke cho S1–S4. Chọn `--group all --diagnostics` để chạy 11 cặp smoke gồm cả S5, Read và Write.
+
+**Đối chiếu lịch sử.** Bản `4272a6a` (Phase 1) và `8f1e7a7` (Phase 2) dùng chung 11 tệp đã đối chiếu SHA-256. Smoke local đạt 11/11 cặp gồm 7 kịch bản gốc, Mixed Read-Write và User Journey trên 3 mức tải nền. Mỗi cặp khớp lịch phát và đối soát dữ liệu. Phase 1 đặt trực tiếp, Phase 2 giữ ghế rồi xác nhận.
 
 Windows ghi một lỗi đóng socket sau khi phát tải Hotspot. Nhóm nóng và hai nhóm thường nhận đủ 55/55 phản hồi HTTP ở Phase 1 và 105/105 ở Phase 2.
 
@@ -266,6 +279,14 @@ Smoke chỉ kiểm tra luồng thực thi. Cửa sổ đo Soak rút còn 3 giây
 ### Giữ ghế trên chuyến thường (ASR-02)
 
 [ASR-02](02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng) yêu cầu P95 giữ ghế chuyến thường ≤ 500 ms ở cả hai điều kiện. Mỗi vòng dùng 1 JVM mới, chạy 30 giây tải Normal trên các chuyến riêng, sau đó đo 20 chuyến thường chạy riêng rồi đo tải tương đương cùng 160 yêu cầu tranh 40 ghế. Mỗi yêu cầu giữ một ghế, thử lại tối đa một lần. Độ trễ ngay sau readiness được báo cáo riêng cho ASR-03.
+
+| Phép đo | Điểm kết thúc | Cách sử dụng |
+|---|---|---|
+| [`fixed` · S2](../load-tests/scripts/bbtest/fixed.py) trên Phase 2 | `HELD`, gồm thời gian thử lại | Nghiệm thu ASR-02. Đọc `scenarios.S2.status` trong `summary.json`. |
+| A/B `hotspot` | `CONFIRMED` | So sánh đặt vé hoàn tất giữa hai pha. |
+| [`extended.py`](../load-tests/extended-scenarios.md) · `cold-*`, `steady-*` | `HELD` hoặc `CONFIRMED` | Chẩn đoán ảnh hưởng của khởi động và xác nhận. Mỗi nhóm dùng JVM riêng. |
+
+Trong `fixed`, [bộ chấm](../load-tests/scripts/assess_hotspot.py) yêu cầu cả ba cặp đạt `asr02_pair_pass=true`. Mỗi nhóm thường phải giữ đủ 20/20 ghế trong ngưỡng P95 và đối soát khớp. Thiếu tải chuẩn bị hợp lệ thì cặp chưa đủ điều kiện chấm.
 
 #### Kết quả ở trạng thái ổn định
 
@@ -287,7 +308,7 @@ Mỗi vòng chuyến nóng giữ đủ 40 ghế, 120 yêu cầu nhận kết qu�
 | 2 | 26,84 | 293,61 | 993,93% | 20/20 và 20/20 | Đạt |
 | 3 | 38,52 | 232,58 | 503,79% | 20/20 và 20/20 | Đạt |
 
-- **Nghiệm thu độc lập.** [Bộ chấm ASR-02](../load-tests/scripts/assess_hotspot.py) xác nhận 3/3 cặp đạt, 120/120 lượt thường giữ được ghế. Mỗi vòng chuyến nóng có 40 lượt giữ thành công, 120 lượt hết ghế, tồn cuối bằng 0 và không có `503`. Mức tăng tương đối dùng để theo dõi.
+- **Theo tiêu chí tại thời điểm đo**, 3/3 cặp đạt, 120/120 lượt thường giữ được ghế. Mỗi vòng chuyến nóng có 40 lượt giữ thành công, 120 lượt hết ghế, tồn cuối bằng 0 và không có `503`. Mức tăng tương đối dùng để theo dõi.
 - **A/B có xác nhận.** Riêng bước giữ ghế thường khi chạy cùng chuyến nóng mất 502,28 / 569,49 / 505,17 ms ở P95. Cả ba vượt 500 ms. Vòng 2 chỉ dùng để mô tả Phase 2.
 - **Khác biệt phép đo.** Bài độc lập tính từ lúc gọi giữ ghế, không gọi xác nhận và dùng chung JVM trong mỗi cặp. A/B tính từ lịch gửi ban đầu tới `201 HELD`, có các yêu cầu xác nhận chạy đồng thời, tách JVM giữa hai điều kiện và gán CPU riêng. Chưa xác định mức ảnh hưởng của từng yếu tố.
 
