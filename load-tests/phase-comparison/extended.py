@@ -19,7 +19,7 @@ import psutil
 import run as ab
 
 PAIRED = ("peak-write", "mixed")
-JOURNEYS = ("journey-normal", "journey-high", "journey-peak")
+JOURNEYS = ab.AB_PROFILES["S4"]
 BURSTS = ("cold-hold", "steady-hold", "cold-confirm", "steady-confirm")
 NETWORK_ERRORS = (ab.InvalidResponse, aiohttp.ClientError, TimeoutError)
 PEAK_WRITE = (500, 25)
@@ -414,7 +414,7 @@ def clean(report):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--profile", choices=PAIRED + JOURNEYS + BURSTS, nargs="+", default=PAIRED + JOURNEYS + BURSTS)
+    parser.add_argument("--profile", choices=PAIRED + JOURNEYS + BURSTS, nargs="+", default=("mixed", "journey-high"))
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--pg-port", default=55433, type=int)
     parser.add_argument("--client-cpus", default=0, type=int)

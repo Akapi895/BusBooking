@@ -41,10 +41,10 @@ class ScenarioSuiteTest(unittest.TestCase):
             catalog = json.loads(out.call_args.args[0])["catalog"]
             self.assertEqual({row["scenario"]: row["phase2_adrs"] for row in catalog}, expected)
 
-    def test_smoke_keeps_all_levels_and_does_not_run_diagnostics(self):
+    def test_smoke_defaults_to_high_journey_without_diagnostics(self):
         groups = suite.plan(["S2", "S3", "S4"], True)
         self.assertEqual(groups[0]["profiles"], ["hotspot"])
-        self.assertEqual(groups[1]["profiles"], ["mixed", *extended.JOURNEYS])
+        self.assertEqual(groups[1]["profiles"], ["mixed", "journey-high"])
         self.assertEqual([g["rounds"] for g in groups], [1, 1])
 
     def test_incomplete_duplicate_mismatched_or_failed_is_not_comparable(self):
@@ -93,7 +93,7 @@ class ScenarioSuiteTest(unittest.TestCase):
             check.assert_not_called()
             plan = json.loads(out.call_args.args[0])
             self.assertEqual(len(plan["catalog"]), 8)
-            self.assertEqual(plan["expected_pairs"], 24)
+            self.assertEqual(plan["expected_pairs"], 18)
             self.assertEqual(plan["phase2_only"]["scalability"], ["S8"])
             self.assertEqual([s["scenario"] for s in plan["catalog"] if s["group"] == "core"],
                              ["S1", "S2", "S3", "S4"])
@@ -102,9 +102,11 @@ class ScenarioSuiteTest(unittest.TestCase):
         self.assertIn("load-tests/phase-comparison/suite.py", build_kit.FILES)
 
     def test_paired_scopes(self):
-        for flags, count in [(["--smoke"], 8), (["--group", "supplementary"], 1),
-                             (["--group", "all"], 25), (["--group", "all", "--diagnostics"], 31),
+        for flags, count in [(["--smoke"], 6), (["--group", "supplementary"], 1),
+                             (["--group", "all"], 19), (["--group", "all", "--diagnostics"], 31),
                              (["--group", "all", "--diagnostics", "--smoke"], 11),
+                             (["--scenario", "S4", "--journey-levels", "normal", "peak"], 6),
+                             (["--diagnostics", "--journey-levels", "high"], 24),
                              (["--scenario", "S1", "--diagnostics"], 15)]:
             with self.subTest(flags=flags), patch("builtins.print") as out:
                 suite.main(["--plan", *flags])
@@ -113,7 +115,8 @@ class ScenarioSuiteTest(unittest.TestCase):
                 self.assertEqual(sum(g["rounds"] * len(g["profiles"]) for g in plan["paired"]), count)
 
     def test_invalid_selection(self):
-        for args in (["--group", "supplementary", "--diagnostics"], ["--scenario", "S8"],
+        for args in (["--journey-levels", "high", "high"], ["--scenario", "S2", "--journey-levels", "peak"],
+                     ["--group", "supplementary", "--diagnostics"], ["--scenario", "S8"],
                      ["--scenario", "S2", "--group", "core"]):
             with patch("sys.stderr"), self.assertRaises(SystemExit):
                 suite.main(["--plan", *args])

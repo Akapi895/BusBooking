@@ -20,12 +20,14 @@ python -B load-tests/phase-comparison/suite.py --group all --diagnostics --outpu
 | Core Architecture Verification | S1 | `normal`, `high`, `peak` | 9 |
 | Core Architecture Verification | S2 | `hotspot` đến CONFIRMED | 3 |
 | Core Architecture Verification | S3 | `mixed` đọc sau ghi | 3 |
-| Core Architecture Verification | S4 | `journey-normal`, `journey-high`, `journey-peak` | 9 |
+| Core Architecture Verification | S4 | `journey-high` | 3 |
 | Supplementary Testing | S5 | `soak` tùy chọn, 60 phút mỗi pha | 1 |
 | Scalability Evaluation | S8 | User, Transaction, Data trên Phase 2 | — |
 
-- Mặc định `--group core` chạy 24 cặp A/B hoặc 8 cặp smoke. `--plan` chỉ in kế hoạch. Mỗi lượt chạy cần một thư mục đầu ra mới.
-- `--group supplementary` chỉ chạy S5 trong kit A/B. `--group all` gộp S1–S5 thành 25 cặp. Thêm `--diagnostics` khi có S1 để đo `read` và `write` riêng, tổng cộng 31 cặp hoặc 11 cặp smoke khi chọn toàn bộ.
+- Mặc định `--group core` chạy 18 cặp A/B hoặc 6 cặp smoke. `--plan` chỉ in kế hoạch. Mỗi lượt chạy cần một thư mục đầu ra mới.
+- `--group supplementary` chỉ chạy S5 trong kit A/B. `--group all` gộp S1–S5 thành 19 cặp.
+- `--journey-levels normal high peak` mở rộng S4 lên ba mức, đưa S1–S4 về 24 cặp. Dùng `--scenario S4 --journey-levels peak` để đo riêng Peak.
+- `--diagnostics` cần S1, thêm `read` và `write` riêng và mở đủ các mức S4 nếu có S4 và chưa chỉ định mức. `--group all --diagnostics` chạy 31 cặp hoặc 11 cặp smoke.
 - `suite.json` ghi nhóm, mã, OP, LP, ASR, `phase2_adrs` (quyết định Phase 2 liên quan đến phạm vi đo), số cặp và đường dẫn tới `comparison.json`. `PAIRS_COMPARABLE` xác nhận đủ cặp so sánh. `SMOKE_PASS` xác minh luồng chạy. Kiểm tra SLO và đối soát riêng.
 - Kit Phase 2 trên `dev` chạy `fixed` để đo đến HELD, `acceptance` cho S6, S5 và S7 tùy chọn, `scalability` cho S8. Các phép đo này nằm ngoài số cặp A/B.
 
@@ -51,7 +53,7 @@ Mỗi lần mở JVM, runner chờ Phase 1 trả HTTP 200 tại `/api/locations`
 | Mixed Read-Write (`mixed`) | 200 lượt đọc/s và 10 lượt đặt/s trên cùng nhóm chuyến | Kiểm tra số ghế sau ghi qua tìm kiếm và chi tiết |
 | User Journey (`journey-normal`, `journey-high`, `journey-peak`) | 10 hành trình trên mỗi mức tải nền | Đăng nhập, tìm chuyến, xem chi tiết, đặt vé, kiểm tra lịch sử và hủy |
 
-`run.py` chạy S1 (Normal, High, Peak), S2 (Hotspot), S5 (Soak) và hai tải chẩn đoán Read, Write. [extended.py](extended.py) chạy S3 và ba mức tải nền của S4. [Hướng dẫn bổ sung](../extended-scenarios.md) mô tả biến thể Peak tăng ghi và phép đo riêng của Phase 2.
+`run.py` chạy S1 (Normal, High, Peak), S2 (Hotspot), S5 (Soak) và hai tải chẩn đoán Read, Write. [extended.py](extended.py) mặc định chạy S3 và S4 trên nền High. [Hướng dẫn bổ sung](../extended-scenarios.md) mô tả biến thể Peak tăng ghi và phép đo riêng của Phase 2.
 
 **ASR-02** chỉ nghiệm thu bằng `fixed` trên Phase 2, đo đến `HELD` sau 30 giây Normal. A/B `hotspot` so sánh đến `CONFIRMED` vì Phase 1 đặt trực tiếp. Các biến thể như `steady-hold` dùng JVM riêng cho từng nhóm và chỉ phục vụ chẩn đoán.
 
@@ -89,9 +91,31 @@ python -B -m unittest discover -s load-tests/phase-comparison -v
 python -B load-tests/phase-comparison/suite.py --smoke --output ../ab-smoke
 ```
 
-Runner trong ZIP kiểm tra manifest trước khi tạo DB và tự chọn JAR theo pha. Khi gọi trực tiếp `run.py` hoặc `extended.py` ngoài ZIP, truyền cả `--phase1-jar` và `--phase2-jar`. Giữ ZIP cùng báo cáo để có thể chạy lại đúng hai bản đã đo.
+Runner trong ZIP kiểm tra manifest trước khi tạo DB và tự chọn JAR theo pha. Chỉ `run.py` hỗ trợ truyền trực tiếp `--phase1-jar` và `--phase2-jar` ngoài ZIP. Giữ ZIP cùng báo cáo để có thể chạy lại đúng hai bản đã đo.
 
 Nếu chọn thêm S5, smoke rút ngắn Soak còn 3 giây đo. Bộ cơ bản dùng 200 chuyến, 60 người dùng, 45 yêu cầu tranh 40 ghế và 5 yêu cầu chuyến thường. Đọc `comparison.json`, `environment.json` và `summary.json` từng lượt. `environment.json` ghi cấu hình kịch bản và SHA-256 của harness và hai JAR. Mỗi lượt có `oracle.passed` cho đối soát dữ liệu và `clean_run` cho toàn bộ điều kiện chạy. Chỉ dùng smoke để xác nhận luồng thực thi.
+
+## Kiểm chứng ADR trên Phase 2
+
+Chạy [adr.py](adr.py) trong kit đã giải nén với PostgreSQL local như bước smoke. Mỗi phép đo dùng một JAR Phase 2, một JVM mới và một bản sao dữ liệu riêng cho từng lượt. Các lượt này nằm ngoài S1–S8 và tổng số cặp so sánh hai phiên bản.
+
+```powershell
+python -B load-tests/phase-comparison/adr.py --experiment all --plan
+python -B load-tests/phase-comparison/adr.py --experiment all --smoke --output ../adr-smoke
+python -B load-tests/phase-comparison/adr.py --experiment cache --output ../adr-cache
+python -B load-tests/phase-comparison/adr.py --experiment login --output ../adr-login
+```
+
+| Thí nghiệm | A | B | Đọc kết quả |
+|---|---|---|---|
+| `cache` · ADR-008 trên luồng ADR-002 | TTL `0` | TTL `30s` | Kiểm tra số cache hit trong cửa sổ đo bằng 0 ở A và dương ở B. So P95 từng kiểu tìm chuyến, số lượt lấy connection và thời gian chờ trung bình. |
+| `login` · ADR-009 | High | High + 2 đăng nhập/s | Dùng 240 USER riêng, mỗi người đăng nhập thành công một lần. Đọc P95 đăng nhập so với 500 ms và mức ảnh hưởng lên tìm chuyến, đặt vé. |
+
+- Tải nền S1 High gồm 200 đọc/s và 10 đặt vé/s. Làm nóng 30 giây, đo 120 giây theo thứ tự AB, BA, AB. Tải đăng nhập chỉ chạy trong cửa sổ đo. Mức 2/s là giả định thử nghiệm. Cả hai lượt `login` đặt `AUTH_RATE_LOGIN_LIMIT=150` mỗi phút trên IP loopback của JVM thử nghiệm để tránh giới hạn 10/phút. Giữ nguyên giới hạn tài khoản.
+- `adr.json` ghi thứ tự, SHA-256, số cặp hợp lệ và chênh lệch P95 **B − A**. Số dương nghĩa là chậm hơn. Chỉ tính trung vị khi đủ ba cặp. Smoke dùng một cặp rút gọn, chỉ kiểm tra luồng. Mã thoát 0 xác nhận đủ cặp hợp lệ, cần đọc riêng `login_within_500ms` ở từng cặp.
+- `preflight.json` và `summary.json` từng lượt ghi dữ liệu đối chiếu, lịch tải nền, lỗi, kết quả kiểm tra vé và số đo. Loại cặp nếu khác dữ liệu kiểm tra hoặc lịch tải, thiếu mẫu, phát trễ quá mức, gặp lỗi kể cả 429, sai đối soát hoặc sai trạng thái cache.
+- `metrics` lấy chênh lệch bộ đếm Prometheus sau warm-up đến khi hoàn tất các yêu cầu. `sql_calls` đếm lệnh trên cả DB thử nghiệm, gồm cả ghi và công việc nền. Giá trị `null` khi thiếu `pg_stat_statements` hoặc bộ đếm không dùng được. Không suy ra SQL riêng của một truy vấn.
+- Chỉ thay TTL hoặc tải đăng nhập. Muốn tách riêng chi phí ghép dữ liệu theo ADR-002 hay lợi ích của xác thực hai giai đoạn theo ADR-009 cần đối chứng khác.
 
 ## Chạy trên Kaggle CPU
 

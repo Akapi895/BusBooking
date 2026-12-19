@@ -1,12 +1,12 @@
 # Kiểm tải bổ sung trên cùng cặp JAR
 
-[Bộ A/B](phase-comparison/README.md) dùng [extended.py](phase-comparison/extended.py) cho S3 Mixed Read-Write và S4 User Journey. Có thể chạy riêng Peak tăng tải ghi và bốn biến thể Hotspot để chẩn đoán. Các mức tải là giả định thử nghiệm.
+[Bộ A/B](phase-comparison/README.md) dùng [extended.py](phase-comparison/extended.py) cho S3 Mixed Read-Write và S4 User Journey. Mặc định chạy `mixed` và `journey-high`. Có thể chạy riêng Peak tăng tải ghi và bốn biến thể Hotspot để chẩn đoán. Các mức tải là giả định thử nghiệm.
 
 | Câu hỏi | Profile | Tải phát vào | Phạm vi |
 |---|---|---|---|
 | Peak còn ổn khi tỷ trọng ghi tăng? | `peak-write` | 500 đọc và 25 đặt vé mỗi giây. Giữ tỷ lệ đọc/ghi 20:1 của High. Peak gốc vẫn là 500/10. | A/B |
 | Đọc lại đúng số ghế sau khi đặt? | `mixed` | 200 đọc và 10 đặt vé mỗi giây trên cùng nhóm chuyến. Thêm 2 lượt đọc kiểm chứng sau mỗi lần đặt thành công. | A/B |
-| USER có hoàn tất vòng đời vé dưới tải? | `journey-normal`, `journey-high`, `journey-peak` | 10 hành trình trên từng nền A/B 50/1, 200/10, 500/10 | A/B |
+| USER có hoàn tất vòng đời vé dưới tải? | `journey-high`, tùy chọn `journey-normal` và `journey-peak` | 10 hành trình trên nền High 200/10, Normal 50/1 hoặc Peak 500/10 | A/B |
 | Khởi động và xác nhận ảnh hưởng thế nào đến giữ ghế? | `cold-hold`, `steady-hold`, `cold-confirm`, `steady-confirm` | 20 yêu cầu thường chạy riêng, sau đó 20 yêu cầu tương đương chạy cùng 160 yêu cầu tranh 40 ghế | Phase 2 |
 
 ## Cách chạy

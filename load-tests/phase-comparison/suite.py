@@ -11,10 +11,12 @@ from build_kit import ROOT, verify
 
 sys.path.insert(0, str(ROOT / "load-tests/scripts"))
 from bbtest.common import save
-from bbtest.scenarios import AB_PROFILES, DIAGNOSTICS, GROUPS, SCENARIOS, ab_scenario, describe
+from bbtest.scenarios import AB_PROFILES, DIAGNOSTICS, GROUPS, JOURNEY_LEVELS, SCENARIOS, ab_scenario, describe
 
 
-def plan(selected, smoke, diagnostics=False):
+def plan(selected, smoke, diagnostics=False, journey_levels=None):
+    levels = journey_levels or (JOURNEY_LEVELS if diagnostics else ("high",))
+    journeys = tuple(f"journey-{level}" for level in levels)
     groups = []
     # Keep the long run independent. Smoke can share its short preflight with S1/S2.
     for runner, keys, rounds in (
@@ -24,7 +26,7 @@ def plan(selected, smoke, diagnostics=False):
     ):
         ids = [key for key in keys if key in selected]
         if ids:
-            profiles = [p for key in ids for p in AB_PROFILES[key]]
+            profiles = [p for key in ids for p in (journeys if key == "S4" else AB_PROFILES[key])]
             if diagnostics and "S1" in ids:
                 profiles = [*DIAGNOSTICS, *profiles]
             groups.append(dict(scenarios=ids, runner=runner, rounds=1 if smoke else rounds,
@@ -98,7 +100,9 @@ def main(argv=None):
     selection.add_argument("--scenario", nargs="+", choices=AB_PROFILES)
     selection.add_argument("--group", choices=("core", "supplementary", "all"),
                            help="Paired tests only: S1-S4 (default), S5, or both. S8 uses the Phase 2 kit.")
-    parser.add_argument("--diagnostics", action="store_true", help="Add read-only and write-only to S1.")
+    parser.add_argument("--diagnostics", action="store_true", help="Add read/write to S1 and all S4 levels unless explicitly selected.")
+    parser.add_argument("--journey-levels", nargs="+", choices=JOURNEY_LEVELS,
+                        help="S4 background levels (default: high).")
     parser.add_argument("--plan", action="store_true", help="Print the execution plan without starting a JVM.")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--pg-port", type=int, default=55433)
@@ -108,11 +112,13 @@ def main(argv=None):
     if not args.scenario:
         keys = AB_PROFILES if args.group == "all" else GROUPS[args.group or "core"]
         args.scenario = [key for key in keys if key in AB_PROFILES]
+    if args.journey_levels and ("S4" not in args.scenario or len(set(args.journey_levels)) != len(args.journey_levels)):
+        parser.error("--journey-levels requires S4 and distinct levels")
     if args.diagnostics and "S1" not in args.scenario:
         parser.error("--diagnostics requires S1")
     if len(set(args.scenario)) != len(args.scenario) or not 1 <= args.pg_port <= 65535 or args.client_cpus < 0:
         parser.error("Check scenario uniqueness, port and CPU count")
-    groups = plan(args.scenario, args.smoke, args.diagnostics)
+    groups = plan(args.scenario, args.smoke, args.diagnostics, args.journey_levels)
     pair_count = sum(g["rounds"] * len(g["profiles"]) for g in groups)
     if args.plan:
         print(json.dumps(dict(catalog=[describe(key) for key in sorted(SCENARIOS)], groups=GROUPS,
