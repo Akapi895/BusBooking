@@ -15,7 +15,7 @@ import org.springframework.http.HttpHeaders;
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
 @ApiResponses({
-        @ApiResponse(responseCode = "429", description = "RATE_LIMITED: quota exceeded or code resend cooldown",
+        @ApiResponse(responseCode = "429", description = "RATE_LIMITED: request quota exceeded",
                 headers = @Header(name = HttpHeaders.RETRY_AFTER, description = "Seconds before retrying",
                         schema = @Schema(type = "integer")),
                 content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
