@@ -24,6 +24,23 @@ class ScenarioSuiteTest(unittest.TestCase):
         for key in suite.SCENARIOS:
             self.assertEqual(suite.describe(key)["load_profile"], "LP" + key[1:])
 
+    def test_plan_traces_phase2_booking_decisions(self):
+        expected = {
+            "S1": ["ADR-002", "ADR-004", "ADR-008", "ADR-012"],
+            "S2": ["ADR-004", "ADR-012"],
+            "S3": ["ADR-002", "ADR-004", "ADR-012"],
+            "S4": ["ADR-002", "ADR-004", "ADR-009", "ADR-012"],
+            "S5": ["ADR-004", "ADR-012"],
+            "S6": ["ADR-004", "ADR-012"],
+            "S7": ["ADR-012"],
+            "S8": ["ADR-002", "ADR-004", "ADR-012"],
+        }
+        self.assertEqual({key: suite.describe(key)["phase2_adrs"] for key in suite.SCENARIOS}, expected)
+        with patch("builtins.print") as out:
+            suite.main(["--plan"])
+            catalog = json.loads(out.call_args.args[0])["catalog"]
+            self.assertEqual({row["scenario"]: row["phase2_adrs"] for row in catalog}, expected)
+
     def test_smoke_keeps_all_levels_and_does_not_run_diagnostics(self):
         groups = suite.plan(["S2", "S3", "S4"], True)
         self.assertEqual(groups[0]["profiles"], ["hotspot"])

@@ -26,7 +26,7 @@ python -B load-tests/phase-comparison/suite.py --group all --diagnostics --outpu
 
 - Mặc định `--group core` chạy 24 cặp A/B hoặc 8 cặp smoke. `--plan` chỉ in kế hoạch. Mỗi lượt chạy cần một thư mục đầu ra mới.
 - `--group supplementary` chỉ chạy S5 trong kit A/B. `--group all` gộp S1–S5 thành 25 cặp. Thêm `--diagnostics` khi có S1 để đo `read` và `write` riêng, tổng cộng 31 cặp hoặc 11 cặp smoke khi chọn toàn bộ.
-- `suite.json` ghi nhóm, mã, OP, LP, ASR, số cặp và đường dẫn tới `comparison.json`. `PAIRS_COMPARABLE` xác nhận đủ cặp so sánh. `SMOKE_PASS` xác minh luồng chạy. Kiểm tra SLO và đối soát riêng.
+- `suite.json` ghi nhóm, mã, OP, LP, ASR, `phase2_adrs` (quyết định Phase 2 liên quan đến phạm vi đo), số cặp và đường dẫn tới `comparison.json`. `PAIRS_COMPARABLE` xác nhận đủ cặp so sánh. `SMOKE_PASS` xác minh luồng chạy. Kiểm tra SLO và đối soát riêng.
 - Kit Phase 2 trên `dev` chạy `fixed` để đo đến HELD, `acceptance` cho S6, S5 và S7 tùy chọn, `scalability` cho S8. Các phép đo này nằm ngoài số cặp A/B.
 
 ## Kiểm tra trước khi phát tải

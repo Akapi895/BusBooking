@@ -23,6 +23,18 @@ SCENARIOS = {
     "S7": ("Spike and recovery", ["Spike"], ["OP6"], "LP7", ["ASR-03", "ASR-05"]),
     "S8": ("Scalability", ["Scalability"], ["OP1", "OP2", "OP5", "OP6"], "LP8", ["ASR-01", "ASR-03"]),
 }
+# Related Phase 2 decisions for each scenario's planned observations.
+# These identifiers are traceability metadata, not independent ADR verdicts.
+PHASE2_ADRS = {
+    "S1": ("ADR-002", "ADR-004", "ADR-008", "ADR-012"),
+    "S2": ("ADR-004", "ADR-012"),
+    "S3": ("ADR-002", "ADR-004", "ADR-012"),
+    "S4": ("ADR-002", "ADR-004", "ADR-009", "ADR-012"),
+    "S5": ("ADR-004", "ADR-012"),
+    "S6": ("ADR-004", "ADR-012"),
+    "S7": ("ADR-012",),
+    "S8": ("ADR-002", "ADR-004", "ADR-012"),
+}
 LOCUST_OP = {"read": "OP1", "write": "OP2", "hotspot": "OP3", "mixed": "OP6"}
 
 
@@ -38,4 +50,4 @@ def describe(key, *, workload=None):
         ops = [LOCUST_OP[workload]]
     group = next(name for name, keys in GROUPS.items() if key in keys)
     return dict(scenario=key, group=group, name=title, test_types=types, operational_profiles=ops,
-                load_profile=load, asrs=asrs)
+                load_profile=load, asrs=asrs, phase2_adrs=list(PHASE2_ADRS[key]))
