@@ -51,9 +51,9 @@ Mỗi lần mở JVM, runner chờ Phase 1 trả HTTP 200 tại `/api/locations`
 | Mixed Read-Write (`mixed`) | 200 lượt đọc/s và 10 lượt đặt/s trên cùng nhóm chuyến | Kiểm tra số ghế sau ghi qua tìm kiếm và chi tiết |
 | User Journey (`journey-normal`, `journey-high`, `journey-peak`) | 10 hành trình trên mỗi mức tải nền | Đăng nhập, tìm chuyến, xem chi tiết, đặt vé, kiểm tra lịch sử và hủy |
 
-Bảy kịch bản đầu dùng `run.py`. Hai kịch bản cuối dùng [extended.py](extended.py) trên cùng cặp JAR. Ba mức tải User Journey là biến thể của một kịch bản. [Hướng dẫn bổ sung](../extended-scenarios.md) mô tả cả biến thể Peak tăng ghi và phép đo riêng của Phase 2.
+`run.py` chạy S1 (Normal, High, Peak), S2 (Hotspot), S5 (Soak) và hai tải chẩn đoán Read, Write. [extended.py](extended.py) chạy S3 và ba mức tải nền của S4. [Hướng dẫn bổ sung](../extended-scenarios.md) mô tả biến thể Peak tăng ghi và phép đo riêng của Phase 2.
 
-**ASR-02** chỉ xét P95 đến `HELD` sau 30 giây Normal trên Phase 2 (`steady-hold`). Phase 1 đặt trực tiếp nên chỉ so sánh A/B đến `CONFIRMED`. Cold Start và thời gian xác nhận được báo cáo riêng.
+**ASR-02** chỉ nghiệm thu bằng `fixed` trên Phase 2, đo đến `HELD` sau 30 giây Normal. A/B `hotspot` so sánh đến `CONFIRMED` vì Phase 1 đặt trực tiếp. Các biến thể như `steady-hold` dùng JVM riêng cho từng nhóm và chỉ phục vụ chẩn đoán.
 
 - **Đọc** luân phiên năm thao tác. Tìm chuyến dùng ngày cùng điểm đi và điểm đến, chỉ điểm đi hoặc chỉ điểm đến. Mỗi truy vấn khớp tối đa 6 chuyến để cả hai bản trả cùng tập ID trong một lần gọi. Các tuyến dùng để đo đọc có tồn ghế cố định. Payload phản ánh API gốc của mỗi bản.
 - **Đặt vé** dùng một lần gọi ở Phase 1, và giữ ghế rồi xác nhận ở Phase 2. P95 tính trên cả thao tác đặt vé. Runner kiểm tra trạng thái `CONFIRMED`, chủ vé, chuyến, số tiền và tồn ghế trong database.
@@ -126,5 +126,11 @@ Mặc định chạy S1–S4, ba vòng mỗi cấu hình. Với tải cố đị
 | `business_throughput_ops_s` | Số thao tác đọc thành công và vé đã xác nhận trong cửa sổ đo chia cho số giây. Mỗi vé tính một lần. Lượt hết ghế được ghi riêng. |
 | `http_throughput_rps` | Số phản hồi HTTP hoàn tất trong cửa sổ đo chia cho số giây, gồm phản hồi lỗi và lần thử lại. `http_calls` đếm số yêu cầu đã phát theo loại đọc, tạo, xác nhận. `http_status` thống kê mã phản hồi sau khi chờ hết các yêu cầu đã phát. |
 | `seconds` | Thời lượng cửa sổ đo. Với Hotspot, mỗi nhóm tính từ lúc bắt đầu đến khi nhóm đó hoàn tất. Số liệu cấp ngoài cùng mô tả riêng chuyến nóng. |
+
+Khi đủ lịch chạy và ngoài chế độ smoke, `suite.json` ghi `scenarios.<mã>.paired_p95` theo từng profile, nhóm đo và thao tác.
+
+- Chỉ ghép hai pha cùng vòng có `schedule_match=true` và `comparable=true`. Dùng `latency` của thao tác thành công, loại `sold_out` và warm-up. Với hành trình USER, so sánh `journey.end_to_end` và tách riêng tải nền.
+- Mỗi cặp có P95 Phase 1 dương đóng góp một tỷ lệ `100 × (A − B) / A`, với A là P95 Phase 1, B là P95 Phase 2. Giá trị dương nghĩa là giảm độ trễ.
+- `pairs` giữ P95 hai pha và tỷ lệ từng vòng. `count` đếm cặp đủ dữ liệu cho chỉ số, `median_reduction_pct` là trung vị các tỷ lệ. Một cặp chỉ mô tả lượt quan sát.
 
 Chỉ so sánh các cặp có `comparable=true`. Bộ phát tải phải ghi đủ mẫu và tối đa 1% lượt được trễ hơn 100 ms. Với Hotspot, áp dụng giới hạn này cho cả thời điểm bắt đầu và ghi dữ liệu ở từng nhóm. Mọi lượt tạo vé đầu tiên phải dùng kết nối có sẵn. Chỉ nhóm nóng cần `dispatch_span_ms ≤ 100` vì nhóm thường được phát trong một giây. Mốc ghi tại client không xác định chính xác thời điểm server nhận yêu cầu.

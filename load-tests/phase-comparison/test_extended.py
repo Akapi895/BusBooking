@@ -10,14 +10,16 @@ import run as ab
 
 
 class Diagnostics(unittest.IsolatedAsyncioTestCase):
-    def test_cold_latency_is_diagnostic_only(self):
-        for suffix in ("hold", "confirm"):
-            with patch.object(ext, "regular_pass", return_value=False) as check:
-                self.assertIsNone(ext.hold_target("cold-" + suffix, True, {}, {}, 20))
-                check.assert_not_called()
-                self.assertIsNone(ext.hold_target("steady-confirm", True, {}, {}, 20))
-                self.assertFalse(ext.hold_target("steady-hold", True, {}, {}, 20))
-                check.assert_called_once()
+    def test_slow_bursts_are_diagnostic_only(self):
+        sample = dict(success=20, generator_valid=True, errors={}, hold_latency=dict(count=20, p95_ms=750),
+                      schedule_sha256="same", clean_run=True)
+        for profile in ext.BURSTS:
+            report = dict(profile=profile, round=1, clean_run=True, regular_during_hotspot=sample)
+            result = ext.burst_diagnostic(report, sample, 20)
+            self.assertTrue(result["clean"])
+            self.assertIsNone(result["hold_target_met"])
+            self.assertEqual(result["during_hold_p95_ms"], 750)
+            self.assertFalse(ext.burst_diagnostic(report, dict(sample, schedule_sha256="other"), 20)["clean"])
 
     def setUp(self):
         self.trip = Trip(7, 1, 2, datetime(2027, 1, 1))
@@ -71,12 +73,12 @@ class Diagnostics(unittest.IsolatedAsyncioTestCase):
                     with self.assertRaises(ab.InvalidResponse):
                         await call
 
-    def test_regular_target_requires_all_holds_and_valid_dispatch(self):
+    def test_regular_sample_requires_all_holds_and_valid_dispatch(self):
         sample = dict(success=20, generator_valid=True, errors={}, hold_latency=dict(count=20, p95_ms=500))
-        self.assertTrue(ext.regular_pass(sample, 20))
+        self.assertTrue(ext.regular_served(sample, 20))
         for failure in (dict(success=19), dict(generator_valid=False), dict(unexpected_regular_503=1),
-                        dict(hold_latency=dict(count=20, p95_ms=501))):
-            self.assertFalse(ext.regular_pass(dict(sample, **failure), 20))
+                        dict(hold_latency=dict(count=19, p95_ms=501))):
+            self.assertFalse(ext.regular_served(dict(sample, **failure), 20))
 
     def test_db_requires_owner_key_and_restored_inventory(self):
         def reconcile(state="CANCELLED", seat=40, key="k", user=10):

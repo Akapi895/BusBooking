@@ -1,6 +1,6 @@
 # Kiểm tải bổ sung trên cùng cặp JAR
 
-Trong [9 kịch bản A/B](phase-comparison/README.md), Mixed Read-Write và User Journey dùng bộ chạy bổ sung. Chạy [extended.py](phase-comparison/extended.py) riêng để kiểm tra bốn giả thuyết dưới đây. Các mức tải là giả định thử nghiệm.
+[Bộ A/B](phase-comparison/README.md) dùng [extended.py](phase-comparison/extended.py) cho S3 Mixed Read-Write và S4 User Journey. Có thể chạy riêng Peak tăng tải ghi và bốn biến thể Hotspot để chẩn đoán. Các mức tải là giả định thử nghiệm.
 
 | Câu hỏi | Profile | Tải phát vào | Phạm vi |
 |---|---|---|---|
@@ -32,5 +32,6 @@ python -B "$runner/extended.py" --client-cpus 2 --output load-tests/local-runs/e
 - **Tải cố định** — Làm nóng 30 giây, đo 120 giây, lặp 3 lần. Phase 1 đặt trực tiếp, Phase 2 giữ rồi xác nhận. So sánh đến `CONFIRMED`. Chỉ so sánh cặp khớp lịch, đủ tải, hợp lệ cả hai cửa sổ và khớp DB.
 - **Mixed Read-Write** — Mỗi 100 ms chọn một chuyến mới, đặt một ghế và phát 20 lượt đọc luân phiên chi tiết và tìm theo cặp điểm. Trước khi nhận xác nhận có thể thấy 40 hoặc 39 ghế. Sau xác nhận phải thấy 39. Đếm riêng lượt đọc cũ, lỗi kiểm chứng và thời gian tới phản hồi đầu tiên thấy dữ liệu mới. Hai lượt kiểm chứng chạy song song, ngoài tải nền và ngoài độ trễ đặt vé. Phản hồi đầu tiên chỉ cho biết giới hạn trên của thời gian cập nhật khi đã thấy dữ liệu mới.
 - **User Journey** — Đăng nhập thật → tìm chuyến → xem chi tiết → đặt vé → hủy. Phase 1 đặt trực tiếp, các bước giữ ghế, xác nhận riêng và khóa chống trùng là N/A. Phase 2 giữ ghế rồi xác nhận. Đọc lịch sử ngay sau từng lần ghi, kiểm tra trạng thái và ID vé. Đối soát chủ vé, số tiền, tồn ghế 40 → 39 → 40 và khóa chống trùng nếu có. Đối chiếu lịch gửi của cả tải nền và hành trình. Tài khoản và ngày khởi hành riêng, giữ nguyên giới hạn đăng nhập. Bắt đầu từ giây thứ 6, cách nhau 12 giây. Mỗi lượt chỉ có 10 mẫu, P95 là mẫu lớn nhất. Báo riêng độ trễ từng bước và thời gian toàn hành trình, không có thời gian người dùng suy nghĩ.
-- **Hotspot** — `cold` bắt đầu sau readiness và mở sẵn kết nối bằng API địa điểm. Chỉ báo cáo độ trễ khởi động (`hold_target_met = null`). `steady` chạy thêm 30 giây Normal trên chuyến khác trước khi mở kết nối và kiểm tra P95 ≤ 500 ms ở cả hai nhóm thường.
-- **Đối soát** — Cả hai chế độ đều kiểm tra 20/20 yêu cầu thường, 40 ghế nóng, lỗi và dữ liệu DB. `hold` dừng ở `HELD`, `confirm` tiếp tục tới `CONFIRMED`. Đo từ lịch phát đến phản hồi `HELD`, gồm thời gian thử lại. Nghiệm thu ASR-02 dùng `steady-hold` đủ tải trên Phase 2. Smoke chỉ kiểm tra luồng, không nghiệm thu SLO.
+- **Hotspot** — Mỗi nhóm dùng một JVM riêng. `cold` mở kết nối qua API địa điểm sau readiness. `steady` chạy thêm 30 giây Normal đến xác nhận trên chuyến khác trước khi mở kết nối.
+- **Đối soát** — Mỗi nhóm thường cần đủ 20/20 lượt thành công khi chạy đủ tải. Kiểm tra 40 ghế nóng, lỗi và dữ liệu DB. `hold` dừng ở `HELD`, `confirm` tiếp tục tới `CONFIRMED`. Ghi riêng P95 đến `HELD` từ lịch phát, gồm thời gian thử lại.
+- **ASR-02** — Chỉ dùng `fixed` của Phase 2 để nghiệm thu. Cả bốn biến thể Hotspot ở đây đều là phép đo chẩn đoán (`hold_target_met = null`). Smoke chỉ kiểm tra luồng.
