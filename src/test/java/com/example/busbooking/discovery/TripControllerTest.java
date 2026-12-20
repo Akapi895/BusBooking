@@ -5,6 +5,7 @@ import com.example.busbooking.discovery.internal.application.TripDiscovery;
 import com.example.busbooking.discovery.internal.web.TripController;
 import com.example.busbooking.platform.api.ApiException;
 import com.example.busbooking.platform.api.PageResult;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -27,12 +28,13 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.*;
 
 class TripControllerTest {
+    private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
     // 2026-06-15 10:00 in Vietnam.
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-06-15T03:00:00Z"), ZoneOffset.UTC);
 
     @Test
     void invalidWaitBudgetFailsAtStartup() {
-        assertThatThrownBy(() -> new TripController(mock(TripDiscovery.class), 0, CLOCK))
+        assertThatThrownBy(() -> new TripController(mock(TripDiscovery.class), 0, CLOCK, metrics))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -40,7 +42,7 @@ class TripControllerTest {
     @ValueSource(booleans = {false, true})
     void waiterMayLeaveWithoutCancellingOrReplacingTheLeader(boolean interrupt) throws Exception {
         var discovery = mock(TripDiscovery.class);
-        var controller = new TripController(discovery, 40, CLOCK);
+        var controller = new TripController(discovery, 40, CLOCK, metrics);
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var empty = new PageResult<TripView>(List.of(), 0, 20, 0);
@@ -64,6 +66,8 @@ class TripControllerTest {
                     }
                 });
                 var failure = waiter.get(2, TimeUnit.SECONDS);
+                assertThat(metrics.get("trip.read.coalescing.timeouts").counter().count())
+                        .isEqualTo(interrupt ? 0 : 1);
                 assertThat(failure.error().status()).isEqualTo(503);
                 assertThat(failure.error().code()).isEqualTo("SERVICE_UNAVAILABLE");
                 assertThat(failure.error().headers()).containsEntry("Retry-After", "1");
@@ -85,7 +89,7 @@ class TripControllerTest {
     @ValueSource(booleans = {false, true})
     void onlyOverlappingUnfilteredRequestsForTheSamePageShareAQuery(boolean fail) throws Exception {
         var discovery = mock(TripDiscovery.class);
-        var controller = new TripController(discovery, 3000, CLOCK);
+        var controller = new TripController(discovery, 3000, CLOCK, metrics);
         var started = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var follower = new AtomicReference<Thread>();
@@ -134,7 +138,7 @@ class TripControllerTest {
     @ValueSource(strings = {"2026-06-13", "2027-06-16", "9999-12-31"})
     void departureDateOutsideTheSearchWindowIsRejected(String date) {
         var discovery = mock(TripDiscovery.class);
-        var controller = new TripController(discovery, 40, CLOCK);
+        var controller = new TripController(discovery, 40, CLOCK, metrics);
         assertThatThrownBy(() -> controller.searchTrips(null, null, LocalDate.parse(date), 0, 20, false))
                 .isInstanceOf(TripController.DepartureDateOutOfRange.class);
         verifyNoInteractions(discovery);
@@ -145,7 +149,7 @@ class TripControllerTest {
     void departureDateInsideTheSearchWindowIsSearched(String date) {
         var discovery = mock(TripDiscovery.class);
         when(discovery.search(null, null, LocalDate.parse(date), 0, 20)).thenReturn(new PageResult<>(List.of(), 0, 20, 0));
-        var controller = new TripController(discovery, 40, CLOCK);
+        var controller = new TripController(discovery, 40, CLOCK, metrics);
         assertThat(controller.searchTrips(null, null, LocalDate.parse(date), 0, 20, false).getStatusCode().value()).isEqualTo(200);
     }
 }

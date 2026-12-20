@@ -2,99 +2,92 @@ package com.example.busbooking.data;
 
 import com.example.busbooking.platform.api.PageQuery;
 import com.example.busbooking.reservation.api.read.TripSnapshot;
-import com.example.busbooking.reservation.internal.persistence.TripRepositoryAdapter;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.TypedQuery;
+import com.example.busbooking.reservation.internal.trip.TripRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Answers;
-import org.mockito.Mock;
-import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.*;
 
-@ExtendWith(MockitoExtension.class)
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
 class TripRepositoryAdapterTest {
-    @Mock EntityManager em;
-    @Mock(answer = Answers.RETURNS_SELF) TypedQuery<TripSnapshot> page;
-    @Mock TypedQuery<Long> count;
-    @Mock(answer = Answers.RETURNS_SELF) TypedQuery<Object[]> firstPage;
-    @Mock TripSnapshot first;
-    @Mock TripSnapshot second;
-    private final TripRepositoryAdapter adapter = new TripRepositoryAdapter(null, null, null);
-    private final LocalDate day = LocalDate.of(2026, 10, 25);
-    private final java.time.LocalDateTime now = day.minusDays(1).atStartOfDay();
+    private static final LocalDate DAY = LocalDate.of(2026, 10, 25);
+    private static final LocalDateTime NOW = DAY.minusDays(1).atStartOfDay();
+    @Autowired TripRepository adapter;
+    @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
-    void setup() {
-        ReflectionTestUtils.setField(adapter, "entityManager", em);
+    void fixtures() {
+        // Same column types as production, scoped to this test transaction.
+        jdbc.execute("CREATE TEMP TABLE trips (LIKE public.trips INCLUDING DEFAULTS) ON COMMIT DROP");
+        jdbc.update("""
+                INSERT INTO trips(id, route_id, vehicle_id, departure_time, arrival_time, price,
+                                  seat_capacity, available_seats, status)
+                SELECT n, 1 + n%3, n, d, d + interval '2 hours', 150000, 40,
+                       CASE WHEN n=45 THEN 0 ELSE 40 END,
+                       CASE WHEN n=46 THEN 'CANCELLED' ELSE 'SCHEDULED' END
+                FROM (SELECT n, (CASE WHEN n=43 THEN ? WHEN n=44 THEN ? ELSE ? END)::timestamp AS d
+                      FROM generate_series(1,46) n) slots
+                """, NOW, DAY.plusDays(1).atStartOfDay(), DAY.atStartOfDay());
     }
 
     @Test
-    void firstPageSharesOneStatementWithItsCountAndOmitsUnusedFilters() {
-        when(em.createQuery(anyString(), eq(Object[].class))).thenReturn(firstPage);
-        when(firstPage.getResultList()).thenReturn(List.<Object[]>of(new Object[]{first, 22L}));
-        var result = adapter.firstBookable(null, null, now, 1);
-
-        assertThat(result.totalElements()).isEqualTo(22);
-        assertThat(result.items()).containsExactly(first);
-        verify(firstPage).setMaxResults(1);
-        verify(em).createQuery(argThat((String s) -> s.contains("COUNT(t)")
-                && !s.contains(":routeIds") && !s.contains(":start")), eq(Object[].class));
-        verifyNoMoreInteractions(em);
+    void batchHistoryProjectionMatchesDetailAndIncludesCancelledAndSoldOutTrips() {
+        assertThat(adapter.findSnapshotsByIdIn(List.of())).isEmpty();
+        assertThat(adapter.findSnapshotsByIdIn(List.of(1L, 45L, 46L, 1L, 999L)))
+                .containsExactlyInAnyOrder(adapter.findSnapshotById(1L).orElseThrow(),
+                        adapter.findSnapshotById(45L).orElseThrow(), adapter.findSnapshotById(46L).orElseThrow());
     }
 
     @Test
-    void emptyRoutesSkipBothQueries() {
-        assertThat(adapter.searchBookable(List.of(), day, now, new PageQuery(1, 20)).items()).isEmpty();
-        verifyNoInteractions(em);
+    void firstPageHasExactTotalAndExcludesUnavailableTrips() {
+        var result = adapter.firstBookable(null, null, NOW, 1);
+        assertThat(result.totalElements()).isEqualTo(43);
+        assertThat(result.items()).extracting(TripSnapshot::id).containsExactly(1L);
+        assertThat(adapter.firstBookable(null, DAY, NOW, 100).totalElements()).isEqualTo(42);
+        assertThat(adapter.firstBookable(List.of(1L), DAY, NOW, 1).totalElements()).isEqualTo(14);
     }
 
     @Test
-    void countAndPageBindTheSameRoutesAndHalfOpenDay() {
+    void emptyRoutesAndOutOfRangePagesRetainCorrectTotals() {
+        assertThat(adapter.firstBookable(List.of(), DAY, NOW, 20).totalElements()).isZero();
+        assertThat(adapter.searchBookable(List.of(), DAY, NOW, new PageQuery(1, 20)).items()).isEmpty();
+        var empty = adapter.searchBookable(null, null, NOW, new PageQuery(3, 20));
+        assertThat(empty.totalElements()).isEqualTo(43);
+        assertThat(empty.items()).isEmpty();
+    }
+
+    @Test
+    void countAndPageShareRoutesAndHalfOpenDay() {
         var routes = List.of(1L, 2L);
-        when(em.createQuery(anyString(), eq(TripSnapshot.class))).thenReturn(page);
-        when(em.createQuery(anyString(), eq(Long.class))).thenReturn(count);
-        when(count.getSingleResult()).thenReturn(100L);
-        adapter.searchBookable(routes, day, now, new PageQuery(1, 20));
-
-        for (TypedQuery<?> query : List.of(page, count)) {
-            verify(query).setParameter("now", now);
-            verify(query).setParameter("routeIds", routes);
-            verify(query).setParameter("start", day.atStartOfDay());
-            verify(query).setParameter("end", day.plusDays(1).atStartOfDay());
-        }
-        verify(page).setFirstResult(20);
-        verify(page).setMaxResults(20);
+        var first = adapter.firstBookable(routes, DAY, NOW, 3);
+        var next = adapter.searchBookable(routes, DAY, NOW, new PageQuery(1, 3));
+        assertThat(first.totalElements()).isEqualTo(28);
+        assertThat(next.totalElements()).isEqualTo(first.totalElements());
+        assertThat(first.items()).extracting(TripSnapshot::id).containsExactly(1L, 3L, 4L);
+        assertThat(next.items()).extracting(TripSnapshot::id).containsExactly(6L, 7L, 9L);
     }
 
     @Test
-    void deepPageUsesNearestEndAndRestoresAscendingOrder() {
-        when(em.createQuery(contains("ORDER BY t.departureTime DESC, t.id DESC"), eq(TripSnapshot.class))).thenReturn(page);
-        when(em.createQuery(anyString(), eq(Long.class))).thenReturn(count);
-        when(count.getSingleResult()).thenReturn(50000L);
-        when(page.getResultList()).thenReturn(List.of(second, first));
-
-        var result = adapter.searchBookable(null, null, now, new PageQuery(2000, 20));
-
-        verify(page).setFirstResult(9980);
-        assertThat(result.items()).containsExactly(first, second);
-        assertThat(result.totalElements()).isEqualTo(50000);
+    void backwardsScanRestoresAscendingOrderEvenWithTiedDepartures() {
+        var result = adapter.searchBookable(null, null, NOW, new PageQuery(8, 4));
+        assertThat(result.totalElements()).isEqualTo(43);
+        assertThat(result.items()).extracting(TripSnapshot::id).containsExactly(33L, 34L, 35L, 36L);
     }
 
     @Test
     void partialLastPageDoesNotIncludeRowsFromPreviousPage() {
-        when(em.createQuery(anyString(), eq(TripSnapshot.class))).thenReturn(page);
-        when(em.createQuery(anyString(), eq(Long.class))).thenReturn(count);
-        when(count.getSingleResult()).thenReturn(42L);
-        adapter.searchBookable(null, null, now, new PageQuery(2, 20));
-        verify(page).setFirstResult(0);
-        verify(page).setMaxResults(2);
+        var result = adapter.searchBookable(null, null, NOW, new PageQuery(2, 20));
+        assertThat(result.items()).extracting(TripSnapshot::id).containsExactly(41L, 42L, 44L);
     }
 }

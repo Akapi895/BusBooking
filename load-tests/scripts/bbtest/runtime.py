@@ -36,6 +36,7 @@ class Runtime:
         self.jdk = self.root / "jdk"
         self.logs = self.root / "logs"
         self.logs.mkdir()
+        self.management_port = 0
         self.app_port = int(config["runtime"]["port"])
         self.pg_port = int(config["runtime"]["pg_port"])
         self.url = f"http://127.0.0.1:{self.app_port}"
@@ -174,7 +175,7 @@ class Runtime:
         env = {k: v for k, v in os.environ.items() if not k.startswith(prefixes)}
         # The dev profile also loads db/seed demo data; keep only the schema so fixtures stay the whole dataset.
         env.update(SPRING_PROFILES_ACTIVE="dev", SPRING_FLYWAY_LOCATIONS="classpath:db/migration", SERVER_PORT=str(self.app_port),
-                   MANAGEMENT_SERVER_PORT="0",
+                   MANAGEMENT_SERVER_PORT=str(self.management_port), MANAGEMENT_SERVER_ADDRESS="127.0.0.1",
                    DB_URL=f"jdbc:postgresql://127.0.0.1:{self.pg_port}/{self.db}",
                    DB_USERNAME=self.role, DB_PASSWORD=self.password,
                    JWT_SECRET=self.secret, EMAIL_OTP_SECRET=self.otp_secret,

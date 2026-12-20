@@ -3,6 +3,7 @@ package com.example.busbooking.platform.internal.http;
 import com.example.busbooking.platform.api.ApiError;
 import com.example.busbooking.platform.api.ApiErrorWriter;
 import com.example.busbooking.platform.api.ApiException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.*;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
@@ -29,10 +30,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             org.springframework.dao.QueryTimeoutException.class,
             org.springframework.jdbc.CannotGetJdbcConnectionException.class,
             org.springframework.transaction.CannotCreateTransactionException.class})
-    public ResponseEntity<Object> temporarilyUnavailable(WebRequest request) {
+    public ResponseEntity<Object> temporarilyUnavailable(RuntimeException failure, WebRequest request) {
+        ApiError api = errors.businessUnavailable(failure);
         HttpHeaders headers = new HttpHeaders();
-        headers.set(HttpHeaders.RETRY_AFTER, "1");
-        return reply(request, 503, "SERVICE_UNAVAILABLE", "Please retry shortly", Map.of(), headers);
+        api.headers().forEach(headers::set);
+        return reply(request, api.status(), api.code(), api.clientMessage(), api.details(), headers);
+    }
+
+    @ExceptionHandler(DataAccessResourceFailureException.class)
+    public ResponseEntity<Object> resourceFailure(DataAccessResourceFailureException failure, WebRequest request) {
+        return ApiErrorWriter.isConnectionTimeout(failure)
+                ? temporarilyUnavailable(failure, request)
+                : unexpected(failure, request);
     }
 
     /** Dates that parse but overflow later arithmetic. */

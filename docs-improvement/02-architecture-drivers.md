@@ -163,10 +163,10 @@ Tám ASR mô tả tình huống có thể làm thay đổi ranh giới giao dị
 | Điều kiện | Đo Normal, High và Peak, tách 30 giây đầu sau readiness khỏi 120 giây ổn định. S8 thay đổi từng yếu tố trên cùng cấu hình. |
 | Thành phần chịu tác động | API tra cứu, xác thực, đặt vé, lịch sử và dashboard. |
 | Phản hồi mong đợi | Trả kết quả đúng hạn và đọc được ngay vé vừa ghi. Áp dụng ASR-01 khi quyết định tồn ghế. |
-| Thước đo | P95 tìm chuyến, xem chi tiết và địa điểm ≤ 300 ms. P95 giữ ghế chuyến thường, xác nhận, hủy và đăng nhập ≤ 500 ms. Lỗi ngoài dự kiến ≤ 0,1%. Vi phạm dữ liệu hoặc hợp đồng làm phép thử thất bại. |
+| Thước đo | P95 tìm chuyến, xem chi tiết và địa điểm ≤ 300 ms. P95 giữ ghế chuyến thường, xác nhận, hủy và đăng nhập ≤ 500 ms. Tỷ lệ lỗi ngoài dự kiến ≤ 0,1% theo từng thao tác. Vi phạm dữ liệu hoặc hợp đồng làm phép thử thất bại. |
 | Cách kiểm chứng | S1 đo ở 50/1, 200/10 và 500/10 lượt đọc/giữ ghế mỗi giây. S2 áp dụng SLO giữ ghế sau tải chuẩn bị. S4 mặc định kiểm tra 10 hành trình xuyên module trên nền High. [Phép đo đăng nhập riêng](../load-tests/phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) bổ sung 240 mẫu mỗi lượt có tải đăng nhập. |
 | Độ mới dữ liệu | S3 đọc lại tồn ghế sau xác nhận. S4 kiểm tra vé, lịch sử và ghế sau hủy. Ghi thời điểm quan sát đầu tiên và báo riêng mẫu còn cũ. |
-| Khả năng mở rộng | [S8](../load-tests/ACCEPTANCE.md#s8--scalability-testing) so sánh P95, thông lượng thành công và tỷ lệ lỗi theo User, Transaction và Data. Các mức tải là giả định thí nghiệm. Chưa đặt ngưỡng suy giảm hay hệ số tăng thông lượng bắt buộc. |
+| Khả năng mở rộng | [S8](../load-tests/ACCEPTANCE.md#s8--scalability-testing) kiểm tra tải thực phát trước khi chấm SLO trong 120 giây ổn định. So sánh xu hướng P95, P99, thông lượng thành công và tỷ lệ lỗi theo User, Transaction và Data. Báo riêng lỗi khởi động. Các mức tải là giả định thí nghiệm. P99 và hệ số tăng thông lượng chưa có ngưỡng bắt buộc. |
 | Quyết định liên quan | [ADR-002](adr/ADR-002-compose-trip-read-models.md), [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md), [ADR-009](adr/ADR-009-use-two-phase-authentication.md), [ADR-012](adr/ADR-012-control-booking-concurrency-and-admission.md) |
 
 ### ASR-04 · Xác thực và kiểm soát truy cập

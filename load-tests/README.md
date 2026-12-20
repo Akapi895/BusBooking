@@ -27,7 +27,19 @@
 - Đọc `paired_p95` trong [kết quả so sánh theo cặp](phase-comparison/README.md) để xem trung vị tỷ lệ giảm P95 theo từng cặp hợp lệ. Smoke không tổng hợp hiệu năng.
 - Chỉ nghiệm thu ASR-02 bằng `fixed`, đọc `scenarios.S2.status` trong `summary.json`. Kịch bản `hotspot` so sánh hai phiên bản đến xác nhận, `steady-hold` chỉ dùng để chẩn đoán.
 
-[Kết quả Kaggle S1–S8 trên `1d9940a`](../docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) · [18 cặp đo](results/kaggle-1d9940a/pairs.csv) · [Tải cố định và ASR-02](results/kaggle-1d9940a/fixed.csv) · [Đối chứng ADR](results/kaggle-1d9940a/adr.csv) · [Hai đợt S8](results/kaggle-1d9940a/scalability.csv)
+**Đánh giá lại S8 từ dữ liệu gốc**
+
+- [Cách chấm](ACCEPTANCE.md#s8--scalability-testing) · `summary.json` ghi `scoring=operation_slo` cho lượt mới. `counts.passed` và `counts.strict_passed` đếm số lượt đạt SLO và số lượt đạt theo cách chấm gốc. `counts.early_500`, `counts.early_503` và `counts.measured_errors` tách hai cửa sổ. Chỉ tính mốc chung một lần.
+- `scenarios.S8.series` ghi trung vị P95 và thông lượng theo từng mức, kèm tỷ lệ lỗi và P99 cao nhất. `scalability/NN.json` giữ số liệu từng thao tác trong `result.evaluation`.
+- Dùng môi trường Python của bộ kiểm tải, chạy tại thư mục gốc repo. Truyền các ZIP S8 gốc theo thứ tự phiên A, B. Mỗi lần chỉ dùng một JAR, cấu hình và bộ phát tải. Chọn tên CSV mới.
+
+```powershell
+python load-tests/scripts/evaluate_s8.py session-a.zip session-b.zip --output s8-evaluation.csv
+```
+
+Công cụ đọc ZIP tại chỗ, không khởi động dịch vụ. CSV giữ `recorded_status` theo biên bản, `strict_status` theo quy tắc gốc và `slo_status` theo SLO ổn định. `max_error_ratio` là tỷ lệ từ 0 đến 1. [Đánh giá lại 9e29318b](results/kaggle-s8-9e29318b-evaluation.csv) · [Đánh giá lại d9549ecd](results/kaggle-s8-d9549ecd-evaluation.csv) · [Đánh giá a59ca155](results/kaggle-s8-a59ca155-evaluation.csv) · [So sánh với 9e29318b](results/kaggle-s8-a59ca155-comparison.csv) · [Chẩn đoán theo lượt](results/kaggle-s8-a59ca155-diagnostics.csv)
+
+[Kết quả Kaggle S1–S8 trên `1d9940a`](../docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) · [18 cặp đo](results/kaggle-1d9940a/pairs.csv) · [Tải cố định và ASR-02](results/kaggle-1d9940a/fixed.csv) · [Đối chứng ADR](results/kaggle-1d9940a/adr.csv) · [S8 ban đầu](results/kaggle-1d9940a/scalability.csv) · [S8 sau tối ưu truy vấn](results/kaggle-s8-58c295db.csv) · [S8 sau điều chỉnh Request Coalescing](results/kaggle-s8-9e29318b.csv) · [S8 sau điều chỉnh xử lý timeout và warm-up](results/kaggle-s8-d9549ecd.csv)
 
 Khi bật `--request-timing`, dùng JAR và bộ phát cùng phiên bản để ghép mã yêu cầu `asr02-…` với log `asr02_ns`.
 
@@ -124,7 +136,7 @@ python -B load-tests/scripts/package_kaggle.py --jar $jar
 | Thiếu `throughput_pass` dù `latency_pass=true` | Kiểm tra số yêu cầu hợp lệ sau drain theo nhóm được lên lịch. `wall_clock_throughput_pass` ghi riêng số hoàn tất trước biên cửa sổ. |
 | `FIXED_PASS` | Đủ ba vòng Normal, High, Peak và tranh ghế theo tiêu chí tự động. |
 | `FIXTURE_EXHAUSTED`, `BUDGET_EXHAUSTED`, `INCOMPLETE`, `UNKNOWN` | Nêu rõ giới hạn. Chưa thể chốt phần thiếu. |
-| `SCALABILITY_PASS` | Đủ 24 lượt S8 đạt và dọn môi trường thành công. So sánh riêng từng trục trong `scenarios.S8.series`. |
+| `SCALABILITY_PASS` | Đủ 24 lượt S8 hợp lệ, đối soát đúng, đạt SLO ổn định và dọn môi trường thành công. Xem thêm kết quả gốc, lỗi khởi động và P99. |
 | `SUPPLEMENTARY_PASS` | Đạt trong phạm vi đã chọn. Các bài bỏ qua không được tính là đạt. |
 | `PASS_WITH_DECLARED_LIMITATIONS` | Suite acceptance đạt điều kiện tự động trong phạm vi đã công bố. Đọc riêng báo cáo `fixed` và bằng chứng độ mới dữ liệu. |
 | `FAIL_OR_INCOMPLETE` hoặc exit 2 | Đọc `fatal.json` nếu có, tìm ca trượt hoặc bằng chứng thiếu. Phân biệt lỗi hệ thống với lỗi môi trường. |
