@@ -3,29 +3,37 @@
 - [Mô hình ISTQB và 8 kịch bản kiến trúc](ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc)
 - [1. Chọn bài kiểm thử](#1-chọn-bài-kiểm-thử)
 - [2. Chạy trên Kaggle](#2-chạy-trên-kaggle)
-- [So sánh Phase 1 và Phase 2](phase-comparison/README.md)
+- [Kiểm thử hiệu năng so sánh (Comparative Performance Testing)](phase-comparison/README.md)
 
 ## 1. Chọn bài kiểm thử
+
+**So sánh theo cặp (Paired Comparison)** ghép hai lượt Phase 1 và Phase 2 theo cùng kịch bản và lịch tải. Các bài nghiệm thu riêng Phase 2 được báo cáo độc lập.
 
 Đọc [Performance Test Plan](ACCEPTANCE.md) trước khi chạy. [Chương 08](../docs-improvement/08-verification-and-validation.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) lưu kết quả đã đo. Giữ nguyên [baseline Phase 1](phase1-baseline/README.md) và [mốc kỹ thuật `919bcef`](results/phase2-before-after.json).
 
 | Nhóm | Cách chạy | Bằng chứng |
 |---|---|---|
 | Chuẩn bị | Notebook `smoke` | `SMOKE_PASS` kiểm tra môi trường và luồng tối thiểu |
-| Core Architecture Verification | [Kit A/B](phase-comparison/README.md#chạy-theo-kịch-bản-kiến-trúc) · `suite.py` mặc định S1–S4 | 18 cặp đến CONFIRMED hoặc 6 cặp smoke. Đọc `suite.json`, `preflight.json`, `comparison.json`. |
+| Core Architecture Verification | [Bộ kiểm thử so sánh](phase-comparison/README.md#chạy-theo-kịch-bản-kiến-trúc) · `suite.py` mặc định S1–S4 | 18 cặp đến CONFIRMED hoặc 6 cặp smoke. Đọc `suite.json`, `preflight.json`, `comparison.json`. |
 | Core Architecture Verification | Notebook `fixed` · S1 và S2 | 9 lượt Normal, High, Peak và 3 cặp tranh ghế đến HELD trên Phase 2 |
 | Scalability Evaluation | Notebook `scalability` · S8 | [24 lượt User, Transaction, Data](ACCEPTANCE.md#s8--scalability-testing) trên Phase 2, xem `scenarios.S8.series` |
 | Supplementary Testing | Notebook `acceptance` · S6, S5 và S7 tùy chọn | `searches.json`, `stages.json`, `recovery.jsonl`, `endurance.json` |
-| Supplementary Testing | Kit A/B · `suite.py --group supplementary` | S5 tùy chọn, 1 cặp Soak 60 phút mỗi pha |
+| Supplementary Testing | Bộ kiểm thử so sánh · `suite.py --group supplementary` | S5 tùy chọn, 1 cặp Soak 60 phút mỗi pha |
 
-- Xem kế hoạch bằng `python -B load-tests/phase-comparison/suite.py --plan`. S4 mặc định chạy High. Thêm `--journey-levels normal high peak` để chạy cả ba mức hoặc `--diagnostics` để đo thêm cả Read-only và Write-only của S1. `--group all --diagnostics` tái lập phạm vi 31 cặp A/B hoặc 11 cặp smoke.
-- [Đối chứng ADR](phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) dùng `adr.py` trên cùng JAR Phase 2. Đo riêng tác động của cache và tải đăng nhập, ngoài 18 cặp A/B.
-- A/B `mixed` kiểm tra đọc sau ghi trên cùng chuyến. Locust `mixed` phối hợp đọc, giữ ghế, xác nhận, lịch sử và hủy vé. Xem [các phép đo bổ sung](extended-scenarios.md).
+- Xem kế hoạch bằng `python -B load-tests/phase-comparison/suite.py --plan`. S4 mặc định chạy High. Thêm `--journey-levels normal high peak` để chạy cả ba mức hoặc `--diagnostics` để đo thêm cả Read-only và Write-only của S1. `--group all --diagnostics` tái lập phạm vi 31 cặp đo hoặc 11 cặp smoke.
+- [Đối chứng ADR](phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) dùng `adr.py` trên cùng JAR Phase 2. Đo riêng tác động của cache và tải đăng nhập, ngoài 18 cặp đo.
+- Kịch bản `mixed` trong bộ so sánh kiểm tra đọc sau ghi trên cùng chuyến. Locust `mixed` phối hợp đọc, giữ ghế, xác nhận, lịch sử và hủy vé. Xem [các phép đo bổ sung](extended-scenarios.md).
 - Trong kit Phase 2, đọc `summary.json` theo khóa `scenarios` (ASR và `phase2_adrs`) và đối chiếu `REPORT.md`. Xem [ma trận kịch bản](ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc) để biết phạm vi bằng chứng. S5 và S7 cần ngưỡng Mixed ổn định đã xác nhận từ S6. Thiếu ngưỡng ghi `NOT_MEASURED`. Bài không chọn ghi `NOT_REQUESTED`.
-- Đọc `paired_p95` trong [kết quả A/B](phase-comparison/README.md) để xem trung vị tỷ lệ giảm P95 theo từng cặp hợp lệ. Smoke không tổng hợp hiệu năng.
-- Chỉ nghiệm thu ASR-02 bằng `fixed`, đọc `scenarios.S2.status` trong `summary.json`. A/B `hotspot` so sánh đến xác nhận, `steady-hold` chỉ dùng để chẩn đoán.
+- Đọc `paired_p95` trong [kết quả so sánh theo cặp](phase-comparison/README.md) để xem trung vị tỷ lệ giảm P95 theo từng cặp hợp lệ. Smoke không tổng hợp hiệu năng.
+- Chỉ nghiệm thu ASR-02 bằng `fixed`, đọc `scenarios.S2.status` trong `summary.json`. Kịch bản `hotspot` so sánh hai phiên bản đến xác nhận, `steady-hold` chỉ dùng để chẩn đoán.
 
-[ASR-02 · Ba cặp sau tải Normal](results/asr02-steady-78d0e088.csv) · Bộ chấm ghi `asr02_pair_pass`. Khi bật `--request-timing`, dùng JAR và bộ phát cùng phiên bản để ghép mã yêu cầu `asr02-…` với log `asr02_ns`.
+[Kết quả Kaggle S1–S8 trên `1d9940a`](../docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) · [18 cặp đo](results/kaggle-1d9940a/pairs.csv) · [Tải cố định và ASR-02](results/kaggle-1d9940a/fixed.csv) · [Đối chứng ADR](results/kaggle-1d9940a/adr.csv) · [Hai đợt S8](results/kaggle-1d9940a/scalability.csv)
+
+Khi bật `--request-timing`, dùng JAR và bộ phát cùng phiên bản để ghép mã yêu cầu `asr02-…` với log `asr02_ns`.
+
+<details><summary>Kết quả lịch sử theo phiên bản</summary>
+
+[ASR-02 · Ba cặp sau tải Normal](results/asr02-steady-78d0e088.csv)
 
 [Peak và Hotspot sau khi cải thiện khởi động](results/kaggle-78d0e088.md) · [Hai bản Phase 2](results/kaggle-78d0e088-direct.csv) · [Đối chiếu với Phase 1 và đo bổ sung](results/kaggle-78d0e088.csv)
 
@@ -34,6 +42,10 @@
 [Kết quả trước tối ưu tại `102b973`](results/kaggle-102b973.md) · [CSV từng lượt](results/kaggle-102b973.csv)
 
 [Tối ưu đặt vé trong Phase 2](results/booking-optimization.md) · So sánh trước và sau thay đổi ở Write, Peak và Hotspot.
+
+[Đối chứng kiểm soát tiếp nhận](results/admission-78d0e088.md) · [Các lượt so sánh trước khi tích hợp](results/kaggle-comparison-2026-12.csv)
+
+</details>
 
 **Notebook Kaggle** — Nghiệm thu Phase 2 với một JVM. Sau smoke, chạy từng chế độ trong phiên riêng.
 

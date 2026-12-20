@@ -1,0 +1,19 @@
+scenario,round,profile,schedule_match,comparable,phase1_ok,phase1_issues,phase1_DB,phase1_completed,phase1_offered,phase2_ok,phase2_issues,phase2_DB,phase2_completed,phase2_offered
+S1,1,normal,True,True,True,,True,6120,6120,True,,True,6120,6120
+S1,1,high,True,True,True,,True,25200,25200,True,,True,25200,25200
+S1,1,peak,False,False,False,measured.generator_valid=false | measured.stopped=True | warmup.generator_valid=false | warmup.stopped=True,True,10970,61200,True,,True,61200,61200
+S2,1,hotspot,True,True,True,,True,40,160,True,,True,40,160
+S1,2,normal,True,True,True,,True,6120,6120,True,,True,6120,6120
+S1,2,high,True,True,True,,True,25200,25200,True,,True,25200,25200
+S1,2,peak,False,False,False,measured.generator_valid=false | measured.stopped=True | warmup.generator_valid=false | warmup.stopped=True,True,6192,61200,True,,True,61200,61200
+S2,2,hotspot,True,True,True,,True,40,160,True,,True,40,160
+S1,3,normal,True,True,True,,True,6120,6120,True,,True,6120,6120
+S1,3,high,True,True,True,,True,25200,25200,True,,True,25200,25200
+S1,3,peak,False,False,False,measured.generator_valid=false | measured.stopped=True | warmup.generator_valid=false | warmup.stopped=True,True,6711,61200,True,,True,61200,61200
+S2,3,hotspot,True,True,True,,True,40,160,True,,True,40,160
+S3,1,mixed,True,True,True,,True,25200,25200,True,,True,25200,25200
+S4,1,journey-high,True,True,True,,True,25200,25200,True,,True,25200,25200
+S3,2,mixed,True,True,True,,True,25200,25200,True,,True,25200,25200
+S4,2,journey-high,True,True,True,,True,25200,25200,True,,True,25200,25200
+S3,3,mixed,True,True,True,,True,25200,25200,True,,True,25200,25200
+S4,3,journey-high,True,True,True,,True,25200,25200,True,,True,25200,25200

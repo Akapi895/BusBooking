@@ -12,7 +12,7 @@
 - [CSV từng lượt](kaggle-102b973.csv) có cả lượt bị loại. Lọc `comparable=True` và loại notebook `cross` khi tính bảng chính. Chọn `measure` cho tải cố định, `during` cho chuyến thường khi có tranh ghế. Dòng `hot` chứa đối soát DB chung cho cả nhóm nóng và nhóm thường chạy cùng.
 - Giá trị tính bằng ms, lấy trung vị các P95 theo từng phiên bản trên cùng tập cặp hợp lệ. P95 tính từ lịch phát. Tìm chuyến theo ngày và cặp điểm, đặt vé tính đến khi nhận `CONFIRMED`. Phase 2 cần thêm bước xác nhận. Không gộp các phân vị thành P95 toàn chiến dịch.
 
-## Đối chiếu A/B
+## So sánh theo cặp
 
 | Kịch bản | Cặp hợp lệ | Tìm chuyến P1 → P2 | Chi tiết P1 → P2 | Đặt vé P1 → P2 |
 |---|---:|---:|---:|---:|
@@ -53,11 +53,11 @@ Phase 2 hoàn tất 90/90 hành trình. Lịch sử khớp ngay sau mỗi lần 
 
 ## Hotspot và ASR-02
 
-P95 riêng thao tác **giữ ghế chuyến thường khi có tranh ghế**, tính từ lịch phát tới `HELD`. Mục tiêu ≤ 500 ms. Mỗi ô ghi ba lượt theo thứ tự chạy. Phiên đối chứng chạy lại cả A/B Hotspot và 4 biến thể trên cùng máy Kaggle, không thay thế kết quả ban đầu.
+P95 riêng thao tác **giữ ghế chuyến thường khi có tranh ghế**, tính từ lịch phát tới `HELD`. Mục tiêu ≤ 500 ms. Mỗi ô ghi ba lượt theo thứ tự chạy. Phiên đối chứng chạy lại cả phép so sánh Hotspot và 4 biến thể trên cùng máy Kaggle, không thay thế kết quả ban đầu.
 
 | Điều kiện | Đợt đầu (ms) | Đối chứng (ms) |
 |---|---|---|
-| A/B gốc có xác nhận | 751,37 · 622,47 · 673,90 | 428,55 · 600,25 · 425,47 |
+| Phép so sánh gốc có xác nhận | 751,37 · 622,47 · 673,90 | 428,55 · 600,25 · 425,47 |
 | Sau readiness · chỉ giữ | 349,30 · 449,79 · 332,87 | 579,34 · 336,63 · 470,04 |
 | Sau readiness · có xác nhận | 467,24 · 461,22 · 442,10 | 508,52 · 430,32 · 462,27 |
 | Sau làm nóng · chỉ giữ | 201,57 · 164,47 · loại lượt 3 | 232,23 · 226,86 · 227,21 |

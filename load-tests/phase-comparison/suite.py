@@ -1,4 +1,4 @@
-"""Plan S1-S8 or run paired scenarios from a verified kit. Default: core S1-S4."""
+"""Comparative Performance Testing: plan S1-S8 or run a Paired Comparison (default: S1-S4)."""
 import argparse
 from collections import defaultdict
 import json
@@ -11,7 +11,7 @@ from build_kit import ROOT, verify
 
 sys.path.insert(0, str(ROOT / "load-tests/scripts"))
 from bbtest.common import save
-from bbtest.scenarios import AB_PROFILES, DIAGNOSTICS, GROUPS, JOURNEY_LEVELS, SCENARIOS, ab_scenario, describe
+from bbtest.scenarios import PAIRED_PROFILES, DIAGNOSTICS, GROUPS, JOURNEY_LEVELS, SCENARIOS, paired_scenario, describe
 
 
 def plan(selected, smoke, diagnostics=False, journey_levels=None):
@@ -26,7 +26,7 @@ def plan(selected, smoke, diagnostics=False, journey_levels=None):
     ):
         ids = [key for key in keys if key in selected]
         if ids:
-            profiles = [p for key in ids for p in (journeys if key == "S4" else AB_PROFILES[key])]
+            profiles = [p for key in ids for p in (journeys if key == "S4" else PAIRED_PROFILES[key])]
             if diagnostics and "S1" in ids:
                 profiles = [*DIAGNOSTICS, *profiles]
             groups.append(dict(scenarios=ids, runner=runner, rounds=1 if smoke else rounds,
@@ -81,9 +81,9 @@ def collect(group, folder, exit_code, *, smoke=False):
     complete = expected == observed and len(pairs) == len(expected)
     results = {}
     for key in group["scenarios"]:
-        rows = [r for r in pairs if ab_scenario(r["profile"]) == key]
+        rows = [r for r in pairs if paired_scenario(r["profile"]) == key]
         valid = sum(r["schedule_match"] is True and r["comparable"] is True for r in rows)
-        planned = [p for p in group["profiles"] if ab_scenario(p) == key]
+        planned = [p for p in group["profiles"] if paired_scenario(p) == key]
         results[key] = dict(**describe(key), profiles=planned, expected_pairs=group["rounds"] * len(planned),
                             observed_pairs=len(rows), comparable_pairs=valid,
                             evidence=f"{folder.name}/comparison.json")
@@ -97,7 +97,7 @@ def collect(group, folder, exit_code, *, smoke=False):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--scenario", nargs="+", choices=AB_PROFILES)
+    selection.add_argument("--scenario", nargs="+", choices=PAIRED_PROFILES)
     selection.add_argument("--group", choices=("core", "supplementary", "all"),
                            help="Paired tests only: S1-S4 (default), S5, or both. S8 uses the Phase 2 kit.")
     parser.add_argument("--diagnostics", action="store_true", help="Add read/write to S1 and all S4 levels unless explicitly selected.")
@@ -110,8 +110,8 @@ def main(argv=None):
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args(argv)
     if not args.scenario:
-        keys = AB_PROFILES if args.group == "all" else GROUPS[args.group or "core"]
-        args.scenario = [key for key in keys if key in AB_PROFILES]
+        keys = PAIRED_PROFILES if args.group == "all" else GROUPS[args.group or "core"]
+        args.scenario = [key for key in keys if key in PAIRED_PROFILES]
     if args.journey_levels and ("S4" not in args.scenario or len(set(args.journey_levels)) != len(args.journey_levels)):
         parser.error("--journey-levels requires S4 and distinct levels")
     if args.diagnostics and "S1" not in args.scenario:
@@ -120,8 +120,9 @@ def main(argv=None):
         parser.error("Check scenario uniqueness, port and CPU count")
     groups = plan(args.scenario, args.smoke, args.diagnostics, args.journey_levels)
     pair_count = sum(g["rounds"] * len(g["profiles"]) for g in groups)
+    comparison = {"objective": "Comparative Performance Testing", "method": "Paired Comparison"}
     if args.plan:
-        print(json.dumps(dict(catalog=[describe(key) for key in sorted(SCENARIOS)], groups=GROUPS,
+        print(json.dumps(dict(comparison=comparison, catalog=[describe(key) for key in sorted(SCENARIOS)], groups=GROUPS,
                               paired=groups, expected_pairs=pair_count,
                               phase2_only={"fixed": ["S1", "S2"], "scalability": ["S8"],
                                            "acceptance": ["S6", "S5"], "optional": ["S7"]},
@@ -131,7 +132,8 @@ def main(argv=None):
         parser.error("--output is required when running a kit")
     kit = verify(ROOT)
     args.output.mkdir(parents=True, exist_ok=False)
-    report = dict(mode="smoke" if args.smoke else "paired", kit=kit, groups=groups, expected_pairs=pair_count, scenarios={},
+    report = dict(mode="smoke" if args.smoke else "paired", comparison=comparison, kit=kit,
+                  groups=groups, expected_pairs=pair_count, scenarios={},
                   status="INCOMPLETE")
     summary = args.output / "suite.json"
     save(summary, report)

@@ -70,7 +70,7 @@ Một lượt chỉ giữ bị loại vì bộ phát mất 116 ms để phát 16
 
 ## Kiểm soát phép đo
 
-- Mỗi phiên Kaggle có 4 CPU, chia 2 cho JVM và 2 cho bộ phát, PostgreSQL 16 cùng máy. Mỗi lượt dùng JVM 21 mới và DB riêng với 10.000 tài khoản, 50.000 chuyến. Thứ tự A/B, B/A, A/B. Không gộp P95 giữa các phiên.
+- Mỗi phiên Kaggle có 4 CPU, chia 2 cho JVM và 2 cho bộ phát, PostgreSQL 16 cùng máy. Mỗi lượt dùng JVM 21 mới và DB riêng với 10.000 tài khoản, 50.000 chuyến. Thứ tự A → B, B → A, A → B. Không gộp P95 giữa các phiên.
 - [Kịch bản gốc](../phase-comparison/README.md) và [kịch bản bổ sung](../extended-scenarios.md). Giữ lượt bị loại trong CSV. Cột `comparable` dùng cho so sánh theo cặp, `clean_run` dùng cho các lượt độc lập. Dòng `hot` chứa đối soát chung với `during`.
 - SHA-256 Phase 1 là `3ad657a93968b385b0be8f65ae01fae86b77d492646aa9626a4d41fae1ec1804`. Phase 2 là `78d0e088553404eedb8a9a2d3aba82f0c3d039e2b14e1ffd9a72d09d81643350`.
 - Hai CSV trên ghi nhận 36 lần đối soát giữa hai bản Phase 2 và 48 lần trong các phiên đối chiếu và bổ sung. Tất cả đều khớp, kể cả lượt bị loại. Không ghi nhận lỗi kỹ thuật hay HTTP 503 trong hai bộ kết quả này.

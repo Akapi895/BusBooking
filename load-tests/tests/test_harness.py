@@ -233,7 +233,7 @@ class ContractTest(unittest.TestCase):
                 self.assertIn("load-tests/scripts/bbtest/fixed.py", names)
                 for script in ("run_read_mix", "run_hotspot_scaling", "assess_hotspot", "analyze_hold_timing"):
                     self.assertIn(f"load-tests/scripts/{script}.py", names)
-                for script in ("run_soak", "soak_locust", "run_write_ab"):
+                for script in ("run_soak", "soak_locust", "run_write_comparison"):
                     self.assertNotIn(f"load-tests/scripts/{script}.py", names)
                 self.assertIn("load-tests/config/acceptance.yaml", names)
                 self.assertIn("load-tests/notebook/busbooking-architecture-acceptance.ipynb", names)

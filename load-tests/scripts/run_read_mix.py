@@ -346,7 +346,7 @@ def paired(args, admin, templates, key, tokens, day, cpus):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jar", required=True, type=Path)
-    parser.add_argument("--candidate-jar", type=Path, help="Run three paired A/B comparisons against --jar.")
+    parser.add_argument("--candidate-jar", type=Path, help="Run three paired comparisons against --jar.")
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--pg-port", type=int, default=55433)
     parser.add_argument("--read-rate", type=int, default=500, choices=tuple(LOADS),
@@ -364,7 +364,7 @@ def main(argv=None):
     if args.client_cpus and not 1 <= args.client_cpus < len(cpus):
         parser.error("Reserve at least one CPU for the JVM.")
     if args.candidate_jar and (not args.candidate_jar.is_file() or digest(args.jar) == digest(args.candidate_jar)):
-        parser.error("Provide a distinct candidate JAR for A/B comparison.")
+        parser.error("Provide a distinct candidate JAR for Paired Comparison.")
     args.output.mkdir(parents=True, exist_ok=False)
     admin = dict(host="127.0.0.1", port=args.pg_port, user="busbooking_test", dbname="postgres",
                  password=os.environ["PGPASSWORD"])

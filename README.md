@@ -93,29 +93,23 @@ Xem [hướng dẫn gỡ lỗi backend bằng IDE](docs-improvement/06-code-orga
 
 ### So sánh hiệu năng Phase 1 và Phase 2
 
-**Bản tích hợp `102b973`** — [Kết quả Kaggle trên cùng cặp JAR](load-tests/results/kaggle-102b973.md) · [CSV từng lượt](load-tests/results/kaggle-102b973.csv). P95 đặt vé chuyến thường khi có tranh ghế giảm 72,5%. Đặt vé ở Write, Normal, High và Soak chậm hơn. Cả 90 hành trình USER hoàn tất.
+Kaggle CPU, 19–20/12/2026 (UTC) · Phase 1 `176facf` và Phase 2 `1d9940a` · **15/18 cặp đo hợp lệ, 42/42 lượt đối soát dữ liệu đạt**.
 
-**Trước khi tích hợp** — Kaggle CPU, ngày 16–17/12/2026. Các cột Phase 1 và Phase 2 là trung vị P95 của những vòng A/B hợp lệ. Giá trị thấp hơn nghĩa là phản hồi nhanh hơn.
+| Kịch bản | Thao tác | P95 Phase 1 | P95 Phase 2 | Thay đổi theo cặp |
+|---|---|---:|---:|---:|
+| S1 Normal | Đặt vé | 24,04 ms | 28,23 ms | Tăng 17,4% |
+| S1 High | Tìm theo điểm đi và đến | 14,74 ms | 3,34 ms | Giảm 77,4% |
+| S1 Peak | Đặt vé | Dừng sớm cả 3 vòng | 21,25 ms | Thiếu đối chứng |
+| S2 Hotspot | Đặt vé chuyến thường khi có tranh ghế | 2.575,55 ms | 392,81 ms | Giảm 83,8% |
+| S3 Mixed | Tìm theo điểm đi và đến | 14,37 ms | 3,13 ms | Giảm 77,9% |
+| S4 High | Toàn hành trình USER | 620,82 ms | 303,92 ms | Giảm 51,1% |
 
-| Kịch bản | Thao tác | Phase 1 (ms) | Phase 2 (ms) | Thay đổi | Cặp hợp lệ |
-|---|---|---:|---:|---:|---:|
-| Read | Tìm tuyến theo ngày | 12,06 | 5,82 | Giảm 51,7% | 3/3 |
-| Write | Đặt vé thành công | 17,92 | 23,33 | Tăng 30,2% | 3/3 |
-| Normal | Tìm tuyến theo ngày | 13,12 | 5,64 | Giảm 57,0% | 3/3 |
-| Normal | Đặt vé thành công | 24,80 | 28,62 | Tăng 15,4% | 3/3 |
-| High | Tìm tuyến theo ngày | 15,20 | 3,72 | Giảm 75,5% | 3/3 |
-| High | Đặt vé thành công | 24,56 | 21,83 | Giảm 11,1% | 3/3 |
-| Peak | 500 lượt đọc và 10 lượt đặt/s | — | — | Chưa đủ dữ liệu | 0/3 |
-| Hotspot | Đặt vé chuyến thường khi có tranh ghế | 2.804,12 | 656,80 | Giảm 76,6% | 2/3 |
-| Hotspot | Đặt vé thành công trên chuyến nóng | 2.393,95 | 1.419,04 | Giảm 40,7% | 2/3 |
-| Soak · 60 phút | Tìm tuyến theo ngày | 10,92 | 5,15 | Giảm 52,8% | 1/1 |
-| Soak · 60 phút | Đặt vé thành công | 11,76 | 17,80 | Tăng 51,4% | 1/1 |
+- **Comparative Performance Testing** so sánh Phase 2 với Phase 1 trên cùng kịch bản và lịch tải dự kiến. Đặt vé được đo đến khi xác nhận (`CONFIRMED`).
+- **Paired Comparison** ghép hai lượt chạy theo từng vòng. Bảng ghi trung vị P95 từng phiên bản và trung vị tỷ lệ thay đổi theo cặp.
+- **ASR-02 đạt 3/3 cặp** khi đo riêng đến bước giữ ghế (`HELD`). P95 chuyến thường khi có tranh ghế cao nhất là 270,82 ms, dưới ngưỡng 500 ms.
+- **ASR-03 mới đạt một phần.** Phase 2 đạt 12/12 lượt `fixed`. S6 chưa xác định được ngưỡng tải với độ chính xác 5%. S8 đạt 22/24 lượt ở lần đầu và 12/24 khi chạy lại. Soak và Spike dùng mốc tải tham chiếu riêng.
 
-- **Đặt vé** ở Phase 1 hoàn tất trong một lần gọi. Phase 2 giữ ghế rồi xác nhận. Hai bước này làm thay đổi khối lượng công việc của mỗi lượt đặt.
-- **Peak** dừng sớm ở Phase 1 trong cả ba vòng. Phase 2 hoàn tất 183.600/183.600 thao tác, trong đó 183.597 kết thúc trong cửa sổ đo. Không ghi nhận lỗi khi khởi động hoặc trong lúc đo.
-- **ASR-02** đạt [3/3 cặp local](load-tests/results/asr02-steady-78d0e088.csv) trên một JVM sau 30 giây tải Normal. P95 giữ ghế chuyến thường khi tranh chấp từ 101,67 đến 159,74 ms. Đo riêng giai đoạn khởi động theo ASR-03.
-
-Các kịch bản dùng ba bản JAR Phase 2 trước khi tích hợp vào `dev` tại `102b973`. Xem [phiên bản, kết quả từng vòng và giới hạn so sánh](docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng). [Baseline Locust Phase 1](load-tests/phase1-baseline/README.md) dùng mô hình tải khác nên được báo cáo riêng.
+[Phương pháp, kết quả S1–S8 và giới hạn](docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) · [Đối soát 18 cặp](load-tests/results/kaggle-1d9940a/pairs.csv) · [Ma trận nghiệm thu ASR](docs-improvement/08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
 
 ## 6. Tài liệu dự án
 

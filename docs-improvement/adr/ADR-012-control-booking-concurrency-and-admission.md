@@ -22,7 +22,7 @@ Các giao dịch xác nhận, hủy từng vé và ghi nhận hoàn tiền đọ
 
 Sau xác thực, [BookingAdmission](../../src/main/java/com/example/busbooking/reservation/internal/booking/BookingAdmission.java) cấp suất theo chuyến trước khi cấp suất giao dịch. Tối đa 8 giao dịch giữ ghế trên mỗi JVM, 2 giao dịch trên cùng chuyến. Trên mỗi JVM, các chuyến dùng chung tối đa 160 chỗ chờ theo chuyến trong tổng số 168 chỗ chờ. Nhóm đã phải chờ theo chuyến dùng tối đa 6 trong 8 suất giao dịch. Tổng thời gian chờ tối đa là 2 giây, trong đó các bước chờ suất giao dịch chung chiếm tối đa 500 ms. Yêu cầu đang xếp hàng chưa lấy kết nối DB.
 
-Giới hạn theo chuyến áp dụng trên từng JVM. Với 1, 2 và 3 JVM, tối đa 2, 4 và 6 yêu cầu cùng chuyến có thể vào giao dịch đồng thời. PostgreSQL tuần tự hóa cập nhật cùng dòng. [Phép đo A/B](../appendices/performance-history.md#kiểm-tải-ab-trên-1-2-và-3-jvm) ghi nhận chủ yếu hết hạn chờ trước giao dịch, chưa đủ căn cứ để thêm khóa phân tán. Xem xét lại khi thời gian chờ khóa DB tăng theo số JVM.
+Giới hạn theo chuyến áp dụng trên từng JVM. Với 1, 2 và 3 JVM, tối đa 2, 4 và 6 yêu cầu cùng chuyến có thể vào giao dịch đồng thời. PostgreSQL tuần tự hóa cập nhật cùng dòng. [Phép đo theo cặp](../appendices/performance-history.md#kiểm-tải-so-sánh-trên-1-2-và-3-jvm) ghi nhận chủ yếu hết hạn chờ trước giao dịch, chưa đủ căn cứ để thêm khóa phân tán. Xem xét lại khi thời gian chờ khóa DB tăng theo số JVM.
 
 [Phép đo cô lập tài nguyên](../appendices/performance-history.md#cô-lập-http-kết-nối-và-máy-phát-tải) chưa chứng minh được lợi ích ổn định của virtual thread và pool xác thực riêng trên 1–3 JVM. Giữ Tomcat với platform thread và một pool HikariCP dùng chung cho xác thực và nghiệp vụ.
 

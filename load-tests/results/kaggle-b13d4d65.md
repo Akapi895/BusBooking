@@ -7,7 +7,7 @@
 | Phase 1 | `upstream-loadtest` tại `36f6cdb` | `3ad657a93968b385b0be8f65ae01fae86b77d492646aa9626a4d41fae1ec1804` |
 | Phase 2 | Bản local [sau tối ưu đặt vé](booking-optimization.md) trên nền `102b973` | `b13d4d6595280dc8065dee735f7352eda0d961f2946025f93cc4150395ab4dde` |
 
-## Bảy kịch bản A/B
+## Bảy kịch bản so sánh
 
 Trung vị P95 từng lượt, đơn vị ms. Mỗi ô ghi Phase 1 → Phase 2. Tìm chuyến theo ngày và cặp điểm. Đặt vé tính từ lịch phát tới `CONFIRMED`. Phase 1 đặt trực tiếp, Phase 2 giữ ghế rồi xác nhận.
 
@@ -64,8 +64,8 @@ Chỉ đo trên Phase 2 vì Phase 1 không có bước giữ ghế riêng. Hoàn
 ## Hotspot và ASR-02
 
 - **Chuyến nóng** — Trong 3 cặp chính, cả hai bản xác nhận đủ 40 vé và từ chối 120 yêu cầu do hết ghế mỗi lượt. P95 đặt vé thành công trên chuyến nóng giảm từ 2.552,55 xuống 1.139,39 ms. P99 mọi kết quả giảm từ 3.472,99 xuống 1.487,57 ms.
-- **Chuyến thường** — Với 20 chuyến khác, P95 giữ ghế của Phase 2 khi tranh ghế lần lượt là 320, 470 và 369 ms. So với chạy riêng, mức tăng theo từng cặp là 806%, 854% và 866%. Trong phiên đối chứng, P95 là 524, 395 và 407 ms. Tổng cộng 5/6 lượt A/B đạt mục tiêu giữ ghế.
-- **Phạm vi** — [ASR-02](../../docs-improvement/02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng) đặt ngưỡng 500 ms cho bước giữ ghế chuyến thường tới `HELD`, cả khi chạy riêng và khi chạy cùng chuyến nóng. P95 toàn luồng 520,42 ms trong bảng A/B còn bao gồm xác nhận.
+- **Chuyến thường** — Với 20 chuyến khác, P95 giữ ghế của Phase 2 khi tranh ghế lần lượt là 320, 470 và 369 ms. So với chạy riêng, mức tăng theo từng cặp là 806%, 854% và 866%. Trong phiên đối chứng, P95 là 524, 395 và 407 ms. Tổng cộng 5/6 lượt đo đạt mục tiêu giữ ghế.
+- **Phạm vi** — [ASR-02](../../docs-improvement/02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng) đặt ngưỡng 500 ms cho bước giữ ghế chuyến thường tới `HELD`, cả khi chạy riêng và khi chạy cùng chuyến nóng. P95 toàn luồng 520,42 ms trong bảng so sánh còn bao gồm xác nhận.
 
 | Biến thể Phase 2 | Hợp lệ / đã chạy | Đạt 500 ms / hợp lệ |
 |---|---:|---:|
@@ -78,9 +78,9 @@ Ba phiên bổ sung dùng cùng điều kiện. Giữ cả 6 lượt bị loại
 
 ## Cách kiểm tra kết quả
 
-- [Bộ kiểm tải A/B](../phase-comparison/README.md) và [kịch bản bổ sung](../extended-scenarios.md) dùng cùng cặp JAR, 10.000 tài khoản, 50.000 chuyến, 40 ghế/chuyến. Mỗi lượt có JVM mới và bản sao PostgreSQL 16 riêng. Cả hai bản khớp dữ liệu mẫu và kết quả kiểm tra API trước khi đo.
-- Mỗi phiên Kaggle có 4 CPU. JVM và bộ phát tải mỗi bên dùng 2 CPU, PostgreSQL cùng máy. Chạy luân phiên A/B, B/A, A/B trong một phiên cho mỗi nhóm. Soak chỉ chạy một cặp. Không suy rộng sang Render hoặc hệ thống nhiều JVM.
-- [CSV từng lượt](kaggle-b13d4d65.csv) lưu cả lượt dừng sớm và lượt bị loại. Bảng A/B lọc `comparable=True`, bỏ `cross` và chọn `measure` hoặc `during`. Mỗi dòng `hot` chứa kết quả đối soát chung với nhóm `during`. Bảng biến thể dùng `bursts`, `cross`, `replica`, lọc `group=hot` và `clean_run=True` trước khi đếm `regular_hold_target`.
+- [Bộ kiểm thử so sánh](../phase-comparison/README.md) và [kịch bản bổ sung](../extended-scenarios.md) dùng cùng cặp JAR, 10.000 tài khoản, 50.000 chuyến, 40 ghế/chuyến. Mỗi lượt có JVM mới và bản sao PostgreSQL 16 riêng. Cả hai bản khớp dữ liệu mẫu và kết quả kiểm tra API trước khi đo.
+- Mỗi phiên Kaggle có 4 CPU. JVM và bộ phát tải mỗi bên dùng 2 CPU, PostgreSQL cùng máy. Chạy luân phiên A → B, B → A, A → B trong một phiên cho mỗi nhóm. Soak chỉ chạy một cặp. Không suy rộng sang Render hoặc hệ thống nhiều JVM.
+- [CSV từng lượt](kaggle-b13d4d65.csv) lưu cả lượt dừng sớm và lượt bị loại. Bảng so sánh lọc `comparable=True`, bỏ `cross` và chọn `measure` hoặc `during`. Mỗi dòng `hot` chứa kết quả đối soát chung với nhóm `during`. Bảng biến thể dùng `bursts`, `cross`, `replica`, lọc `group=hot` và `clean_run=True` trước khi đếm `regular_hold_target`.
 - Đối soát 149/149 lần khớp 132.175 bản ghi đặt vé trên các bản sao DB, gồm cả lượt làm nóng, lượt bị loại và đối chứng. Mọi phiên đều dọn xong DB tạm.
 - [Đợt đo trước tối ưu](kaggle-102b973.md) sử dụng JAR Phase 2 khác. Chỉ so sánh trực tiếp hai bản trong từng cặp cùng phiên.
 

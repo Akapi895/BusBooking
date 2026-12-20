@@ -10,7 +10,7 @@ from psycopg import sql
 
 from .common import cgroup_snapshot, digest, effective_cpus, save
 from .report import archive
-from .scenarios import ab_scenario, describe
+from .scenarios import paired_scenario, describe
 
 
 CASES = (("normal", 50), ("high", 200), ("peak", 500), ("hotspot", None))
@@ -72,7 +72,7 @@ def run(rt):
                     outcome = "INCOMPLETE"
             if correctness_failure:
                 outcome = "CORRECTNESS_FAILURE"
-            trials.append({"scenario": ab_scenario(case), "round": repeat, "case": case, "status": outcome, "exit_code": code,
+            trials.append({"scenario": paired_scenario(case), "round": repeat, "case": case, "status": outcome, "exit_code": code,
                            "directory": output.relative_to(rt.root).as_posix()})
             save(rt.root / "fixed-trials.json", trials)
             build(rt.root)
@@ -97,8 +97,8 @@ def build(root):
                "cleanup_status": cleanup["status"], "fatal": fatal, "trials": trials, "expected_trials": len(expected)}
     summary["scenarios"] = {}
     for key in ("S1", "S2"):
-        required = {(n, p) for n, p in expected if ab_scenario(p) == key}
-        rows = [t for t in trials if ab_scenario(t["case"]) == key]
+        required = {(n, p) for n, p in expected if paired_scenario(p) == key}
+        rows = [t for t in trials if paired_scenario(t["case"]) == key]
         observed = {(t["round"], t["case"]) for t in rows}
         passed_all = (required == observed and len(rows) == len(required)
                       and all(t["status"] == "PASS" for t in rows)
@@ -112,6 +112,6 @@ def build(root):
              "Full booking lifecycle, data freshness and adaptive capacity are evaluated separately.",
              "", f"Cleanup {cleanup['status']}", "", "| Scenario | Round | Workload | Result | Evidence |",
              "|---|---:|---|---|---|"]
-    lines.extend(f"| {ab_scenario(t['case'])} | {t['round']} | {t['case']} | {t['status']} | {t['directory']}/summary.json |" for t in trials)
+    lines.extend(f"| {paired_scenario(t['case'])} | {t['round']} | {t['case']} | {t['status']} | {t['directory']}/summary.json |" for t in trials)
     (root / "REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return summary

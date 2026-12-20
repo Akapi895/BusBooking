@@ -6,7 +6,7 @@ from pathlib import Path
 import zipfile
 
 
-LOCAL_ONLY = {"scripts/run_soak.py", "scripts/soak_locust.py", "scripts/run_write_ab.py"}
+LOCAL_ONLY = {"scripts/run_soak.py", "scripts/soak_locust.py", "scripts/run_write_comparison.py"}
 
 
 def package(root, destination, jar=None):

@@ -90,7 +90,7 @@ def compare(a, b):
     if any(not isinstance(h, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", h) for h in hashes):
         raise ValueError("Both reports must include a valid JAR SHA-256")
     if hashes[0].lower() == hashes[1].lower():
-        raise ValueError("A/B requires two distinct JAR builds")
+        raise ValueError("Paired Comparison requires two distinct JAR builds")
     if any(not isinstance(d.get("profiles"), list) for d in (a, b)):
         raise ValueError("Missing Spring profiles in benchmark report")
     if sorted(a["profiles"]) != sorted(b["profiles"]):

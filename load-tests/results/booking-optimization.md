@@ -11,7 +11,7 @@ Phép đo trên Kaggle ngày 18/12/2026 so sánh hai bản **cùng dùng quy tr�
 
 ## Phương pháp
 
-- [CSV từng lượt](booking-optimization.csv) ghi cả các thử nghiệm trung gian. Lọc `experiment=final` và `comparable=True` cho bảng chính. Lấy trung vị của P95 từng lượt theo từng bản trên cùng tập cặp hợp lệ. Thứ tự chạy A/B, B/A, A/B.
+- [CSV từng lượt](booking-optimization.csv) ghi cả các thử nghiệm trung gian. Lọc `experiment=final` và `comparable=True` cho bảng chính. Lấy trung vị của P95 từng lượt theo từng bản trên cùng tập cặp hợp lệ. Thứ tự chạy A → B, B → A, A → B.
 - Mỗi kịch bản dùng một phiên Kaggle, hai CPU cho JVM và hai CPU cho bộ phát tải. PostgreSQL 16 chạy cùng máy. Mỗi lượt dùng JVM mới, bản sao DB riêng, 10.000 tài khoản, 50.000 chuyến và 40 ghế/chuyến.
 - [Bộ phát tải](../phase-comparison/run.py) dùng cùng lịch và hợp đồng Phase 2 cho hai JAR. Kiểm tra kết quả API trước khi đo, đối soát từng vé, chủ sở hữu, khóa idempotency và tồn ghế sau mỗi lượt. Loại cả cặp khi lịch phát lệch, bộ phát không theo kịp, có lỗi ngoài dự kiến hoặc đối soát sai.
 - Đo giữ ghế từ thời điểm dự kiến phát đến khi nhận `HELD`. Đo xác nhận từ `HELD` đến `CONFIRMED`. Đo toàn luồng trực tiếp từ lịch phát đến `CONFIRMED`. Không cộng hai P95.

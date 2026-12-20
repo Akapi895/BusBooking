@@ -27,8 +27,8 @@ Các phép đo dưới đây phục vụ việc phân tích từng thay đổi t
 |---|---|---|
 | **Tìm chuyến và chi phí đọc** | Phân trang giới hạn số dòng trả về, mỗi trang 20 chuyến trong bài Peak. Bản sao danh mục giảm truy vấn ghép tuyến và xe. `compact=true` giảm số trường trong phản hồi danh sách. Tồn ghế và giá vẫn đọc từ Reservation. | Kiểm tải Peak trên 50.000 chuyến đạt P95 đọc cao nhất 20,85 ms. Kịch bản theo luồng frontend dùng `compact=true` và xác thực đúng cấu trúc phản hồi. [Thiết kế truy vấn đọc](../adr/ADR-002-compose-trip-read-models.md) |
 | **Xử lý đồng thời và quy trình đặt vé** | Phase 1 đặt vé trực tiếp và khóa dòng chuyến. Phase 2 tách giữ chỗ, xác nhận và hủy, bổ sung khóa chống trùng khi gửi lại và giới hạn chờ theo chuyến. Xác nhận và hủy khóa chuyến trước, vé sau. | 9/9 đợt tranh ghế trên 1–3 JVM đạt tiêu chí ASR-02 tại thời điểm đo. Giữ đủ 40 ghế nóng mỗi đợt, toàn bộ 360 lượt chuyến thường thành công và đối soát từng vé. [Vòng đời vé](../adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md), [đồng thời và tiếp nhận](../adr/ADR-012-control-booking-concurrency-and-admission.md) |
-| **Ghi dữ liệu và sử dụng tài nguyên** | Rút ngắn phần xử lý trong vùng khóa khi xác nhận. Kiểm tra BCrypt ngoài giao dịch và làm nóng đường đăng nhập trước khi nhận tải. | A/B giữa hai bản Phase 2 cho thấy xác nhận đầu giảm từ 228–321 ms xuống 33–37 ms, lệnh cập nhật ghế cạnh tranh giảm từ 110–141 ms xuống 10–14 ms. [Đo A/B trong Phase 2](#tương-tác-giữa-đăng-nhập-giữ-ghế-và-hàng-đợi) |
-| **Xử lý bất đồng bộ** | Thu hồi vé hết hạn theo lô và commit giữa các lô. Hàng đợi gửi thư ghi trong giao dịch và dùng chỉ mục riêng theo nhóm ưu tiên. | Thu hồi đủ 5.000 vé dưới tải hỗn hợp trong khoảng 13,55 giây. A/B SQL trong Phase 2 ở mức 50.000 việc giảm thời gian lấy một việc từ 11,84–25,79 ms xuống 0,09–0,14 ms. [Thiết kế hàng đợi](../adr/ADR-005-use-transactional-email-outbox.md) |
+| **Ghi dữ liệu và sử dụng tài nguyên** | Rút ngắn phần xử lý trong vùng khóa khi xác nhận. Kiểm tra BCrypt ngoài giao dịch và làm nóng đường đăng nhập trước khi nhận tải. | So sánh giữa hai bản Phase 2 cho thấy xác nhận đầu giảm từ 228–321 ms xuống 33–37 ms, lệnh cập nhật ghế cạnh tranh giảm từ 110–141 ms xuống 10–14 ms. [So sánh theo cặp trong Phase 2](#tương-tác-giữa-đăng-nhập-giữ-ghế-và-hàng-đợi) |
+| **Xử lý bất đồng bộ** | Thu hồi vé hết hạn theo lô và commit giữa các lô. Hàng đợi gửi thư ghi trong giao dịch và dùng chỉ mục riêng theo nhóm ưu tiên. | Thu hồi đủ 5.000 vé dưới tải hỗn hợp trong khoảng 13,55 giây. So sánh truy vấn SQL trong Phase 2 ở mức 50.000 việc giảm thời gian lấy một việc từ 11,84–25,79 ms xuống 0,09–0,14 ms. [Thiết kế hàng đợi](../adr/ADR-005-use-transactional-email-outbox.md) |
 
 ### Kết quả kiểm tải trên bản chốt
 
@@ -49,7 +49,7 @@ Bản đo `9932085`, JAR SHA-256 `30059748343c6bf17a68d587b15c662066dc17eb275421
 
 - **Khác điều kiện đo.** Phase 1 dùng Kaggle và Locust có thời gian nghỉ giữa yêu cầu. Phase 2 phát tải theo tốc độ cố định trên Windows local, dùng fixture và khoảng đo khác. Commit tạo JAR Kaggle chưa được xác minh. Số lượt trong snapshot CSV và console Phase 1 có chênh lệch. Các số liệu mô tả từng bài thử, chưa đủ căn cứ tính tỷ lệ tăng tốc giữa hai phase hay suy ra giới hạn chịu tải.
 - **Khác thao tác.** Phase 1 đo đặt vé trực tiếp. Phase 2 đo giữ ghế, xác nhận và hủy theo API riêng. P95 giữ ghế chỉ phản ánh bước giữ chỗ. Số liệu RSS của Phase 1 và heap JVM của Phase 2 cũng đo hai đại lượng khác nhau.
-- **Khác phạm vi kết luận.** A/B dùng để đánh giá từng tối ưu bên trong Phase 2. Trên bản chốt, ASR-02 đạt trong kịch bản tranh ghế, ASR-03 mới đạt phần độ trễ và đối soát đã đo. Kiểm tải kéo dài, thông lượng duy trì theo số JVM và thời gian SMTP chấp nhận dưới tồn đọng vẫn cần kiểm chứng riêng. Kết quả local chưa xác nhận hiệu năng trên Render.
+- **Khác phạm vi kết luận.** Phép so sánh theo cặp dùng để đánh giá từng tối ưu bên trong Phase 2. Trên bản chốt, ASR-02 đạt trong kịch bản tranh ghế, ASR-03 mới đạt phần độ trễ và đối soát đã đo. Kiểm tải kéo dài, thông lượng duy trì theo số JVM và thời gian SMTP chấp nhận dưới tồn đọng vẫn cần kiểm chứng riêng. Kết quả local chưa xác nhận hiệu năng trên Render.
 
 ## Tranh ghế và xử lý đồng thời
 
@@ -77,7 +77,7 @@ Bản gốc có một lỗi kết nối trên một JVM ở đợt thứ 7. Bả
 
 Theo cách chấm cũ, đợt kiểm tra này chưa đạt ASR-02. Trên 1, 2 và 3 JVM, trung vị thời gian trung bình mỗi giao dịch giữ chỗ là 5,23 / 9,92 / 15,89 ms, còn thời gian lấy kết nối Hikari là 0,03 / 0,18 / 0,55 ms. Cần tách máy phát tải và đo riêng thời gian chờ khóa DB để xác định nguyên nhân. Thêm JVM vào cùng máy với một chuyến hữu hạn chưa kiểm chứng được thông lượng duy trì theo AC-06.
 
-### Kiểm tải A/B trên 1, 2 và 3 JVM
+### Kiểm tải so sánh trên 1, 2 và 3 JVM
 
 Ngày 14/12/2026, chạy lần lượt A (`914a0d3`, JAR `a9e52876a79f`) và B (JAR `ef66ef045e76`) trên cùng máy Windows. Mỗi JVM có heap tối đa 512 MB. PostgreSQL 16 chạy trong Docker với 2 CPU và 2 GiB RAM. Mỗi cấu hình có 7 đợt, kể cả đợt đầu. [Kịch bản và cách chấm](../../load-tests/scripts/assess_hotspot.py) dùng 160 yêu cầu cho 40 ghế, 20 yêu cầu thường chạy riêng rồi chạy cùng tải nóng và tối đa một lần thử lại.
 
@@ -199,9 +199,9 @@ P95 là trung vị của 7 đợt, P99 và thời gian giữ hết ghế là gi�
 
 *Ngày đánh giá 15/12/2026*
 
-**Quyết định** · Giữ bản trước tối ưu (A, `c9906b1d6803`) theo [ADR-012](../adr/ADR-012-control-booking-concurrency-and-admission.md). Bản sau (`363980df9c9d`) là phương án thử nghiệm. Cả hai đạt các tiêu chí được kiểm tra tại thời điểm đó. Báo cáo cũ thiếu kết quả đối soát từng vé với yêu cầu gốc. Xem [lần đo lại với đầy đủ bằng chứng](#kiểm-tải-ab-sau-khi-sửa-bộ-chấm-asr-02).
+**Quyết định** · Giữ bản trước tối ưu (A, `c9906b1d6803`) theo [ADR-012](../adr/ADR-012-control-booking-concurrency-and-admission.md). Bản sau (`363980df9c9d`) là phương án thử nghiệm. Cả hai đạt các tiêu chí được kiểm tra tại thời điểm đó. Báo cáo cũ thiếu kết quả đối soát từng vé với yêu cầu gốc. Xem [lần đo lại với đầy đủ bằng chứng](#kiểm-tải-so-sánh-sau-khi-sửa-bộ-chấm-asr-02).
 
-**Kiểm tra sau khi gỡ hai profile thử nghiệm** · Ngày 15/12/2026, `mvn verify` đạt 525/525 kiểm thử backend. Bộ kiểm tải đạt 59/59 kiểm thử. JAR `6761f0da55c0` giữ nguyên mã thực thi của Reservation so với A. Hai đợt kiểm tra nhanh Request Timing trên 1 JVM đều giữ đủ 40 ghế, trả 120 phản hồi hết ghế, phục vụ đủ 20/20 yêu cầu thường ở mỗi nhóm và đạt P95. Bảng A/B bên dưới dùng dữ liệu đã lưu trước khi gỡ profile.
+**Kiểm tra sau khi gỡ hai profile thử nghiệm** · Ngày 15/12/2026, `mvn verify` đạt 525/525 kiểm thử backend. Bộ kiểm tải đạt 59/59 kiểm thử. JAR `6761f0da55c0` giữ nguyên mã thực thi của Reservation so với A. Hai đợt kiểm tra nhanh Request Timing trên 1 JVM đều giữ đủ 40 ghế, trả 120 phản hồi hết ghế, phục vụ đủ 20/20 yêu cầu thường ở mỗi nhóm và đạt P95. Bảng so sánh bên dưới dùng dữ liệu đã lưu trước khi gỡ profile.
 
 Dùng [bộ chấm ASR-02](../../load-tests/scripts/assess_hotspot.py) trên các tệp `summary.json` của JAR `c9906b1d6803` (trước) và `363980df9c9d` (sau). Mỗi ô độ trễ là giá trị lớn nhất trong 7 đợt, gồm cả đợt đầu. Mỗi cặp số theo thứ tự **trước → sau**.
 
@@ -216,7 +216,7 @@ Dùng [bộ chấm ASR-02](../../load-tests/scripts/assess_hotspot.py) trên cá
 - **Phép đo trước đó** · Ở phần kiểm tải 1–3 JVM, cả A và B đạt 21/21 đợt mỗi bản. Ở phần cô lập tải, A, B và C cũng đạt 21/21 đợt mỗi bản. Hai lượt phân tích theo giai đoạn đạt 21/21 đợt mỗi lượt. Không gộp các JAR, lần chạy lại hoặc môi trường khác nhau.
 - **Giới hạn** · Dữ liệu thu ngày 14/12/2026 trên cùng một máy. Mỗi nhóm thường chỉ có 20 yêu cầu mỗi đợt. Chưa suy ra tỷ lệ từ chối theo mùa hoặc khả năng tăng thông lượng khi thêm JVM.
 
-### Kiểm tải A/B sau khi sửa bộ chấm ASR-02
+### Kiểm tải so sánh sau khi sửa bộ chấm ASR-02
 
 **Ngày 15/12/2026** · Cả hai bản đạt **21/21 đợt** theo [tiêu chí ASR-02](../02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng). Số liệu trong bảng theo thứ tự **A → B**, tính cả đợt đầu.
 
@@ -490,17 +490,17 @@ So sánh bản V8 đã có kiểm tra phiên bản và làm nóng với bản b�
 
 **Đối chứng ở 510 lượt đọc/s** — Trong 30 giây đầu, 15.298/15.300 lượt đọc và 300/300 lượt giữ ghế hoàn tất trong cửa sổ. Hai lượt đọc còn lại hoàn tất sau ranh giới. P95/P99 tìm kiếm cao nhất là 24,08/63,45 ms, giữ ghế là 36,19/956,59 ms. Cả 15.600 phản hồi hợp lệ. Đây là một lần đo riêng trên local.
 
-### So sánh A/B khi khởi động
+### So sánh theo cặp khi khởi động
 
 *Ngày kiểm thử 14/12/2026*
 
-**Chẩn đoán** — Hai JAR tạm ghi mốc thời gian trên lượt giữ ghế đầu tiên. Mẫu ngăn xếp cho thấy Jackson khởi tạo bộ đọc JSON và Hibernate Validator nạp quy tắc kiểm tra `BookingRequest`. Khoảng từ sau tra cứu người dùng tới khi vào controller mất 739–868 ms. Trong một lượt chẩn đoán sau khi làm nóng, khoảng này còn 148 ms. Các JAR chẩn đoán không tham gia A/B.
+**Chẩn đoán** — Hai JAR tạm ghi mốc thời gian trên lượt giữ ghế đầu tiên. Mẫu ngăn xếp cho thấy Jackson khởi tạo bộ đọc JSON và Hibernate Validator nạp quy tắc kiểm tra `BookingRequest`. Khoảng từ sau tra cứu người dùng tới khi vào controller mất 739–868 ms. Trong một lượt chẩn đoán sau khi làm nóng, khoảng này còn 148 ms. Các JAR chẩn đoán không tham gia phép so sánh.
 
 | Điều kiện | Thiết lập |
 |---|---|
 | A · `618d5b94bd` | Bản local đã tối ưu truy vấn, phân trang và gộp yêu cầu đồng thời. |
 | B · `7bb92e9103` | Thêm [làm nóng dữ liệu đầu vào](../../src/main/java/com/example/busbooking/reservation/internal/web/BookingRequestWarmup.java) và giới hạn chờ [truy vấn dùng chung](../adr/ADR-002-compose-trip-read-models.md#gộp-yêu-cầu-đồng-thời-request-coalescing) ở 500 ms. |
-| [A/B Benchmark](../../load-tests/scripts/run_read_mix.py) | Ba cặp AB, BA, AB. Mỗi lượt chạy JVM Java 21 mới, heap tối đa 512 MiB. Trên cùng máy Windows, JVM dùng 12 CPU logic, client dùng 4 CPU logic còn lại. |
+| [Paired Comparison](../../load-tests/scripts/run_read_mix.py) | Ba cặp A → B, B → A, A → B. Mỗi lượt chạy JVM Java 21 mới, heap tối đa 512 MiB. Trên cùng máy Windows, JVM dùng 12 CPU logic, client dùng 4 CPU logic còn lại. |
 | Dữ liệu | PostgreSQL 16 trong Docker, 2 CPU, 2 GiB RAM. Sáu DB riêng sao từ cùng DB mẫu sau `VACUUM (ANALYZE) trips`. 50.000 chuyến, 100 tuyến, 10.000 USER tạo tải. |
 | Lịch gửi | Mỗi giây có 50 lượt cho mỗi kiểu tìm kiếm ở bảng trên, 100 lượt xem chi tiết, 100 lượt xem địa điểm và 10 lượt giữ ghế trên các chuyến khác nhau. |
 | Cửa sổ | Đo 30 giây đầu sau readiness và 60 giây tiếp theo. Đếm số hoàn tất đúng cửa sổ, tính độ trễ theo lịch gửi và báo cáo trung vị các phân vị của ba JVM cho từng bản. |
@@ -530,7 +530,7 @@ So sánh bản V8 đã có kiểm tra phiên bản và làm nóng với bản b�
 
 - **A** — Commit `7fa4373`, Flyway V8.
 - **B** — Thêm năm chỉ mục V9, tạo điều kiện truy vấn ADMIN theo bộ lọc và dùng `UPDATE ... RETURNING` cho xác nhận, hủy, hoàn tiền.
-- **Môi trường** — PostgreSQL 16 local trong Docker, 2 CPU và 2 GiB RAM. Mỗi cặp AB, BA, AB dùng hai JVM riêng với heap tối đa 512 MiB. Mỗi lượt dùng DB riêng sao từ cùng dữ liệu gốc, B áp dụng V9 trước khi đo.
+- **Môi trường** — PostgreSQL 16 local trong Docker, 2 CPU và 2 GiB RAM. Ba cặp chạy theo thứ tự A → B, B → A, A → B. Mỗi cặp dùng hai JVM riêng với heap tối đa 512 MiB. Mỗi lượt dùng DB riêng sao từ cùng dữ liệu gốc, B áp dụng V9 trước khi đo.
 - **Phân vị** — Trung vị của ba kết quả từng bản. Với tìm chuyến, lấy phân vị cao nhất trong sáu kiểu ở mỗi lượt trước khi tính trung vị.
 
 #### Đọc và giữ ghế
@@ -548,7 +548,7 @@ So sánh bản V8 đã có kiểm tra phiên bản và làm nóng với bản b�
 
 Cả sáu lượt đạt ngưỡng độ trễ, bộ tạo tải hợp lệ, 180.000 phản hồi đọc và 3.600 lượt giữ ghế đúng kỳ vọng, dữ liệu đối soát khớp. Mỗi lượt hoàn tất 14.998/15.000 lượt đọc trong 30 giây đầu và 15.000 lượt đọc ở cửa sổ sau. Bài đo trả mã thoát 1 do cửa sổ đầu thiếu hai lượt đọc. P99 giữ ghế khi ổn định tăng ở cả ba cặp.
 
-**Chấm lại ASR-03 ngày 15/12/2026** · Dữ liệu A/B V8 và V9 ở Peak Load. Giá trị lớn nhất của P95 từng thao tác trong 6 lượt, tính bằng ms.
+**Chấm lại ASR-03 ngày 15/12/2026** · Dữ liệu so sánh V8 và V9 ở Peak Load. Giá trị lớn nhất của P95 từng thao tác trong 6 lượt, tính bằng ms.
 
 | Cửa sổ | Đọc | Giữ ghế | Đạt P95 | Đủ thông lượng trong cửa sổ |
 |---|---:|---:|---:|---:|
@@ -559,9 +559,9 @@ Cả hai cửa sổ đạt SLO độ trễ. Bộ thử cố định vẫn báo t
 
 #### Ghi dữ liệu và tranh ghế
 
-[Đo vòng đời booking](../../load-tests/scripts/run_write_ab.py) với 12 client chạy liên tục. Mỗi chu kỳ giữ, xác nhận rồi hủy một vé. Sau đó 160 USER cùng tranh 40 ghế trên một chuyến mới, ba đợt mỗi JVM, không thử lại. Phân vị của đợt tranh ghế tính trên mọi phản hồi, lấy trung vị trong JVM rồi giữa ba JVM.
+[Đo vòng đời booking](../../load-tests/scripts/run_write_comparison.py) với 12 client chạy liên tục. Mỗi chu kỳ giữ, xác nhận rồi hủy một vé. Sau đó 160 USER cùng tranh 40 ghế trên một chuyến mới, ba đợt mỗi JVM, không thử lại. Phân vị của đợt tranh ghế tính trên mọi phản hồi, lấy trung vị trong JVM rồi giữa ba JVM.
 
-**Chấm lại ngày 15/12/2026** · P95 của từng thao tác giữ, xác nhận và hủy đều ≤ 500 ms trong 12/12 lượt A/B. Khi tính cả đối soát và phản hồi tranh ghế, vòng ngắn đạt 5/6 lượt do lượt 2A có một lỗi kết nối. Vòng dài đạt 6/6 lượt. Đây là phép thử ghi riêng, không có nhóm đối chứng chuyến thường của ASR-02.
+**Chấm lại ngày 15/12/2026** · P95 của từng thao tác giữ, xác nhận và hủy đều ≤ 500 ms trong 12/12 lượt đo. Khi tính cả đối soát và phản hồi tranh ghế, vòng ngắn đạt 5/6 lượt do lượt 2A có một lỗi kết nối. Vòng dài đạt 6/6 lượt. Đây là phép thử ghi riêng, không có nhóm đối chứng chuyến thường của ASR-02.
 
 **Vòng ngắn** — 120 chu kỳ làm nóng, 1.200 chu kỳ đo mỗi JVM, dùng chung CPU. Thông lượng theo ba cặp là 207,54 / 149,96 / 137,25 chu kỳ/s ở A và 123,65 / 155,99 / 161,85 ở B. Mỗi bản giữ đủ 360 ghế qua chín đợt. A có một lỗi kết nối, B có 29 phản hồi 503. P95 tranh ghế lần lượt là 440,86 và 516,96 ms.
 
@@ -590,7 +590,7 @@ Cả hai cửa sổ đạt SLO độ trễ. Bộ thử cố định vẫn báo t
 
 - **Phạm vi** · [Phân trang tìm chuyến và lịch sử vé](../adr/ADR-002-compose-trip-read-models.md#phân-trang-tìm-chuyến). JAR `02826f33aa4c` trước khi gộp trang với tổng số và `dd3d421e2f18` sau khi gộp và bỏ giao dịch tường minh cho truy vấn chuyến theo lô.
 - **Môi trường** · Mỗi bản dùng một JVM 4 CPU logic, heap 512 MiB, DB riêng trên PostgreSQL 16 giới hạn 2 CPU và 2 GiB. Dữ liệu gồm 5.000 chuyến, 100 tuyến, 100 xe và 100 USER. Máy phát tải cùng host.
-- **A/B** · 100 yêu cầu/s theo lịch, mỗi 40 ms phát đồng thời bốn yêu cầu. Làm nóng 12 giây mỗi bản rồi đo 8 khối xen kẽ, mỗi khối 10 giây. Mỗi luồng có 1.000 mẫu mỗi bản. Đơn vị ms, tính P95 và P99 theo thứ hạng gần nhất trên toàn bộ mẫu của từng bản, tắt bộ đo từng giai đoạn.
+- **So sánh theo cặp** · 100 yêu cầu/s theo lịch, mỗi 40 ms phát đồng thời bốn yêu cầu. Làm nóng 12 giây mỗi bản rồi đo 8 khối xen kẽ, mỗi khối 10 giây. Mỗi luồng có 1.000 mẫu mỗi bản. Đơn vị ms, tính P95 và P99 theo thứ hạng gần nhất trên toàn bộ mẫu của từng bản, tắt bộ đo từng giai đoạn.
 
 | Luồng | P95 trước | P95 sau | Δ P95 | P99 trước | P99 sau |
 |---|---:|---:|---:|---:|---:|
@@ -683,7 +683,7 @@ Luồng đăng nhập đọc và khóa dòng tài khoản bằng JDBC trong giao
 | Cập nhật ghế cạnh tranh trên cùng chuyến | 110–141 ms | 10–14 ms |
 | Lấy một việc gửi thư ở backlog 50.000 việc | 11,84–25,79 ms | 0,09–0,14 ms |
 
-- **Reservation** · Đo trên ba cặp JVM mới theo thứ tự AB, BA, AB. Mỗi JVM chạy 4 giây ở 500 lượt đọc/s và 10 lượt giữ/s, thêm bốn chu trình đặt vé và hai đăng nhập. Sáu lượt đối soát đạt. Lệnh cập nhật ghế dùng giới hạn chờ khóa 200 ms và rollback sau khi đo. Phép thử ngắn chưa thay thế nghiệm thu ASR-03.
+- **Reservation** · Đo trên ba cặp JVM mới theo thứ tự A → B, B → A, A → B. Mỗi JVM chạy 4 giây ở 500 lượt đọc/s và 10 lượt giữ/s, thêm bốn chu trình đặt vé và hai đăng nhập. Sáu lượt đối soát đạt. Lệnh cập nhật ghế dùng giới hạn chờ khóa 200 ms và rollback sau khi đo. Phép thử ngắn chưa thay thế nghiệm thu ASR-03.
 - **Notification** · Phép đo SQL gồm OTP, thư thường và chuyển nhóm khi OTP còn lease. Ở 100 việc, thời gian đổi từ khoảng 0,12–0,13 ms lên 0,14–0,17 ms. Chưa đo thời gian gửi SMTP.
 - **Catalogue** · Kiểm thử xác nhận một lần nạp sau commit cục bộ, không nạp lại ở kỳ kiểm tra kế tiếp nếu revision giữ nguyên và phát hiện thay đổi từ instance khác.
 - **Chỉ mục Reservation** · Thử bỏ từng chỉ mục V9 trên bảng trips. WAL giảm khoảng 8–10% mỗi lô 5.000 cập nhật ghế, đồng thời truy vấn theo ngày, tuyến hoặc xe tương ứng chậm hơn. Giữ cả ba chỉ mục.

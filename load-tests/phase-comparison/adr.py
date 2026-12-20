@@ -1,4 +1,4 @@
-"""Optional paired diagnostics on one verified Phase 2 JAR, independent of the phase A/B suite."""
+"""Optional paired diagnostics on one verified Phase 2 JAR, independent of the Comparative Performance Testing suite."""
 import argparse
 import asyncio
 import base64
@@ -15,7 +15,7 @@ from time import perf_counter
 import aiohttp
 import psycopg
 
-import run as ab
+import run as driver
 from extended import prepare_logins
 
 ARMS = {"cache": ("off", "on"), "login": ("baseline", "with_login")}
@@ -84,32 +84,32 @@ async def logins(url, credentials):
     async def login(email, due):
         lag.append(max(0, (perf_counter() - due) * 1000))
         try:
-            body = await ab.request(http, "POST", "/api/auth/login", 200,
+            body = await driver.request(http, "POST", "/api/auth/login", 200,
                                     json=dict(email=email, password=password))
             if isinstance(body, dict) and body.get("token"):
                 latency.append((perf_counter() - due) * 1000)
             else:
                 errors["missing_token"] += 1
-        except ab.InvalidResponse as exc:
+        except driver.InvalidResponse as exc:
             errors[str(exc.args[0])] += 1
         except (TimeoutError, aiohttp.ClientError) as exc:
             errors[type(exc).__name__] += 1
 
-    async with aiohttp.ClientSession(base_url=url, timeout=aiohttp.ClientTimeout(total=ab.TIMEOUT_SECONDS),
+    async with aiohttp.ClientSession(base_url=url, timeout=aiohttp.ClientTimeout(total=driver.TIMEOUT_SECONDS),
                                      cookie_jar=aiohttp.DummyCookieJar()) as http, asyncio.TaskGroup() as tasks:
         start = perf_counter()
         for i, uid in enumerate(sorted(accounts)):
             due = start + i / LOGIN_RATE
-            await ab.wait_until(due)
+            await driver.wait_until(due)
             tasks.create_task(login(accounts[uid], due))
-    late = sum(delay > ab.LATE_MS for delay in lag)
-    return dict(latency=ab.points(latency), errors=dict(errors), scheduler_lag=ab.points(lag),
-                late_over_100ms=late, generator_valid=late <= ab.MAX_LATE_RATIO * len(accounts))
+    late = sum(delay > driver.LATE_MS for delay in lag)
+    return dict(latency=driver.points(latency), errors=dict(errors), scheduler_lag=driver.points(lag),
+                late_over_100ms=late, generator_valid=late <= driver.MAX_LATE_RATIO * len(accounts))
 
 
 def valid(report, expected_logins):
     login = report.get("login")
-    return (all(ab.valid_sample(x) and not x["sold_out"] for x in (report, report["warmup"]))
+    return (all(driver.valid_sample(x) and not x["sold_out"] for x in (report, report["warmup"]))
             and report["oracle"]["passed"] and report["metrics"]["valid"]
             and (login is None if not expected_logins else
                  bool(login and login["generator_valid"] and not login["errors"]
@@ -124,11 +124,11 @@ async def trial(cfg, template, users, trips, key, credentials, experiment, arm, 
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     extra = dict(snapshot_ttl=ttl, login_ip_limit=limit)
-    with ab.database(cfg.pg_port, cfg.pg_user, template["dbname"]) as (db, _):
-        async with ab.backend(cfg.jar, db, key, folder / "backend.log", 600, [], phase="phase2",
+    with driver.database(cfg.pg_port, cfg.pg_user, template["dbname"]) as (db, _):
+        async with driver.backend(cfg.jar, db, key, folder / "backend.log", 600, [], phase="phase2",
                               management_port=port, catalogue_ttl=ttl, login_limit=limit) as url:
-            preflight = await ab.preflight(url, trips)
-            ab.save(folder / "preflight.json", preflight)
+            preflight = await driver.preflight(url, trips)
+            driver.save(folder / "preflight.json", preflight)
 
             @asynccontextmanager
             async def measure():
@@ -141,21 +141,21 @@ async def trial(cfg, template, users, trips, key, credentials, experiment, arm, 
                     extra["login"] = task.result()
                 extra["metrics"] = changes(before, await snapshot(port, db, cfg.sql_enabled), ttl != "0")
 
-            report, records = await ab.workload(url, "phase2", "high", users, trips, key, cfg, measure_hook=measure)
-        report.update(extra, oracle=ab.reconcile(db, records, "phase2", {trip.id for trip in trips}))
+            report, records = await driver.workload(url, "phase2", "high", users, trips, key, cfg, measure_hook=measure)
+        report.update(extra, oracle=driver.reconcile(db, records, "phase2", {trip.id for trip in trips}))
     report["clean_run"] = valid(report, LOGIN_RATE * cfg.seconds if arm == "with_login" else 0)
-    ab.save(folder / "summary.json", report)
+    driver.save(folder / "summary.json", report)
     return preflight, report
 
 
 def compare(experiment, trials, smoke):
     (probe_a, a), (probe_b, b) = (trials[name] for name in ARMS[experiment])
-    schedule = ab.schedule_signatures(a) == ab.schedule_signatures(b)
+    schedule = driver.schedule_signatures(a) == driver.schedule_signatures(b)
     ok = probe_a == probe_b and schedule and a["clean_run"] and b["clean_run"]
     row = dict(preflight_match=probe_a == probe_b, schedule_match=schedule, comparable=ok)
     if ok and not smoke:
         row["p95_delta_ms"] = {op: b["latency"][op]["p95_ms"] - a["latency"][op]["p95_ms"]
-                               for op in (*ab.READ_MIX, "booking")}
+                               for op in (*driver.READ_MIX, "booking")}
         if experiment == "login":
             row["login_p95_ms"] = b["login"]["latency"]["p95_ms"]
             row["login_within_500ms"] = row["login_p95_ms"] <= 500
@@ -163,18 +163,18 @@ def compare(experiment, trials, smoke):
 
 
 async def execute(cfg, result):
-    manifest = ab.verify(ab.ROOT)
-    cfg.jar = ab.ROOT / ab.JARS["phase2"]
+    manifest = driver.verify(driver.ROOT)
+    cfg.jar = driver.ROOT / driver.JARS["phase2"]
     cfg.output.mkdir(parents=True, exist_ok=False)
     key = base64.b64encode(secrets.token_bytes(32)).decode()
-    with ab.database(cfg.pg_port, cfg.pg_user) as (template, version):
+    with driver.database(cfg.pg_port, cfg.pg_user) as (template, version):
         cfg.sql_enabled = enable_sql(template)
-        result.update(phase2=manifest["commits"]["phase2"], jar_sha256=manifest["sha256"][ab.JARS["phase2"]],
+        result.update(phase2=manifest["commits"]["phase2"], jar_sha256=manifest["sha256"][driver.JARS["phase2"]],
                       postgres=version, pg_stat_statements=cfg.sql_enabled)
-        async with ab.backend(cfg.jar, template, key, cfg.output / "migration.log", 600, [], phase="phase2"):
+        async with driver.backend(cfg.jar, template, key, cfg.output / "migration.log", 600, [], phase="phase2"):
             pass
-        first_day = datetime.now(ab.VIETNAM).date() + timedelta(days=30)
-        users, trips = ab.seed(template, 400 if cfg.smoke else 10000, 800 if cfg.smoke else 50000,
+        first_day = datetime.now(driver.VIETNAM).date() + timedelta(days=30)
+        users, trips = driver.seed(template, 400 if cfg.smoke else 10000, 800 if cfg.smoke else 50000,
                                first_day, "phase2")
         n = LOGIN_RATE * cfg.seconds
         credentials = prepare_logins(template, "phase2", users[-n:]) if "login" in result["experiments"] else None
@@ -191,8 +191,8 @@ async def execute(cfg, result):
                 if not cfg.smoke and data["comparable_pairs"] == 3:
                     data["median_p95_delta_ms"] = {
                         op: median(row["p95_delta_ms"][op] for row in data["pairs"])
-                        for op in (*ab.READ_MIX, "booking")}
-                ab.save(cfg.output / "adr.json", result)
+                        for op in (*driver.READ_MIX, "booking")}
+                driver.save(cfg.output / "adr.json", result)
     return all(data["comparable_pairs"] == len(data["orders"]) for data in result["experiments"].values())
 
 
@@ -206,7 +206,7 @@ def main(argv=None):
     parser.add_argument("--output", type=Path)
     cfg = parser.parse_args(argv)
     cfg.warmup, cfg.seconds = (1, 3) if cfg.smoke else (30, 120)
-    result = dict(smoke=cfg.smoke, phase="phase2", profile="high", rates=ab.rates("high", cfg.smoke),
+    result = dict(smoke=cfg.smoke, phase="phase2", profile="high", rates=driver.rates("high", cfg.smoke),
                   warmup_seconds=cfg.warmup, measure_seconds=cfg.seconds, experiments={})
     for name, arms in ARMS.items():
         if cfg.experiment in ("all", name):

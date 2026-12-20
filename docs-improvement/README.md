@@ -24,7 +24,7 @@
 
 - [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture) · [Sơ đồ 27 thành phần](diagrams/logical-components/) · [Các sơ đồ hệ thống](diagrams/README.md) · [Sơ đồ luồng dữ liệu bảo mật](diagrams/security-dfd/)
 - [Đặc tả OpenAPI](openapi.json) và [hướng dẫn đồng bộ](05-api-design.md#đồng-bộ-openapi)
-- [Kết quả A/B trên Kaggle](08-verification-and-validation.md#84-đánh-giá-hiệu-năng) và [phụ lục kiểm tải local](appendices/performance-history.md)
+- [Kết quả Kaggle S1–S8 và kiểm chứng ADR](08-verification-and-validation.md#84-đánh-giá-hiệu-năng) và [phụ lục kiểm tải local](appendices/performance-history.md)
 - [Đối chiếu tiêu chuẩn](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn) và [kiểm chứng tiếp theo](08-verification-and-validation.md#87-giới-hạn-và-kiểm-chứng-tiếp-theo)
 
 ## So sánh với bản gốc

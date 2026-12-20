@@ -13,14 +13,14 @@ import suite
 
 class ScenarioSuiteTest(unittest.TestCase):
     def test_full_plan_preserves_all_profiles_and_shortens_only_soak(self):
-        plan = suite.plan(suite.AB_PROFILES, False, diagnostics=True)
+        plan = suite.plan(suite.PAIRED_PROFILES, False, diagnostics=True)
         profiles = [p for group in plan for p in group["profiles"]]
         self.assertCountEqual(profiles, [*run.PROFILES, "mixed", *extended.JOURNEYS])
         self.assertEqual([g["rounds"] for g in plan], [3, 3, 1])
         self.assertEqual(plan[-1]["profiles"], ["soak"])
-        self.assertEqual(suite.ab_scenario("mixed"), "S3")
-        self.assertIsNone(suite.ab_scenario("steady-hold"))
-        self.assertEqual(set(suite.SCENARIOS) - set(suite.AB_PROFILES), {"S6", "S7", "S8"})
+        self.assertEqual(suite.paired_scenario("mixed"), "S3")
+        self.assertIsNone(suite.paired_scenario("steady-hold"))
+        self.assertEqual(set(suite.SCENARIOS) - set(suite.PAIRED_PROFILES), {"S6", "S7", "S8"})
         for key in suite.SCENARIOS:
             self.assertEqual(suite.describe(key)["load_profile"], "LP" + key[1:])
 
@@ -38,7 +38,11 @@ class ScenarioSuiteTest(unittest.TestCase):
         self.assertEqual({key: suite.describe(key)["phase2_adrs"] for key in suite.SCENARIOS}, expected)
         with patch("builtins.print") as out:
             suite.main(["--plan"])
-            catalog = json.loads(out.call_args.args[0])["catalog"]
+            report = json.loads(out.call_args.args[0])
+            self.assertEqual(report["comparison"], {
+                "objective": "Comparative Performance Testing", "method": "Paired Comparison",
+            })
+            catalog = report["catalog"]
             self.assertEqual({row["scenario"]: row["phase2_adrs"] for row in catalog}, expected)
 
     def test_smoke_defaults_to_high_journey_without_diagnostics(self):

@@ -27,7 +27,7 @@ HOT_CLIENTS = 160
 
 async def lifecycle(client, headers, trip, user, samples):
     path = "/api/bookings"
-    payload = dict(tripId=trip, quantity=1, passengerName="AB Rider", passengerPhone="0901234567")
+    payload = dict(tripId=trip, quantity=1, passengerName="PC Rider", passengerPhone="0901234567")
     booking_id = None
     for action, state in (("hold", "HELD"), ("confirm", "CONFIRMED"), ("cancel", "CANCELLED")):
         start = time.perf_counter()

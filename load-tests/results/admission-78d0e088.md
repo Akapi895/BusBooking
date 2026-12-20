@@ -2,9 +2,9 @@
 
 **Giữ cấu hình hiện tại** của [Phase 2 `78d0e088`](kaggle-78d0e088.md). Hai phương án thử đều đạt P95 giữ ghế chuyến thường ≤ 500 ms trong 9/9 cặp Hotspot trên Kaggle. Cả hai đều có hai phiên tăng trung vị P95 và chưa cho thấy lợi ích ổn định ở local.
 
-## Thiết kế A/B
+## Thiết kế so sánh theo cặp
 
-Kaggle, 18/12/2026. [CSV từng lượt](admission-78d0e088.csv) ghi SHA-256 của từng JAR. A luôn là `78d0e088`. Mỗi phiên so sánh A với một bản B, thứ tự AB, BA, AB. Mỗi lượt chạy JVM mới, cùng cách làm nóng và bản sao dữ liệu riêng. So sánh trong từng phiên.
+Kaggle, 18/12/2026. [CSV từng lượt](admission-78d0e088.csv) ghi SHA-256 của từng JAR. A luôn là `78d0e088`. Mỗi phiên so sánh A với một bản B, thứ tự A → B, B → A, A → B. Mỗi lượt chạy JVM mới, cùng cách làm nóng và bản sao dữ liệu riêng. So sánh trong từng phiên.
 
 | Bản | Thay đổi so với A |
 |---|---|
@@ -13,7 +13,7 @@ Kaggle, 18/12/2026. [CSV từng lượt](admission-78d0e088.csv) ghi SHA-256 c�
 
 ## Hotspot
 
-Đợt A/B này đo ngay sau readiness. Các tỷ lệ trong 500 ms chỉ dùng để so sánh. [Nghiệm thu ASR-02](../ACCEPTANCE.md) đo sau 30 giây tải Normal.
+Đợt so sánh này đo ngay sau readiness. Các tỷ lệ trong 500 ms chỉ dùng để so sánh. [Nghiệm thu ASR-02](../ACCEPTANCE.md) đo sau 30 giây tải Normal.
 
 Mỗi vòng chạy 20 chuyến thường riêng rồi đo cùng 160 yêu cầu tranh 40 ghế. Mỗi ô là trung vị của ba lượt, đơn vị ms. Hai cột P95 đo chuyến thường khi có tranh chấp. Cột cuối đo thời gian đến khi giữ đủ 40 ghế trên chuyến nóng.
 

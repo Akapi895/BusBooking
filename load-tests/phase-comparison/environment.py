@@ -30,7 +30,7 @@ VIETNAM = ZoneInfo("Asia/Ho_Chi_Minh")
 def database(pg_port, pg_user, template="template0"):
     params = dict(host="127.0.0.1", port=pg_port, user=pg_user,
                   password=os.environ["PGPASSWORD"], dbname="postgres", connect_timeout=5)
-    name = "bb_phase_ab_" + secrets.token_hex(8)
+    name = "bb_phase_comparison_" + secrets.token_hex(8)
     with psycopg.connect(**params, autocommit=True) as admin:
         admin.execute(sql.SQL("CREATE DATABASE {} TEMPLATE {}").format(sql.Identifier(name), sql.Identifier(template)))
         try:
@@ -140,7 +140,7 @@ def seed(db, users, trips, first_day, phase):
         """, (origin, destination)).fetchone()[0] for origin, destination in zip(locations, locations[1:])]
         vehicles = [row[0] for row in conn.execute("""
             INSERT INTO vehicles(operator_id,license_plate,vehicle_type,seat_capacity,status)
-            SELECT %s,'AB-'||g,'BUS',%s,'ACTIVE' FROM generate_series(1,%s) AS g RETURNING id
+            SELECT %s,'PC-'||g,'BUS',%s,'ACTIVE' FROM generate_series(1,%s) AS g RETURNING id
         """, (operator, CAPACITY, ROUTES))]
         # Phase 1 derives capacity from the assigned vehicle.
         capacity_column, capacity_value = (",seat_capacity", f",{CAPACITY}") if phase == "phase2" else ("", "")

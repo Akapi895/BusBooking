@@ -9,12 +9,12 @@ import adr
 def sample():
     window = dict(generator_valid=True, errors={}, sold_out=0, offered=12, started=12, schedule_sha256="same")
     return dict(window, warmup=window.copy(), metrics={"valid": True}, oracle={"passed": True},
-                latency={op: {"p95_ms": 200} for op in (*adr.ab.READ_MIX, "booking")})
+                latency={op: {"p95_ms": 200} for op in (*adr.driver.READ_MIX, "booking")})
 
 
 class DiagnosticsTest(unittest.TestCase):
     def test_plan_does_not_start_backends(self):
-        with patch("builtins.print") as output, patch.object(adr.ab, "verify") as verify:
+        with patch("builtins.print") as output, patch.object(adr.driver, "verify") as verify:
             self.assertEqual(0, adr.main(["--experiment", "all", "--plan"]))
             verify.assert_not_called()
             plan = json.loads(output.call_args.args[0])
