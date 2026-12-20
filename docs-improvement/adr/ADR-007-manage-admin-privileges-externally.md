@@ -13,11 +13,11 @@
 - Identity tạo `roles` với ràng buộc `ck_roles_name` trong [V1](../../src/main/resources/db/migration/V1__identity.sql).
 - Người vận hành dùng [script SQL](../../deploy/admin-account.sql) để cấp hoặc thu quyền. Script thu hồi phiên và ghi audit theo mã yêu cầu trong cùng giao dịch.
 - `ADMIN` phải hoàn tất thiết lập 2FA và đăng nhập lại trước khi dùng API quản trị.
-- Lần thiết lập đầu tiên cần mã dùng một lần do script sinh khi `grant` hoặc `recover`, hạn 24 giờ. [V14](../../src/main/resources/db/migration/V14__admin_enrollment_code.sql) chỉ lưu SHA-256, không cấp cho tài khoản ứng dụng quyền ghi hai cột này và xóa mã bằng trigger khi 2FA được bật.
-- [V11](../../src/main/resources/db/migration/V11__identity_hardening.sql) bảo đảm quyết định này ngay tại PostgreSQL, không chỉ ở mã Java:
+- Lần thiết lập đầu tiên cần mã dùng một lần do script sinh khi `grant` hoặc `recover`, hạn 24 giờ. [V1](../../src/main/resources/db/migration/V1__identity.sql) chỉ lưu SHA-256, không cấp cho tài khoản ứng dụng quyền ghi hai cột này và xóa mã bằng trigger khi 2FA được bật.
+- [V1](../../src/main/resources/db/migration/V1__identity.sql) bảo đảm quyết định này ngay tại PostgreSQL, không chỉ ở mã Java:
   - Tài khoản ứng dụng chỉ có `UPDATE` theo cột trên `users`, không gồm `role_id`. JPA cũng ánh xạ `role_id` với `updatable = false`.
   - Trigger `trg_users_guard_role` từ chối việc tạo tài khoản khác `USER` hoặc đổi vai trò khi người thực hiện không thuộc role chủ sở hữu bảng.
-  - Trigger `trg_users_audit_role_change` ghi `admin.role_changed` kèm `session_user` cho thay đổi vai trò không đi qua script, nên đổi vai trò bằng SQL trực tiếp vẫn để lại dấu vết. Trigger nhận biết script qua biến phiên `busbooking.change_ref`, nên phiên chủ sở hữu tự đặt biến này thì không sinh sự kiện.
+  - [V5](../../src/main/resources/db/migration/V5__audit.sql) tạo trigger `trg_users_audit_role_change` ghi `admin.role_changed` kèm `session_user` cho thay đổi vai trò không đi qua script, nên đổi vai trò bằng SQL trực tiếp vẫn để lại dấu vết. Trigger nhận biết script qua biến phiên `busbooking.change_ref`, nên phiên chủ sở hữu tự đặt biến này thì không sinh sự kiện.
   - `MigrationPreflight` từ chối triển khai khi tài khoản ứng dụng còn quyền `UPDATE` trên `users.role_id`.
 
 ## Hệ quả (Consequences)

@@ -1,4 +1,4 @@
--- Use -v legacy=1 for optional OR predicates on the V8 reference database.
+-- Use -v legacy=1 for optional OR predicates on the control database.
 -- Compare identical projections, filters and page sizes under both plan modes.
 \if :{?legacy}
 \else

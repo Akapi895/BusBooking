@@ -114,7 +114,7 @@ python -B load-tests/scripts/package_kaggle.py --jar $jar
 
 1. Dùng phiên mới, cùng kit. Đặt `MODE = 'acceptance'` rồi Run All từ đầu. Không chạy lại cell thực thi với cùng `RUN`.
 2. Kiểm tra [cấu hình](config/acceptance.yaml) và `config.json` đã hợp nhất. Notebook chạy kiểm thử Python trước khi khởi động hệ thống. Ghi nhận cấu hình thực tế trước khi so sánh.
-3. Kiểm tra kiến trúc 9 module, Flyway V1–V14 và độ bao phủ API. Xem [danh sách ca](scripts/bbtest/acceptance.py) về nghiệp vụ, phân quyền, đồng thời, rollback, thử lại, gián đoạn SMTP và PostgreSQL. Fault injection chỉ tác động đến dịch vụ tạm của suite.
+3. Kiểm tra kiến trúc 9 module, Flyway V1–V5 và độ bao phủ API. Xem [danh sách ca](scripts/bbtest/acceptance.py) về nghiệp vụ, phân quyền, đồng thời, rollback, thử lại, gián đoạn SMTP và PostgreSQL. Fault injection chỉ tác động đến dịch vụ tạm của suite.
 4. Theo dõi Mixed, sau đó Soak 60 phút khi có ngưỡng Mixed hợp lệ. Tải ZIP checkpoint sau phần chức năng và từng workload.
 5. Đối chiếu [cách xác nhận ngưỡng](ACCEPTANCE.md#cách-tìm-ngưỡng-và-đo-tải-dài) và từng trạng thái. Runner có thể tiếp tục thu bằng chứng khi một nhóm thất bại. Ghi riêng các lượt có JFR.
 

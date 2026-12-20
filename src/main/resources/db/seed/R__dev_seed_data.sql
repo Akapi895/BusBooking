@@ -49,17 +49,10 @@ FROM generate_series(1, 150) AS n
 ON CONFLICT (email) DO NOTHING;
 
 -- The demo admin enrols with the fixed setup code DE0000000000000000000001 (public, like the demo password).
--- Guarded: upgrade tests run this seed on schema versions that predate the column (V14).
-DO $demo_setup_code$
-BEGIN
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
-                  AND table_name = 'users' AND column_name = 'totp_setup_code_hash') THEN
-        UPDATE users SET totp_setup_code_hash = encode(sha256(convert_to('DE0000000000000000000001', 'UTF8')), 'hex'),
-                         totp_setup_code_expires_at = now() + interval '10 years'
-         WHERE email = 'admin@busbooking.local' AND NOT totp_enabled;
-    END IF;
-END
-$demo_setup_code$;
+UPDATE users
+   SET totp_setup_code_hash = encode(sha256(convert_to('DE0000000000000000000001', 'UTF8')), 'hex'),
+       totp_setup_code_expires_at = now() + interval '10 years'
+ WHERE email = 'admin@busbooking.local' AND NOT totp_enabled;
 
 -- ---------- Bookings ----------
 -- The demo account books ~1 in 140 seeded trips from two weeks ago to a month ahead (~70);

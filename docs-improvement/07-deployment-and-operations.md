@@ -75,9 +75,11 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 
 ### Khởi tạo và phân quyền PostgreSQL
 
-- **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống.
-- **Schema** — [Flyway V1–V14](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
-- **Tách bước migration** — Migration chạy trong một tiến trình riêng với credential của role chủ sở hữu, rồi thoát. Backend phục vụ API chỉ dùng tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`. Nhờ vậy, chiếm được backend cũng không sửa hay tắt được trigger audit, không xóa được nhật ký và không tự cấp ADMIN.
+- **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống. Bộ V1–V5 có checksum khác lịch sử cũ, kể cả khi DB cũ cũng dừng ở V5.
+- **DB đã có dữ liệu** — Kiểm tra lịch sử và checksum trước khi phát hành. Nếu khác, tạo DB mới, chạy Flyway, chuyển dữ liệu cần giữ và đối soát trước khi chuyển kết nối. Giữ DB cũ để quay lui. Không dùng `repair` hoặc sửa bảng lịch sử để bỏ qua sai lệch.
+- **Render** — Hoàn tất chuẩn bị DB mới trước khi phát hành vì dịch vụ hiện chạy Flyway lúc khởi động.
+- **Schema** — [Flyway V1–V5](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+- **Docker Compose** — Service `migrate` dùng tài khoản chủ sở hữu để chạy Flyway rồi thoát. `backend` chỉ nhận tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`.
 
 ```powershell
 # Chạy riêng bước migration (ngoài Compose), cùng JAR với backend
@@ -96,12 +98,11 @@ java -jar target/busbooking-0.0.1-SNAPSHOT.jar
 | Giai đoạn | Kiểm tra và cấp quyền |
 |---|---|
 | Trước migration | [MigrationPreflight](../src/main/java/com/example/busbooking/audit/internal/MigrationPreflight.java) kiểm tra kết nối và quyền của cả hai tài khoản. |
-| Migration V5 | Flyway cấp quyền cho `app_role` lấy từ `spring.datasource.username`. |
-| Migration V8 | Cấp `SELECT` trên `public.catalogue_revision` cho `app_role`. Trigger cập nhật phiên bản khi ghi danh mục. |
-| Migration V9 | Tạo năm chỉ mục trên `bookings` và `trips`. Lệnh `CREATE INDEX` chặn ghi trong lúc dựng chỉ mục. Chọn thời điểm ít giao dịch và theo dõi thời gian migration. |
-| Migration V10 | Thay chỉ mục nhận việc trên `notification_jobs`. Chọn thời điểm ít ghi để dựng chỉ mục và theo dõi hàng đợi sau triển khai. |
-| Migration V11 | Thêm hai cột khóa TOTP vào `users`. Khi hai tài khoản tách riêng, thu hồi `UPDATE` trên cả bảng `users` của `app_role` và cấp lại theo cột, không gồm `role_id`. Thêm trigger chặn tài khoản ứng dụng tạo hoặc nâng ADMIN và trigger ghi audit khi vai trò đổi bằng SQL trực tiếp. |
-| Migration V12 | Mở rộng ràng buộc `kind` của `notification_jobs` cho thư `SECURITY_ALERT`. Không đổi quyền. |
+| V1 · Identity | Cấp quyền cho `app_role` theo `spring.datasource.username`. Giới hạn `UPDATE` trên `users` theo cột. Trigger ngăn ứng dụng tự cấp ADMIN. |
+| V2 · Catalogue | Chỉ cấp `SELECT` cho `catalogue_revision`. Trigger cập nhật phiên bản khi danh mục thay đổi. |
+| V3 · Reservation | Cài `btree_gist`, tạo bảng chuyến, vé, khóa idempotency và chỉ mục. |
+| V4 · Notification | Cấp quyền thao tác hàng đợi. Hàm gửi bù dành cho người vận hành. |
+| V5 · Audit | Tạo schema `audit`, ghi nhật ký đổi vai trò, cấp quyền đọc, thêm sự kiện và gọi hàm dọn dữ liệu hết hạn. |
 | Sau migration | Preflight từ chối nếu `app_role` còn quyền `UPDATE` trên `users.role_id`. |
 | Trước khi phục vụ API | Backend kiểm tra [quyền truy cập nhật ký](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu). |
 
@@ -311,7 +312,7 @@ Lọc `/actuator/metrics/{tên chỉ số}` theo `tag=cache:locations` (địa �
 | `catalogue.cache.reload` | Số lần và thời gian nạp, kể cả lần lỗi |
 | `catalogue.cache.failures` | Số lần nạp lỗi |
 | `catalogue.cache.invalidations` | Số lần vô hiệu hóa sau commit cục bộ hoặc khi phát hiện phiên bản mới |
-| `catalogue.cache.revision.failures` | Lỗi đọc phiên bản chung, không lọc theo tag. Kiểm tra V8 và quyền `SELECT` trên `public.catalogue_revision` |
+| `catalogue.cache.revision.failures` | Lỗi đọc phiên bản chung, không lọc theo tag. Kiểm tra V2 và quyền `SELECT` trên `public.catalogue_revision` |
 
 Tính tỷ lệ hit hoặc miss bằng số lượt tương ứng chia cho tổng `hit + miss + stale` trong cùng khoảng đo. Mỗi lượt đo tương ứng một lần đọc bản sao. Một yêu cầu tìm chuyến có thể đọc nhiều lần và tra thêm ID còn thiếu trong PostgreSQL.
 
@@ -374,7 +375,7 @@ psql -X "service=busbooking-prod" --set=action=grant --set=account_email=operato
 
 Cả ba thao tác đều thu hồi phiên, xóa cấu hình TOTP cũ, gỡ khóa TOTP và ghi nhật ký kiểm toán.
 
-Từ V11, tài khoản ứng dụng không đổi được `users.role_id` và không tạo được tài khoản ADMIN. Script phải chạy bằng role chủ sở hữu bảng `users`. Nếu ai đó đổi vai trò bằng SQL mà không qua script, trigger ghi sự kiện `admin.role_changed` với `metadata.source = direct_sql`, vai trò cũ, vai trò mới và `db_role` đã thực hiện.
+Tài khoản ứng dụng không đổi được `users.role_id` và không tạo được tài khoản ADMIN. Script phải chạy bằng role chủ sở hữu bảng `users`. Nếu ai đó đổi vai trò bằng SQL mà không qua script, trigger ghi sự kiện `admin.role_changed` với `metadata.source = direct_sql`, vai trò cũ, vai trò mới và `db_role` đã thực hiện.
 
 Sau khi commit, `grant` và `recover` in `totp_setup_code` gồm 24 ký tự hex. Mã hiển thị một lần, có hạn 24 giờ, hết hiệu lực khi 2FA được bật và bị thay bằng mã mới ở lần `recover` sau. Cơ sở dữ liệu chỉ lưu SHA-256. Người vận hành gửi mã cho đúng chủ tài khoản qua kênh khác email đăng nhập, ví dụ trực tiếp hoặc điện thoại; không ghi mã vào ticket hay log.
 
@@ -470,7 +471,7 @@ RETURNING id, finished_at;
 
 1. Khôi phục SMTP và xác nhận cần gửi bù.
 2. Dùng tài khoản sở hữu hàm hoặc tài khoản có quyền `EXECUTE` trên hàm và quyền đọc, cập nhật `public.notification_jobs`.
-3. Gọi [hàm gửi bù của V7](../src/main/resources/db/migration/V7__trip_notice_recovery.sql) trên đúng cơ sở dữ liệu. Thay `123` bằng mã tác vụ đã xác minh.
+3. Gọi [hàm gửi bù của V4](../src/main/resources/db/migration/V4__notification.sql) trên đúng cơ sở dữ liệu. Thay `123` bằng mã tác vụ đã xác minh.
 
 ```sql
 SELECT * FROM public.retry_trip_notice(123);
@@ -484,7 +485,7 @@ SELECT * FROM public.retry_trip_notice(123);
 | Gửi thất bại | Áp dụng lại chính sách thử lại theo tuổi tác vụ và trạng thái lease. |
 
 - Giữ nguyên `OTP_OUTBOX_SECRET` để giải mã thư tồn đọng.
-- Tránh chạy đồng thời tiến trình gửi thư V5 và V7. V5 có thể xóa thư sau 8 lần thử.
+- Chỉ chạy worker tương thích với trạng thái `failed_at` của hàng đợi.
 
 ### Sao lưu và khôi phục dữ liệu (Backup and Restore)
 
@@ -496,7 +497,7 @@ SELECT * FROM public.retry_trip_notice(123);
 ### Quay lui phiên bản (Rollback)
 
 1. Xác định commit đang chạy của từng dịch vụ và phiên bản Flyway đã áp dụng. Việc quay lui ứng dụng không hoàn tác migration.
-2. Chỉ triển khai lại phiên bản tương thích với schema, dữ liệu và hàng đợi hiện tại. Nếu không có phiên bản tương thích, ưu tiên phát hành bản sửa lỗi. Tránh chạy tiến trình gửi thư V5 với dữ liệu V7.
+2. Chỉ triển khai lại phiên bản tương thích với schema, dữ liệu và hàng đợi hiện tại. Nếu không có phiên bản tương thích, ưu tiên phát hành bản sửa lỗi.
 3. Kiểm tra lại trạng thái sẵn sàng, giao diện, đăng nhập và hàng đợi. Ghi nhận thời gian phục hồi và dữ liệu bị ảnh hưởng.
 
 Ghi kết quả diễn tập vào [ma trận kiểm chứng](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr). ASR-05 kiểm tra phục hồi và quay lui. ASR-07 kiểm tra tương thích giữa ứng dụng, schema và worker. Hiện chưa có số đo phục hồi và quay lui.

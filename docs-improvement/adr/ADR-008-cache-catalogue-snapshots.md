@@ -30,7 +30,7 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 
 ### Đồng bộ giữa các instance
 
-1. [Flyway V8](../../src/main/resources/db/migration/V8__catalogue_revision.sql) tạo một dòng trong `public.catalogue_revision`. Trigger tăng phiên bản theo câu lệnh ghi ngay trong giao dịch thay đổi danh mục. Rollback hoàn tác cả thay đổi và phiên bản.
+1. [Flyway V2](../../src/main/resources/db/migration/V2__catalogue.sql) tạo một dòng trong `public.catalogue_revision`. Trigger tăng phiên bản theo câu lệnh ghi ngay trong giao dịch thay đổi danh mục. Rollback hoàn tác cả thay đổi và phiên bản.
 2. [CatalogueSnapshot](../../src/main/java/com/example/busbooking/catalogue/internal/application/CatalogueSnapshot.java) kiểm tra phiên bản khi đọc lần đầu và ở lượt đọc đầu tiên sau mỗi khoảng `CATALOGUE_REVISION_INTERVAL` (mặc định 1 giây). Hai bản sao dùng chung một lần kiểm tra. Sau một commit cục bộ, lượt đọc tiếp theo kiểm tra phiên bản trước khi nạp lại. Instance không có lượt đọc không truy vấn định kỳ.
 3. Một luồng kiểm tra phiên bản. Các lượt đọc đồng thời có thể tiếp tục dùng bản đã xác minh trong khi chờ PostgreSQL. Khi chưa có mốc phiên bản hoặc vừa có commit cục bộ, các luồng cùng chờ một lần kiểm tra.
 4. Khi phát hiện thay đổi, instance vô hiệu hóa bản sao tương ứng trước khi đọc lại. Lượt đọc trong giao dịch truy vấn trực tiếp PostgreSQL để tránh đưa dữ liệu chưa commit vào cache.
@@ -59,7 +59,7 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 ## Kiểm chứng (Compliance)
 
 - [Phiên bản, TTL và lỗi đọc](../../src/test/java/com/example/busbooking/business/CatalogueSnapshotTest.java)
-- [Nâng cấp V7 lên V8 và rollback](../../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java)
+- [Đồng bộ phiên bản danh mục và rollback](../../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java)
 - [Readiness và nạp cache](../../src/test/java/com/example/busbooking/api/ActuatorIntegrationTest.java)
 - [ETag và phản hồi 304](../../src/test/java/com/example/busbooking/integration/LocationManagementIntegrationTest.java)
 - [Kết quả đối chứng TTL trên một JVM](../08-verification-and-validation.md#kiểm-chứng-quyết-định-kiến-trúc) đo P95 tìm chuyến và số lệnh SQL.
