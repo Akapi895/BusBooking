@@ -120,8 +120,8 @@ Bảy đặc tính dưới đây chi phối thiết kế Phase 2. Các quy tắc
 | Đặc tính | Ưu tiên | Mục tiêu chính | Yêu cầu kiến trúc |
 |---|---|---|---|
 | Data integrity | Rất cao | Không bán vượt số ghế, tạo vé trùng hay ghi dở giao dịch. Vé đã lưu thành công phải được bảo toàn khi một instance API gặp sự cố hoặc PostgreSQL khởi động lại. | ASR&#8209;01,&nbsp;ASR&#8209;05,&nbsp;ASR&#8209;08 |
-| Responsiveness | Rất cao | P95 tra cứu ≤ 300 ms. P95 giữ chỗ chuyến thường, xác nhận, hủy vé và đăng nhập ≤ 500 ms. Với bài tranh ghế, chấm độ trễ chuyến thường sau 30 giây tải Normal. | ASR&#8209;02,&nbsp;ASR&#8209;03 |
-| Scalability | Rất cao | Duy trì phục vụ chuyến thường khi có tranh chấp. Đánh giá riêng ảnh hưởng của số người dùng đồng thời, tốc độ giao dịch và lượng dữ liệu lịch sử trên cùng cấu hình. AC-06 quy định tính nhất quán giữa các instance. | ASR&#8209;02,&nbsp;ASR&#8209;03 |
+| Responsiveness | Rất cao | P95 tra cứu ≤ 300 ms. P95 giữ chỗ chuyến thường, xác nhận, hủy vé và đăng nhập ≤ 500 ms. Tỷ lệ lỗi ngoài dự kiến ≤ 0,1% cho từng thao tác. Với bài tranh ghế, chấm độ trễ chuyến thường sau 30 giây tải Normal. | ASR&#8209;02,&nbsp;ASR&#8209;03 |
+| Scalability | Rất cao | Duy trì phục vụ chuyến thường khi có tranh chấp. Theo dõi độ trễ, thông lượng thành công và tỷ lệ lỗi khi tăng riêng số người dùng đồng thời, tốc độ giao dịch hoặc lượng dữ liệu lịch sử trên cùng cấu hình. AC-06 quy định tính nhất quán giữa các instance. | ASR&#8209;02,&nbsp;ASR&#8209;03 |
 | Modularity | Rất cao | Thay đổi hạn giữ chỗ qua cấu hình. Có thể thay nhà cung cấp email mà vẫn giữ nguyên mã xử lý đặt vé và lớp tiếp nhận yêu cầu. | ASR&#8209;07 |
 | Security | Cao | Kiểm tra quyền trên từng vé, bắt buộc 2FA cho quản trị, thu hồi phiên trên mọi instance và bảo vệ nhật ký kiểm toán tối thiểu 90 ngày. | ASR&#8209;04,&nbsp;ASR&#8209;08 |
 | Fault tolerance | Cao | Duy trì tra cứu và đặt vé khi SMTP gián đoạn. Giữ công việc gửi thư hủy chuyến ít nhất 7 ngày để có thể gửi bù. Tạm dừng nhận đặt vé khi không thể xác minh tồn ghế. | ASR&#8209;05,&nbsp;ASR&#8209;06 |

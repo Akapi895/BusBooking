@@ -195,6 +195,23 @@ Ba trục dưới đây là cách BusBooking thiết kế phép đo. Các mức 
 - **User** dùng tải đóng. Tách 180 giây làm nóng và 30 giây ổn định khỏi 120 giây đo.
 - **Transaction và Data** dùng tải mở, báo riêng 30 giây đầu và chấm 120 giây ổn định. Mỗi giây gồm 120 tìm chuyến, 40 chi tiết, 30 địa điểm và 10 lịch sử. Nhóm xem lịch sử tách khỏi nhóm giữ ghế. Một giao dịch ghi đo tới HELD.
 - **Dữ liệu** phân đều 10, 100 hoặc 500 vé đã xác nhận trên mỗi USER. Tạo dữ liệu trước khi đo. Kiểm tra tổng vé, chủ vé, khóa chống trùng và tồn ghế. Không so trực tiếp RPS giữa tải đóng và tải mở.
+**Cách đánh giá S8**
+
+| Nội dung | Cách kiểm tra | Kết quả |
+|---|---|---|
+| Toàn vẹn dữ liệu và hợp đồng | Đối soát DB, chủ vé, tồn ghế và nội dung phản hồi, kể cả lúc khởi động | Sai lệch đã xác minh luôn làm lượt đo thất bại. |
+| Hiệu lực phép đo | Kiểm tra bộ phát, thời lượng và số VU thực đạt. Tải mở phải phát đủ số yêu cầu đã lên lịch và ghi nhận đủ kết quả thành công hoặc lỗi cho từng thao tác. | Thiếu tải, mất mẫu hoặc chưa đối soát thì chưa đủ bằng chứng. Không dùng lượt đó để tính trung vị. |
+| SLO ổn định | Trong 120 giây, chấm P95 đọc ≤ 300 ms, ghi ≤ 500 ms và tỷ lệ lỗi ngoài dự kiến ≤ 0,1% cho mỗi thao tác trong từng lượt. | `status` phản ánh SLO sau khi kiểm tra hiệu lực và toàn vẹn. Không lấy trung bình giữa các lượt để bù lỗi. |
+| Đối chiếu cách chấm gốc | Tải mở yêu cầu thành công đủ số lượt đọc và giữ ghế theo lịch, không có lỗi. User giữ kết quả gốc của Locust. | `strict_status` giữ kết quả để so sánh. Chế độ `fixed` của S1 và S2 vẫn có tiêu chí nghiệm thu riêng. |
+| Xu hướng | Đối chiếu trung vị P95, thông lượng thành công, tỷ lệ lỗi cao nhất và P99 cao nhất theo từng mức. Báo riêng lỗi khởi động. | Không đặt ngưỡng P99 hoặc hệ số tăng thông lượng. S6 mới dùng để xác định ngưỡng tải. |
+
+Tỷ lệ lỗi tính theo số lỗi chia cho số yêu cầu đã bắt đầu của cùng thao tác. User dùng từng endpoint của Locust. Tải mở tách từng kiểu tìm chuyến, chi tiết, địa điểm, lịch sử và giữ ghế. P95/P99 tải mở tính trên phản hồi hợp lệ. Locust tính cả yêu cầu lỗi và timeout đã hoàn tất. Không gộp hai phân bố.
+
+Ví dụ, phát đủ 24.000 lượt đọc trong 120 giây và có 4 phản hồi 503 thì tải phát là 200 lượt/s, thông lượng thành công là 199,967 lượt/s. Kiểm tra tỷ lệ lỗi riêng theo từng thao tác trước khi kết luận về SLO. Điều kiện thành công đủ 24.000 lượt vẫn trượt.
+
+- **HTTP 500 và 503 trước cửa sổ đo** được ghi riêng trong `early_500` và `early_503`. User tính ramp và warm-up. Transaction/Data tính 30 giây đầu. Đọc cả số này khi kết quả là `PASS`.
+- **Chẩn đoán** dùng `jvm_metrics` lấy từ Micrometer sau khi xử lý xong request, cộng dồn từ khi khởi động JVM, gồm cả warm-up. Đối chiếu bộ đếm `trip_read_coalescing_timeouts`, `trip_read_queue_timeouts`, `hikaricp_connections_timeout` và thời gian giữ kết nối. `http_db_connection_timeouts_total` tách lỗi chờ lấy kết nối theo bước xác thực JWT (`phase="authentication"`) và xử lý trong MVC (`phase="business"`). HikariCP còn tính cả tác vụ nền. Một truy vấn dùng chung có thể ảnh hưởng nhiều request. Thiếu metric không tương đương giá trị 0.
+- **JFR** tùy chọn qua `OVERRIDES = {"runtime": {"profile_s8": True}}`. Chạy thêm 200 VU sau 24 lượt. Bật JFR trước khi phát tải để ghi 100 giây đầu. Ghi riêng `s8-diagnostic.json` và thư mục `diagnostic` trong stage tương ứng. Không đưa lượt profiling vào kết quả nghiệm thu.
 - **Số lượt** gồm 8 cấu hình × 3 vòng = 24 lượt. Transaction và Data dùng chung mốc 200 đọc/s, 10 giữ/s, 100.000 vé. S1 High có cùng tốc độ phát nhưng dùng dữ liệu lịch sử khác nên cần đo riêng. Đảo thứ tự ở vòng hai. Chỉ tính trung vị P95 khi đủ ba lượt hợp lệ. Báo riêng khi bộ phát quá tải. Không ngoại suy ra ngưỡng tối đa.
 
 #### Kiểm chứng quyết định kiến trúc
@@ -295,11 +312,12 @@ Chấm từng lượt theo thứ tự dưới đây. Giữ nguyên mã thoát, t
 | 1 | ASR-01 · Toàn vẹn | Đối soát vé đã trả thành công, chủ vé, tiền và tồn ghế. Locust đối chiếu từng Booking ID với USER và Idempotency Key. Với bài đo cặp, đối chiếu cả chuyến và khóa chống trùng khi có hỗ trợ. Bất kỳ sai lệch đã xác minh nào đều làm bài thất bại. |
 | 2 | Hiệu lực phép đo | Đủ mẫu, đúng cấu hình, không hết fixture, không bão hòa bộ phát tải, đối soát có kết quả. Thiếu bằng chứng thì chưa kết luận về backend. Cleanup cần trạng thái PASS ghi sau khi dừng tiến trình. |
 | 3 | ASR-03 · Độ trễ và lỗi | P95 từng nhóm tìm chuyến, chi tiết, địa điểm ≤ 300 ms. P95 giữ ghế thường, xác nhận, hủy và đăng nhập ≤ 500 ms. Lỗi ngoài dự kiến ≤ 0,1%. Vi phạm hợp đồng luôn thất bại. |
-| 4 | Tải cố định | Kiểm tra riêng `latency_pass`, `throughput_pass`, `accounted`, `generator_valid` và `reconciled`. Chấm tốc độ theo số phản hồi hợp lệ cuối lượt của từng nhóm được lên lịch. Yêu cầu đủ mẫu và không có lỗi. Ghi riêng `wall_clock_throughput_pass` để đối chiếu số hoàn tất trong cửa sổ. Chốt mức tải khi 3/3 lượt đạt. |
+| 4 | Nghiệm thu tải cố định S1 trong `fixed` | Kiểm tra riêng `latency_pass`, `throughput_pass`, `accounted`, `generator_valid` và `reconciled`. Chấm tốc độ theo số phản hồi hợp lệ cuối lượt của từng nhóm được lên lịch. Yêu cầu đủ mẫu và không có lỗi. Ghi riêng `wall_clock_throughput_pass` để đối chiếu số hoàn tất trong cửa sổ. Chốt mức tải khi 3/3 lượt đạt. |
 | 5 | ASR-02 · Tranh ghế | Trong `summary.json` của `fixed`, kiểm tra `scenarios.S2.status=PASS`. Cả 3 cặp phải đạt `asr02_pair_pass`. Mỗi nhóm thường giữ được 20/20 ghế, P95 ≤ 500 ms. Thiếu tải chuẩn bị hợp lệ thì cặp chưa đủ điều kiện chấm (`null`). Kiểm tra đủ phản hồi và lý do từ chối. Nếu báo hết ghế trong bài mỗi yêu cầu một ghế, không hủy hay hết hạn, tồn cuối phải bằng 0. |
 | 6 | Capacity | Hai đầu khoảng được xác nhận lặp lại. Khi `confirmed=true` nhưng `stable=false`, chỉ báo khoảng đã quan sát. Báo cáo tự động chỉ xác nhận năng lực khi RSD thông lượng thành công ở mức đạt ≤ 10%. |
 | 7 | Spike và phục hồi | Đạt số VU và có đủ dữ liệu, gồm kết quả của mọi yêu cầu đã bắt đầu, ở cả ba giai đoạn. Đối soát đúng, tải thấp trước và sau đỉnh đạt SLO. Sau chuỗi này, trong tối đa 120 giây cần 5 lần liên tiếp gọi `/api/users/me` trả 200 với độ trễ ≤ 300 ms mỗi lần. |
 | 8 | Endurance | Đo đủ 60 phút, duy trì tải mục tiêu, đạt SLO và đối soát đúng. So sánh 10 phút đầu và cuối về CPU, RSS, chờ DB. Ghi tín hiệu suy giảm chưa giải thích được. |
+| 9 | [S8 · Khả năng mở rộng](#s8--scalability-testing) | Đánh giá từng trục trên cùng cấu hình. Báo song song SLO ổn định, kết quả gốc, P99 và lỗi khởi động. |
 
 **Kiểm tra toàn vẹn**
 

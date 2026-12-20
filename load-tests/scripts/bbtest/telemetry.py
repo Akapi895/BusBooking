@@ -71,14 +71,14 @@ class Collector:
             self.thread.join(timeout=10)
 
 
-def diagnostic(rt, directory, seconds=60):
+def diagnostic(rt, directory, seconds=60, *, settings="profile"):
     """Separate replay only; never merge profiled throughput into capacity results."""
     directory = Path(directory)
     directory.mkdir(exist_ok=True, parents=True)
     outcomes = {}
     for name, arguments in (("threads", ["Thread.print", "-l"]),
                              ("heap", ["GC.heap_info"]),
-                             ("jfr", ["JFR.start", "name=acceptance", "settings=profile",
+                             ("jfr", ["JFR.start", "name=acceptance", f"settings={settings}",
                                       "jdk.InitialEnvironmentVariable#enabled=false",
                                       "jdk.InitialSystemProperty#enabled=false",
                                       "jdk.JVMInformation#enabled=false",

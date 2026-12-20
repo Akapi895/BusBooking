@@ -295,6 +295,7 @@ Invoke-RestMethod http://localhost:5173/api/locations
 |---|---|---|
 | BCrypt | `auth.bcrypt.active`, `auth.bcrypt.limit`, `auth.bcrypt.waiting`, `auth.bcrypt.rejected` | So sánh số phép đang chạy với giới hạn, số luồng đang chờ và mức tăng bộ đếm từ chối. Đối chiếu với CPU và P95 đăng nhập. |
 | Kết nối DB | `hikaricp.connections.active`, `hikaricp.connections.max`, `hikaricp.connections.pending`, `hikaricp.connections.timeout` | Khi thời gian chờ tăng, kiểm tra giao dịch giữ kết nối lâu và khóa DB trước khi đổi kích thước pool. |
+| Hết hạn chờ kết nối trong HTTP | `http.db.connection.timeouts` | Phân biệt xác thực JWT (`phase=authentication`) và xử lý trong MVC (`phase=business`). Cả hai trả HTTP 503 kèm `Retry-After: 1`. Đối chiếu với HikariCP để kiểm tra cả tác vụ nền. |
 | Tìm kiếm và chi tiết chuyến | `trip.read.queue.timeouts` | Số yêu cầu hết hạn chờ suất đọc trước khi lấy kết nối DB. Đối chiếu mức tăng với số phản hồi 503 và `hikaricp.connections.timeout` trên cùng JVM. |
 | Luồng và CPU | `jvm.threads.live`, `process.cpu.usage` | Đối chiếu số luồng JVM và tải CPU với P95 từng API. Số luồng JVM bao gồm cả tác vụ nền. |
 | JVM Heap | `jvm.memory.used`, `jvm.gc.pause` | Lọc bộ nhớ theo `tag=area:heap`. So sánh mức dùng sau nhiều chu kỳ GC dưới tải ổn định và thời gian tạm dừng. |

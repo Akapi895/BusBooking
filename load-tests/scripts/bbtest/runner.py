@@ -154,6 +154,9 @@ class Runner:
         reason = None
         profiling = None
         try:
+            if profiled and label == "s8-diagnostic":
+                # Attach before dispatch. Starting JFR at peak load can itself saturate the JVM.
+                profiling = diagnostic(self.rt, directory / "diagnostic", 100, settings="default")
             for index in range(workers):
                 target = vu // workers + (index < vu % workers)
                 settings = {"fixture_path": str(self.rt.root / "fixture.json"), "load": self.load,
