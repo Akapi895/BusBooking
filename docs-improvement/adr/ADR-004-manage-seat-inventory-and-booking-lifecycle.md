@@ -18,7 +18,7 @@ Phase 1 chỉ có vé `CONFIRMED` và `CANCELLED`. Sức chứa đọc qua bản
 
 ### Vòng đời vé
 
-Reservation ghi vé, thay đổi tồn ghế và liên kết khóa idempotency trong cùng giao dịch. [V3](../../src/main/resources/db/migration/V3__core.sql) bảo vệ sức chứa, tổng tiền, hạn giữ và thời điểm hoàn tiền.
+Reservation ghi vé, thay đổi tồn ghế và liên kết khóa idempotency trong cùng giao dịch. [V3](../../src/main/resources/db/migration/V3__reservation.sql) bảo vệ sức chứa, tổng tiền, hạn giữ và thời điểm hoàn tiền.
 
 | Thao tác | Trạng thái và tác động |
 |---|---|

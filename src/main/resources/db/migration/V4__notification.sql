@@ -11,14 +11,46 @@ CREATE TABLE notification_jobs (
     lease_until TIMESTAMPTZ,
     expires_at TIMESTAMPTZ,
     finished_at TIMESTAMPTZ,
+    failed_at TIMESTAMPTZ,
+    CONSTRAINT ck_failed_trip_notice CHECK (failed_at IS NULL OR
+        (kind = 'TRIP_CANCELLED' AND finished_at IS NULL AND lease_until IS NULL)),
     CONSTRAINT ck_notification_jobs_kind
-        CHECK (kind IN ('VERIFY_EMAIL', 'PASSWORD_RESET', 'REGISTRATION_NOTICE', 'TRIP_CANCELLED')),
+        CHECK (kind IN ('VERIFY_EMAIL', 'PASSWORD_RESET', 'REGISTRATION_NOTICE', 'TRIP_CANCELLED', 'SECURITY_ALERT')),
     CONSTRAINT ck_notification_jobs_attempts CHECK (attempts >= 0)
 );
 
-CREATE INDEX idx_notification_jobs_due
-    ON notification_jobs (next_attempt_at, id) WHERE finished_at IS NULL;
 CREATE INDEX idx_notification_jobs_supersede
     ON notification_jobs (supersede_key) WHERE finished_at IS NULL AND supersede_key IS NOT NULL;
 CREATE INDEX idx_notification_jobs_finished
     ON notification_jobs (finished_at) WHERE finished_at IS NOT NULL;
+
+-- Index the two disjoint priority groups in due order.
+CREATE INDEX idx_notification_jobs_claim_codes
+    ON notification_jobs (next_attempt_at, id)
+    WHERE finished_at IS NULL AND failed_at IS NULL AND kind IN ('VERIFY_EMAIL', 'PASSWORD_RESET');
+
+CREATE INDEX idx_notification_jobs_claim_other
+    ON notification_jobs (next_attempt_at, id)
+    WHERE finished_at IS NULL AND failed_at IS NULL AND kind NOT IN ('VERIFY_EMAIL', 'PASSWORD_RESET');
+
+-- Include completed jobs when throttling registration notices.
+CREATE INDEX idx_notification_jobs_key_created
+    ON notification_jobs (supersede_key, created_at) WHERE supersede_key IS NOT NULL;
+
+-- An operator invokes this only after checking the SMTP delivery history.
+-- Keep the attempt counter so the next claim still fences earlier workers.
+CREATE FUNCTION public.retry_trip_notice(p_job_id BIGINT)
+RETURNS TABLE (id BIGINT, attempts INTEGER, next_attempt_at TIMESTAMPTZ)
+LANGUAGE sql SECURITY INVOKER
+AS $$
+    UPDATE public.notification_jobs AS job
+       SET failed_at = NULL, next_attempt_at = job.created_at
+     WHERE job.id = p_job_id AND job.kind = 'TRIP_CANCELLED'
+       AND job.failed_at IS NOT NULL AND job.finished_at IS NULL
+       AND job.lease_until IS NULL AND octet_length(job.payload) > 0
+    RETURNING job.id, job.attempts, job.next_attempt_at;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.retry_trip_notice(BIGINT) FROM PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON notification_jobs TO "${app_role}";
+GRANT USAGE ON SEQUENCE notification_jobs_id_seq TO "${app_role}";

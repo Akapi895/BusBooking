@@ -274,7 +274,7 @@ So sánh trong từng cột. Nếu cần đối chứng giữa hai nhóm, phải
 | Tranh ghế 1 đợt | 180 USER, 100 chuyến được tạo. Mỗi cặp sử dụng 1 chuyến nóng và 40 chuyến thường riêng biệt. |
 | Acceptance | 10.000 USER, 50.000 chuyến × 40 ghế, 100 tuyến theo [fixture mặc định](scripts/bbtest/fixtures.py). |
 
-- Khởi tạo DB trống bằng Flyway của từng JAR (Phase 2 hiện dùng V1–V14). Không trộn seed demo hoặc dữ liệu production. Tạo dữ liệu ngoài khoảng đo.
+- Khởi tạo DB trống bằng Flyway của từng JAR (Phase 2 hiện dùng V1–V5). Không trộn seed demo hoặc dữ liệu production. Tạo dữ liệu ngoài khoảng đo.
 - Dự trù tài khoản và ghế cho cả giai đoạn tăng tải, làm nóng, ổn định và đo. Không bổ sung ghế giữa lượt.
 - Tải dùng tài khoản mô phỏng đã chuẩn bị trước. Chỉ tính độ trễ đăng nhập khi thực sự gọi API đăng nhập.
 

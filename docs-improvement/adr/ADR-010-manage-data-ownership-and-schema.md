@@ -24,7 +24,7 @@ Chọn phương án đầu tiên phù hợp với Modular Monolith, yêu cầu t
 
 ### Schema management
 
-[Năm migration đầu tiên](../04-database-design.md#46-migration-theo-module) lần lượt tạo dữ liệu của `identity`, `catalogue`, `reservation`, `notification` và `audit`. Bốn module `discovery`, `reporting`, `workflows` và `platform` chỉ dùng hợp đồng hoặc cung cấp tiện ích, không sở hữu bảng.
+[Năm migration](../04-database-design.md#46-migration-theo-module) lần lượt tạo dữ liệu của `identity`, `catalogue`, `reservation`, `notification` và `audit`. Bốn module `discovery`, `reporting`, `workflows` và `platform` chỉ dùng hợp đồng hoặc cung cấp tiện ích, không sở hữu bảng.
 
 Các khóa ngoại bảo vệ tham chiếu giữa bảng của các module. Mã Java truy cập dữ liệu qua module sở hữu.
 
@@ -32,15 +32,15 @@ Các khóa ngoại bảo vệ tham chiếu giữa bảng của các module. Mã 
 
 Số liệu đối chiếu trên PostgreSQL 16 cho hai DB khởi tạo độc lập, loại trừ bảng lịch sử Flyway cùng các đối tượng phụ thuộc.
 
-| Đối tượng | Bản gốc V16 | Mốc đối chiếu V5 |
+| Đối tượng | Bản gốc V16 | Phase 2 V5 |
 |---|---:|---:|
-| Bảng | 9 | 14 |
-| Cột | 60 | 106 |
-| Ràng buộc PK, UNIQUE, FK, CHECK và EXCLUDE | 63 | 90 |
-| Chỉ mục, kể cả chỉ mục do ràng buộc tạo | 18 | 40 |
-| Trigger do ứng dụng định nghĩa | 1 | 4 |
+| Bảng | 9 | 15 |
+| Cột | 60 | 115 |
+| Ràng buộc PK, UNIQUE, FK, CHECK và EXCLUDE | 63 | 96 |
+| Chỉ mục, kể cả chỉ mục do ràng buộc tạo | 18 | 48 |
+| Trigger do ứng dụng định nghĩa | 1 | 11 |
 
-Ở mốc V5, năm bảng mới gồm `password_resets` và `refresh_tokens` cho [tài khoản và phiên](ADR-011-secure-browser-sessions.md), `booking_idempotency` cho [yêu cầu đặt vé lặp](ADR-004-manage-seat-inventory-and-booking-lifecycle.md), `notification_jobs` cho [email](ADR-005-use-transactional-email-outbox.md) và `audit.audit_log` cho nhật ký. [Thiết kế DB](../04-database-design.md#41-tổng-quan) liệt kê module sở hữu từng bảng.
+Sáu bảng bổ sung gồm `catalogue_revision` để đồng bộ cache, `password_resets` và `refresh_tokens` cho [tài khoản và phiên](ADR-011-secure-browser-sessions.md), `booking_idempotency` cho [yêu cầu đặt vé lặp](ADR-004-manage-seat-inventory-and-booking-lifecycle.md), `notification_jobs` cho [email](ADR-005-use-transactional-email-outbox.md) và `audit.audit_log` cho nhật ký. [Thiết kế DB](../04-database-design.md#41-tổng-quan) liệt kê module sở hữu từng bảng.
 
 - `users` lưu phiên bản token và hai khóa TOTP hiện hành, chờ xác nhận. Bảng `roles` chỉ chứa `USER` và `ADMIN`. `GUEST` là trạng thái chưa đăng nhập.
 - `trips` lưu [sức chứa tại thời điểm gán xe](ADR-004-manage-seat-inventory-and-booking-lifecycle.md). Ràng buộc GiST chặn lịch chồng lấn trên cùng xe. Giờ đi và đến dùng giờ Việt Nam.
@@ -48,11 +48,11 @@ Số liệu đối chiếu trên PostgreSQL 16 cho hai DB khởi tạo độc l�
 
 ### Lịch sử migration
 
-V1–V14 là lịch sử Phase 2, hiện tạo 15 bảng nghiệp vụ và kiểm toán. Danh mục từng migration, thay đổi schema và file SQL được quản lý tại [chương 04](../04-database-design.md#46-migration-theo-module). Mỗi migration thuộc module sở hữu dữ liệu và dùng chung thứ tự phiên bản. Quyền Flyway và quyền thực thi ứng dụng được tách khi chạy production. Các chính sách quyền dành riêng cho ADMIN và audit theo [ADR-007](ADR-007-manage-admin-privileges-externally.md) và [ADR-006](ADR-006-isolate-audit-schema.md).
+V1–V5 là lịch sử Phase 2, hiện tạo 15 bảng nghiệp vụ và kiểm toán. Danh mục từng migration, thay đổi schema và file SQL được quản lý tại [chương 04](../04-database-design.md#46-migration-theo-module). Mỗi module cấp quyền trên các bảng và sequence của mình. V5 tạo trigger ghi nhật ký đổi vai trò trên `users` sau khi tạo schema `audit`. Quyền Flyway và quyền thực thi ứng dụng được tách khi chạy production. Các chính sách quyền dành riêng cho ADMIN và audit theo [ADR-007](ADR-007-manage-admin-privileges-externally.md) và [ADR-006](ADR-006-isolate-audit-schema.md).
 
 ## Hệ quả (Consequences)
 
-Các module dùng chung giao dịch và lịch triển khai DB. V1–V14 là lịch sử mới, độc lập với V1–V16 và các bản trung gian. Lần cài đầu cần [DB trống và hai tài khoản khi chạy production](../07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql). Khi thêm bảng, migration của module phải cấp quyền tương ứng cho tài khoản ứng dụng.
+Các module dùng chung giao dịch và lịch triển khai DB. V1–V5 là lịch sử mới, độc lập với V1–V16 và các bản trung gian. Lần cài đầu cần [DB trống và hai tài khoản khi chạy production](../07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql). Khi thêm bảng, migration của module phải cấp quyền tương ứng cho tài khoản ứng dụng.
 
 ## Kiểm chứng (Compliance)
 

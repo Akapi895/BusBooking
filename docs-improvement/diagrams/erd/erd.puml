@@ -25,6 +25,8 @@ entity "users" as users {
     totp_pending_expires_at : timestamptz
     * totp_failed_attempts : integer
     totp_locked_until : timestamptz
+    totp_setup_code_hash : varchar(64)
+    totp_setup_code_expires_at : timestamptz
     * created_at : timestamptz
     * updated_at : timestamptz
 }

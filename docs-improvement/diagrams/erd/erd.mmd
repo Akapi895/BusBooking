@@ -36,6 +36,8 @@ erDiagram
         timestamptz totp_pending_expires_at
         int totp_failed_attempts
         timestamptz totp_locked_until
+        varchar totp_setup_code_hash
+        timestamptz totp_setup_code_expires_at
         timestamptz created_at
         timestamptz updated_at
     }
