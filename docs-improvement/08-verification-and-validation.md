@@ -75,7 +75,7 @@ Cả [bản kiểm tải `1d9940a`](https://github.com/Akapi895/BusBooking/actio
 
 <details><summary>Đối chiếu 26 yêu cầu chức năng và 20 quy tắc nghiệp vụ</summary>
 
-[Ma trận FR và BR](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) phân công 26 FR và 20 BR cho 27 Logical Components. [Bảng tra mã nguồn](06-code-organization.md#tra-cứu-theo-logical-component) dẫn đến các lớp triển khai. Kiểm tra phụ thuộc xác nhận ranh giới của 9 module. Mức đạt từng ASR còn phụ thuộc vào [kết quả kiểm chứng](#86-ma-trận-kiểm-chứng-asr).
+[Ma trận FR và BR](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) phân công 26 FR và 20 BR cho 27 Logical Components. [Bảng tra mã nguồn](06-code-organization.md#64-ánh-xạ-thành-phần-logic-logical-component-mapping) dẫn đến các lớp triển khai. Kiểm tra phụ thuộc xác nhận ranh giới của 9 module. Mức đạt từng ASR còn phụ thuộc vào [kết quả kiểm chứng](#86-ma-trận-kiểm-chứng-asr).
 
 Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghiệp vụ](01-overview-and-requirements.md). Cột cuối chỉ cách đối chiếu. Các truy vấn Q1–Q8 và A1–A7 thuộc [bộ script SQL](../load-tests/sql/README.md), chỉ kiểm tra một phần của từng luồng.
 
@@ -149,7 +149,7 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 
 ### Đối chiếu Java với schema
 
-[Quyền sở hữu bảng](04-database-design.md#41-tổng-quan) và [thiết kế mã nguồn](06-code-organization.md#63-từng-module) xác định module xử lý từng lỗi. Bảng sau liên kết các rủi ro với mã nguồn và [kiểm thử tích hợp](../src/test/java/com/example/busbooking/integration/).
+[Quyền sở hữu bảng](04-database-design.md#41-tổng-quan) và [bảng ánh xạ thành phần logic](06-code-organization.md#64-ánh-xạ-thành-phần-logic-logical-component-mapping) xác định module xử lý từng lỗi. Bảng sau liên kết các rủi ro với mã nguồn và [kiểm thử tích hợp](../src/test/java/com/example/busbooking/integration/).
 
 | Mã | Tình huống | Cách xử lý và bằng chứng |
 |---|---|---|
@@ -581,7 +581,7 @@ Nếu PostgreSQL đang khởi động, chạy lại lệnh `pg_isready` trong co
 
 `FlywaySchemaIntegrationTest` cần quyền `CREATEDB` để tạo và dọn cơ sở dữ liệu tạm. Bộ kiểm thử kiểm tra bảng theo module, khả năng chạy lại migration, trigger thu hồi phiên khi thay đổi TOTP và việc từ chối lịch sử có checksum khác.
 
-Hai lớp `*SmokeIT` chạy riêng với [Mailpit cục bộ](06-code-organization.md#67-gỡ-lỗi-backend-bằng-ide) trên cổng SMTP `1025` và HTTP `8025`. Cài [phụ thuộc Python](../load-tests/requirements-kaggle.txt) trong môi trường ảo trước khi chạy hai bộ kiểm thử công cụ.
+Hai lớp `*SmokeIT` chạy riêng với Mailpit cục bộ trên cổng SMTP `1025` và HTTP `8025`. Cài [phụ thuộc Python](../load-tests/requirements-kaggle.txt) trong môi trường ảo trước khi chạy hai bộ kiểm thử công cụ.
 
 ```powershell
 .\mvnw.cmd -B "-Dtest=AuthLiveHttpSmokeIT,SmtpMailpitSmokeIT" "-Dmailpit.burst=true" test

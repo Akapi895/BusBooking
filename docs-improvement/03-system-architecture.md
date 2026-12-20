@@ -180,7 +180,7 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 - **BR-20** — `platform` cung cấp quy ước giờ Việt Nam cho các thành phần xử lý thời gian.
 
 - [Sơ đồ phân bổ 27 LC](diagrams/logical-components/)
-- [Tra cứu lớp triển khai](06-code-organization.md#tra-cứu-theo-logical-component)
+- [Tra cứu lớp triển khai](06-code-organization.md#64-ánh-xạ-thành-phần-logic-logical-component-mapping)
 
 ### 3.3.2. Ranh giới module (Module Boundaries)
 
@@ -188,7 +188,7 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 - **Chi tiết nội bộ** — Mỗi module giữ các lớp triển khai trong `internal/`. Chỉ mã thuộc chính module đó được truy cập.
 - **Quyền truy cập** — `identity` xác thực và kiểm tra vai trò. `reservation` kiểm tra quyền sở hữu vé. API quản trị yêu cầu ADMIN đã hoàn tất 2FA.
 
-- [Cấu trúc mã nguồn và hợp đồng từng module](06-code-organization.md#63-từng-module)
+- [Quy ước khai báo và sử dụng hợp đồng module](06-code-organization.md#63-quy-ước-tổ-chức-mã-nguồn-code-organization-conventions)
 - [Ma trận phân quyền](05-api-design.md#ma-trận-quyền-tổng-quát)
 
 ### 3.3.3. Phụ thuộc giữa các module (Module Dependencies)
@@ -286,7 +286,7 @@ actor U as USER
 ```
 
 - [Sơ đồ tuần tự API](diagrams/sequence/)
-- [Đường đi trong mã nguồn](06-code-organization.md#64-đường-đi-của-yêu-cầu-giữ-ghế)
+- [Đường đi trong mã nguồn](06-code-organization.md#65-luồng-thực-thi-execution-flow)
 - [Hợp đồng đặt vé](05-api-design.md#534-booking)
 
 ### 3.4.2. Quản lý giao dịch (Transaction Management)
