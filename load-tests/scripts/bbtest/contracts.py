@@ -20,9 +20,9 @@ ENDPOINTS = {
 
 REQUIRED_CASES = {
     "functional.auth", "functional.catalog_and_booking", "functional.security_filters_profile", "functional.default_rate_limit",
-    "concurrency.last_seats", "concurrency.cancel", "concurrency.admin_booking", "concurrency.unique",
+    "concurrency.last_seats", "concurrency.cancel", "concurrency.cancel_admission", "concurrency.admin_booking", "concurrency.unique",
     "concurrency.assignment_status", "concurrency.profile_atomicity", "concurrency.otp", "concurrency.otp_expiry_lock",
-    "fault.transaction_rollback", "fault.timeout_retry", "fault.smtp", "fault.db_lock_wait_recovery",
+    "fault.transaction_rollback", "fault.db_lock_timeout", "fault.timeout_retry", "fault.smtp", "fault.db_lock_wait_recovery",
     "fault.postgres_restart", "data.invariants",
 }
 

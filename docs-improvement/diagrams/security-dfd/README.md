@@ -146,9 +146,9 @@ Cột kiểm soát ghi đúng những gì code đang làm, kể cả chỗ còn 
 | A4 | P1 → E2 | Dữ liệu quản trị, khóa TOTP mới khi thiết lập | Khóa TOTP chỉ trả một lần; phản hồi `Cache-Control: no-store` | TB1 |
 | A5 | P1 → D0 | Access token, cookie phiên | Access token trong `sessionStorage` nên JavaScript đọc được; refresh và CSRF trong cookie `HttpOnly`, `SameSite=Strict`, tiền tố `__Host-` khi `Secure` | — |
 | A6 | D0 → P1 | Token đã lưu | Như A5 | — |
-| A7 | P1 → P2 | Yêu cầu kèm token, cookie | Qua Nginx: thân yêu cầu tối đa 1 MB; giới hạn của Render Static Site chưa kiểm chứng | TB2 |
+| A7 | P1 → P2 | Yêu cầu kèm token, cookie | Qua Nginx: thân yêu cầu tối đa 1 MiB; giới hạn của Render Static Site chưa kiểm chứng | TB2 |
 | A8 | P2 → P1 | Mã giao diện, phản hồi | CSP chỉ cho script cùng nguồn, `X-Frame-Options: DENY`, `nosniff`; HSTS chỉ có ở overlay TLS của Compose ([`nginx-tls.conf`](../../../deploy/nginx/nginx-tls.conf)), trên Render chưa kiểm chứng | TB2 |
-| A9 | E1 → P3 | Yêu cầu API gửi thẳng | Trên Render, API truy cập trực tiếp được, bỏ qua P2 nên mất CSP, HSTS và giới hạn 1 MB; P3 tự gửi `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`. Trong Compose cổng API chỉ mở trên loopback | TB2 |
+| A9 | E1 → P3 | Yêu cầu API gửi thẳng | API trực tiếp bỏ qua CSP, HSTS và giới hạn 1 MiB của Nginx tại P2. Chưa xác minh ngưỡng tại Render. P3 tự gửi `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`. Trong Compose cổng API chỉ mở trên loopback | TB2 |
 | A10 | P2 → P3 | Yêu cầu kèm IP client | Qua Nginx: P2 ghi đè `X-Forwarded-For` và P3 chỉ tin IP của P2. Trên Render: P3 tin theo mặc định Tomcat, cách Render Static Site chuyển tiếp header chưa kiểm chứng | — |
 | A11 | P3 → P2 | Phản hồi, cookie phiên | Lỗi được chuẩn hóa thành `ApiError`, không lộ chi tiết nội bộ | — |
 | A12 | P3 → D6 | Lượt yêu cầu | Đếm theo IP cho 7 endpoint xác thực, theo tài khoản cho đăng nhập, đổi mật khẩu, 2FA | — |

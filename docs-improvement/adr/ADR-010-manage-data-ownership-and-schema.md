@@ -60,8 +60,15 @@ Các module dùng chung giao dịch và lịch triển khai DB. V1–V5 là lị
 
 Xem [kiểm tra Flyway và quyền](../08-verification-and-validation.md#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị) và [đối chiếu Java với schema](../08-verification-and-validation.md#đối-chiếu-java-với-schema).
 
-Kiểm tra schema sau khi chạy Flyway. Đo khả năng khôi phục dữ liệu bằng diễn tập riêng. Xem [`FlywaySchemaIntegrationTest`](../../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java).
+**Tương thích khi phát hành.** Hai bộ migration có thể tạo schema giống nhau nhưng khác lịch sử Flyway. Bản V1–V14 đã bị từ chối khi khởi động trên DB V1–V5. Mỗi lần thay lịch sử phải xác định cặp ứng dụng và DB có thể phục hồi theo [quy trình quay lui](../07-deployment-and-operations.md#quay-lui-phiên-bản-rollback). Sau khi phát hành, thêm migration mới cho thay đổi tiếp theo để giữ nguyên checksum đã áp dụng.
+
+[`FlywaySchemaIntegrationTest`](../../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java) kiểm tra khởi tạo, chạy lại và từ chối checksum khác. Diễn tập phục hồi ứng dụng, dữ liệu và worker cần được đánh giá riêng.
 
 **Yêu cầu liên quan** · [ASR-01](../02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch), [ASR-05](../02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi), [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp), [ASR-08](../02-architecture-drivers.md#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu)
 
-[Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
+---
+
+**Đọc tiếp**
+
+- [Danh mục ADR](README.md)
+- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

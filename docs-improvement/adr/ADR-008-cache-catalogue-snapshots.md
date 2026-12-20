@@ -67,4 +67,9 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 
 **Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
 
-[Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
+---
+
+**Đọc tiếp**
+
+- [Danh mục ADR](README.md)
+- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

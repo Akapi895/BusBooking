@@ -1,6 +1,12 @@
 # 9. Kiến trúc bảo mật (Security Architecture)
 
-[Phạm vi](#91-phạm-vi-và-giả-định-scope-and-assumptions) · [Nguyên tắc](#92-nguyên-tắc-và-yêu-cầu-bảo-mật-security-principles-and-requirements) · [Tài sản](#93-tài-sản-assets) · [Ranh giới tin cậy](#94-mô-hình-và-ranh-giới-tin-cậy-trust-model-and-trust-boundaries) · [Mối đe dọa](#95-mô-hình-mối-đe-dọa-threat-model) · [Kiểm soát](#96-các-biện-pháp-kiểm-soát-bảo-mật-security-controls) · [Rủi ro còn lại](#97-rủi-ro-còn-lại-và-ngoại-lệ-residual-risks-and-exceptions)
+- [9.1. Phạm vi và giả định](#91-phạm-vi-và-giả-định-scope-and-assumptions)
+- [9.2. Nguyên tắc và yêu cầu bảo mật](#92-nguyên-tắc-và-yêu-cầu-bảo-mật-security-principles-and-requirements)
+- [9.3. Tài sản](#93-tài-sản-assets)
+- [9.4. Mô hình và ranh giới tin cậy](#94-mô-hình-và-ranh-giới-tin-cậy-trust-model-and-trust-boundaries)
+- [9.5. Mô hình mối đe dọa](#95-mô-hình-mối-đe-dọa-threat-model)
+- [9.6. Các biện pháp kiểm soát bảo mật](#96-các-biện-pháp-kiểm-soát-bảo-mật-security-controls)
+- [9.7. Rủi ro còn lại và ngoại lệ](#97-rủi-ro-còn-lại-và-ngoại-lệ-residual-risks-and-exceptions)
 
 Chương này mô tả tài sản bảo mật, mô hình tin cậy, mối đe dọa, cơ chế kiểm soát và giới hạn của kiến trúc bảo mật BusBooking. Phần tử kiến trúc được tham chiếu bằng mã trên [sơ đồ luồng dữ liệu bảo mật](diagrams/security-dfd/). Kết quả kiểm thử được ghi ở [chương 08](08-verification-and-validation.md).
 
@@ -15,7 +21,7 @@ Kiến trúc bảo mật bao phủ tầng ứng dụng của BusBooking: xác th
 | Môi trường | Docker Compose ([`compose.yaml`](../compose.yaml) và các overlay trong [`deploy/`](../deploy/)) và Render ([`render.yaml`](../render.yaml)) |
 | Phương pháp | STRIDE theo từng phần tử của [DFD mức 1](diagrams/security-dfd/) |
 | Tiêu chuẩn tham chiếu | OWASP ASVS 4.0.3, Level 1–2, dùng để ánh xạ yêu cầu và tự đánh giá ([8.5.3](08-verification-and-validation.md#853-owasp-asvs-v403-levels-12)). Hệ thống không được tuyên bố đạt đầy đủ ASVS Level 2 |
-| Ngoài phạm vi | Bảo mật mạng và hạ tầng, chống DDoS, khôi phục thảm họa, hạ tầng của Render, Neon và nhà cung cấp SMTP, thiết bị người dùng, thư đi từ nhà cung cấp SMTP tới hộp thư người nhận, và thanh toán trực tuyến theo [1.4.2](01-overview-and-requirements.md#142-phạm-vi-phase-2) |
+| Ngoài phạm vi | Bảo mật mạng và hạ tầng, chống DDoS, khôi phục thảm họa, hạ tầng của Render, Neon và nhà cung cấp SMTP, thiết bị người dùng, thư đi từ nhà cung cấp SMTP tới hộp thư người nhận, và thanh toán trực tuyến theo [1.4.2](01-overview-and-requirements.md#142-phạm-vi-hệ-thống-system-scope) |
 
 **Giả định kiến trúc**
 
@@ -88,7 +94,7 @@ Ranh giới tin cậy được đặt tại nơi mức tin cậy hoặc quyền 
 | Mã | Giữa hai vùng | Luồng đi qua | Cơ chế kiểm soát tại ranh giới | Khác biệt giữa môi trường |
 |---|---|---|---|---|
 | TB1 | Z0 Bên ngoài ↔ Z1 Trình duyệt | A1–A4 | Trình duyệt thực thi các chỉ thị do P2, P3 gửi: CSP chỉ cho script cùng nguồn, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` ([`nginx-app.conf`](../deploy/nginx/nginx-app.conf)); cookie phiên `HttpOnly`, `SameSite=Strict`, thêm `Secure` và tiền tố `__Host-` ngoài profile `dev` ([ADR-011](adr/ADR-011-secure-browser-sessions.md)). P1 escape dữ liệu trước khi chèn vào `innerHTML` | Compose không dùng overlay TLS mặc định profile `dev`: cookie không có `Secure` và `__Host-`. Overlay TLS luôn chạy `prod` |
-| TB2 | Z0, Z1 ↔ Z2 Máy chủ ứng dụng | A7–A9, B6 | P2: thân request tối đa 1 MB, ghi đè `X-Forwarded-For`. P3: CORS theo danh sách origin, giới hạn tần suất, chuẩn hóa lỗi. P9: STARTTLS bắt buộc với máy chủ SMTP từ xa ngoài `dev` | HTTPS khi bật [overlay TLS](../deploy/compose.tls.yaml) hoặc trên Render; Compose mặc định HTTP trên loopback. Compose chỉ tin `X-Forwarded-For` từ Nginx `172.31.241.2`; Render dùng chiến lược `native` của Tomcat |
+| TB2 | Z0, Z1 ↔ Z2 Máy chủ ứng dụng | A7–A9, B6 | Nginx tại P2 giới hạn thân yêu cầu ở 1 MiB và ghi đè `X-Forwarded-For`. Chưa xác minh ngưỡng của Render. P3: CORS theo danh sách origin, giới hạn tần suất, chuẩn hóa lỗi. P9: STARTTLS bắt buộc với máy chủ SMTP từ xa ngoài `dev` | HTTPS khi bật [overlay TLS](../deploy/compose.tls.yaml) hoặc trên Render; Compose mặc định HTTP trên loopback. Compose chỉ tin `X-Forwarded-For` từ Nginx `172.31.241.2`; Render dùng chiến lược `native` của Tomcat |
 | TB3 | Z2 ↔ Z3 Đã xác thực | A15–A22, B1–B5, B19 | P3: JWT, trạng thái tài khoản, `token_version`, ma trận route → vai trò, authority `ADMIN_WITH_2FA` cho `/api/admin/**` ([ADR-009](adr/ADR-009-use-two-phase-authentication.md)). Chiều ngược chỉ chuyển sự kiện và yêu cầu gửi thư do Z3 tạo | Như nhau |
 | TB4 | Z2, Z3 ↔ Z4 Dữ liệu nghiệp vụ | A14, A27–A32, B8, B9 | PostgreSQL: grant theo bảng và cột, trigger chặn tạo hoặc nâng ADMIN ([V1](../src/main/resources/db/migration/V1__identity.sql)); `MigrationPreflight` chạy cùng Flyway và dừng khi role ứng dụng có quyền thừa | Compose: kiểm tra chạy ở service `migrate`, lỗi thì `backend` không được khởi động. Render: kiểm tra chạy ở chính backend |
 | TB5 | Z2, Z3 ↔ Z5 Nhật ký kiểm toán | A33, B10 | PostgreSQL: chỉ cấp `SELECT`, `INSERT`; trigger chặn `UPDATE`, `TRUNCATE` và xóa sự kiện chưa đủ 90 ngày; dọn dữ liệu chỉ qua `audit.prune_expired()` ([ADR-006](adr/ADR-006-isolate-audit-schema.md)) | Như nhau |
@@ -98,7 +104,7 @@ Ranh giới tin cậy được đặt tại nơi mức tin cậy hoặc quyền 
 **Các ranh giới tin cậy trọng yếu**
 
 - P3 là điểm duy nhất xác lập danh tính, tại TB3. Sau TB3, kiểm soát truy cập theo bản ghi được thực hiện tại P5 (chủ vé).
-- Luồng A9 đi qua TB2 thẳng tới P3 mà không qua P2. Trên luồng này, P3 chịu trách nhiệm kiểm soát dữ liệu đầu vào và không có giới hạn kích thước request, CSP và HSTS của P2; bốn header còn lại (`nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) do P3 tự gửi. Trong Compose, cổng API trực tiếp chỉ bind loopback.
+- Luồng A9 đi qua TB2 thẳng tới P3 mà không qua P2. P3 kiểm soát dữ liệu đầu vào. Giới hạn 1 MiB của Nginx, CSP và HSTS tại P2 không áp dụng trên đường này. Bốn header còn lại (`nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) do P3 tự gửi. Trong Compose, cổng API trực tiếp chỉ bind loopback.
 - Luồng B6 đi qua TB2 theo chiều ra, chuyển mã xác minh và mã đặt lại dạng rõ tới E4. Tính bí mật của nội dung thư sau khi rời hệ thống phụ thuộc vào nhà cung cấp SMTP và hộp thư người nhận.
 - Z7 bỏ qua mọi kiểm soát của ứng dụng khi đi qua TB7. Mức phân tách quyền giữa Z2 và Z7 phụ thuộc môi trường triển khai: trên Render, backend giữ quyền của Z7.
 - Z6 và D6 khi dùng Redis không có xác thực và chỉ được bảo vệ bằng cách ly mạng.
@@ -227,7 +233,7 @@ P3 giới hạn tần suất cho các API xác thực. P5 giới hạn số yêu
 | Bảng đếm trong bộ nhớ tối đa 100.000 khóa, khi đầy thì loại cửa sổ cũ nhất; Redis dùng chính sách `volatile-ttl` | `AuthRequestRateLimiter`, `compose.scale.yaml` | IAM-13 | Kiểm thử đơn vị của bộ giới hạn tần suất |
 | Mỗi tài khoản tối đa 2 yêu cầu giữ, xác nhận, hủy vé đồng thời trên mỗi instance; vượt mức trả `503` ngay | `BookingAdmission` | REQ-08 | [8.2](08-verification-and-validation.md#đặt-vé-và-quản-lý-chuyến) |
 | Mỗi địa chỉ nhận tối đa một thư báo đăng ký trong 24 giờ khi dùng hàng đợi email | `OutboxNotifications`, V4 | IAM-08 | Kiểm thử tích hợp của hàng đợi thư |
-| Thân request tối đa 1 MB trên luồng qua P2 | `nginx-app.conf` | REQ-06 | Cấu hình |
+| Thân yêu cầu tối đa 1 MiB khi qua Nginx của dự án (P2) | `nginx-app.conf` | REQ-06 | [Thử tại ngưỡng và vượt 1 byte](08-verification-and-validation.md#giới-hạn-thân-yêu-cầu-http) |
 
 ### Bảo vệ dữ liệu và mật mã (Data Protection and Cryptography)
 
@@ -281,11 +287,11 @@ Bảng dưới gồm các mối đe dọa chưa kiểm soát hoặc kiểm soát
 | INT-02, DS-02 | Trên Render, backend giữ credential chủ sở hữu, nên chiếm quyền backend có thể sửa trigger và nhật ký. Ở mọi môi trường, role ứng dụng vẫn ghi được mật khẩu và khóa TOTP của tài khoản ADMIN sẵn có: V1 chặn nâng quyền, không chặn chiếm tài khoản ADMIN từ backend đã bị xâm nhập. Nhật ký không có chuỗi hash chống sửa. Sự kiện ghi bằng giao dịch riêng (`recordOutcome`) mà ghi lỗi thì mất, chỉ còn một dòng log. D7 là file thường, có thể chứa sự kiện của giao dịch đã rollback và có thể bị đẩy mất bản lưu cũ bằng lượng lớn request `401`, `403` | Gói Render đang dùng không có bước tiền triển khai ([7.4](07-deployment-and-operations.md#74-cloud-deployment)). D7 xoay theo ngày, bản lưu tối đa 1 GB và 90 ngày, file trong ngày không giới hạn. D5 là bản ghi chính; D7 là bản sao vận hành |
 | EXT-03 | Truy cập vé của tài khoản khác trả `404` và không được ghi riêng. Nhập sai mật khẩu hiện tại khi đổi mật khẩu và `429` theo tài khoản của đổi mật khẩu, 2FA không được ghi ở D5 lẫn D7. Đăng ký, xác minh email, sửa hồ sơ và việc ADMIN đọc dữ liệu hành khách (ASVS 8.3.5) không có sự kiện. `client_ip` được lưu trong D5 nhưng API tra cứu nhật ký chỉ xuất `reason` và `changeRef`. | Lần bị từ chối thường xuyên chỉ ghi vào D7 để không tạo tải ghi lên cơ sở dữ liệu. Thay đổi quyền, vé và phiên vẫn được ghi đủ ở D5 |
 | SVC-01 | STARTTLS bảo vệ đường truyền tới nhà cung cấp SMTP. Mã xác minh và mã đặt lại vẫn ở dạng rõ tại nhà cung cấp và hộp thư người nhận. | Email là kênh khôi phục tài khoản theo BR-03 và FR-06. Mã chỉ có hiệu lực 10 phút và tối đa 5 lần nhập sai |
-| REQ-06 | Ứng dụng không giới hạn kích thước thân request JSON. Trên Render, luồng A9 nhận request trực tiếp mà không qua giới hạn 1 MB của P2, và giới hạn của nền tảng chưa xác định | Trong Compose, giới hạn 1 MB áp dụng ở P2. Môi trường Render dùng cho demo |
+| REQ-06 | Backend chưa đặt ngưỡng chung cho thân yêu cầu JSON. Đường trực tiếp tới API (A9) bỏ qua Nginx của dự án. Chưa xác minh giới hạn ở Render Static Site và Web Service. | Chỉ xác nhận 1 MiB khi đi qua Nginx của dự án. Xem [kết quả kiểm tra theo môi trường](08-verification-and-validation.md#giới-hạn-thân-yêu-cầu-http). |
 | IAM-13 | Đặt lại mật khẩu băm mật khẩu mới bằng BCrypt trước khi kiểm tra mã, nên request với mã sai vẫn chiếm suất BCrypt dùng chung với đăng nhập; khi hết suất, đăng nhập trả `503` | Giới hạn BCrypt trả `503` ngay thay vì giữ luồng HTTP, nên các API không dùng mật khẩu vẫn phục vụ bình thường; `reset-password` giới hạn 20 lượt mỗi IP mỗi phút |
 | REQ-07 | API đọc công khai không có giới hạn tần suất. Tìm kiếm có bộ lọc khác nhau không dùng chung kết quả | Phân trang tối đa 100 dòng và cache danh mục giảm chi phí mỗi request |
 | REQ-08 | Giới hạn 2 yêu cầu đồng thời tính theo tài khoản và theo instance: với N bản sao, một tài khoản có tối đa 2N yêu cầu. Khoảng 84 tài khoản đã xác minh phối hợp (8 suất xử lý và 160 chỗ chờ mỗi instance) vẫn làm đầy hàng chờ đặt vé | Giới hạn trong bộ nhớ theo instance giữ đường giữ ghế không phụ thuộc kho dùng chung, ưu tiên Responsiveness và Scalability. Lạm dụng cần nhiều tài khoản đã xác minh email |
-| BIZ-04 | Vé được xác nhận mà không cần thanh toán, nên có thể chiếm ghế trong giới hạn 10 ghế mỗi tài khoản mỗi chuyến | Thu tiền trực tuyến nằm ngoài phạm vi Phase 2 theo [1.4.2](01-overview-and-requirements.md#142-phạm-vi-phase-2) |
+| BIZ-04 | Vé được xác nhận mà không cần thanh toán, nên có thể chiếm ghế trong giới hạn 10 ghế mỗi tài khoản mỗi chuyến | Thu tiền trực tuyến nằm ngoài phạm vi Phase 2 theo [1.4.2](01-overview-and-requirements.md#142-phạm-vi-hệ-thống-system-scope) |
 | INT-03 | Pipeline chỉ chặn lỗ hổng CRITICAL đã có bản vá. Image trong Compose và các action ngoài Trivy chỉ ghim theo tag. Không có SBOM. | Ngưỡng CRITICAL có bản vá tránh chặn build vì lỗ hổng chưa có cách sửa. Dependabot đề xuất cập nhật cho Maven, Docker và GitHub Actions |
 | DS-03 | Tham chiếu email 48 bit trong nhật ký có thể bị đối chiếu với danh sách email đã biết. `supersede_key` của thư báo đăng ký trong D4 là SHA-256 không salt của email | Chỉ ADMIN đã bật 2FA đọc được nhật ký; job thư bị xóa sau một ngày |
 | DS-04 | Compose và `.env.docker.example` mặc định profile `dev` khi không dùng overlay TLS; đặt `FRONTEND_BIND=0.0.0.0` mà không đổi profile vẫn mở tài khoản demo qua HTTP. `MigrationPreflight` bỏ qua kiểm tra tách role ở `dev` và `test` | Profile `dev` phục vụ chạy cục bộ ([7.3](07-deployment-and-operations.md#73-local-deployment)). Triển khai công khai qua overlay TLS luôn chạy `prod` |
@@ -303,3 +309,11 @@ Bảng dưới gồm các mối đe dọa chưa kiểm soát hoặc kiểm soát
 | postgres-exporter đăng nhập PostgreSQL bằng role ứng dụng (B20) | Least Privilege | Profile `metrics` và `dashboard` |
 | Role chủ sở hữu cơ sở dữ liệu là superuser của PostgreSQL | Least Privilege | Compose |
 | Grafana cho phép xem ẩn danh | Least Privilege | Profile `dashboard`, bind loopback |
+
+---
+
+**Đọc tiếp**
+
+- [Mục lục tài liệu](README.md)
+- [Chương 08 · Kiểm chứng và đánh giá](08-verification-and-validation.md)
+- [Danh mục ADR](adr/README.md)

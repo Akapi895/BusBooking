@@ -19,4 +19,10 @@ Mỗi bản ghi nêu trạng thái, bối cảnh, quyết định, hệ quả v�
 | [ADR-011](ADR-011-secure-browser-sessions.md) | Session Management | Lưu refresh token trong cookie HttpOnly và bảo vệ bằng CSRF token | [ASR-04](../02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập) |
 | [ADR-012](ADR-012-control-booking-concurrency-and-admission.md) | Booking Concurrency & Admission Control | Kiểm soát tiếp nhận theo chuyến, giao dịch và thứ tự khóa dữ liệu | [ASR-01](../02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch), [ASR-02](../02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng), [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng) |
 
-[Mục lục](../README.md) · [Các yếu tố chi phối kiến trúc](../02-architecture-drivers.md) · [Kiến trúc hệ thống](../03-system-architecture.md)
+---
+
+**Đọc tiếp**
+
+- [Mục lục tài liệu](../README.md)
+- [Chương 02 · Các yếu tố chi phối kiến trúc](../02-architecture-drivers.md)
+- [Chương 03 · Kiến trúc hệ thống](../03-system-architecture.md)

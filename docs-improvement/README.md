@@ -4,17 +4,24 @@
 
 ## Từ bài toán đến quyết định kiến trúc
 
-| Chương | Câu hỏi cần trả lời |
-|---|---|
-| [01 · Tổng quan và yêu cầu](01-overview-and-requirements.md) | Ai sử dụng hệ thống và những quy tắc nào phải được bảo đảm? |
-| [02 · Các yếu tố chi phối kiến trúc](02-architecture-drivers.md) | Vì sao chọn [7 đặc tính](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) và [8 ASR](02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability) liên quan đến quyết định nào? |
-| [03 · Kiến trúc hệ thống](03-system-architecture.md) | [27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components) được [phân bổ vào 9 module](03-system-architecture.md#331-phân-chia-module-module-decomposition) ra sao? [Ánh xạ 26 FR và 20 BR](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) |
-| [04 · Thiết kế cơ sở dữ liệu](04-database-design.md) | Bảng, ràng buộc, chỉ mục và migration nằm ở đâu? |
-| [05 · Thiết kế API](05-api-design.md) | Client gọi API nào và cần quyền gì? |
-| [06 · Tổ chức mã nguồn](06-code-organization.md) | Từ một yêu cầu HTTP, cần tìm đến lớp và kiểm thử nào? |
-| [07 · Triển khai và vận hành](07-deployment-and-operations.md) | Hướng dẫn Local Deployment, Cloud Deployment, giám sát và khôi phục hệ thống |
-| [08 · Kiểm chứng và đánh giá](08-verification-and-validation.md) | Bằng chứng nào hỗ trợ từng yêu cầu và còn thiếu phép đo nào? |
-| [09 · Kiến trúc bảo mật](09-security-architecture.md) | Hệ thống bảo vệ tài sản nào, tin ai đến đâu và còn rủi ro nào? |
+- [Chương 01 · Tổng quan và yêu cầu hệ thống](01-overview-and-requirements.md)<br>
+  Ai sử dụng hệ thống và những quy tắc nào phải được bảo đảm?
+- [Chương 02 · Các yếu tố chi phối kiến trúc](02-architecture-drivers.md)<br>
+  Vì sao chọn [7 đặc tính](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) và [8 ASR](02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability) liên quan đến quyết định nào?
+- [Chương 03 · Kiến trúc hệ thống](03-system-architecture.md)<br>
+  [27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components) được [phân bổ vào 9 module](03-system-architecture.md#331-phân-chia-module-module-decomposition) ra sao? [Ánh xạ 26 FR và 20 BR](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping)
+- [Chương 04 · Thiết kế cơ sở dữ liệu](04-database-design.md)<br>
+  Bảng, ràng buộc, chỉ mục và migration nằm ở đâu?
+- [Chương 05 · Thiết kế API](05-api-design.md)<br>
+  Client gọi API nào và cần quyền gì?
+- [Chương 06 · Tổ chức mã nguồn](06-code-organization.md)<br>
+  Từ một yêu cầu HTTP, cần tìm đến lớp và kiểm thử nào?
+- [Chương 07 · Triển khai và vận hành](07-deployment-and-operations.md)<br>
+  Hướng dẫn Local Deployment, Cloud Deployment, giám sát và khôi phục hệ thống
+- [Chương 08 · Kiểm chứng và đánh giá](08-verification-and-validation.md)<br>
+  Bằng chứng nào hỗ trợ từng yêu cầu và còn thiếu phép đo nào?
+- [Chương 09 · Kiến trúc bảo mật](09-security-architecture.md)<br>
+  Hệ thống bảo vệ tài sản nào, tin ai đến đâu và còn rủi ro nào?
 
 ## Quyết định kiến trúc
 
@@ -22,8 +29,12 @@
 
 ## Tài liệu kỹ thuật
 
-- [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture) · [Sơ đồ 27 thành phần](diagrams/logical-components/) · [Các sơ đồ hệ thống](diagrams/README.md) · [Sơ đồ luồng dữ liệu bảo mật](diagrams/security-dfd/)
-- [Đặc tả OpenAPI](openapi.json) và [hướng dẫn đồng bộ](05-api-design.md#đồng-bộ-openapi)
+- [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture)
+- [Sơ đồ 27 thành phần](diagrams/logical-components/)
+- [Các sơ đồ hệ thống](diagrams/README.md)
+- [Sơ đồ luồng dữ liệu bảo mật](diagrams/security-dfd/)
+- [Đặc tả OpenAPI](openapi.json)
+- [Hướng dẫn đồng bộ OpenAPI](05-api-design.md#đồng-bộ-openapi)
 - [Kết quả Kaggle S1–S8 và kiểm chứng ADR](08-verification-and-validation.md#84-đánh-giá-hiệu-năng)
 - [Đối chiếu tiêu chuẩn](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn) và [kiểm chứng tiếp theo](08-verification-and-validation.md#87-giới-hạn-và-kiểm-chứng-tiếp-theo)
 

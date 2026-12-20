@@ -43,8 +43,11 @@ flowchart TB
 | Hủy chuyến | LC-14 phối hợp đổi trạng thái và xếp thư. LC-24 xử lý thư sau commit. LC-22 ghi nhận hoàn tiền khi ADMIN xác nhận. |
 | Quên mật khẩu | LC-08 quản lý mã, LC-23 gửi mã và LC-07 thu hồi phiên sau khi đặt mật khẩu mới. |
 
-[Trách nhiệm của từng LC](../../03-system-architecture.md#321-thành-phần-logic-logical-components) · [26 FR và 20 BR](../../03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) · [Lớp Java](../../06-code-organization.md#tra-cứu-theo-logical-component)
+- [Trách nhiệm của từng LC](../../03-system-architecture.md#321-thành-phần-logic-logical-components)
+- [26 FR và 20 BR](../../03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping)
+- [Lớp Java](../../06-code-organization.md#tra-cứu-theo-logical-component)
 
 ## Nguồn sơ đồ
 
-[Mermaid](logical-components.mmd) · [PlantUML](logical-components.puml)
+- [Mermaid](logical-components.mmd)
+- [PlantUML](logical-components.puml)

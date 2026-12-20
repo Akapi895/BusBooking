@@ -1,7 +1,7 @@
 import copy
 import json
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock, patch
 from pathlib import Path
 import sys
 import tempfile
@@ -11,11 +11,53 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from bbtest import fixed
+from bbtest.acceptance import Acceptance
 from bbtest.common import append, save
 from bbtest.configuration import select
 from bbtest.contracts import ENDPOINTS, REQUIRED_CASES
 from bbtest.report import build
 from bbtest.runner import Runner
+
+
+class AcceptanceEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        runtime = SimpleNamespace(root=ROOT, connect=MagicMock())
+        fixtures = SimpleNamespace(data={"principals": {"USER": {"id": 7}}})
+        self.check = Acceptance(runtime, fixtures)
+        self.query = runtime.connect.return_value.__enter__.return_value.execute.return_value
+
+    @patch("bbtest.acceptance.requests.get")
+    def test_resend_rejects_rate_limits_duplicate_jobs_and_duplicate_mail(self, get):
+        pending = {"id": 7, "email": "pending@acceptance.example"}
+        for second, jobs, messages, reason in (
+            (429, 1, 1, "Cooldown"),
+            (202, 2, 1, "one verification job"),
+            (202, 1, 2, "one verification email"),
+        ):
+            with self.subTest(second=second, jobs=jobs, messages=messages):
+                self.check.burst = Mock(return_value=([(202, {}), (second, {})], 0))
+                self.query.fetchall.return_value = [(True,)] * jobs
+                get.return_value.json.return_value = {"messages_count": messages}
+                with self.assertRaisesRegex(AssertionError, reason):
+                    self.check.single_resend(pending)
+
+    def test_replay_requires_a_committed_hold_before_retry(self):
+        hold = dict(id=12, tripId=3, quantity=1, status="HELD", unitPrice=10, totalAmount=10)
+        self.check.counts = Mock(return_value=(2, 1, 1, "SCHEDULED"))
+        self.check.book = Mock()
+        for rows in ([], [(13,)], [(12,), (12,)]):
+            with self.subTest(rows=rows):
+                self.query.fetchall.return_value = rows
+                with self.assertRaisesRegex(AssertionError, "committed before retry"):
+                    self.check.check_hold_replay(3, "sample-key", hold)
+                self.check.book.assert_not_called()
+
+    def test_repeated_cancel_must_return_the_same_cancelled_booking(self):
+        for booking in (dict(id=12, status="HELD"), dict(id=13, status="CANCELLED")):
+            with self.subTest(booking=booking):
+                self.check.request = Mock(return_value=(200, booking))
+                with self.assertRaises(AssertionError):
+                    self.check.cancel_once(12)
 
 
 class AcceptanceGatesTest(unittest.TestCase):
@@ -49,6 +91,17 @@ class AcceptanceGatesTest(unittest.TestCase):
         save(self.root / "cleanup.json", {"status": "PASS"})
         append(self.root / "recovery.jsonl", {"status": "PASS"})
         self.assertEqual(build(self.root)["overall_status"], "PASS_WITH_DECLARED_LIMITATIONS")
+
+    def test_overload_and_replay_evidence_cannot_replace_each_other(self):
+        for name in ("fault.db_lock_timeout", "fault.timeout_retry", "concurrency.cancel",
+                     "concurrency.cancel_admission", "concurrency.otp"):
+            with self.subTest(name=name):
+                self.assertIn(name, REQUIRED_CASES)
+                save(self.root / "acceptance.json",
+                     [{"name": other, "status": "PASS"} for other in REQUIRED_CASES - {name}])
+                report = build(self.root)
+                self.assertEqual(report["missing_cases"], [name])
+                self.assertEqual(report["functional_status"], "FAIL_OR_INCOMPLETE")
 
     def test_capacity_supports_optional_workloads(self):
         workloads = ["mixed", "write", "read", "hotspot"]
