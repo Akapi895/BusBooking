@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 from statistics import median
 
-from .common import jwt, save
+from .adaptive import classify
+from .common import effective_cpus, jwt, save
 from .fixtures import Fixtures
 from .runner import Runner
 from .scenarios import describe
@@ -94,6 +95,48 @@ def fixed_trial(rt, day, tokens, spec, seconds=120):
     return dict(status=status, reconciled=ok, delay_ms=delay, **reports)
 
 
+def retryable(result, load):
+    """Only replace invalid generator samples. Never hide observed application failures."""
+    if result["status"] not in {"GENERATOR_LIMITED", "ENVIRONMENT_LIMITED", "INCOMPLETE"}:
+        return False
+    if "stats" in result:
+        stats = result["stats"]
+        if (result.get("oracle", {}).get("status") != "PASS" or stats.get("unexpected_errors")
+                or stats.get("all_phase_errors") or not stats.get("complete")
+                or result.get("stop_reason") not in (None, "ENVIRONMENT_LIMITED")):
+            return False
+        # A generator flag must not conceal an otherwise failing latency or correctness check.
+        clean = dict(stats, generator_limited=False, target_not_maintained=False)
+        return (result["status"] == "ENVIRONMENT_LIMITED" or stats.get("generator_limited", False)) and (
+            classify(clean, load, result["oracle"]) == "PASS")
+    if not result.get("reconciled") or "abort" in result:
+        return False
+    windows = [result["cold"], result["steady"]]
+    return (not result["steady"]["generator_valid"]
+            and all(w["latency_pass"] and w["accounted"] and w["throughput_pass"]
+                    and not w["errors"] and not w["correctness_failures"] for w in windows))
+
+
+def run_trial(rt, runner, day, tokens, spec):
+    if spec["vu"]:
+        return runner.stage("mixed", spec["vu"], 120, "scalability", worker_override=2)
+    rt.restore(before_start=lambda: seed_history(rt, tokens[0][0], VOLUMES[0], spec["history"]))
+    return fixed_trial(rt, day, tokens, spec)
+
+
+def measured_trial(rt, runner, day, tokens, spec, index):
+    result = run_trial(rt, runner, day, tokens, spec)
+    previous = None
+    if retryable(result, runner.load) and effective_cpus()["effective"] >= (2 if spec["vu"] else 1):
+        # Remain in this session, with identical spec, worker count, ordering and runtime.
+        previous = f"scalability/invalid-{index:02d}.json"
+        save(rt.root / previous, dict(scenario="S8", specification=spec, result=result))
+        result = run_trial(rt, runner, day, tokens, spec)
+    path = f"scalability/{index:02d}.json"
+    save(rt.root / path, dict(scenario="S8", specification=spec, result=result, previous=previous))
+    return result, path, previous
+
+
 def run(rt):
     rt.setup()
     fx = Fixtures(rt)
@@ -102,8 +145,8 @@ def run(rt):
     runner = Runner(rt, fx, Path(__file__).resolve().parents[1])
     trials = []
     for index, spec in enumerate(plan(), 1):
+        result, path, previous = measured_trial(rt, runner, day, tokens, spec, index)
         if spec["vu"]:
-            result = runner.stage("mixed", spec["vu"], 120, "scalability", worker_override=2)
             if "stats" not in result:
                 raise RuntimeError("S8 USER stage unavailable")
             stats = result["stats"]
@@ -111,14 +154,10 @@ def run(rt):
             throughput = stats["successful_rps"]
             errors = stats["unexpected_errors"]
         else:
-            rt.restore(before_start=lambda: seed_history(rt, tokens[0][0], VOLUMES[0], spec["history"]))
-            result = fixed_trial(rt, day, tokens, spec)
             metrics = {k: v["p95"] for k, v in result["steady"]["metrics"].items() if k != "lag"}
             throughput = result["steady"]["successful_holds_per_second"]
             errors = sum(result["steady"]["errors"].values())
-        path = f"scalability/{index:02d}.json"
-        save(rt.root / path, dict(scenario="S8", specification=spec, result=result))
-        trials.append(dict(**spec, status=result["status"], metrics=metrics, evidence=path,
+        trials.append(dict(**spec, status=result["status"], metrics=metrics, evidence=path, previous=previous,
                            throughput=throughput, errors=errors))
         save(rt.root / "scalability.json", trials)
         print("S8", index, spec, result["status"], flush=True)
@@ -165,7 +204,10 @@ def build(root):
             times = ", ".join(f"{k} {v:.2f}" for k, v in medians.items()) or "incomplete"
             rate = f"{throughput:.2f}" if throughput is not None else "—"
             lines.append(f"| {axis} | {level} | {count}/{REPEATS} | {times} | {rate} | {errors} |")
-    summary = dict(mode="scalability", cleanup_status=cleanup, fatal=read("fatal", None),
+    retries = [t["previous"] for t in trials if t.get("previous")]
+    if retries:
+        lines += ["", "Invalid attempts retained before one selective retry:", *("- " + p for p in retries)]
+    summary = dict(mode="scalability", invalid_attempts=retries, cleanup_status=cleanup, fatal=read("fatal", None),
                    overall_status="SCALABILITY_PASS" if passed else "FAIL_OR_INCOMPLETE",
                    scenarios={"S8": dict(**describe("S8"), status="PASS" if passed else "FAIL_OR_INCOMPLETE",
                                          series=groups)})

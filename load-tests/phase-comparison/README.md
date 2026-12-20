@@ -162,3 +162,46 @@ Khi đủ lịch chạy và ngoài chế độ smoke, `suite.json` ghi `scenario
 - `pairs` giữ P95 hai pha và tỷ lệ từng vòng. `count` đếm cặp đủ dữ liệu cho chỉ số, `median_reduction_pct` là trung vị các tỷ lệ. Một cặp chỉ mô tả lượt quan sát.
 
 Chỉ so sánh các cặp có `comparable=true`. Bộ phát tải phải ghi đủ mẫu và tối đa 1% lượt được trễ hơn 100 ms. Với Hotspot, áp dụng giới hạn này cho cả thời điểm bắt đầu và ghi dữ liệu ở từng nhóm. Mọi lượt tạo vé đầu tiên phải dùng kết nối có sẵn. Chỉ nhóm nóng cần `dispatch_span_ms ≤ 100` vì nhóm thường được phát trong một giây. Mốc ghi tại client không xác định chính xác thời điểm server nhận yêu cầu.
+
+## Điều phối Kaggle
+
+[Điều phối tự động](campaign.py) dùng một tài khoản Kaggle CLI và hai gói đã kiểm tra SHA-256. Chạy từ thư mục gốc của một trong hai nhánh. Gói so sánh cần cả hai nhánh local. Gói nghiệm thu riêng Phase 2 được tạo trên `dev` từ chính JAR Phase 2 trong gói so sánh.
+
+| Phiên | Điều kiện | Phạm vi |
+|---|---|---|
+| `smoke` | Chạy đầu tiên | Chỉ mở hàng đợi khi đạt `SMOKE_PASS`, mã thoát 0 và cleanup đạt |
+| `acceptance` | Sau smoke | Hiệu chuẩn bộ phát, chạy S6 Mixed. S7 và S5 dùng chung ngưỡng S6 ổn định đã xác nhận trong phiên |
+| `scalability` | Sau smoke | 24 lượt S8, giữ bằng chứng từng lần thử |
+| `s12`, `s34` | Sau smoke | 12 và 6 cặp đo. Hai phiên bản trong mỗi cặp luôn chạy lần lượt trên cùng máy |
+| `fixed`, `adr` | Sau smoke | 12 lượt tải cố định và tranh ghế, 6 cặp đối chứng ADR |
+
+### Chuẩn bị trên máy local
+
+1. Tạo gói so sánh theo [hướng dẫn đóng gói](#đóng-gói-và-chạy-smoke-local). Giải nén vào `target/phase-kit`.
+2. Trên `dev`, đóng gói đúng JAR đã giải nén. Đặt tên dataset mới trong tài khoản của người chạy. Dùng thư mục đầu ra chưa tồn tại.
+
+```powershell
+$jobs = 'load-tests/local-runs/campaign-01'
+$cli = 'load-tests/phase-comparison/campaign.py'
+python -B load-tests/scripts/package_kaggle.py --jar target/phase-kit/artifacts/phase2.jar
+python -B $cli prepare --output $jobs --dataset yourname/busbooking-campaign-01 `
+  --comparison load-tests/local-runs/busbooking-phase-comparison.zip `
+  --phase2 load-tests/local-runs/busbooking-kaggle-kit.zip
+```
+
+Có thể thêm `--capacity-hint PATH_TO_ACCEPTANCE_ZIP` vào `prepare`. Dùng ZIP bằng chứng của một lần chạy Mixed trước. Chỉ trích thông tin môi trường, cấu hình và số liệu kiểm tra cần thiết để chọn mức bắt đầu. Giữ nguyên thông số nghiệm thu.
+
+### Gửi và theo dõi
+
+`prepare` chỉ tạo tệp local. Kiểm tra nội dung thư mục `dataset` rồi tạo dataset riêng tư. Hai lệnh sau cần Kaggle CLI đã đăng nhập, quyền tạo dataset và chạy phiên CPU có Internet.
+
+```powershell
+kaggle datasets create -p "$jobs/dataset"
+# Khi dataset đã sẵn sàng
+python -B $cli run --output $jobs --slots 2 --interval 45
+```
+
+- `--slots` giới hạn số job của đợt này đang chờ hoặc chạy. Chọn theo số phiên CPU còn trống. Mỗi job dùng riêng PostgreSQL và JVM. Không giả định Kaggle cấp máy vật lý riêng.
+- Giữ tiến trình điều phối hoạt động. Khi gián đoạn, dùng lại lệnh `run` trên cùng thư mục. Chỉ chạy một tiến trình điều phối mỗi đợt. Nếu lệnh gửi bị ngắt, kiểm tra trạng thái job đã lưu trước khi gửi mới.
+- `campaign.json` lưu trạng thái và chỉ số từng job. Mỗi thư mục `results` giữ `receipt.json` và `evidence.zip`. Đối chiếu mã đợt và SHA-256 trước khi ghi nhận. Mã thoát 2 báo có lượt trượt, chưa đủ bằng chứng hoặc smoke chặn các phiên sau.
+- Kết quả `pass` của phiên so sánh chỉ xác nhận đủ cặp hợp lệ. Nghiệm thu từng ASR vẫn dựa vào các tiêu chí của bộ kiểm tải. Không gộp số liệu từ các đợt khác nhau.

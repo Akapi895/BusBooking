@@ -22,7 +22,8 @@ def package(root, destination, jar=None):
     identities = {}
     with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as bundle:
         for path in sorted(files):
-            content = path.read_bytes()
+            # Match git-show bytes in the paired kit even on a Windows checkout.
+            content = path.read_bytes().replace(b"\r\n", b"\n")
             name = "load-tests/" + path.relative_to(root).as_posix()
             identities[name] = hashlib.sha256(content).hexdigest()
             bundle.writestr(name, content)

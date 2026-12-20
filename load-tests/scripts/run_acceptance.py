@@ -24,6 +24,7 @@ def main():
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--config", type=Path, default=Path(__file__).resolve().parents[1] / "config/acceptance.yaml")
     parser.add_argument("--output", type=Path, required=True, help="Absent result directory")
+    parser.add_argument("--capacity-hint", type=Path, help="Previous acceptance ZIP, used for Mixed discovery only")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--fixed", action="store_true", help="Run the fixed-rate and paired hotspot tests.")
     modes.add_argument("--scalability", action="store_true", help="S8: user, transaction and data growth.")
@@ -32,6 +33,8 @@ def main():
     if not args.jar.is_file():
         parser.error("Upload the executable Spring Boot JAR as a Kaggle input")
     suite = fixed if args.fixed else scalability if args.scalability else None
+    if args.capacity_hint and (suite or config["profile"] != "acceptance" or not args.capacity_hint.is_file()):
+        parser.error("--capacity-hint requires an existing ZIP and acceptance mode")
     if suite and config["profile"] != "acceptance":
         parser.error("Fixed and scalability suites require the acceptance configuration")
     rt = Runtime(args.output, args.jar, config)
@@ -62,10 +65,15 @@ def main():
                 for workload in config["workloads"]:
                     if runner.remaining() <= 0:
                         break
-                    runner.search(workload)
+                    result = runner.search(workload, args.capacity_hint)
+                    if result["stop_reason"] == "CORRECTNESS_FAILURE" or any(
+                            s["status"] == "CORRECTNESS_FAILURE" for s in runner.stages):
+                        raise RuntimeError("S6 correctness failure")
                     build(rt.root)
                     archive(rt.root)
                 runner.endurance()
+                if any(s["status"] == "CORRECTNESS_FAILURE" for s in runner.stages):
+                    raise RuntimeError("Endurance correctness failure")
                 build(rt.root)
                 if "write" in config["workloads"]:
                     runner.open_model()

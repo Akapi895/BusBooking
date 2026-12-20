@@ -146,7 +146,7 @@ Hành vi dựa trên [yêu cầu nghiệp vụ](#cơ-sở-kiểm-thử). Chưa c
 | LP3 | Đọc và ghi trên cùng chuyến | 200 đọc và 10 đặt/s, thêm 2 lượt kiểm chứng mỗi lần đặt thành công. Chuẩn bị 30 giây, đo 120 giây. |
 | LP4 | Hành trình trên nền LP1 | Mặc định High, tùy chọn Normal và Peak. Mỗi mức có 10 hành trình riêng trong 120 giây, bắt đầu từ giây 6, cách nhau 12 giây. |
 | LP5 | Tải kéo dài | Khi so sánh hai phiên bản, duy trì 50 đọc và 10 đặt/s trong 60 phút. Phase 2 có phép đo riêng ở 65% số người dùng ảo (VU) tại mức đã xác nhận trong 60 phút. |
-| LP6 | Tăng tải theo bậc và thu hẹp khoảng | Bắt đầu ở 20 VU, tăng khoảng 1,6 lần mỗi bậc. [Xác nhận hai đầu khoảng](#cách-tìm-ngưỡng-và-đo-tải-dài) theo từng hành vi. |
+| LP6 | Tăng tải theo bậc và thu hẹp khoảng | Mặc định bắt đầu ở 20 VU, tăng khoảng 1,6 lần mỗi bậc. Mixed có thể dùng dữ liệu cũ để chọn mức bắt đầu. [Xác nhận hai đầu khoảng](#cách-tìm-ngưỡng-và-đo-tải-dài) theo từng hành vi. |
 | LP7 | Tăng đột ngột rồi trở lại tải thấp | Trên cùng JVM, chạy 20% → 200% → 20% mức VU đã xác nhận, lần lượt 60 → 60 → 120 giây. |
 | LP8 | Tăng một biến qua ba mức | Giữ cấu hình máy và một JVM. Thay đổi riêng số VU, số lượt giữ ghế/s hoặc số vé lịch sử. |
 
@@ -318,11 +318,19 @@ Chấm từng lượt theo thứ tự dưới đây. Giữ nguyên mã thoát, t
 
 Thực hiện theo [hướng dẫn chạy trên Kaggle](README.md#2-chạy-trên-kaggle) và [lịch từng đợt](#10-lịch-thực-hiện). Runner có thể tiếp tục thu bằng chứng sau lỗi chức năng. Chỉ dùng các lượt đó để chẩn đoán.
 
+#### Chạy lại có chọn lọc trong S8
+
+- Giữ 24 vị trí đo theo lịch. Chạy lại tối đa một lần ngay tại vị trí có bằng chứng bộ phát quá tải hoặc lỗi môi trường có thể xác minh. Giữ cùng cấu hình, phiên CPU, dữ liệu, số worker và vòng đo. Khôi phục DB và khởi động JVM mới trước khi lặp.
+- Chỉ lặp khi đã đối soát thành công, còn đủ CPU, không có lỗi API, vi phạm độ trễ hoặc sai dữ liệu. Không tự chạy lại vì HTTP 503, quá tải backend, dừng sớm chưa rõ nguyên nhân hoặc kết quả vượt SLO. Dừng S8 khi phát hiện sai dữ liệu.
+- Lưu lần không hợp lệ trong `scalability/invalid-NN.json`, liên kết từ lần đo chính thức và báo riêng trong `summary.json`. Không chọn lần tốt hơn, không tính hai lần cho cùng vị trí. Nếu lần thứ hai vẫn không hợp lệ, nhóm đó chưa đủ bằng chứng.
+
 #### Cách tìm ngưỡng và đo tải dài
 
 | Giai đoạn | Thiết kế theo [cấu hình mặc định](config/acceptance.yaml) |
 |---|---|
-| Thăm dò | Mặc định chạy `mixed`. Thêm `write`, `read` hoặc `hotspot` khi cần chẩn đoán. Từng workload bắt đầu ở 20 VU, tốc độ tăng 50 VU/s. Tăng mức khoảng 1,6 lần đến khi vi phạm. Nếu chưa có mức đạt, giảm tải để tìm cận dưới. |
+| Mốc khởi đầu S6 | Chỉ tham khảo mức thấp Mixed ổn định có đủ ba lần xác nhận đạt, mỗi lần 300 giây và đối soát đạt. So khớp JAR, JDK, JVM, CPU, bộ nhớ giới hạn, PostgreSQL, thư viện, dữ liệu và cấu hình tải. Không sử dụng mẫu cũ để chấm kết quả mới. |
+| Hiệu chuẩn Mixed | Thử tại mức thấp đã chọn hoặc 250 VU khi thiếu mốc. Đo thử 30 giây sau làm nóng và ổn định. Bắt đầu với tối đa 2 worker theo CPU khả dụng của bộ phát. Chỉ tăng khi bị giới hạn bởi bộ phát và còn CPU. Không đưa lượt thử vào khoảng tải. Giữ số worker đã chọn cho S6 Mixed, S7 và S5, tối đa bằng số VU. |
+| Thăm dò | Mặc định 20 VU, tăng 1,6 lần mỗi bậc. Nếu mốc phù hợp và hiệu chuẩn đạt, bắt đầu gần 80% mốc, làm tròn đến hàng chục, tăng 1,25 lần. Ví dụ 248 VU cho chuỗi 200 → 250 → 313. Giữ tốc độ tăng 50 VU/s. Giảm tải khi chưa tìm được mức đạt. Lỗi bộ phát chưa giải quyết chặn xác nhận. |
 | Thu hẹp | Chia đôi khoảng đạt/trượt tới độ phân giải khoảng 5%, tối thiểu 1 VU. Thử thêm 2 mức cao hơn, mỗi lần tăng khoảng 10%. Nếu mức cao hơn lại đạt, ghi nhận mâu thuẫn. |
 | Xác nhận | Luân phiên hai đầu khoảng 3 lần mỗi đầu. Cận dưới đạt cả 3, cận trên vượt SLO hoặc quá tải cả 3. Chưa xác nhận nếu có mâu thuẫn, hết ngân sách trước khi đủ lượt hoặc client quá tải. |
 | Phục hồi | Sau lượt thăm dò quá tải, đo trước khi khởi động lại hoặc phục hồi snapshot. Kiểm tra một API hoạt động trở lại chưa đủ chứng minh đã xử lý hết hàng đợi. |
@@ -368,6 +376,8 @@ Ngân sách chung của runner là 39.600 giây (11 giờ). S6 mặc định dà
 Ghi người phụ trách thực tế trong hồ sơ đợt chạy. Một người có thể đảm nhiệm nhiều vai trò trong phạm vi đồ án.
 
 ## 10. Lịch thực hiện
+
+[Bộ điều phối Kaggle](phase-comparison/README.md#điều-phối-kaggle) mở các nhóm B, C, D sau khi A đạt. Các nhóm độc lập có thể chạy song song trong giới hạn phiên đã chọn. S6, S7 và S5 chạy nối tiếp trong cùng phiên để giữ nguyên điều kiện đo.
 
 | Đợt | Điều kiện bắt đầu | Đầu ra để chuyển bước |
 |---|---|---|

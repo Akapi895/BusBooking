@@ -11,6 +11,7 @@ import sys
 import time
 
 from .adaptive import Search, classify, INVALID
+from .capacity import calibrate, starting_point
 from .common import append, effective_cpus, histogram_percentile, save
 from .telemetry import Collector, diagnostic
 
@@ -38,6 +39,9 @@ def aggregate(workers, seconds, load, phase_name="measure"):
             result[key] += phase.get(key, 0)
         result["all_phase_assertions"] = result.get("all_phase_assertions", 0) + sum(
             worker.get("phases", {}).get(key, {}).get("assertions", 0) for key in ("ramp", "warmup", "measure"))
+        result["all_phase_errors"] = result.get("all_phase_errors", 0) + sum(
+            worker.get("phases", {}).get(key, {}).get("unexpected_errors", 0)
+            for key in ("ramp", "warmup", "measure"))
         result["acknowledged"] += worker.get("acknowledged", 0)
         result["status_codes"].update(phase.get("status_codes", {}))
         for family in histograms:
@@ -78,6 +82,7 @@ class Runner:
         self.rt, self.fx, self.scripts = rt, fixtures, Path(scripts)
         self.load = rt.config["load"]
         self.stages, self.searches = [], {}
+        self.mixed_workers = None
         self.deadline = time.monotonic() + self.load["total_budget_seconds"]
         self.phase_deadline = None
 
@@ -131,9 +136,10 @@ class Runner:
         if max_vu > len(self.fx.data["users"]):
             return {"workload": workload, "vu": vu, "label": label, "status": "FIXTURE_EXHAUSTED",
                     "reason": "Not enough distinct fixture accounts; increase fixture.users for a NEW experiment"}
-        workers = min(vu, worker_override or max(1, int(effective_cpus()["effective"] // 2)))
+        calibrated = self.mixed_workers if workload == "mixed" else None
+        workers = min(vu, worker_override or calibrated or max(1, int(effective_cpus()["effective"] // 2)))
         warmup = self.load.get("discovery_warmup_seconds", self.load["warmup_seconds"]) if label in (
-            "discovery", "refine", "overload", "generator-recheck") else self.load["warmup_seconds"]
+            "calibration", "discovery", "refine", "overload", "generator-recheck") else self.load["warmup_seconds"]
         expected_wall = vu / self.load["spawn_rate"] + warmup + self.load["settle_seconds"] + seconds + self.load["drain_seconds"] + 90
         if self.remaining() < expected_wall:
             return {"workload": workload, "vu": vu, "label": label, "status": "BUDGET_EXHAUSTED"}
@@ -237,7 +243,7 @@ class Runner:
             status = "OVERLOAD"  # Incomplete latency remains explicit; this is not an SLO pass.
         elif reason in INVALID and status != "CORRECTNESS_FAILURE":
             status = reason
-        if oracle.get("status") == "UNKNOWN" and status == "PASS":
+        if oracle.get("status") == "UNKNOWN" and status in {"PASS", "SLO_BREACH", "OVERLOAD"}:
             status = "INCOMPLETE"
         segments = []
         for i, step in enumerate(sequence or []):
@@ -296,16 +302,27 @@ class Runner:
                     pass
         return snapshots
 
-    def search(self, workload):
-        policy = Search(self.load["initial_vu"], self.load["growth"], self.load["relative_precision"],
+    def search(self, workload, hint=None):
+        options = starting_point(self.rt.config, self.rt.root, hint if workload == "mixed" else None)
+        pilot = None
+        if workload == "mixed":
+            target = min(self.rt.config["fixture"]["users"], options.get("previous_vu", 250))
+            pilot = calibrate(self, target, effective_cpus())
+            self.mixed_workers = pilot["workers"]
+            if pilot["status"] in ("SLO_BREACH", "OVERLOAD") and options["source"] != "config":
+                options = dict(starting_point(self.rt.config, self.rt.root), reason="pilot_below_prior_level")
+        policy = Search(options["initial_vu"], options["growth"], self.load["relative_precision"],
                         self.load["overload_probes"], self.load["overload_factor"])
         started = time.monotonic()
         self.phase_deadline = started + self.load["discovery_budget_seconds"]
+        if pilot and pilot["status"] not in ("PASS", "SLO_BREACH", "OVERLOAD"):
+            policy.stopped, policy.next = pilot["status"], None
         vu = policy.next
         confirmations = []
         while vu is not None and time.monotonic() - started < self.load["discovery_budget_seconds"] and self.remaining() > 0:
             result = self.stage(workload, vu, label=policy.phase)
-            if result["status"] == "GENERATOR_LIMITED" and result.get("workers", 1) < int(effective_cpus()["effective"]):
+            if (not pilot and result["status"] == "GENERATOR_LIMITED"
+                    and result.get("workers", 1) < int(effective_cpus()["effective"])):
                 result = self.stage(workload, vu, label="generator-recheck",
                                     worker_override=int(effective_cpus()["effective"]))
             vu = policy.observe(vu, result["status"])
@@ -317,7 +334,7 @@ class Runner:
             policy.stopped = "BUDGET_EXHAUSTED"
         deadline = started + self.load["workload_budget_seconds"]
         self.phase_deadline = deadline
-        if policy.low is not None and policy.high is not None and policy.stopped in ("BRACKETED", "BUDGET_EXHAUSTED"):
+        if policy.low is not None and policy.high is not None and policy.stopped == "BRACKETED":
             # Alternate order to expose drift instead of always running the failing level last.
             for repeat in range(self.load["confirm_repeats"]):
                 if confirmations and confirmations[-1]["status"] in INVALID | {"CORRECTNESS_FAILURE"}:
@@ -344,7 +361,7 @@ class Runner:
                                     for metric in ("successful_rps", "read_p95_ms", "write_p95_ms")}
                        for level in (policy.low, policy.high) if level is not None}
         throughput = (variability.get(str(policy.low)) or {}).get("successful_rps") or {}
-        summary = {"low_observed": policy.low, "high_observed": policy.high, "confirmed": confirmed,
+        summary = {"start": options, "calibration": pilot, "low_observed": policy.low, "high_observed": policy.high, "confirmed": confirmed,
                    "variability": variability,
                    # Repeats beyond this relative spread are reported as unstable, not averaged into one number.
                    "stable": throughput.get("rsd_pct") is not None and throughput["rsd_pct"] <= self.load["max_rsd_pct"],
@@ -354,7 +371,9 @@ class Runner:
         self.searches[workload] = summary
         save(self.rt.root / "searches.json", self.searches)
         self.phase_deadline = None
-        if policy.high and self.rt.config["runtime"]["enable_jfr_diagnostic"] and self.remaining() > 400:
+        if (policy.high and policy.stopped != "CORRECTNESS_FAILURE"
+                and not any(c["status"] == "CORRECTNESS_FAILURE" for c in confirmations)
+                and self.rt.config["runtime"]["enable_jfr_diagnostic"] and self.remaining() > 400):
             self.stage(workload, policy.high, 60, "diagnostic", profiled=True)
         return summary
 
@@ -439,6 +458,6 @@ class Runner:
             recovery = self.recovery_probe(workload, scenario="S7")
             evidence.update(spike=spike, recovery=recovery)
             save(self.rt.root / "endurance.json", evidence)
-        if "S5" in selected:
+        if "S5" in selected and evidence.get("spike", {}).get("status") != "CORRECTNESS_FAILURE":
             evidence["soak"] = self.stage(workload, max(1, int(low * 0.65)), self.load["soak_seconds"], "soak")
             save(self.rt.root / "endurance.json", evidence)

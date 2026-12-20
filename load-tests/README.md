@@ -53,6 +53,9 @@ Khi bật `--request-timing`, dùng JAR và bộ phát cùng phiên bản để 
 
 ## 2. Chạy trên Kaggle
 
+- **Tự động** · [Điều phối nhiều phiên Kaggle](phase-comparison/README.md#điều-phối-kaggle) với cùng cặp JAR, giới hạn số phiên đồng thời và thu bằng chứng sau từng phiên.
+- **Thủ công** · Dùng notebook bên dưới để chạy từng chế độ độc lập.
+
 ### 2.1. Chuẩn bị kit
 
 Dùng JDK 21 và Python 3.12 trong môi trường riêng. Tại thư mục gốc repo, kiểm tra từng lệnh và dừng nếu có lỗi. Khi tái lập một bản đã đo, dùng đúng JAR theo SHA-256 thay cho bước build mới.
@@ -88,6 +91,12 @@ python -B load-tests/scripts/package_kaggle.py --jar $jar
 4. Khi cần chẩn đoán một mức, gọi [run_read_mix.py](scripts/run_read_mix.py) trên PostgreSQL tạm. Ví dụ `--read-rate 510` là bài riêng với 510 lượt đọc/s phát vào để kiểm tra dư địa. Ghi riêng cấu hình và kết quả.
 
 ### 2.4. Tìm ngưỡng và kiểm tra độ ổn định
+
+| Tùy chọn | Cách dùng |
+|---|---|
+| `CAPACITY_HINT` | Đường dẫn đến ZIP nghiệm thu Mixed trước trong Kaggle Input. Để trống để bắt đầu từ 20 VU. CLI tương ứng là `run_acceptance.py --capacity-hint PATH`. |
+| `searches.json` | Đọc `mixed.start` để biết mức khởi đầu và lý do quay về cấu hình mặc định. `mixed.calibration` ghi số worker, VU và trạng thái hiệu chuẩn. |
+| S8 | [Chạy lại có chọn lọc](ACCEPTANCE.md#chạy-lại-có-chọn-lọc-trong-s8) trong cùng phiên. Xem `invalid_attempts` trong `summary.json` và `previous` trong từng kết quả. |
 
 1. Dùng phiên mới, cùng kit. Đặt `MODE = 'acceptance'` rồi Run All từ đầu. Không chạy lại cell thực thi với cùng `RUN`.
 2. Kiểm tra [cấu hình](config/acceptance.yaml) và `config.json` đã hợp nhất. Notebook chạy kiểm thử Python trước khi khởi động hệ thống. Ghi nhận cấu hình thực tế trước khi so sánh.
