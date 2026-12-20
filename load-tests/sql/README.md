@@ -2,7 +2,7 @@
 
 Chỉ chạy trên DB tạm có thể bỏ sau kiểm thử. Script tạo dữ liệu ghi thêm chuyến và vé. Script so sánh chỉ mục dùng `DROP INDEX` trong giao dịch và giữ khóa đến khi `ROLLBACK`. Không chạy trên DB dùng chung.
 
-Kịch bản này đo các câu SQL của schema hiện tại. [Số liệu lịch sử V22](../../docs-improvement/appendices/performance-history.md#kế-hoạch-truy-vấn-sql) dùng bộ dữ liệu và tập chỉ mục khác.
+Kịch bản này đo các câu SQL của schema hiện tại. Khi so sánh kế hoạch truy vấn, dùng cùng bộ dữ liệu và ghi rõ các chỉ mục đang có.
 
 ## Chuẩn bị
 

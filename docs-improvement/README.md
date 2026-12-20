@@ -24,12 +24,12 @@
 
 - [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture) · [Sơ đồ 27 thành phần](diagrams/logical-components/) · [Các sơ đồ hệ thống](diagrams/README.md) · [Sơ đồ luồng dữ liệu bảo mật](diagrams/security-dfd/)
 - [Đặc tả OpenAPI](openapi.json) và [hướng dẫn đồng bộ](05-api-design.md#đồng-bộ-openapi)
-- [Kết quả Kaggle S1–S8 và kiểm chứng ADR](08-verification-and-validation.md#84-đánh-giá-hiệu-năng) và [phụ lục kiểm tải local](appendices/performance-history.md)
+- [Kết quả Kaggle S1–S8 và kiểm chứng ADR](08-verification-and-validation.md#84-đánh-giá-hiệu-năng)
 - [Đối chiếu tiêu chuẩn](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn) và [kiểm chứng tiếp theo](08-verification-and-validation.md#87-giới-hạn-và-kiểm-chứng-tiếp-theo)
 
 ## So sánh với bản gốc
 
-Bảng dưới so sánh [mã nguồn gốc](https://github.com/BuiHuy16/Bus-booking-system/tree/fd6b5f3026412d2359d70bfad681fc0773c8bcae) và [tài liệu gốc](../docs-upstream/) với nhánh `dev`. [Baseline API](appendices/performance-history.md#baseline-hiệu-năng-api) được đo riêng tại `919bcef`.
+Bảng dưới so sánh [mã nguồn gốc](https://github.com/BuiHuy16/Bus-booking-system/tree/fd6b5f3026412d2359d70bfad681fc0773c8bcae) và [tài liệu gốc](../docs-upstream/) với nhánh `dev`.
 
 | Hạng mục | Bản gốc `fd6b5f3` | Hiện tại |
 |---|---|---|

@@ -62,7 +62,7 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 - [Nâng cấp V7 lên V8 và rollback](../../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java)
 - [Readiness và nạp cache](../../src/test/java/com/example/busbooking/api/ActuatorIntegrationTest.java)
 - [ETag và phản hồi 304](../../src/test/java/com/example/busbooking/integration/LocationManagementIntegrationTest.java)
-- [Kiểm tải và đồng bộ hai JVM](../appendices/performance-history.md#tối-ưu-cache-và-truy-vấn-đọc)
+- [Kết quả đối chứng TTL trên một JVM](../08-verification-and-validation.md#kiểm-chứng-quyết-định-kiến-trúc) đo P95 tìm chuyến và số lệnh SQL.
 - [Đối chứng cache](../../load-tests/phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) so sánh TTL `0` và `30s` ở High. Kiểm tra cache hit, P95 tìm chuyến và mức sử dụng connection.
 
 **Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
