@@ -1,6 +1,11 @@
 # 5. Thiết kế API
 
-[Quy ước chung](#51-quy-ước-chung) · [Danh sách API](#52-danh-sách-các-api-đã-triển-khai) · [Hợp đồng](#53-hợp-đồng-và-quy-tắc-nghiệp-vụ-chính) · [Bảo mật](#54-phân-quyền-bảo-mật-và-xử-lý-lỗi) · [OpenAPI, Swagger](#55-openapi-swagger) · [Cập nhật client](#56-cập-nhật-client)
+- [5.1. Quy ước chung](#51-quy-ước-chung)
+- [5.2. Danh sách các API đã triển khai](#52-danh-sách-các-api-đã-triển-khai)
+- [5.3. Hợp đồng và quy tắc nghiệp vụ chính](#53-hợp-đồng-và-quy-tắc-nghiệp-vụ-chính)
+- [5.4. Phân quyền, bảo mật và xử lý lỗi](#54-phân-quyền-bảo-mật-và-xử-lý-lỗi)
+- [5.5. OpenAPI, Swagger](#55-openapi-swagger)
+- [5.6. Cập nhật client](#56-cập-nhật-client)
 
 ## 5.1. Quy ước chung
 
@@ -214,7 +219,7 @@ Mã chống đặt trùng theo [BR-16](01-overview-and-requirements.md#134-quy-t
 
 - Tối đa 8 giao dịch giữ ghế, trong đó tối đa 2 giao dịch trên cùng chuyến. Nhóm đã phải chờ lấy suất theo chuyến sử dụng tối đa 6 suất giao dịch.
 - Trong 168 chỗ chờ chung, tối đa 160 yêu cầu được chờ ở bước lấy suất theo chuyến, tính trên tất cả các chuyến. Tổng thời gian chờ trước giao dịch tối đa 2.000 ms (`BOOKING_ADMISSION_WAIT_MS`). Sau khi lấy suất theo chuyến, các bước chờ suất giao dịch chung chỉ được dùng phần thời gian còn lại, tối đa 500 ms (`BOOKING_GLOBAL_WAIT_MS`).
-- Khi quá tải hoặc DB tạm thời không sẵn sàng, API trả `503 SERVICE_UNAVAILABLE`. Đợi theo `Retry-After` (1 giây) rồi thử lại với cùng khóa và nội dung.
+- Khi quá tải hoặc hết hạn chờ khóa DB, API trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Nếu client hết hạn chờ phản hồi, giao dịch có thể đã commit. Trong cả hai trường hợp, thử lại với cùng `Idempotency-Key` và nội dung. Xem [hai phép kiểm tra riêng](../load-tests/ACCEPTANCE.md#kiểm-tra-hợp-đồng-và-lỗi-giả-lập).
 - Mỗi tài khoản chỉ có tối đa 2 yêu cầu giữ chỗ, xác nhận hoặc hủy vé đang xử lý trên mỗi instance (`BOOKING_MAX_IN_FLIGHT_PER_USER`); yêu cầu thứ ba bị từ chối ngay bằng cùng mã `503` và `Retry-After`, không chiếm chỗ chờ chung.
 - Body đặt vé có trường lạ trả `400 INVALID_REQUEST`.
 
@@ -419,4 +424,7 @@ Các thay đổi dưới đây dành cho client chuyển từ phiên bản cũ. 
 | Phân trang | Đọc [bốn header phân trang](#532-user-profile-booking-history) cho tìm chuyến, lịch sử vé, chuyến quản trị (`GET /api/admin/trips`), booking quản trị và nhật ký kiểm toán. Mặc định `page=0`, `size=20`, tối đa 100 bản ghi mỗi trang. |
 | Quyền và 2FA | Bỏ hai lời gọi đã bị gỡ là `PUT /api/admin/users/{userId}/role` và `POST /api/auth/2fa/disable`. Dùng [quy trình cấp quyền, thay hoặc khôi phục thiết bị](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration). |
 
-**Đọc tiếp** · [Mục lục](README.md) · [06 · Tổ chức mã nguồn](06-code-organization.md)
+**Đọc tiếp**
+
+- [Mục lục tài liệu](README.md)
+- [Chương 06 · Tổ chức mã nguồn](06-code-organization.md)

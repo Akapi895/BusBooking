@@ -1,6 +1,12 @@
 # 4. Thiết kế cơ sở dữ liệu
 
-[Tổng quan](#41-tổng-quan) · [Sơ đồ quan hệ (ERD)](#42-sơ-đồ-quan-hệ-erd) · [Các bảng và trường chính](#43-các-bảng-và-trường-chính) · [Ràng buộc toàn vẹn](#44-ràng-buộc-toàn-vẹn) · [Index và tra cứu](#45-index-và-tra-cứu) · [Migration theo module](#46-migration-theo-module) · [Migration và vận hành schema](#47-migration-và-vận-hành-schema)
+- [4.1. Tổng quan](#41-tổng-quan)
+- [4.2. Sơ đồ quan hệ (ERD)](#42-sơ-đồ-quan-hệ-erd)
+- [4.3. Các bảng và trường chính](#43-các-bảng-và-trường-chính)
+- [4.4. Ràng buộc toàn vẹn](#44-ràng-buộc-toàn-vẹn)
+- [4.5. Index và tra cứu](#45-index-và-tra-cứu)
+- [4.6. Migration theo module](#46-migration-theo-module)
+- [4.7. Migration và vận hành schema](#47-migration-và-vận-hành-schema)
 
 ## 4.1. Tổng quan
 
@@ -541,4 +547,7 @@ GROUP BY t.id, t.seat_capacity
 HAVING t.available_seats + COALESCE(SUM(b.quantity), 0) <> t.seat_capacity;
 ```
 
-**Đọc tiếp** · [Mục lục](README.md) · [05 · Thiết kế API](05-api-design.md)
+**Đọc tiếp**
+
+- [Mục lục tài liệu](README.md)
+- [Chương 05 · Thiết kế API](05-api-design.md)

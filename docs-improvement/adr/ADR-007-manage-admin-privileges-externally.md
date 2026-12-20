@@ -30,4 +30,9 @@ Thay đổi vai trò cần quyền vận hành DB, cụ thể là role chủ s�
 
 **Yêu cầu liên quan** · [ASR-04](../02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập)
 
-[Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
+---
+
+**Đọc tiếp**
+
+- [Danh mục ADR](README.md)
+- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

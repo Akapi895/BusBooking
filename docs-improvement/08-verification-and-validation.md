@@ -19,9 +19,10 @@
 
 ### CI trên nhánh dev
 
-[GitHub Actions trên `1d9940a`](https://github.com/Akapi895/BusBooking/actions/runs/50526504005) đạt cả ba job `verify`, `docker-image` và `load-harness`. CI kiểm tra ứng dụng và bộ công cụ. Các phiên nghiệm thu trên Kaggle chạy riêng và [còn kiểm tra chưa đạt](#các-kiểm-tra-chưa-đạt).
+Cả [bản kiểm tải `1d9940a`](https://github.com/Akapi895/BusBooking/actions/runs/50526504005) và [bản gộp migration `9746723`](https://github.com/Akapi895/BusBooking/actions/runs/50646355787) đều đạt ba job `verify`, `docker-image` và `load-harness`. [Kết quả nghiệm thu trên Kaggle và local](#đối-chiếu-kiểm-tra-kaggle-và-local) được đánh giá riêng.
 
-[Chạy lại các kiểm tra tự động](#chạy-lại-các-kiểm-tra-tự-động) · [Ma trận kiểm chứng ASR](#86-ma-trận-kiểm-chứng-asr)
+- [Chạy lại các kiểm tra tự động](#chạy-lại-các-kiểm-tra-tự-động)
+- [Ma trận kiểm chứng ASR](#86-ma-trận-kiểm-chứng-asr)
 
 ## 8.2. Nghiệp vụ và tính nhất quán
 
@@ -41,8 +42,11 @@
 
 | Tình huống | Kết quả quan sát |
 |---|---|
-| Client hết thời gian chờ khi dòng chuyến bị khóa | Khi nhả khóa, yêu cầu đầu tiên hoàn tất. Gửi lại cùng `Idempotency-Key` nhận đúng mã booking và chỉ trừ ghế một lần. Đổi nội dung nhưng giữ khóa trả `409`. |
-| Tranh ghế cuối, hủy lặp hoặc đặt vé đồng thời với đổi xe và hủy chuyến | Đối soát không phát hiện chênh lệch ghế hoặc doanh thu. Nếu ghi booking lỗi sau khi trừ ghế, giao dịch hoàn lại ghế. |
+| Hết thời gian chờ khóa DB trước khi ghi (`fault.db_lock_timeout`) | API trả `503` kèm `Retry-After`. DB không có vé hoặc khóa chống trùng mới, tồn ghế giữ nguyên. Sau khi nhả khóa, thử lại tạo một vé (`201`). |
+| Mất phản hồi sau khi ghi (`fault.timeout_retry`) | Backend trả `201` cho bộ chuyển tiếp. Client hết thời gian chờ đọc. Trước khi thử lại, một kết nối DB khác đã thấy vé và `Idempotency-Key`. Gửi lại cùng nội dung nhận cùng mã vé, đổi số ghế nhận `409`. Chỉ trừ ghế một lần. |
+| Hủy lặp trong hạn mức (`concurrency.cancel`) | Hai lần hủy đồng thời và lần thử lại cùng trả `200` cho một vé `CANCELLED`. Số ghế chỉ tăng một lần. |
+| Hủy vượt hạn mức (`concurrency.cancel_admission`) | Khi hai yêu cầu của cùng tài khoản đang chờ khóa, 8 yêu cầu tiếp theo nhận `503` kèm `Retry-After: 1`. Sau khi nhả khóa, hai yêu cầu hoàn tất và hủy lại trả `200`. |
+| Tranh ghế cuối hoặc đặt vé đồng thời với đổi xe và hủy chuyến | Đối soát không phát hiện chênh lệch ghế hoặc doanh thu. Nếu ghi booking lỗi sau khi trừ ghế, giao dịch hoàn lại ghế. |
 | Hai chuyến dùng cùng xe | GiST ở `V3` chặn lịch chồng lấn và cho phép hai chuyến nối tiếp. Tuyến và giờ bị khóa khi đã có vé. |
 | Chuyến khởi hành | Chuyến đi qua `SCHEDULED → IN_PROGRESS → COMPLETED`. Hệ thống chặn đặt vé khi chuyến đã khởi hành. |
 | Giữ chỗ rồi xác nhận hoặc hết hạn | `HELD` chuyển sang `CONFIRMED` khi xác nhận. Quá hạn, vé sang `EXPIRED` và ghế được trả lại (`V3`). |
@@ -54,10 +58,18 @@
 
 | Tình huống | Kết quả quan sát |
 |---|---|
+| Gửi lại OTP đồng thời (`concurrency.otp`) | Mỗi tài khoản nhận hai phản hồi `202` giống nhau, có một tác vụ gửi thành công và một thư trong Mailpit. Mã dùng lần đầu trả `204`, dùng lại trả `400`. Với tài khoản khác, sau 5 lần nhập sai, mã đúng cũng bị từ chối. |
 | SMTP gián đoạn | API đăng ký nhận yêu cầu. Worker gửi lại khi Mailpit hoạt động. [Kết quả hàng đợi](#xử-lý-bất-đồng-bộ-và-phục-hồi). |
 | Hai backend dùng chung Redis | Với hạn mức thử nghiệm 2 lần đăng nhập, yêu cầu thứ ba nhận `429`. Thay `X-Forwarded-For` từ client vẫn bị giới hạn. |
 | Redis gián đoạn | API xác thực trả `503` kèm `Retry-After`. API công khai vẫn trả `200`. |
 | Yêu cầu đặt lại mật khẩu | [Kiểm thử tích hợp](../src/test/java/com/example/busbooking/integration/PasswordResetIntegrationTest.java) xác nhận cùng phản hồi `202` cho email không đủ điều kiện và yêu cầu trong thời gian chờ gửi lại. |
+
+### Giới hạn thân yêu cầu HTTP
+
+| Đường truy cập | Bằng chứng |
+|---|---|
+| Nginx của dự án | Thử `POST` với [cấu hình local](../deploy/nginx/nginx-app.conf) và upstream giả lập. Nginx chuyển tiếp đúng 1 MiB (1.048.576 byte), upstream trả `204`. Thêm 1 byte, Nginx trả `413`. |
+| API trực tiếp và Render | Chưa xác minh được ngưỡng tương đương cho JSON trên các đường này. Xem [REQ-06 trong chương 09](09-security-architecture.md#97-rủi-ro-còn-lại-và-ngoại-lệ-residual-risks-and-exceptions). |
 
 ### Truy vết yêu cầu đến dữ liệu
 
@@ -119,6 +131,12 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 | [`AdminEnrollmentIntegrationTest`](../src/test/java/com/example/busbooking/integration/AdminEnrollmentIntegrationTest.java) | Cấp quyền, thiết lập lại 2FA, khôi phục và thu hồi quyền phải vô hiệu hóa phiên cũ. V1 yêu cầu mã thiết lập do người vận hành cấp cho lần đầu bật 2FA. |
 
 **Đối chiếu schema trên PostgreSQL 16.** Hai DB trống được tạo độc lập từ 14 migration tại `1b0082c` và [5 migration theo module](04-database-design.md#46-migration-theo-module). Dùng cùng tài khoản chủ sở hữu và cùng role ứng dụng tách biệt. Hai bản `pg_dump --schema-only` khớp sau khi loại `public.flyway_schema_history`, chuẩn hóa xuống dòng và bỏ mã ngẫu nhiên của `\restrict` và `\unrestrict`. Phép so sánh bao gồm quyền, hàm và trigger. Lịch sử Flyway cũ vẫn không tương thích với bộ mới.
+
+**Triển khai trên Render với Neon**
+
+- Khi khởi động lại với DB V1–V5, bản `0b269b8` dùng V1–V14 dừng vì `Migration checksum mismatch`. API gián đoạn trong lúc chờ bản mới.
+- Bản `9746723` xác thực đủ 5 migration. API và web lên `Live`. Kiểm tra `/readyz` và tìm chuyến trực tiếp qua API cũng như qua web trả `200`.
+- Đợt này tạo lại DB demo, giữ tài khoản `ADMIN` và nạp lại dữ liệu mẫu. Chưa diễn tập [quay lui ứng dụng, worker và DB](07-deployment-and-operations.md#quay-lui-phiên-bản-rollback) hoặc nâng cấp giữ toàn bộ dữ liệu.
 
 ### Tính toàn vẹn của nhật ký kiểm toán
 
@@ -192,7 +210,9 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 - **S3 Mixed** · Cả hai phiên bản đều không ghi nhận tồn ghế cũ hoặc lỗi truy vấn tại các thời điểm đọc lại sau xác nhận.
 - **S4 High** · Mỗi phiên bản hoàn tất 30/30 hành trình. Mỗi vòng chỉ có 10 mẫu nên P95 là giá trị lớn nhất của vòng.
 
-[Đối soát từng cặp](../load-tests/results/kaggle-1d9940a/pairs.csv) · [P95 theo thao tác](../load-tests/results/kaggle-1d9940a/comparison.csv) · [Số liệu từng cửa sổ](../load-tests/results/kaggle-1d9940a/requests.csv)
+- [Đối soát từng cặp](../load-tests/results/kaggle-1d9940a/pairs.csv)
+- [P95 theo thao tác](../load-tests/results/kaggle-1d9940a/comparison.csv)
+- [Số liệu từng cửa sổ](../load-tests/results/kaggle-1d9940a/requests.csv)
 
 ### Tải cố định trên Phase 2
 
@@ -351,16 +371,21 @@ Mỗi bản trong bảng dưới đây chạy hai phiên Kaggle CPU, mỗi phiê
 
 </details>
 
-### Các kiểm tra chưa đạt
+### Đối chiếu kiểm tra Kaggle và local
 
-Ba phiên `acceptance`, `two` và `reference` lần lượt đạt **15/18, 15/18 và 14/18** kiểm tra chức năng, đồng thời và lỗi giả lập. Cả ba trả mã thoát 2. Đây là nhóm kiểm tra độc lập với 18 cặp đo.
+**Kaggle với bộ cũ.** Ba phiên `acceptance`, `two` và `reference` lần lượt đạt **15/18, 15/18 và 14/18** kiểm tra chức năng, đồng thời và lỗi giả lập. Cả ba trả mã thoát 2. Đây là nhóm kiểm tra độc lập với 18 cặp đo.
 
-| Kiểm tra | Quan sát và giới hạn kết luận |
-|---|---|
-| `concurrency.cancel` | Lượt đầu có 2 phản hồi 200 và 8 phản hồi 503 khi hủy đồng thời. Bộ kiểm thử kỳ vọng cả 10 phản hồi 200. |
-| `concurrency.otp` | Lượt đầu trả hai mã 202, phù hợp với [hợp đồng gửi lại OTP](05-api-design.md#531-authentication) trong thời gian chờ. Bộ kiểm thử kỳ vọng một mã 429. Cần đối chiếu số thư thực gửi. |
-| `fault.timeout_retry` | Backend trả 503 trước khi client hết thời gian chờ 400 ms. Chưa kiểm chứng được tình huống mất phản hồi sau khi ghi. |
-| `fault.db_lock_wait_recovery` | Trượt riêng ở phiên `reference`. Phục hồi sau Spike không đủ để kết luận về phục hồi sau chờ khóa DB. |
+**Local với bộ mới.** Đạt [20/20 ca bắt buộc](../load-tests/ACCEPTANCE.md#kiểm-tra-hợp-đồng-và-lỗi-giả-lập), đối soát DB sau từng ca và bao phủ 44/44 thao tác API. Kết quả này chỉ áp dụng cho nhóm kiểm tra chức năng, đồng thời và lỗi giả lập. Chưa chạy lại S1–S8 trên Kaggle.
+
+- Môi trường cô lập, một JVM Java 21 với `-XX:TieredStopAtLevel=1` để rút ngắn thời gian khởi động, PostgreSQL 16 và Mailpit 1.32.0.
+- JAR local có SHA-256 `898536ab13082e9316d35b5a9d82ed20601242681996a91afbcb41da523b4c3c`. Dùng cấu hình `acceptance` với 10.000 người dùng, 50.000 chuyến và 100 vòng tranh ghế.
+
+| Kiểm tra | Kết quả Kaggle với bộ cũ | Kết quả local với bộ mới |
+|---|---|---|
+| Hủy vé | `concurrency.cancel` kỳ vọng 10 lần `200`. Lượt đầu có 2 lần `200` và 8 lần `503`. | [Hủy lặp](#đặt-vé-và-quản-lý-chuyến) trả cùng vé. Khi giữ đủ hai suất, 8 yêu cầu vượt hạn mức nhận `503`. Sau khi thử lại, số ghế khớp. |
+| Gửi lại OTP | `concurrency.otp` kỳ vọng `202` và `429`, thực tế cùng trả `202`. | Hai phản hồi `202` đúng [hợp đồng](05-api-design.md#531-authentication). Mỗi tài khoản có một thư, mã dùng được một lần. |
+| Thử lại sau timeout | `fault.timeout_retry` nhận `503` trước hạn đọc 400 ms của client. | [Chờ khóa DB](#đặt-vé-và-quản-lý-chuyến) trả `503` và không ghi vé. Khi mất phản hồi sau `201`, thử lại nhận đúng vé đã ghi. |
+| Phục hồi sau chờ khóa | `fault.db_lock_wait_recovery` trượt riêng ở phiên `reference`. | Quan sát được 2 giao dịch chờ khóa. Trong 50 yêu cầu, 48 nhận `503` và 2 nhận `201`. Tồn ghế khớp. S7 đo riêng phục hồi sau quá tải. |
 
 ## 8.5. Đối chiếu tiêu chuẩn
 
@@ -369,12 +394,12 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 | Tiêu chuẩn | Đáp ứng | Đáp ứng một phần | Không áp dụng |
 |---|---:|---:|---:|
 | [ISO/IEC 25010:2023](#851-isoiec-250102023) | 7 | 1 | 1 |
-| [OWASP API Security Top 10 (2023)](#852-owasp-api-security-top-10-2023) | 8 | 0 | 2 |
-| [OWASP ASVS v4.0.3 (Levels 1–2)](#853-owasp-asvs-v403-levels-12) | 13 | 0 | 1 |
+| [OWASP API Security Top 10 (2023)](#852-owasp-api-security-top-10-2023) | 7 | 1 | 2 |
+| [OWASP ASVS v4.0.3 (Levels 1–2)](#853-owasp-asvs-v403-levels-12) | 12 | 1 | 1 |
 | [NIST SP 800-63B](#854-nist-sp-800-63b) | 8 | 1 | 0 |
 | [RFC 7519, RFC 8725, RFC 6238 & RFC 9110](#855-rfc-7519-rfc-8725-rfc-6238--rfc-9110) | 7 | 0 | 1 |
 | [ISTQB CT-PT & ISO/IEC 25023](#856-istqb-ct-pt--isoiec-25023) | 4 | 0 | 0 |
-| **Tổng** | 47 | 2 | 5 |
+| **Tổng** | 45 | 4 | 5 |
 
 <details><summary>Tài liệu tham chiếu</summary>
 
@@ -419,7 +444,7 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 | API1: Phân quyền theo đối tượng | Đáp ứng | Vé của tài khoản khác trả `404` như vé không tồn tại, ở cả xem, xác nhận và hủy. |
 | API2: Xác thực | Đáp ứng | Access token được đối chiếu với trạng thái tài khoản ở mỗi yêu cầu. Refresh token xoay vòng và thu hồi khi bị dùng lại. Giới hạn số lần thử. Đăng ký không tiết lộ email đã tồn tại. |
 | API3: Phân quyền theo thuộc tính | Đáp ứng | Request từ chối trường lạ và enum dạng số. Không có API đổi vai trò. |
-| API4: Tiêu thụ tài nguyên | Đáp ứng | Phân trang tối đa 100 dòng, giới hạn tần suất cho API xác thực, giới hạn yêu cầu đặt vé đồng thời, thân request tối đa 1 MB. |
+| API4: Tiêu thụ tài nguyên | Đáp ứng một phần | Phân trang tối đa 100 dòng, giới hạn tần suất xác thực và số yêu cầu đặt vé đồng thời. [Ngưỡng 1 MiB](#giới-hạn-thân-yêu-cầu-http) mới được xác minh qua Nginx local. |
 | API5: Phân quyền theo chức năng | Đáp ứng | Mỗi route khai báo vai trò, route không khai báo bị từ chối; API quản trị cần ADMIN đã bật 2FA. Danh sách route được cố định bằng kiểm thử. |
 | API6: Luồng nghiệp vụ nhạy cảm | Đáp ứng | Giới hạn tần suất cho đăng ký, đăng nhập và mã email. Tối đa 10 ghế mỗi tài khoản mỗi chuyến. |
 | API7: SSRF | Không áp dụng | Không API nào nhận URL hay gọi ra ngoài theo dữ liệu người dùng. |
@@ -447,7 +472,7 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 | V10: Mã độc và chuỗi cung ứng | Đáp ứng | Image nền ghim theo digest, cập nhật phụ thuộc tự động, CI quét lỗ hổng. Container chạy bằng user không phải root. |
 | V11: Logic nghiệp vụ | Đáp ứng | Khóa chống gửi trùng, giữ ghế bằng một lệnh cập nhật có điều kiện, giới hạn đồng thời, chống trùng lịch xe, hết hạn giữ chỗ, vòng đời hoàn tiền. |
 | V12: Tệp và tài nguyên | Không áp dụng | Không có tải lên hay phục vụ tệp của người dùng. |
-| V13: API và dịch vụ web | Đáp ứng | Chỉ nhận JSON, CORS tường minh, giới hạn kích thước request và tần suất, có đặc tả OpenAPI. |
+| V13: API và dịch vụ web | Đáp ứng một phần | Có hợp đồng JSON, CORS, giới hạn tần suất và OpenAPI. Chưa xác minh [giới hạn thân yêu cầu JSON](#giới-hạn-thân-yêu-cầu-http) trên API trực tiếp và Render. |
 | V14: Cấu hình | Đáp ứng | Swagger tắt mặc định, Actuator chỉ nội bộ. Ứng dụng không khởi động khi thiếu hoặc yếu khóa bí mật, thiếu tài khoản migration riêng hay CORS dùng ký tự đại diện. |
 
 </details>
@@ -506,13 +531,13 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 
 | ASR | Kết luận | Bằng chứng | Phạm vi còn thiếu |
 |---|---|---|---|
-| [`ASR-01`](02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch)<br>Tính toàn vẹn giao dịch | Một phần | [Đặt và hủy vé](#đặt-vé-và-quản-lý-chuyến), [42/42 lượt đối soát S1–S4](../load-tests/results/kaggle-1d9940a/reconciliation.csv) và 48/48 lượt S8 trên `9e29318b` khớp dữ liệu. [87.931 booking ở 200 VU](#user-scalability-ở-200-vu) khớp trên `1586bcf4`. | Kiểm tra hủy đồng thời, thử lại sau timeout và độ bền sau khi PostgreSQL khởi động lại. |
+| [`ASR-01`](02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch)<br>Tính toàn vẹn giao dịch | Một phần | [Đặt và hủy vé](#đặt-vé-và-quản-lý-chuyến), [42/42 lượt đối soát S1–S4](../load-tests/results/kaggle-1d9940a/reconciliation.csv) và 48/48 lượt S8 trên `9e29318b` khớp dữ liệu. [87.931 booking ở 200 VU](#user-scalability-ở-200-vu) khớp trên `1586bcf4`. | Chạy lại bộ mới trên Kaggle. Kiểm chứng độ bền của các giao dịch đã ghi sau khi PostgreSQL khởi động lại. |
 | [`ASR-02`](02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng)<br>Cô lập ảnh hưởng của chuyến nóng | Đạt trong phạm vi đo | [3/3 cặp Kaggle](#kết-quả-ở-trạng-thái-ổn-định) đạt sau 30 giây tải Normal theo [ADR-012](adr/ADR-012-control-booking-concurrency-and-admission.md). | Một JVM, đo đến `HELD`. Theo dõi khởi động riêng trong ASR-03. |
 | [`ASR-03`](02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)<br>Khả năng đáp ứng và mở rộng | Một phần | [Tải cố định](#tải-cố-định-trên-phase-2) đạt 12/12 lượt. S3 không quan sát thấy dữ liệu cũ. [720/720 lượt đăng nhập](#kiểm-chứng-quyết-định-kiến-trúc) thành công. [S8 ở 200 VU](#user-scalability-ở-200-vu) đạt 3/3 lượt. | Có 4 phản hồi 503 khi tăng tải. Chưa chạy toàn bộ S8 trên `1586bcf4`. S6 chưa chốt ngưỡng 5%. Thiếu đối chứng Phase 1 ở Peak. |
-| [`ASR-04`](02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập)<br>Xác thực và kiểm soát truy cập | Một phần | [Xác thực](#hợp-đồng-openapi-của-luồng-xác-thực), [thiết lập và khôi phục 2FA](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị), giới hạn tần suất. | Kiểm tra số thư khi [gửi lại OTP](#các-kiểm-tra-chưa-đạt), thu hồi phiên và bộ đếm trên nhiều instance. |
-| [`ASR-05`](02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi)<br>Khả năng chịu lỗi và phục hồi | Một phần | [S7 phục hồi sau đỉnh tải tham chiếu](#s5s7--tải-dài-ngưỡng-tải-và-phục-hồi), [dừng worker](#xử-lý-bất-đồng-bộ-và-phục-hồi) và sự cố Redis. | Kiểm tra lại chờ khóa DB. Diễn tập mất instance, phục hồi PostgreSQL và quay lui ứng dụng cùng worker. Chưa đo RPO/RTO khi mất máy chủ. |
+| [`ASR-04`](02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập)<br>Xác thực và kiểm soát truy cập | Một phần | [Xác thực](#hợp-đồng-openapi-của-luồng-xác-thực), [thiết lập và khôi phục 2FA](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị), giới hạn tần suất và [gửi lại OTP trên local](#email-xác-thực-và-giới-hạn-tần-suất). | Chạy lại trên Kaggle và kiểm tra thu hồi phiên, bộ đếm trên nhiều instance. |
+| [`ASR-05`](02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi)<br>Khả năng chịu lỗi và phục hồi | Một phần | [S7 phục hồi sau đỉnh tải tham chiếu](#s5s7--tải-dài-ngưỡng-tải-và-phục-hồi), [dừng worker](#xử-lý-bất-đồng-bộ-và-phục-hồi), sự cố Redis và [chờ khóa DB trên local](#đối-chiếu-kiểm-tra-kaggle-và-local). | Kiểm tra lại chờ khóa trên Kaggle. Diễn tập mất instance, phục hồi PostgreSQL và [quay lui đồng bộ ứng dụng, worker và DB](07-deployment-and-operations.md#quay-lui-phiên-bản-rollback). Chưa đo RPO/RTO khi mất máy chủ. |
 | [`ASR-06`](02-architecture-drivers.md#asr-06--độ-tin-cậy-của-thông-báo)<br>Độ tin cậy của thông báo | Một phần | [Mailpit](#xử-lý-bất-đồng-bộ-và-phục-hồi) ghi nhận P95 từ HTTP đến SMTP là 1,117 giây với 20 lần đăng ký tuần tự. | Đo trên SMTP thực và kiểm tra thời gian phục hồi khi tải tăng. |
-| [`ASR-07`](02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)<br>Khả năng thay đổi và tích hợp | Một phần | [Ranh giới module](#kiểm-tra-ranh-giới-9-module) và chính sách hủy theo vé đã được kiểm tra. | Kiểm tra tương thích API, phiên bản trước trên schema mới và tác vụ nền sau nâng cấp. |
+| [`ASR-07`](02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)<br>Khả năng thay đổi và tích hợp | Một phần | [Ranh giới module](#kiểm-tra-ranh-giới-9-module) và chính sách hủy theo vé đã được kiểm tra. [Bản V1–V14 không khởi động với DB V1–V5](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị). | Kiểm tra tương thích API và worker khi nâng cấp. Xác minh cặp ứng dụng và DB dự phòng trước khi chuyển đổi. |
 | [`ASR-08`](02-architecture-drivers.md#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu)<br>Khả năng kiểm toán và bảo vệ dữ liệu | Một phần | [Quyền và tính toàn vẹn audit](#tính-toàn-vẹn-của-nhật-ký-kiểm-toán), [chính sách lưu trữ](adr/ADR-006-isolate-audit-schema.md). | Kiểm chứng bảo vệ bản sao lưu, đối chiếu kết quả phân quyền đọc và xóa theo ASR-04. |
 
 **Giới hạn của phép đo theo AC-06.** Mỗi lượt S8 chỉ chạy một JVM backend. Chưa đo thông lượng duy trì khi tăng số instance.
@@ -525,9 +550,9 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 | Khởi động và khả năng mở rộng | Kiểm tra lại S8 trên bản kết hợp. Đối chiếu lỗi khởi động với bộ đếm timeout khi xác thực, xử lý nghiệp vụ và chờ suất đọc. |
 | Đối chứng Peak | Cần hai phiên bản cùng hoàn tất lịch tải. Tách ảnh hưởng của bộ phát, JVM và DB trước khi giải thích chênh lệch. |
 | Ngưỡng tải và độ bền | Xác nhận lại cận dưới và cận trên S6 ở độ chính xác 5% với bộ phát đủ tài nguyên. Chạy lại S5 và S7 theo [ngưỡng đã xác nhận](../load-tests/ACCEPTANCE.md#cách-tìm-ngưỡng-và-đo-tải-dài). |
-| Tính đúng đắn và phục hồi | Đối chiếu [bốn kiểm tra chưa đạt](#các-kiểm-tra-chưa-đạt) với hợp đồng API và trạng thái DB trước khi nghiệm thu. |
+| Tính đúng đắn và phục hồi | Chạy lại [các ca đã tách](#đối-chiếu-kiểm-tra-kaggle-và-local) trên Kaggle và đối soát trạng thái DB, số thư và phản hồi HTTP. |
 
-| Triển khai thực tế | Xác minh phiên bản trên Render và lịch sử Flyway trên Neon trước khi áp dụng kết luận cho môi trường cloud. |
+| Triển khai thực tế | [Bản `9746723`](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị) đã qua kiểm tra sau triển khai. Cần đo riêng hiệu năng và [giới hạn thân yêu cầu](#giới-hạn-thân-yêu-cầu-http) trên Render. |
 
 ### Chạy lại các kiểm tra tự động
 
@@ -565,6 +590,15 @@ python -B -m unittest discover -s load-tests/phase-comparison -v
 ```
 
 - Dừng container tạm sau khi kiểm thử bằng `docker stop busbooking-test-db`. Docker tự xóa container đã chạy với `--rm`.
-- [Kiểm thử frontend](../frontend/README.md#verification) · [Kiểm tải trên Kaggle](../load-tests/README.md) · [Kiểm tra kế hoạch truy vấn SQL](../load-tests/sql/README.md)
+- [Kiểm thử frontend](../frontend/README.md#verification)
+- [Kiểm tải trên Kaggle](../load-tests/README.md)
+- [Kiểm tra kế hoạch truy vấn SQL](../load-tests/sql/README.md)
 
 </details>
+
+---
+
+**Đọc tiếp**
+
+- [Mục lục tài liệu](README.md)
+- [Chương 09 · Kiến trúc bảo mật](09-security-architecture.md)

@@ -350,32 +350,36 @@ flowchart TD
 
 ## 1.4. Bối cảnh và giới hạn (Additional Context)
 
-### 1.4.1. Điều kiện vận hành
+### 1.4.1. Bối cảnh vận hành (Operational Context)
 
-Phase 2 chưa có số liệu sử dụng thực tế. [Bộ kiểm tải](../load-tests/ACCEPTANCE.md#các-mức-tải-phase-2) dùng các giả định sau để so sánh trên cùng cấu hình.
+Phase 2 chưa có số liệu sử dụng thực tế. Các giả định dưới đây là cơ sở xây dựng [kịch bản kiểm thử hiệu năng](../load-tests/ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc) và [các mức tải giả định](../load-tests/ACCEPTANCE.md#các-mức-tải-phase-2).
 
-| Kịch bản | Tải giả định | Mục đích |
+| Điều kiện | Mô tả |
+|---|---|
+| Nhu cầu đi lại | Lượng truy cập có thể tăng mạnh vào cuối tuần, dịp lễ và Tết. |
+| Hành vi tra cứu | `GUEST` và `USER` có thể xem nhiều chuyến trước khi quyết định đặt vé. Số lượt tra cứu dự kiến cao hơn số lượt giữ chỗ. |
+| Tranh chấp ghế | Nhiều `USER` có thể cùng yêu cầu giữ những ghế cuối của một chuyến trong khi các chuyến khác vẫn nhận đặt vé. |
+| Dịch vụ email | Khi dịch vụ email gián đoạn, mã xác minh và thông báo có thể đến muộn. `ADMIN` vẫn có thể theo dõi và ghi nhận hoàn tiền cho từng vé. |
+| Tăng trưởng dữ liệu | Lịch sử chuyến xe, vé và nhật ký kiểm toán tích lũy theo thời gian. |
+| Môi trường triển khai | Hệ thống phục vụ học tập, trình diễn và đánh giá kiến trúc. Môi trường demo và kiểm tải tuân theo [ràng buộc hạ tầng AC&#8209;03](02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints). |
+
+### 1.4.2. Phạm vi hệ thống (System Scope)
+
+| Nhóm nghiệp vụ | Trong phạm vi Phase 2 (In Scope) | Ngoài phạm vi Phase 2 (Out of Scope) |
 |---|---|---|
-| Normal Load | 50 lượt đọc/s và 1 lượt giữ ghế/s | Mô phỏng ngày thường ở đầu trên của khoảng dự kiến 20–50 lượt đọc/s. |
-| High Load | 200 lượt đọc/s và 10 lượt giữ ghế/s | Đo năng lực khi nhu cầu tăng. |
-| Peak Load | 500 lượt đọc/s và 10 lượt giữ ghế/s | Mô phỏng cao điểm với lượt giữ ghế trên các chuyến khác nhau. |
-| Stress Test | Tăng tải từng bước | Tìm mức tải cao nhất còn đạt SLO và quan sát cách xử lý quá tải. |
-| Hotspot Test | 160 yêu cầu tranh 40 ghế, thêm 20 yêu cầu trên 20 chuyến khác | Kiểm tra tồn ghế và khả năng phục vụ chuyến thường khi có tranh chấp. |
-
-**Khi SMTP gián đoạn**, `ADMIN` vẫn theo dõi và ghi nhận hoàn tiền cho từng vé. Hệ thống xử lý gửi bù độc lập khi dịch vụ email phục hồi.
-
-Cấu hình demo và kiểm tải tuân theo [ràng buộc hạ tầng AC&#8209;03](02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints).
-
-### 1.4.2. Phạm vi Phase 2
-
-| Nhóm | Trong phạm vi | Ngoài phạm vi |
-|---|---|---|
-| Tài khoản | Đăng ký, xác minh email, đăng nhập, quản lý phiên, khôi phục tài khoản, hồ sơ và 2FA cho `ADMIN` | Vai trò `STAFF`, tài khoản riêng cho từng nhà xe, API liệt kê mọi tài khoản, đổi vai trò hoặc bật/tắt tài khoản |
-| Đặt vé | Tra cứu, giữ chỗ, xác nhận, xem lịch sử, hủy vé và trả ghế hết hạn | Sơ đồ chọn ghế, đồng bộ ghế với quầy vé, khuyến mãi và đánh giá nhà xe |
-| Vận hành | Quản lý nhà xe, địa điểm, phương tiện, tuyến và chuyến. Tra cứu vé, xử lý hủy chuyến, xem tổng quan và nhật ký | Xóa vật lý bản ghi danh mục hoặc chuyến qua giao diện hay API quản trị |
-| Thanh toán | Chốt giá khi giữ chỗ, theo dõi và ghi nhận hoàn tiền | Thu tiền trực tuyến, hoàn tiền tự động và đối soát giao dịch thanh toán |
-| Kênh liên lạc | Web và email | Ứng dụng di động riêng, trò chuyện và thông báo thời gian thực |
+| Quản lý tài khoản | Đăng ký, xác minh email, đăng nhập, quản lý phiên, cập nhật hồ sơ, khôi phục tài khoản và xác thực hai yếu tố cho `ADMIN` | Vai trò `STAFF`, tài khoản riêng cho từng nhà xe và API quản trị để liệt kê, đổi vai trò hoặc bật/tắt tài khoản |
+| Quản lý danh mục | Quản lý nhà xe, địa điểm, phương tiện và tuyến xe | Xóa vĩnh viễn bản ghi danh mục qua giao diện hoặc API quản trị, đồng bộ danh mục với hệ thống nhà xe |
+| Quản lý chuyến xe | Lập lịch, cập nhật trạng thái và hủy chuyến | Theo dõi vị trí xe theo thời gian thực, xóa vĩnh viễn chuyến qua giao diện hoặc API quản trị |
+| Đặt vé | Tra cứu chuyến, giữ chỗ, xác nhận vé, xem lịch sử, hủy vé và trả ghế khi hết hạn giữ chỗ | Chọn ghế trên sơ đồ, đồng bộ ghế với quầy vé, khuyến mãi và đánh giá nhà xe |
+| Thanh toán và hoàn tiền | Chốt giá khi giữ chỗ, theo dõi và ghi nhận hoàn tiền thủ công | Thanh toán trực tuyến, hoàn tiền tự động và đối soát giao dịch thanh toán |
+| Quản trị và báo cáo | Tra cứu vé, xem thống kê tổng quan và tra cứu nhật ký kiểm toán | Phân tích nâng cao và dự báo nhu cầu |
+| Kênh tương tác | Website và email | Ứng dụng di động riêng, trò chuyện và thông báo theo thời gian thực |
 
 ---
 
-**Đọc tiếp** · [Mục lục kiến trúc](README.md#từ-bài-toán-đến-quyết-định-kiến-trúc) · [Đặc tính kiến trúc và tiêu chí nghiệm thu](02-architecture-drivers.md) · [Trách nhiệm của từng thành phần](03-system-architecture.md#321-thành-phần-logic-logical-components) · [Kiểm chứng các yêu cầu](08-verification-and-validation.md#truy-vết-yêu-cầu-đến-dữ-liệu)
+**Đọc tiếp**
+
+- [Mục lục tài liệu](README.md#từ-bài-toán-đến-quyết-định-kiến-trúc)
+- [Chương 02 · Đặc tính kiến trúc và tiêu chí nghiệm thu](02-architecture-drivers.md)
+- [Chương 03 · Trách nhiệm của từng thành phần](03-system-architecture.md#321-thành-phần-logic-logical-components)
+- [Chương 08 · Kiểm chứng các yêu cầu](08-verification-and-validation.md#truy-vết-yêu-cầu-đến-dữ-liệu)

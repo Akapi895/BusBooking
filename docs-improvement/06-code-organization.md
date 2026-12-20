@@ -1,6 +1,12 @@
 # 6. Tổ chức mã nguồn
 
-[Tổng quan](#61-tổng-quan) · [Cấu trúc thư mục](#62-cấu-trúc-thư-mục) · [Từng module](#63-từng-module) · [Đường đi của yêu cầu giữ ghế](#64-đường-đi-của-yêu-cầu-giữ-ghế) · [Đối chiếu Phase 1](#65-ánh-xạ-từ-cấu-trúc-phân-lớp-trước-đây) · [Kiểm thử](#66-kiểm-thử) · [Gỡ lỗi bằng IDE](#67-gỡ-lỗi-backend-bằng-ide)
+- [6.1. Tổng quan](#61-tổng-quan)
+- [6.2. Cấu trúc thư mục](#62-cấu-trúc-thư-mục)
+- [6.3. Từng module](#63-từng-module)
+- [6.4. Đường đi của yêu cầu giữ ghế](#64-đường-đi-của-yêu-cầu-giữ-ghế)
+- [6.5. Ánh xạ từ cấu trúc phân lớp trước đây](#65-ánh-xạ-từ-cấu-trúc-phân-lớp-trước-đây)
+- [6.6. Kiểm thử](#66-kiểm-thử)
+- [6.7. Gỡ lỗi backend bằng IDE](#67-gỡ-lỗi-backend-bằng-ide)
 
 ## 6.1. Tổng quan
 
@@ -299,4 +305,7 @@ Mở dự án Maven trong IDE và chọn JDK 21. Để chạy đầy đủ giao 
 4. Đặt breakpoint trong phương thức cần kiểm tra và chọn **Debug**.
 5. Gọi API tương ứng, ví dụ `GET http://localhost:8085/api/locations` để kiểm tra luồng tra cứu địa điểm.
 
-**Đọc tiếp** · [Mục lục](README.md) · [07 · Triển khai và vận hành](07-deployment-and-operations.md)
+**Đọc tiếp**
+
+- [Mục lục tài liệu](README.md)
+- [Chương 07 · Triển khai và vận hành](07-deployment-and-operations.md)

@@ -1,12 +1,12 @@
 # 7. Triển khai và vận hành (Deployment and Operations)
 
-- [7.1. Tổng quan](#71-tổng-quan-triển-khai-deployment-overview)
-- [7.2. Cấu hình](#72-cấu-hình-hệ-thống-system-configuration)
+- [7.1. Tổng quan triển khai](#71-tổng-quan-triển-khai-deployment-overview)
+- [7.2. Cấu hình hệ thống](#72-cấu-hình-hệ-thống-system-configuration)
 - [7.3. Local Deployment](#73-local-deployment)
 - [7.4. Cloud Deployment](#74-cloud-deployment)
 - [7.5. Giám sát và xác minh](#75-giám-sát-và-xác-minh-monitoring-and-verification)
-- [7.6. Quản trị](#76-quản-trị-hệ-thống-system-administration)
-- [7.7. Khôi phục](#77-xử-lý-sự-cố-và-khôi-phục-troubleshooting-and-recovery)
+- [7.6. Quản trị hệ thống](#76-quản-trị-hệ-thống-system-administration)
+- [7.7. Xử lý sự cố và khôi phục](#77-xử-lý-sự-cố-và-khôi-phục-troubleshooting-and-recovery)
 
 ## 7.1. Tổng quan triển khai (Deployment Overview)
 
@@ -17,6 +17,7 @@
 | Backend | Spring Boot, `dev` | Render Web Service, `prod` | Spring Boot, `prod` |
 | PostgreSQL | PostgreSQL 16, volume `busbooking_data` | Neon, kết nối trực tiếp qua TLS | PostgreSQL 16, volume riêng trên máy chủ |
 | Email | Mailpit | Resend SMTP qua STARTTLS | SMTP có xác thực |
+| Giới hạn thân yêu cầu HTTP | 1 MiB khi qua Nginx trên `5173`. Cổng API `8086` đi thẳng đến backend | Chưa xác minh giới hạn trên Render Static Site và Web Service | 1 MiB khi qua [Nginx](../deploy/nginx/nginx-app.conf) của dự án |
 
 - **Backend** — Mỗi tiến trình chạy đủ [9 module và 27 thành phần logic](03-system-architecture.md#321-thành-phần-logic-logical-components).
 - **Định tuyến** — Frontend chuyển tiếp `/api/*` đến backend. Xem [sơ đồ triển khai](diagrams/deployment/README.md).
@@ -77,7 +78,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 
 - **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống. Bộ V1–V5 có checksum khác lịch sử cũ, kể cả khi DB cũ cũng dừng ở V5.
 - **DB đã có dữ liệu** — Kiểm tra lịch sử và checksum trước khi phát hành. Nếu khác, tạo DB mới, chạy Flyway, chuyển dữ liệu cần giữ và đối soát trước khi chuyển kết nối. Giữ DB cũ để quay lui. Không dùng `repair` hoặc sửa bảng lịch sử để bỏ qua sai lệch.
-- **Render** — Hoàn tất chuẩn bị DB mới trước khi phát hành vì dịch vụ hiện chạy Flyway lúc khởi động.
+- **Render** — API chạy Flyway lúc khởi động. Chuẩn bị DB mới song song và giữ bản đang phục vụ kết nối với DB cũ cho đến khi có thể phát hành bản mới. Xem [điều kiện chuyển đổi và quay lui](#quay-lui-phiên-bản-rollback).
 - **Schema** — [Flyway V1–V5](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
 - **Docker Compose** — Service `migrate` dùng tài khoản chủ sở hữu để chạy Flyway rồi thoát. `backend` chỉ nhận tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`.
 
@@ -496,10 +497,16 @@ SELECT * FROM public.retry_trip_notice(123);
 
 ### Quay lui phiên bản (Rollback)
 
-1. Xác định commit đang chạy của từng dịch vụ và phiên bản Flyway đã áp dụng. Việc quay lui ứng dụng không hoàn tác migration.
-2. Chỉ triển khai lại phiên bản tương thích với schema, dữ liệu và hàng đợi hiện tại. Nếu không có phiên bản tương thích, ưu tiên phát hành bản sửa lỗi.
-3. Kiểm tra lại trạng thái sẵn sàng, giao diện, đăng nhập và hàng đợi. Ghi nhận thời gian phục hồi và dữ liệu bị ảnh hưởng.
+1. Xác định commit của API và worker, DB đích và lịch sử `flyway_schema_history` tương ứng. Đối chiếu phiên bản, tên script và checksum.
+2. Trước khi chuyển DB, khởi động thử bản mới và bản cần quay lui trên bản sao cô lập. Kiểm tra `/readyz`, quyền DB, vé hiện có và khả năng xử lý hàng đợi. Không gửi email thật trong diễn tập.
+3. Khi hai lịch sử Flyway không tương thích, chờ CI thành công, tạm ngừng ghi và dừng worker cũ trước khi đồng bộ phần dữ liệu cuối. Chuyển ứng dụng và kết nối DB theo cặp. Xác minh phiên bản, `/readyz`, tìm chuyến, đăng nhập, tồn ghế và hàng đợi trước khi mở ghi.
+4. Nếu chưa nhận ghi mới, có thể khôi phục cặp ứng dụng và DB cũ đã giữ lại. Sau khi có ghi mới, ưu tiên phát hành bản sửa tương thích với DB hiện tại. Chỉ chuyển ngược khi đã đối soát và bảo toàn các thay đổi, bao gồm vé, quyền truy cập, nhật ký và email đã xử lý.
 
-Ghi kết quả diễn tập vào [ma trận kiểm chứng](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr). ASR-05 kiểm tra phục hồi và quay lui. ASR-07 kiểm tra tương thích giữa ứng dụng, schema và worker. Hiện chưa có số đo phục hồi và quay lui.
+**Giới hạn đã ghi nhận.** Bản `0b269b8` dùng lịch sử V1–V14 không khởi động được với DB V1–V5 của `9746723`. Việc quay lui riêng ứng dụng sẽ lặp lại lỗi checksum. Xem [bằng chứng triển khai](08-verification-and-validation.md#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị).
 
-**Đọc tiếp** · [Mục lục](README.md) · [08 · Kiểm chứng và đánh giá](08-verification-and-validation.md)
+Ghi thời gian và kết quả diễn tập vào [ma trận kiểm chứng](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr). ASR-05 đánh giá phục hồi và quay lui. ASR-07 đánh giá tương thích giữa ứng dụng, schema và worker.
+
+**Đọc tiếp**
+
+- [Mục lục tài liệu](README.md)
+- [Chương 08 · Kiểm chứng và đánh giá](08-verification-and-validation.md)
