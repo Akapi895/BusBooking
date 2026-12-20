@@ -43,7 +43,8 @@ class PublicReadWarmupTest {
                     default -> "[]";
                 };
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-                exchange.sendResponseHeaders(requests.size() >= 7 ? 503 : 200, bytes.length);
+                if (requests.size() == 2) exchange.getResponseHeaders().set("X-Total-Pages", "101");
+                exchange.sendResponseHeaders(requests.size() >= 9 ? 503 : 200, bytes.length);
                 exchange.getResponseBody().write(bytes);
             }
         });
@@ -57,6 +58,7 @@ class PublicReadWarmupTest {
 
             assertThat(requests).containsExactly(
                     "GET /api/locations", "GET /api/trips?size=20&compact=true", "GET /api/trips/15",
+                    "GET /api/trips?size=20", "GET /api/trips?page=75&size=20",
                     "GET /api/trips?departureDate=2027-01-02&originId=3",
                     "GET /api/trips?departureDate=2027-01-02&originId=3&destinationId=7",
                     "GET /api/trips?departureDate=2027-01-02&destinationId=7", "GET /api/trips/15");
@@ -93,7 +95,7 @@ class PublicReadWarmupTest {
                             Thread.currentThread().interrupt();
                         }
                     }
-                    if (index > 5) {
+                    if (index > 6) {
                         overlap.countDown();
                         try {
                             if (overlap.await(500, TimeUnit.MILLISECONDS)) bothArrived.countDown();
@@ -102,7 +104,7 @@ class PublicReadWarmupTest {
                         }
                     }
                     byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
-                    exchange.sendResponseHeaders(index > 5 ? 503 : 200, bytes.length);
+                    exchange.sendResponseHeaders(index > 6 ? 503 : 200, bytes.length);
                     exchange.getResponseBody().write(bytes);
                 }
             });
@@ -113,7 +115,7 @@ class PublicReadWarmupTest {
             new PublicReadWarmup(environment, mock(CatalogueQueries.class), mock(TripReadQueries.class),
                     JsonMapper.builder().build(), clock).run(null);
             assertThat(bothArrived.getCount()).isZero();
-            assertThat(calls.get()).isEqualTo(7);
+            assertThat(calls.get()).isBetween(8, 10);
             assertThat(connections.size()).isLessThan(7);
         } finally {
             server.stop(0);

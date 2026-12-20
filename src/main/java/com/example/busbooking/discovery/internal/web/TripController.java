@@ -7,6 +7,8 @@ import com.example.busbooking.platform.api.PageResult;
 import com.example.busbooking.platform.api.ApiError;
 import com.example.busbooking.platform.api.ApiException;
 import com.example.busbooking.platform.api.ErrorResponse;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -37,16 +39,20 @@ import java.util.concurrent.TimeoutException;
 public class TripController {
     private final TripDiscovery discovery;
     private final long waitMs;
+    private final Counter coalescingTimeouts;
+    private final Counter sharedFailures;
     private final Clock clock;
     private final ConcurrentHashMap<PageQuery, CompletableFuture<PageResult<TripView>>> inFlight =
             new ConcurrentHashMap<>();
 
     public TripController(TripDiscovery discovery, @Value("${discovery.coalescing-wait-ms:500}") long waitMs,
-                          Clock clock) {
+                          Clock clock, MeterRegistry metrics) {
         if (waitMs <= 0) throw new IllegalArgumentException("discovery.coalescing-wait-ms must be positive");
         this.discovery = discovery;
         this.waitMs = waitMs;
         this.clock = clock;
+        this.coalescingTimeouts = metrics.counter("trip.read.coalescing.timeouts");
+        this.sharedFailures = metrics.counter("trip.read.coalescing.shared.failures");
     }
 
     @GetMapping
@@ -85,11 +91,13 @@ public class TripController {
                 // A waiter's deadline must not complete or cancel the shared query.
                 return active.get(waitMs, TimeUnit.MILLISECONDS);
             } catch (TimeoutException ex) {
+                coalescingTimeouts.increment();
                 throw new SearchUnavailable(ex);
             } catch (InterruptedException ex) {
                 Thread.currentThread().interrupt();
                 throw new SearchUnavailable(ex);
             } catch (ExecutionException ex) {
+                sharedFailures.increment();
                 if (ex.getCause() instanceof RuntimeException failure) throw failure;
                 if (ex.getCause() instanceof Error error) throw error;
                 throw new IllegalStateException(ex.getCause());

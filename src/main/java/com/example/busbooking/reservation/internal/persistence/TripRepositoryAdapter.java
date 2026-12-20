@@ -9,10 +9,11 @@ import com.example.busbooking.reservation.internal.trip.Trip;
 import com.example.busbooking.reservation.internal.trip.TripConflictException;
 import com.example.busbooking.reservation.internal.trip.TripRepository;
 import com.example.busbooking.platform.api.ConstraintViolations;
-import jakarta.persistence.TypedQuery;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +36,7 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
     private final SpringDataTripRepository springDataTripRepository;
     private final TripPersistenceMapper tripPersistenceMapper;
     private final JdbcTemplate jdbc;
+    private final NamedParameterJdbcTemplate searches;
 
     public TripRepositoryAdapter(
             SpringDataTripRepository springDataTripRepository,
@@ -43,6 +45,7 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
         this.springDataTripRepository = springDataTripRepository;
         this.tripPersistenceMapper = tripPersistenceMapper;
         this.jdbc = jdbc;
+        this.searches = new NamedParameterJdbcTemplate(jdbc);
     }
 
     @Override
@@ -96,13 +99,11 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
             return firstRouteDay(routeIds.iterator().next(), date, now, size);
         }
         var search = new BookableSearch(routeIds, date, now);
-        // An uncorrelated scalar subquery lets PostgreSQL count once and use a separate ordered index scan.
-        String from = " FROM TripEntity t" + search.filter;
-        var rows = search.bind(entityManager.createQuery(SpringDataTripRepository.PROJECTION
-                + ", (SELECT COUNT(t)" + from + ")" + from + " ORDER BY t.departureTime, t.id", Object[].class))
-                .setMaxResults(size).getResultList();
-        long total = rows.isEmpty() ? 0 : (Long) rows.getFirst()[1];
-        return new PageResult<>(rows.stream().map(row -> (TripSnapshot) row[0]).toList(), 0, size, total);
+        // The count and ordered page use separate plans in a single statement snapshot.
+        String from = " FROM trips" + search.filter;
+        return searches.query("SELECT " + SNAPSHOT_COLUMNS + ", (SELECT COUNT(*)" + from + ") AS total"
+                        + from + " ORDER BY departure_time, id LIMIT :size",
+                search.params.addValue("size", size), (ResultSet rows) -> firstPage(rows, size));
     }
 
     @Override
@@ -137,15 +138,17 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
                 WHERE route_id = ? AND status = 'SCHEDULED' AND available_seats > 0
                   AND departure_time > ? AND departure_time >= ? AND departure_time < ?
                 ORDER BY departure_time, id LIMIT ?
-                """, rows -> {
-            var items = new ArrayList<TripSnapshot>();
-            long total = 0;
-            while (rows.next()) {
-                total = rows.getLong("total");
-                items.add(snapshot(rows));
-            }
-            return new PageResult<>(items, 0, size, total);
-        }, route, now, date.atStartOfDay(), date.plusDays(1).atStartOfDay(), size);
+                """, (ResultSet rows) -> firstPage(rows, size), route, now, date.atStartOfDay(), date.plusDays(1).atStartOfDay(), size);
+    }
+
+    private static PageResult<TripSnapshot> firstPage(ResultSet rows, int size) throws SQLException {
+        var items = new ArrayList<TripSnapshot>();
+        long total = 0;
+        while (rows.next()) {
+            if (items.isEmpty()) total = rows.getLong("total");
+            items.add(snapshot(rows));
+        }
+        return new PageResult<>(items, 0, size, total);
     }
 
     @Override
@@ -161,41 +164,31 @@ public class TripRepositoryAdapter implements TripRepository, SeatInventory {
     }
 
     private final class BookableSearch {
-        private final Collection<Long> routes;
-        private final LocalDate date;
-        private final LocalDateTime now;
+        private final MapSqlParameterSource params = new MapSqlParameterSource();
         private final String filter;
 
         BookableSearch(Collection<Long> routes, LocalDate date, LocalDateTime now) {
-            this.routes = routes;
-            this.date = date;
-            this.now = now;
-            // Separate query plans for broad and selective searches. Only values are bound.
-            filter = " WHERE t.departureTime > :now AND t.availableSeats > 0"
-                    + " AND t.status = com.example.busbooking.reservation.api.read.TripStatus.SCHEDULED"
-                    + (routes == null ? "" : " AND t.routeId IN :routeIds")
-                    + (date == null ? "" : " AND t.departureTime >= :start AND t.departureTime < :end");
+            // Keep the partial-index predicate literal. All request values are bound.
+            filter = " WHERE departure_time > :now AND available_seats > 0 AND status = 'SCHEDULED'"
+                    + (routes == null ? "" : " AND route_id IN (:routes)")
+                    + (date == null ? "" : " AND departure_time >= :start AND departure_time < :end");
+            params.addValue("now", now);
+            if (routes != null) params.addValue("routes", routes);
+            if (date != null) {
+                params.addValue("start", date.atStartOfDay());
+                params.addValue("end", date.plusDays(1).atStartOfDay());
+            }
         }
 
         long count() {
-            return bind(entityManager.createQuery("SELECT COUNT(t) FROM TripEntity t" + filter, Long.class))
-                    .getSingleResult();
+            return searches.queryForObject("SELECT COUNT(*) FROM trips" + filter, params, Long.class);
         }
 
         List<TripSnapshot> fetch(int offset, int limit, boolean backwards) {
-            String order = backwards ? " ORDER BY t.departureTime DESC, t.id DESC" : " ORDER BY t.departureTime, t.id";
-            return bind(entityManager.createQuery(SpringDataTripRepository.SNAPSHOT + filter + order, TripSnapshot.class))
-                    .setFirstResult(offset).setMaxResults(limit).getResultList();
-        }
-
-        private <T> TypedQuery<T> bind(TypedQuery<T> query) {
-            query.setParameter("now", now);
-            if (routes != null) query.setParameter("routeIds", routes);
-            if (date != null) {
-                query.setParameter("start", date.atStartOfDay());
-                query.setParameter("end", date.plusDays(1).atStartOfDay());
-            }
-            return query;
+            String order = backwards ? " ORDER BY departure_time DESC, id DESC" : " ORDER BY departure_time, id";
+            return searches.query("SELECT " + SNAPSHOT_COLUMNS + " FROM trips" + filter + order
+                            + " LIMIT :size OFFSET :skip",
+                    params.addValue("skip", offset).addValue("size", limit), (row, index) -> snapshot(row));
         }
     }
 

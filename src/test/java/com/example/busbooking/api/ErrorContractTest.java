@@ -36,6 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -65,7 +66,8 @@ class ErrorContractTest {
 
     private final MockMvc mvc = MockMvcBuilders.standaloneSetup(new Thrower())
             .setControllerAdvice(new GlobalExceptionHandler(new ApiErrorWriter(JsonMapper.builder().build(),
-                    Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC))))
+                    Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC),
+                    new io.micrometer.core.instrument.simple.SimpleMeterRegistry())))
             .build();
 
     record Expected(String name, Supplier<RuntimeException> error, int status, String code, String message,
@@ -130,6 +132,9 @@ class ErrorContractTest {
                         Map.of(), Map.of("Retry-After", "1")),
                 e("lockFailure", () -> new PessimisticLockingFailureException("lock"), 503, "SERVICE_UNAVAILABLE",
                         "Please retry shortly", Map.of(), Map.of("Retry-After", "1")),
+                e("resourceFailure", () -> new DataAccessResourceFailureException("SQL secret",
+                        new java.sql.SQLNonTransientConnectionException("permanent failure")), 500,
+                        "INTERNAL_ERROR", "An internal error occurred"),
                 e("insufficientSeats", () -> new InsufficientSeatsException("Not enough available seats"), 409,
                         "INSUFFICIENT_SEATS", "Not enough available seats"),
                 e("departureDateOutOfRange", TripController.DepartureDateOutOfRange::new, 400, "VALIDATION_ERROR",
