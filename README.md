@@ -108,7 +108,7 @@ Kaggle CPU, 19–20/12/2026 (UTC) · Phase 1 `176facf` và Phase 2 `1d9940a` · 
 - **Paired Comparison** ghép hai lượt chạy theo từng vòng. Bảng ghi trung vị P95 từng phiên bản và trung vị tỷ lệ thay đổi theo cặp.
 - **ASR-02 đạt 3/3 cặp** khi đo riêng đến bước giữ ghế (`HELD`). P95 chuyến thường khi có tranh ghế cao nhất là 270,82 ms, dưới ngưỡng 500 ms.
 - **ASR-03 mới đạt một phần.** Phase 2 đạt 12/12 lượt `fixed`. S6 chưa xác định được ngưỡng tải với độ chính xác 5%. Soak và Spike dùng mốc tải tham chiếu riêng.
-- **[S8](docs-improvement/08-verification-and-validation.md#s8--khả-năng-mở-rộng)** · Giữ cách truy vấn và warm-up của `9e29318b` (48/48 lượt đạt). Bản kết hợp `a59ca155` đạt 24/24 lượt, không có lỗi trong cửa sổ đo. Khi khởi động ở 200 VU có 1 lỗi 500 và 17 lỗi 503. Bản sửa xử lý timeout qua JPA sau đó đã qua kiểm thử local, chưa chạy lại S8 trên Kaggle.
+- **[S8 · User Scalability ở 200 VU](docs-improvement/08-verification-and-validation.md#user-scalability-ở-200-vu)** · Sau bản sửa timeout qua JPA, `1586bcf4` đạt [3/3 lượt](load-tests/results/kaggle-s8-1586bcf4-user-200.csv) trên 3 JVM mới. Trung vị P95 đọc/ghi là **28/35 ms**, thông lượng 576,57 request/s. Không có lỗi trong 207.767 request đo ổn định. Khi tăng tải có 4 phản hồi 503 và không có HTTP 500. Lần này chỉ đo mức 200 VU.
 
 [Phương pháp, kết quả S1–S8 và giới hạn](docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) · [Đối soát 18 cặp](load-tests/results/kaggle-1d9940a/pairs.csv) · [Ma trận nghiệm thu ASR](docs-improvement/08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
 

@@ -27,6 +27,8 @@
 - Đọc `paired_p95` trong [kết quả so sánh theo cặp](phase-comparison/README.md) để xem trung vị tỷ lệ giảm P95 theo từng cặp hợp lệ. Smoke không tổng hợp hiệu năng.
 - Chỉ nghiệm thu ASR-02 bằng `fixed`, đọc `scenarios.S2.status` trong `summary.json`. Kịch bản `hotspot` so sánh hai phiên bản đến xác nhận, `steady-hold` chỉ dùng để chẩn đoán.
 
+**S8 · User Scalability ở 200 VU** · [Kết quả 3 JVM trên `1586bcf4`](results/kaggle-s8-1586bcf4-user-200.csv) · [Phạm vi và cách đọc báo cáo](../docs-improvement/08-verification-and-validation.md#user-scalability-ở-200-vu)
+
 **Đánh giá lại S8 từ dữ liệu gốc**
 
 - [Cách chấm](ACCEPTANCE.md#s8--scalability-testing) · `summary.json` ghi `scoring=operation_slo` cho lượt mới. `counts.passed` và `counts.strict_passed` đếm số lượt đạt SLO và số lượt đạt theo cách chấm gốc. `counts.early_500`, `counts.early_503` và `counts.measured_errors` tách hai cửa sổ. Chỉ tính mốc chung một lần.
