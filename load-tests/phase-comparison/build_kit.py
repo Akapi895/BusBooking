@@ -1,4 +1,4 @@
-"""Build the two committed backends in isolation and package only the shared A/B tools."""
+"""Build the two committed backends in isolation and package only the shared Comparative Performance Testing tools."""
 
 import argparse
 import hashlib
@@ -73,7 +73,7 @@ def package(refs, output):
         for name in FILES:
             content = git("show", f"{commits['phase1']}:{name}")
             if content != git("show", f"{commits['phase2']}:{name}"):
-                raise ValueError(f"Different A/B tools between branches: {name}")
+                raise ValueError(f"Different performance comparison tools between branches: {name}")
             path = kit / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)

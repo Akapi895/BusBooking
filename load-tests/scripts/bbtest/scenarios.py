@@ -7,7 +7,7 @@ GROUPS = {
 }
 DIAGNOSTICS = ("read", "write")
 JOURNEY_LEVELS = ("normal", "high", "peak")
-AB_PROFILES = {
+PAIRED_PROFILES = {
     "S1": ("normal", "high", "peak"),
     "S2": ("hotspot",),
     "S3": ("mixed",),
@@ -39,10 +39,10 @@ PHASE2_ADRS = {
 LOCUST_OP = {"read": "OP1", "write": "OP2", "hotspot": "OP3", "mixed": "OP6"}
 
 
-def ab_scenario(profile):
+def paired_scenario(profile):
     if profile in DIAGNOSTICS:
         return "S1"
-    return next((key for key, profiles in AB_PROFILES.items() if profile in profiles), None)
+    return next((key for key, profiles in PAIRED_PROFILES.items() if profile in profiles), None)
 
 
 def describe(key, *, workload=None):

@@ -1,8 +1,8 @@
 # Kết quả kiểm thử tải Pha 1
 
-[Bộ kiểm tải chung để đối chiếu Phase 1 và Phase 2](phase-comparison/README.md)
+[Kiểm thử hiệu năng so sánh (Comparative Performance Testing)](phase-comparison/README.md)
 
-- **Core Architecture Verification** · S1–S4 mặc định gồm 18 cặp A/B hoặc 6 cặp smoke. S4 dùng nền High, Normal và Peak là tùy chọn.
+- **Core Architecture Verification** · S1–S4 dùng phương pháp so sánh theo cặp (Paired Comparison). Mặc định có 18 cặp đo hoặc 6 cặp smoke. S4 dùng nền High, Normal và Peak là tùy chọn.
 - **Scalability Evaluation** · S8 đo riêng User, Transaction và Data trên nhánh `dev`.
 - **Supplementary Testing** · Chọn `--group supplementary` để so sánh S5. S6, S7 và Soak theo ngưỡng Mixed dùng kit Phase 2.
 

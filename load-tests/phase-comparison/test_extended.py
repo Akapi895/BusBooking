@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from environment import Trip
 import extended as ext
-import run as ab
+import run as driver
 
 
 class Diagnostics(unittest.IsolatedAsyncioTestCase):
@@ -23,10 +23,10 @@ class Diagnostics(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         self.trip = Trip(7, 1, 2, datetime(2027, 1, 1))
-        self.booking = dict(id=12, tripId=7, quantity=1, totalAmount=ab.PRICE, status="HELD")
+        self.booking = dict(id=12, tripId=7, quantity=1, totalAmount=driver.PRICE, status="HELD")
 
     def test_reference_profiles_unchanged(self):
-        self.assertEqual(ab.PROFILES, {
+        self.assertEqual(driver.PROFILES, {
             "normal": (50, 1), "high": (200, 10), "peak": (500, 10), "soak": (50, 10),
             "hotspot": (0, 0), "read": (50, 0), "write": (0, 10)})
         self.assertEqual(ext.PEAK_WRITE, (500, 25))
@@ -38,12 +38,12 @@ class Diagnostics(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ext.observation(39, True), "updated")
         self.assertEqual(ext.observation(38, False), "impossible")
         for seats in (-1, 41, None, True):
-            with self.assertRaises(ab.InvalidResponse):
+            with self.assertRaises(driver.InvalidResponse):
                 ext.inventory(dict(id=7, availableSeats=seats), self.trip)
 
     def test_booking_must_match_owner_history_id_and_state(self):
         for status, booking in (("HELD", 11), ("CONFIRMED", 12)):
-            with self.assertRaises(ab.InvalidResponse):
+            with self.assertRaises(driver.InvalidResponse):
                 ext.verify_booking(self.booking, self.trip, status, booking)
 
     def test_journey_or_early_staleness_invalidates_the_run(self):
@@ -54,8 +54,8 @@ class Diagnostics(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(ext.clean(dict(sample, fresh=False)))
 
     async def test_hold_only_never_calls_confirm(self):
-        sample = ab.Sample()
-        with patch.object(ab, "request", return_value=self.booking) as request, \
+        sample = driver.Sample()
+        with patch.object(driver, "request", return_value=self.booking) as request, \
                 patch.object(ext, "perf_counter", return_value=3.0):
             result, ack = await ext.hold(None, self.trip, 10, "token", "k", False, sample, 1.5, None)
         self.assertEqual((result, ack), ("success", (12, 10, 7, "k")))
@@ -64,13 +64,13 @@ class Diagnostics(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request.await_count, 1)
 
     async def test_sold_out_only_valid_on_contested_trip(self):
-        with patch.object(ab, "request", side_effect=ab.InvalidResponse(409, "INSUFFICIENT_SEATS")):
+        with patch.object(driver, "request", side_effect=driver.InvalidResponse(409, "INSUFFICIENT_SEATS")):
             for hot in (True, False):
-                call = ext.hold(None, self.trip, 10, "token", "k", hot, ab.Sample(), 1.5, None)
+                call = ext.hold(None, self.trip, 10, "token", "k", hot, driver.Sample(), 1.5, None)
                 if hot:
                     self.assertEqual(await call, ("sold_out", None))
                 else:
-                    with self.assertRaises(ab.InvalidResponse):
+                    with self.assertRaises(driver.InvalidResponse):
                         await call
 
     def test_regular_sample_requires_all_holds_and_valid_dispatch(self):
@@ -84,7 +84,7 @@ class Diagnostics(unittest.IsolatedAsyncioTestCase):
         def reconcile(state="CANCELLED", seat=40, key="k", user=10):
             conn = MagicMock()
             conn.execute.side_effect = [
-                SimpleNamespace(fetchall=lambda: [(12, user, 7, 1, ab.PRICE, state, key, 10)]),
+                SimpleNamespace(fetchall=lambda: [(12, user, 7, 1, driver.PRICE, state, key, 10)]),
                 SimpleNamespace(fetchall=lambda: [(7, seat, 40, 40)])]
             with patch.object(ext.psycopg, "connect") as factory:
                 factory.return_value.__enter__.return_value = conn
@@ -99,16 +99,16 @@ class Diagnostics(unittest.IsolatedAsyncioTestCase):
     def test_journey_schedule_must_match_even_with_equal_background(self):
         group = dict(schedule_sha256="background", offered=10, started=10)
         report = dict(group, journey=dict(schedule_sha256="plan", offered=1, started=1))
-        before = ab.schedule_signatures(report)
+        before = driver.schedule_signatures(report)
         report["journey"]["schedule_sha256"] = "different"
-        self.assertNotEqual(before, ab.schedule_signatures(report))
+        self.assertNotEqual(before, driver.schedule_signatures(report))
 
     def test_phase1_cancel_checks_owner_and_seats_without_idempotency(self):
         for user, seats, expected in [(10, 40, True), (11, 40, False), (10, 39, False)]:
             with patch.object(ext.psycopg, "connect") as factory:
                 conn = factory.return_value.__enter__.return_value
                 conn.execute.side_effect = [
-                    SimpleNamespace(fetchall=lambda: [(12, user, 7, 1, ab.PRICE, "CANCELLED")]),
+                    SimpleNamespace(fetchall=lambda: [(12, user, 7, 1, driver.PRICE, "CANCELLED")]),
                     SimpleNamespace(fetchall=lambda: [(7, seats, 40, 40)])]
                 result = ext.reconcile_states({}, [], [(12, 10, 7, None)], "CANCELLED", [self.trip], "phase1")
                 self.assertEqual(result["passed"], expected)

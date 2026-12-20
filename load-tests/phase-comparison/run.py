@@ -24,7 +24,7 @@ from build_kit import JARS, MANIFEST, PHASES, ROOT, verify
 from environment import CAPACITY, JVM_ARGS, LOCATION_COUNT, PRICE, ROUTES, VIETNAM, backend, database, reconcile, seed
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from bbtest.scenarios import AB_PROFILES, ab_scenario
+from bbtest.scenarios import PAIRED_PROFILES, paired_scenario
 from bbtest.common import digest, jwt, percentile, save, slot_permutation, slot_trip_index
 
 
@@ -333,8 +333,8 @@ async def workload(url, phase, profile, users, trips, key, args, *, control=Fals
                 if kind == "booking":
                     trip = target or write_trips[slot_trip_index(index, len(write_trips), CAPACITY, permutation)]
                     user = index % len(users)
-                    sample.plan.update(f"{offset}|{kind}|{users[user]}|{trip.id}|ab-{index}\n".encode())
-                    params = (client, phase, trip, users[user], tokens[user], f"ab-{index}", hot, sample)
+                    sample.plan.update(f"{offset}|{kind}|{users[user]}|{trip.id}|pc-{index}\n".encode())
+                    params = (client, phase, trip, users[user], tokens[user], f"pc-{index}", hot, sample)
                     try:
                         try:
                             outcome, acknowledgement = await book(*params, due=due, timing=timing)
@@ -485,7 +485,7 @@ def main():
     if kit and not any(jars.values()):
         jars = {phase: ROOT / name for phase, name in JARS.items()}
     if not all(jars.values()):
-        parser.error("Provide --phase1-jar and --phase2-jar or use the extracted A/B kit.")
+        parser.error("Provide --phase1-jar and --phase2-jar or use the extracted performance comparison kit.")
     jars = {phase: path.resolve() for phase, path in jars.items()}
     hashes = {phase: digest(jar) for phase, jar in jars.items()}
     if kit and any(hashes[p] != kit["sha256"][JARS[p]] for p in PHASES):
@@ -516,7 +516,7 @@ def main():
             scenarios[profile] = dict(reads_per_second=reads, bookings_per_second=bookings,
                                       warmup_seconds=args.warmup, measure_seconds=measurement_seconds(profile, args),
                                       read_mix=READ_MIX)
-        scenarios[profile]["scenario"] = ab_scenario(profile)
+        scenarios[profile]["scenario"] = paired_scenario(profile)
     save(args.output / "environment.json", dict(harness={file.name: digest(file) for file in identity_files},
          kit=kit, late_ms=LATE_MS, max_late_ratio=MAX_LATE_RATIO,
          jar_sha256=hashes, settings=settings, platform=platform.platform(), python=platform.python_version(),
@@ -556,7 +556,7 @@ def main():
                     if affinity:
                         client.cpu_affinity(affinity)
             oracle = reconcile(db, ack, phase, {trip.id for trip in trips})
-        report.update(scenario=ab_scenario(profile), phase=phase, profile=profile, postgres_version=pg_version, oracle=oracle)
+        report.update(scenario=paired_scenario(profile), phase=phase, profile=profile, postgres_version=pg_version, oracle=oracle)
         report["clean_run"] = oracle["passed"] and valid_sample(report) and report.get("filled", True)
         if "warmup" in report:
             report["clean_run"] &= valid_sample(report["warmup"])
@@ -602,7 +602,7 @@ def main():
                     save(folder / "summary.json", report)
                     print(number, profile, phase, "clean" if report["clean_run"] else "check summary", flush=True)
                 matched = schedules["phase1"] == schedules["phase2"]
-                pairs.append(dict(scenario=ab_scenario(profile), round=number, profile=profile, schedule_match=matched,
+                pairs.append(dict(scenario=paired_scenario(profile), round=number, profile=profile, schedule_match=matched,
                                   comparable=matched and all(r["clean_run"] for r in runs[-2:])))
                 save(args.output / "comparison.json", dict(runs=runs, pairs=pairs))
     return 0 if all(p["comparable"] for p in pairs) else 1

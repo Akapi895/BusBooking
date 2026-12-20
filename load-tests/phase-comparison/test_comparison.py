@@ -96,11 +96,11 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(check()["passed"])
             conn.execute("UPDATE trips SET id=1, available_seats=39")
             conn.execute("INSERT INTO bookings VALUES(8,10,1,1,150000,'CONFIRMED')")
-            ack = [(8, 10, 1, "ab-9")]
+            ack = [(8, 10, 1, "pc-9")]
             self.assertFalse(check(ack=ack)["passed"])
             conn.execute("INSERT INTO booking_idempotency VALUES(8,10,'wrong')")
             self.assertFalse(check(ack=ack)["passed"])
-            conn.execute("UPDATE booking_idempotency SET request_key='ab-9'")
+            conn.execute("UPDATE booking_idempotency SET request_key='pc-9'")
             self.assertTrue(check(ack=ack)["passed"])
 
     def test_rates_are_capped_only_for_smoke(self):
@@ -244,7 +244,7 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
             params = ("http://localhost", "phase2", "hotspot", users, trips, "YWJj", args)
             control, _ = await run.workload(*params, control=True)
             mixed, _ = await run.workload(*params)
-        self.assertEqual(observed[:2], [(42, 4, "ab-41"), (43, 6, "ab-42")])
+        self.assertEqual(observed[:2], [(42, 4, "pc-41"), (43, 6, "pc-42")])
         self.assertEqual(observed[:2], observed[2:])
         self.assertEqual(control["schedule_sha256"], mixed["regular_during_hotspot"]["schedule_sha256"])
         self.assertEqual(mixed["retries_after_initial_503"], {"attempted": 1, "success": 1})
