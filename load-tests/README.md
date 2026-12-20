@@ -146,7 +146,7 @@ python -B load-tests/scripts/package_kaggle.py --jar $jar
 | Bằng chứng notebook | Tệp cần giữ |
 |---|---|
 | Nhận diện | `environment.json`, `harness-identity.json`, `config.json`, `fixture.json` |
-| Nghiệp vụ | `acceptance.json`, `acceptance-http.jsonl`, `endpoint-coverage.json`, `architecture.json` |
+| Nghiệp vụ | `acceptance.json`, `acceptance-http.jsonl`, `endpoint-coverage.json`, `architecture.json`. Xem [20 ca bắt buộc và cách kiểm tra khi có lỗi](ACCEPTANCE.md#kiểm-tra-hợp-đồng-và-lỗi-giả-lập). |
 | Từng lượt | `stages/*/result.json`, `resources.jsonl`, `worker-*-history.jsonl`, `bookings-*.csv` |
 | Ngưỡng và phục hồi | `searches.json`, `recovery.jsonl`, `endurance.json`, `open-model.json` |
 | Tổng hợp | `REPORT.md`, `summary.json`, `stage-summary.csv`, `throughput.svg`, `bottlenecks.json` và ZIP |

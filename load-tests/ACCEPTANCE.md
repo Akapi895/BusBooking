@@ -229,7 +229,7 @@ So sánh hai phiên bản cho thấy tác động tổng hợp. Để giải th�
 
 #### Các mức tải Phase 2
 
-Theo [điều kiện vận hành giả định](../docs-improvement/01-overview-and-requirements.md#141-điều-kiện-vận-hành), mỗi mức chạy 3 lượt độc lập. Mỗi lượt khởi động một JVM mới. Hai cửa sổ bắt đầu sau khi `/readyz` trả 200. Đo thời gian tới readiness riêng.
+Ba mức tải mô phỏng [bối cảnh vận hành của Phase 2](../docs-improvement/01-overview-and-requirements.md#141-bối-cảnh-vận-hành-operational-context). Mỗi mức chạy 3 lượt độc lập. Mỗi lượt khởi động một JVM mới. Hai cửa sổ bắt đầu sau khi `/readyz` trả 200. Đo thời gian tới readiness riêng.
 
 | Mức tải | Tốc độ đọc / giữ ghế mỗi giây | 30 giây đầu · đọc / giữ | 120 giây tiếp · đọc / giữ |
 |---|---:|---:|---:|
@@ -325,7 +325,23 @@ Chấm từng lượt theo thứ tự dưới đây. Giữ nguyên mã thoát, t
 - Chuyến đã hủy không còn vé giữ hoặc xác nhận. Tổng tiền mỗi vé bằng đơn giá nhân số lượng. Kiểm tra yêu cầu lặp theo cùng khóa khi bài có thử lại.
 - Với chuyến nóng, tách `409 INSUFFICIENT_SEATS` và `503 SERVICE_UNAVAILABLE` có `Retry-After` hợp lệ. Báo riêng tỷ lệ từ chối lần đầu và sau thử lại. `503` trên chuyến thường là lỗi ngoài dự kiến.
 
-**Hiệu lực và giới hạn**
+#### Kiểm tra hợp đồng và lỗi giả lập
+
+Bộ [kiểm tra Phase 2](scripts/bbtest/acceptance.py) chạy riêng với các phép đo S1–S8. Chế độ `acceptance` yêu cầu đủ [20 ca](scripts/bbtest/contracts.py). Mỗi ca khôi phục dữ liệu ban đầu và đối soát DB. Năm ca sau phân biệt kết quả nghiệp vụ với phản hồi khi quá tải hoặc mất kết nối.
+
+| Ca kiểm tra | Điều kiện và kết quả bắt buộc |
+|---|---|
+| `fault.db_lock_timeout` | Khóa dòng chuyến, gửi yêu cầu giữ chỗ. API trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Số ghế không đổi, không có vé hoặc khóa chống trùng tồn dư. Nhả khóa, đợi 1 giây rồi thử lại để tạo vé. |
+| `fault.timeout_retry` | Bộ chuyển tiếp HTTP trên loopback nhận `201` từ backend nhưng giữ phản hồi đến khi client hết hạn đọc 2 giây. Trước khi thử lại, kết nối DB độc lập phải thấy đúng vé và khóa. |
+| `concurrency.cancel` | Hai yêu cầu hủy cùng vé trong hạn mức và một lần hủy lại đều trả `200` cho cùng vé `CANCELLED`. Ghế được trả đúng một lần. Kiểm tra thêm đặt và hủy đồng thời. |
+| `concurrency.cancel_admission` | Giữ hai giao dịch hủy của một tài khoản chờ khóa trên một JVM. Cả 8 yêu cầu vượt hạn mức phải trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Nhả khóa, hai giao dịch hoàn tất, thử lại trả `200` và tồn ghế không tăng thêm. |
+| `concurrency.otp` | Hai yêu cầu gửi lại mã xác minh cho cùng tài khoản đủ điều kiện, trong hạn mức IP, cùng trả `202`. Kiểm tra đúng một tác vụ và một thư trong Mailpit cho người nhận. Mã dùng được một lần. Dùng tài khoản khác để kiểm tra khóa sau 5 lần sai. |
+
+- Cả hai ca timeout phải trả lại cùng vé khi gửi lại đúng khóa và nội dung. Đổi số lượng với khóa đó phải nhận `409 IDEMPOTENCY_CONFLICT`. Cuối cùng chỉ có một vé, trừ ghế một lần.
+- Trong năm ca trên, chỉ chấp nhận `503` khi chủ động giữ khóa DB đến hết hạn hoặc chiếm đủ hai suất hủy của tài khoản. Các phép đo S1–S8 giữ nguyên SLO và cách phân loại lỗi.
+- [Báo cáo Kaggle cũ](../docs-improvement/08-verification-and-validation.md#đối-chiếu-kiểm-tra-kaggle-và-local) gồm 18 ca. Giữ nguyên kết quả gốc, không suy ra hai ca bổ sung đã đạt.
+
+#### Hiệu lực và giới hạn
 
 - Tải cố định mất hiệu lực khi CPU client vượt 90%, có thời điểm gửi sớm hoặc hơn 5% lượt trễ lịch trên 100 ms. Với Locust, kiểm tra mẫu CPU, độ trễ vòng lặp và VU theo [bộ tổng hợp](scripts/bbtest/runner.py). Với bài tranh ghế, ghi cách phân CPU và giới hạn quan sát client.
 - P99 nóng 2 giây và mức tăng P95 thường 20% là mốc theo dõi. Tính mức tăng theo cặp bằng `(P95 cùng / P95 riêng − 1) × 100%`.
