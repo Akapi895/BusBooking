@@ -10,6 +10,11 @@
 
 [`ACCEPTANCE.md`](ACCEPTANCE.md) quy định mức tải và SLO. [Chương 08](../docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) tổng hợp kết quả và giới hạn phép đo.
 
+**[Nguồn tham chiếu kiểm tải](ACCEPTANCE.md#1-tổng-quan)**
+
+- **Quy trình và thiết kế** · [ISO/IEC/IEEE 29119-2:2021](https://www.iso.org/standard/79428.html) · [ISO/IEC/IEEE 29119-3:2021](https://www.iso.org/standard/79429.html) · [ISTQB CT-PT v1.0](https://istqb.org/wp-content/uploads/2024/11/ISTQB-CT-PT_Syllabus_v1.0_2018.pdf#page=33)
+- **Đo lường và so sánh** · [ISO/IEC 25010:2023](https://www.iso.org/standard/78176.html) · [ISO/IEC 25023:2016](https://www.iso.org/standard/35747.html) · [ISO/IEC 14756:1999](https://www.iso.org/standard/25492.html)
+
 | Mục tiêu | Chế độ | Đọc kết quả |
 |---|---|---|
 | Kiểm tra môi trường | `smoke` | `SMOKE_PASS`, không dùng để kết luận hiệu năng |

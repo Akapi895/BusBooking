@@ -177,6 +177,11 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 
 ## 8.4. Đánh giá hiệu năng
 
+**[Nguồn tham chiếu kiểm tải](../load-tests/ACCEPTANCE.md#1-tổng-quan)**
+
+- **Quy trình và thiết kế** · [ISO/IEC/IEEE 29119-2:2021](https://www.iso.org/standard/79428.html) · [ISO/IEC/IEEE 29119-3:2021](https://www.iso.org/standard/79429.html) · [ISTQB CT-PT v1.0](https://istqb.org/wp-content/uploads/2024/11/ISTQB-CT-PT_Syllabus_v1.0_2018.pdf#page=33)
+- **Đo lường và so sánh** · [ISO/IEC 25010:2023](https://www.iso.org/standard/78176.html) · [ISO/IEC 25023:2016](https://www.iso.org/standard/35747.html) · [ISO/IEC 14756:1999](https://www.iso.org/standard/25492.html)
+
 ### Đối chiếu hiệu năng Phase 1 và Phase 2
 
 Kaggle CPU, 19–20/12/2026 (UTC) · Phase 1 `176facf` và Phase 2 `1d9940a` · [15/18 cặp hợp lệ](../load-tests/results/kaggle-1d9940a/pairs.csv) · [42/42 lượt đối soát DB đạt](../load-tests/results/kaggle-1d9940a/reconciliation.csv).
@@ -334,7 +339,7 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 
 <details><summary>Tài liệu tham chiếu</summary>
 
-- [ISO/IEC 25010:2023](https://www.iso.org/standard/78176.html)
+- [Nguồn tham chiếu kiểm tải (ISO và ISTQB)](#84-đánh-giá-hiệu-năng)
 - [OWASP API Top 10 (2023)](https://owasp.org/API-Security/editions/2023/en/0x00-header/)
 - [OWASP ASVS v4.0.3 (L1–L2)](https://owasp.org/www-project-application-security-verification-standard/)
 - [NIST SP 800-63B](https://pages.nist.gov/800-63-3/sp800-63b.html)
@@ -343,8 +348,6 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 - [RFC 6238](https://datatracker.ietf.org/doc/html/rfc6238)
 - [RFC 9110](https://datatracker.ietf.org/doc/html/rfc9110)
 - [OpenAPI 3](https://spec.openapis.org/oas/latest.html)
-- [ISTQB CT-PT](https://istqb.org/wp-content/uploads/2024/11/ISTQB-CT-PT_Syllabus_v1.0_2018.pdf)
-- [ISO/IEC 25023](https://www.iso.org/standard/35747.html)
 
 </details>
 
