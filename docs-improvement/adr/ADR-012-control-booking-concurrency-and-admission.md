@@ -22,19 +22,13 @@ Các giao dịch xác nhận, hủy từng vé và ghi nhận hoàn tiền đọ
 
 Sau xác thực, [BookingAdmission](../../src/main/java/com/example/busbooking/reservation/internal/booking/BookingAdmission.java) cấp suất theo chuyến trước khi cấp suất giao dịch. Tối đa 8 giao dịch giữ ghế trên mỗi JVM, 2 giao dịch trên cùng chuyến. Trên mỗi JVM, các chuyến dùng chung tối đa 160 chỗ chờ theo chuyến trong tổng số 168 chỗ chờ. Nhóm đã phải chờ theo chuyến dùng tối đa 6 trong 8 suất giao dịch. Tổng thời gian chờ tối đa là 2 giây, trong đó các bước chờ suất giao dịch chung chiếm tối đa 500 ms. Yêu cầu đang xếp hàng chưa lấy kết nối DB.
 
-Giới hạn theo chuyến áp dụng trên từng JVM. Với 1, 2 và 3 JVM, tối đa 2, 4 và 6 yêu cầu cùng chuyến có thể vào giao dịch đồng thời. PostgreSQL tuần tự hóa cập nhật cùng dòng. [Phép đo theo cặp](../appendices/performance-history.md#kiểm-tải-so-sánh-trên-1-2-và-3-jvm) ghi nhận chủ yếu hết hạn chờ trước giao dịch, chưa đủ căn cứ để thêm khóa phân tán. Xem xét lại khi thời gian chờ khóa DB tăng theo số JVM.
+Giới hạn theo chuyến áp dụng trên từng JVM. Với 1, 2 và 3 JVM, tối đa 2, 4 và 6 yêu cầu cùng chuyến có thể vào giao dịch đồng thời. PostgreSQL tuần tự hóa cập nhật cùng dòng. Xem xét giới hạn tiếp nhận trên toàn cụm nếu thời gian chờ khóa DB tăng theo số JVM.
 
-[Phép đo cô lập tài nguyên](../appendices/performance-history.md#cô-lập-http-kết-nối-và-máy-phát-tải) chưa chứng minh được lợi ích ổn định của virtual thread và pool xác thực riêng trên 1–3 JVM. Giữ Tomcat với platform thread và một pool HikariCP dùng chung cho xác thực và nghiệp vụ.
+Tomcat dùng platform thread. Xác thực và nghiệp vụ dùng chung một pool HikariCP. [Bộ đếm timeout theo giai đoạn](../07-deployment-and-operations.md#giám-sát-tài-nguyên-ứng-dụng) giúp xác định bước nào hết thời gian chờ lấy kết nối.
 
 ### Thu hồi ghế hết hạn
 
 Mỗi giao dịch xử lý tối đa 128 chuyến, ưu tiên chuyến có vé quá hạn lâu nhất. Tác vụ khóa chuyến trước khi cập nhật vé và tồn ghế, dùng `SKIP LOCKED` để nhường chuyến đang được giao dịch khác xử lý. Mỗi lượt chạy tiếp tối đa 64 lô và commit riêng từng lô. Khi lô lấy được ít hơn 128 chuyến, tác vụ nhường phần còn lại cho kỳ chạy tiếp theo.
-
-### Căn cứ lựa chọn
-
-Giữ phương án A (bản đối chứng trước tối ưu, JAR `c9906b1d6803`) theo [kết quả chấm lại ASR-02](../appendices/performance-history.md#đánh-giá-lại-asr-02). Cả hai bản đạt SLO của chuyến thường trong phép đo đó. Bản A có ít phản hồi 503 lần đầu hơn trong phép đo chính và cơ chế tiếp nhận đơn giản hơn.
-
-Để nghiệm thu ASR-02 hiện tại, dùng `fixed` trên Phase 2 theo [chương 08](../08-verification-and-validation.md#giữ-ghế-trên-chuyến-thường-asr-02). Phép so sánh hai phương án tiếp nhận ở trên chỉ giải thích quyết định thiết kế.
 
 ## Hệ quả (Consequences)
 

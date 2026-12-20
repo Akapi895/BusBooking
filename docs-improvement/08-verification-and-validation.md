@@ -163,7 +163,7 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 | Môi trường | Kaggle CPU, 19–20/12/2026 (UTC). Java 21, PostgreSQL 16, một JVM ứng dụng mỗi lượt. Bộ phát, JVM và DB cùng máy. |
 | S1–S4 | Kiểm thử hiệu năng so sánh (Comparative Performance Testing) giữa Phase 1 và Phase 2, dùng phương pháp so sánh theo cặp (Paired Comparison). |
 | Riêng Phase 2 | `fixed` đo S1 và S2 đến bước giữ ghế. Đối chứng ADR, S5–S7 và S8 chạy riêng. Số phiên và phạm vi đo S8 thay đổi theo từng JAR. |
-| Truy xuất | [Kế hoạch](../load-tests/ACCEPTANCE.md) · [SHA-256, trạng thái 10 phiên và số liệu bổ sung](../load-tests/results/kaggle-1d9940a/summary.json) · [Baseline Locust Phase 1](../load-tests/phase1-baseline/README.md) và [lịch sử local](appendices/performance-history.md) dùng mô hình khác, được báo cáo riêng. |
+| Truy xuất | [Kế hoạch](../load-tests/ACCEPTANCE.md) · [SHA-256, trạng thái 10 phiên và số liệu bổ sung](../load-tests/results/kaggle-1d9940a/summary.json) · [Baseline Locust Phase 1](../load-tests/phase1-baseline/README.md) dùng mô hình tải khác và được báo cáo riêng. |
 
 ### Đối chiếu hiệu năng Phase 1 và Phase 2
 
@@ -513,7 +513,7 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 | [`ASR-07`](02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)<br>Khả năng thay đổi và tích hợp | Một phần | [Ranh giới module](#kiểm-tra-ranh-giới-9-module) và chính sách hủy theo vé đã được kiểm tra. | Kiểm tra tương thích API, phiên bản trước trên schema mới và tác vụ nền sau nâng cấp. |
 | [`ASR-08`](02-architecture-drivers.md#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu)<br>Khả năng kiểm toán và bảo vệ dữ liệu | Một phần | [Quyền và tính toàn vẹn audit](#tính-toàn-vẹn-của-nhật-ký-kiểm-toán), [chính sách lưu trữ](adr/ADR-006-isolate-audit-schema.md). | Kiểm chứng bảo vệ bản sao lưu, đối chiếu kết quả phân quyền đọc và xóa theo ASR-04. |
 
-**Phép đo bổ sung theo AC-06.** [Đối chứng trên 1–3 JVM](appendices/performance-history.md#kết-quả-kiểm-tải-trên-bản-chốt) đo tranh ghế trên bản `9932085`. Chưa đo thông lượng duy trì theo số instance. Kết quả này không quyết định nghiệm thu tám ASR.
+**Giới hạn của phép đo theo AC-06.** Mỗi lượt S8 chỉ chạy một JVM backend. Chưa đo thông lượng duy trì khi tăng số instance.
 
 ## 8.7. Giới hạn và kiểm chứng tiếp theo
 
