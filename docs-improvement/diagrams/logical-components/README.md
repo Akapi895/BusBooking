@@ -45,7 +45,7 @@ flowchart TB
 
 - [Trách nhiệm của từng LC](../../03-system-architecture.md#321-thành-phần-logic-logical-components)
 - [26 FR và 20 BR](../../03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping)
-- [Lớp Java](../../06-code-organization.md#tra-cứu-theo-logical-component)
+- [Lớp Java](../../06-code-organization.md#64-ánh-xạ-thành-phần-logic-logical-component-mapping)
 
 ## Nguồn sơ đồ
 
