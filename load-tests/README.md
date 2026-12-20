@@ -8,6 +8,8 @@
 
 [Đối chứng cache và tải đăng nhập](phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) chỉ chạy JAR Phase 2 trong kit chung.
 
+[Điều phối Kaggle](phase-comparison/README.md#điều-phối-kaggle) dùng bộ so sánh chung và gói nghiệm thu tạo trên `dev`. Hiệu chuẩn, tìm ngưỡng Mixed và chạy lại có chọn lọc áp dụng cho Phase 2. Giữ nguyên nghiệp vụ và dữ liệu baseline Phase 1.
+
 Các số liệu dưới đây thuộc đợt đo baseline ban đầu.
 
 **Ngày kiểm thử:** 27/10/2026  
