@@ -19,7 +19,15 @@
 
 ### CI trên nhánh dev
 
-Cả [bản kiểm tải `1d9940a`](https://github.com/Akapi895/BusBooking/actions/runs/50526504005) và [bản gộp migration `9746723`](https://github.com/Akapi895/BusBooking/actions/runs/50646355787) đều đạt ba job `verify`, `docker-image` và `load-harness`. [Kết quả nghiệm thu trên Kaggle và local](#đối-chiếu-kiểm-tra-kaggle-và-local) được đánh giá riêng.
+[GitHub Actions · `1d45844`](https://github.com/Akapi895/BusBooking/actions/runs/50835653102) đạt **3/3 job** trong 3 phút 21 giây.
+
+| Job | Kết quả |
+|---|---|
+| `verify` | Maven 593/593, gồm Redis. Frontend 82/82. Kiểm tra ranh giới 9 module đạt. Hai ca HTTP và SMTP cơ bản đạt, hai ca gửi theo lô chạy riêng [tại local](#xử-lý-bất-đồng-bộ-và-phục-hồi). |
+| `load-harness` | 108/108 kiểm thử bộ phát tải và 41/41 kiểm thử so sánh theo cặp. |
+| `docker-image` | Build image, quét Trivy và kiểm tra cấu hình Docker Compose đạt. |
+
+[Kiểm tải trên Kaggle](#84-đánh-giá-hiệu-năng) dùng các phiên bản ghi tại từng bảng. CI không chạy lại S1–S8.
 
 - [Chạy lại các kiểm tra tự động](#chạy-lại-các-kiểm-tra-tự-động)
 - [Ma trận kiểm chứng ASR](#86-ma-trận-kiểm-chứng-asr)
@@ -103,7 +111,7 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 | Phép kiểm tra | Kết quả |
 |---|---|
 | [Spring Modulith](../src/test/java/com/example/busbooking/architecture/ModularityTests.java) và [ArchUnit](../src/test/java/com/example/busbooking/architecture/ArchitectureRulesTest.java) | Nhận diện đủ 9 module và kiểm tra các phụ thuộc được phép. Các thành phần chuyến và đặt vé cùng thuộc `reservation`. |
-| [Kiểm tra JAR](../load-tests/scripts/bbtest/architecture.py) | Duyệt 375 lớp của JAR `1586bcf4`. Đủ 9 module. Không phát hiện tham chiếu gói trái quy định trong constant pool. |
+| [Kiểm tra JAR](../load-tests/scripts/bbtest/architecture.py) | Duyệt 375 lớp của JAR `9a6b0ab6`. Đủ 9 module. Không phát hiện tham chiếu gói trái quy định trong constant pool. |
 | [Dashboard](../src/test/java/com/example/busbooking/reporting/ReportingModuleTest.java) | `reporting` tổng hợp dữ liệu danh mục và phân biệt số chuyến với số vé có cùng tên trạng thái. |
 
 ### Kiểm thử phục hồi và phiên local
@@ -112,10 +120,10 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 |---|---|
 | Maven `verify` · JAR `9a6b0ab6` | 592 đạt, 0 lỗi, 1 bỏ qua trong 593 ca. `RedisRateLimitIntegrationTest` cần Redis riêng. |
 | Hợp đồng HTTP · JAR `9a6b0ab6` | 47/47 ca trong [ErrorContractTest](../src/test/java/com/example/busbooking/api/ErrorContractTest.java) và [PoolTimeoutContractTest](../src/test/java/com/example/busbooking/api/PoolTimeoutContractTest.java), đã tính trong Maven `verify`. |
-| HTTP và Mailpit · `a523a90` | 4/4 ca đạt, gồm 20 đăng ký và thử gửi bù. |
-| Công cụ kiểm tải · `c4a0944` | 108/108 ca trong `load-tests/tests`, 41/41 ca trong `load-tests/phase-comparison`. Đây là kiểm thử công cụ, không phải lượt đo hiệu năng. |
+| HTTP và Mailpit · `1d45844` | 4/4 ca đạt, gồm 20 đăng ký và thử gửi bù. |
+| Công cụ kiểm tải · `1d45844` | 108/108 ca trong `load-tests/tests`, 41/41 ca trong `load-tests/phase-comparison`. Đây là kiểm thử công cụ, không phải lượt đo hiệu năng. |
 
-[Kiểm thử tích hợp qua HTTP](../load-tests/scripts/check_asr_recovery.py) dùng JDK 21, PostgreSQL 16.4 với ICU và Mailpit 1.32.0 trên loopback. Mỗi lần chạy tạo cụm DB riêng, không khôi phục snapshot giữa các bước. JAR sau khi sửa lỗi mất kết nối có SHA-256 `9a6b0ab6172be3fc5f13cd63a626d3d54c16c25e3c5a5e8d45bf4775c0c9c6be`.
+[Kiểm thử tích hợp qua HTTP](../load-tests/scripts/check_asr_recovery.py) dùng JDK 21, PostgreSQL 16.4 với ICU và Mailpit 1.32.0 trên loopback. Mỗi lần chạy tạo cụm DB riêng, không khôi phục snapshot giữa các bước. JAR local kiểm thử mất kết nối trên mã nguồn của `1d45844` có SHA-256 `9a6b0ab6172be3fc5f13cd63a626d3d54c16c25e3c5a5e8d45bf4775c0c9c6be`.
 
 | Tình huống | Kết quả quan sát |
 |---|---|
@@ -150,17 +158,17 @@ Bộ kiểm thử gọi trực tiếp từng JVM và chủ động gửi lại y
 
 ### Xử lý bất đồng bộ và phục hồi
 
-Hai lớp SmokeIT chạy lại trên PostgreSQL 16.4 và Mailpit 1.32.0 với backend `a523a90`, đạt 4/4 ca. Các thử nghiệm dừng JVM và thu hồi ghế giữ số liệu ngày 14/12/2026.
+Hai lớp SmokeIT chạy lại trên PostgreSQL 16.4 và Mailpit 1.32.0 với backend `1d45844` và `-Dmailpit.burst=true`, đạt 4/4 ca. Các thử nghiệm dừng JVM và thu hồi ghế giữ số liệu ngày 14/12/2026.
 
 - Độ trễ HTTP tính từ khi gửi đăng ký. Độ trễ hàng đợi tính từ `created_at`.
 - Cả hai dùng thời điểm worker ghi `finished_at` sau khi SMTP chấp nhận thư, chưa tính thời gian đến hộp thư người nhận.
 
 | Tình huống | Kết quả |
 |---|---|
-| [Đăng ký qua HTTP](../src/test/java/com/example/busbooking/api/AuthLiveHttpSmokeIT.java) | 20 yêu cầu tuần tự, bật outbox và nâng giới hạn đăng ký lên 30 trong môi trường kiểm thử. Mailpit nhận đúng một OTP mỗi địa chỉ. P95 theo thứ hạng gần nhất đạt 1,096 giây. |
+| [Đăng ký qua HTTP](../src/test/java/com/example/busbooking/api/AuthLiveHttpSmokeIT.java) | 20 yêu cầu tuần tự, bật outbox và nâng giới hạn đăng ký lên 30 trong môi trường kiểm thử. Mailpit nhận đúng một OTP mỗi địa chỉ. P95 theo thứ hạng gần nhất đạt 1,035 giây. |
 | [Mất phản hồi SMTP](../src/test/java/com/example/busbooking/notification/internal/SmtpDeliveryTest.java) | Ngắt phản hồi `250` sau khi Mailpit đã nhận thư hủy chuyến. Sau ba lần gọi worker, hộp thư có một bản. Tác vụ chờ đối soát. Phản hồi từ chối `451` vẫn cho phép thử lại. |
 | Dừng đột ngột JVM | Dừng sau khi nhận việc và trước lời chào SMTP. Chạy lại JAR trên cùng DB, không chỉnh lease. Mailpit nhận một OTP, ghi nhận hoàn tất sau 61,33 giây tính từ khi dừng. 10.000 lượt giữ chỗ quá hạn tạo lúc ứng dụng dừng được thu hồi sau 14,01 giây tính từ khi khởi động lại. |
-| [SMTP từ chối lô đầu](../src/test/java/com/example/busbooking/notification/SmtpMailpitSmokeIT.java) | Thử lại 10 thư lỗi và nhận đủ 20 OTP, 40 thư hủy chuyến, mỗi địa chỉ một thư. P95 hàng đợi là 6,57 giây cho OTP và 7,61 giây cho thư hủy chuyến. |
+| [SMTP từ chối lô đầu](../src/test/java/com/example/busbooking/notification/SmtpMailpitSmokeIT.java) | Thử lại 8 OTP và 2 thư hủy chuyến. Mailpit nhận đủ 20 OTP và 40 thư hủy chuyến, mỗi địa chỉ một thư. P95 hàng đợi là 6,41 giây cho OTP và 7,41 giây cho thư hủy chuyến. |
 | [Mất xác nhận sau khi gửi](../src/test/java/com/example/busbooking/notification/internal/NotificationQueueIntegrationTest.java) | Giả lập lỗi ghi kết quả tạm thời, chỉ ghi lại DB. Khi worker dừng hai lần ngay sau khi gửi thư hủy chuyến, bộ gửi giả nhận hai lần cùng định danh. Lượt nhận thứ ba chuyển sang đối soát. |
 | [Worker ngừng chạy](../src/test/java/com/example/busbooking/platform/internal/config/WorkerWatchdogTest.java) | Đồng hồ giả lập đạt 180 giây, log báo ngừng một lần rồi báo phục hồi. |
 | [Thu hồi ghế](../src/main/java/com/example/busbooking/reservation/internal/persistence/SpringDataBookingRepository.java) | Chạy trực tiếp truy vấn trên 10.000 lượt giữ quá hạn của 250 chuyến. Trả đủ 10.000 ghế trong 361 ms, chạy lại trả 0 ghế. Giao dịch kiểm thử được rollback. |
@@ -597,7 +605,7 @@ S6 chưa xác định ngưỡng ở độ chính xác 5%. Phase 1 dừng sớm �
 | 06.1 | Ghi outbox cùng nghiệp vụ, giữ tác vụ hợp lệ qua lần khởi động lại. | Đạt | [Kiểm thử hàng đợi](#xử-lý-bất-đồng-bộ-và-phục-hồi) kiểm tra rollback và nhận lại việc sau khi hết lease. Lần dừng JVM trước ghi nhận một OTP sau khi chạy lại. |
 | 06.2 | Giữ thông báo hủy chuyến ít nhất 7 ngày khi SMTP lỗi. Gửi bù đúng người nhận. | Đạt | [NotificationQueueIntegrationTest](../src/test/java/com/example/busbooking/notification/internal/NotificationQueueIntegrationTest.java) mô phỏng 7 ngày. [Mailpit](#xử-lý-bất-đồng-bộ-và-phục-hồi) nhận đủ 60 thư sau khi thử lại 10 thư. |
 | 06.3 | Bỏ OTP hết hạn hoặc bị thay thế. Chuyển tác vụ chưa rõ kết quả SMTP sang đối soát. | Đạt | Kiểm thử hàng đợi và [mất phản hồi SMTP](#xử-lý-bất-đồng-bộ-và-phục-hồi). Không cam kết gửi đúng một lần khi mất xác nhận. |
-| 06.4 | Khi SMTP hoạt động, P95 từ đăng ký đến SMTP chấp nhận OTP ≤ 60 giây. | Đạt | [HTTP và Mailpit](#xử-lý-bất-đồng-bộ-và-phục-hồi) ghi nhận P95 1,096 giây với 20 yêu cầu tuần tự. Không đo thời gian đến hộp thư thật. |
+| 06.4 | Khi SMTP hoạt động, P95 từ đăng ký đến SMTP chấp nhận OTP ≤ 60 giây. | Đạt | [HTTP và Mailpit](#xử-lý-bất-đồng-bộ-và-phục-hồi) ghi nhận P95 1,035 giây với 20 yêu cầu tuần tự. Không đo thời gian đến hộp thư thật. |
 
 ### Thay đổi, tích hợp và kiểm toán
 
