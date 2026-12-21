@@ -10,49 +10,44 @@
 
 ## 4.1. Tổng quan
 
-BusBooking sử dụng **PostgreSQL** để quản lý tài khoản, phân quyền, xác thực email, đặt lại mật khẩu, phiên đăng nhập, nhà xe, địa điểm, phương tiện, tuyến đường, chuyến xe, đặt vé, hàng đợi email và nhật ký kiểm toán. **Flyway** quản lý thay đổi schema thông qua các migration SQL trong source code.
+BusBooking dùng một cơ sở dữ liệu PostgreSQL với 15 bảng trên hai schema:
 
-Một PostgreSQL có hai schema dùng chung lịch sử Flyway. [Quyền sở hữu bảng](03-system-architecture.md#335-quyền-sở-hữu-dữ-liệu-data-ownership) được xác định theo module. Ví dụ, LC-17 cập nhật tồn ghế và LC-18 ghi vé trong cùng giao dịch của `reservation`. LC-23 và LC-24 cùng dùng `notification_jobs` do `notification` quản lý. Xem [sơ đồ phân công](03-system-architecture.md#321-thành-phần-logic-logical-components).
+- `public`: 13 bảng nghiệp vụ và bảng `catalogue_revision`.
+- `audit`: bảng `audit_log`, lưu thao tác nhạy cảm.
 
-- `public` có 13 bảng nghiệp vụ và một bảng phiên bản danh mục.
-- `audit` chứa `audit_log` để truy vết các thao tác nhạy cảm.
+Flyway tạo schema bằng các migration V1–V5 và lưu lịch sử trong `public.flyway_schema_history`. Mỗi bảng thuộc đúng một module. Chỉ module đó được truy vấn bảng bằng SQL ([03 §3.3.5](03-system-architecture.md#335-quyền-sở-hữu-dữ-liệu-data-ownership)).
 
-Thiết kế tách các thực thể theo trách nhiệm để hạn chế trùng lặp dữ liệu. Schema dùng:
+Các module dùng chung giao dịch. Ví dụ, `reservation` trừ ghế (LC-17) và ghi vé (LC-18) trong cùng một giao dịch. Xem [sơ đồ phân công](03-system-architecture.md#321-thành-phần-logic-logical-components).
 
-- khóa chính (PK), khóa ngoại (FK);
-- ràng buộc duy nhất (UNIQUE), điều kiện kiểm tra (CHECK);
-- một exclusion constraint.
-
-Mỗi bảng thuộc đúng một module của backend, và chỉ module đó được truy vấn bảng bằng SQL (xem [03 §3.3.5](03-system-architecture.md#335-quyền-sở-hữu-dữ-liệu-data-ownership)).
-
-| Bảng | Module | Vai trò |
+| Bảng | Module | Lưu gì |
 |---|---|---|
-| `roles` | identity | Hai vai trò tài khoản `USER` và `ADMIN`. `GUEST` chỉ là trạng thái truy cập. |
-| `users` | identity | Tài khoản, quyền, trạng thái xác minh email, phiên bản token, TOTP của ADMIN |
-| `email_verifications` | identity | Challenge OTP đang có hiệu lực; chỉ lưu mã băm/HMAC, không lưu OTP gốc |
-| `password_resets` | identity | Challenge đặt lại mật khẩu đang có hiệu lực; chỉ lưu mã băm/HMAC |
-| `refresh_tokens` | identity | Refresh token đã băm SHA-256, theo phiên đăng nhập |
-| `bus_operators` | catalogue | Thông tin nhà xe |
-| `locations` | catalogue | Địa điểm đi/đến |
-| `vehicles` | catalogue | Phương tiện thuộc nhà xe |
-| `routes` | catalogue | Tuyến đường giữa hai địa điểm |
-| `catalogue_revision` | catalogue | Phiên bản hai bản sao danh mục dùng chung giữa các instance |
-| `trips` | reservation | Lịch khởi hành cụ thể của một tuyến, kèm sức chứa và số ghế còn trống |
-| `bookings` | reservation | Đơn đặt vé của `USER`, gồm giữ chỗ và hoàn tiền |
-| `booking_idempotency` | reservation | Khóa `Idempotency-Key` của yêu cầu tạo booking, giữ 24 giờ |
-| `notification_jobs` | notification | Hàng đợi email bền vững; người nhận và nội dung được mã hóa |
-| `audit.audit_log` | audit | Lưu sự kiện kiểm toán, chỉ cho tài khoản ứng dụng riêng thêm và đọc |
+| `roles` | identity | Vai trò `USER` và `ADMIN`. `GUEST` không lưu trong bảng này |
+| `users` | identity | Tài khoản, vai trò, trạng thái xác minh email, phiên bản token, TOTP của ADMIN |
+| `email_verifications` | identity | OTP xác minh email đang chờ, chỉ lưu HMAC |
+| `password_resets` | identity | Mã đặt lại mật khẩu đang chờ, chỉ lưu HMAC |
+| `refresh_tokens` | identity | Refresh token theo phiên đăng nhập, chỉ lưu SHA-256 |
+| `bus_operators` | catalogue | Nhà xe |
+| `locations` | catalogue | Địa điểm đi và đến |
+| `vehicles` | catalogue | Xe thuộc nhà xe |
+| `routes` | catalogue | Tuyến giữa hai địa điểm |
+| `catalogue_revision` | catalogue | Số phiên bản của danh mục, giúp mọi instance biết khi nào cần nạp lại cache |
+| `trips` | reservation | Chuyến khởi hành cụ thể, kèm sức chứa và số ghế trống |
+| `bookings` | reservation | Vé của `USER`, từ lúc giữ chỗ đến lúc hoàn tiền |
+| `booking_idempotency` | reservation | Khóa `Idempotency-Key` của yêu cầu đặt vé, giữ 24 giờ |
+| `notification_jobs` | notification | Hàng đợi email. Người nhận và nội dung được mã hóa |
+| `audit.audit_log` | audit | Sự kiện kiểm toán. Tài khoản ứng dụng chỉ được thêm và đọc |
 
-> **Nguồn chính xác của schema:**
->
-> - **Flyway** dùng `src/main/resources/db/migration/` (V1–V5) và `public.flyway_schema_history`.
-> - **Dữ liệu demo:** hai repeatable migration, profile `test` không chạy cả hai:
->   - `src/main/resources/db/catalogue/R__demo_catalogue.sql`: địa điểm, nhà xe, tuyến, xe, chuyến; chỉ bật ở profile `dev`;
->   - `src/main/resources/db/seed/R__dev_seed_data.sql`: tài khoản và vé demo, chỉ profile `dev`, chạy sau danh mục.
+**Nguồn của schema và dữ liệu**
+
+| Nội dung | Vị trí | Profile chạy |
+|---|---|---|
+| Schema | `src/main/resources/db/migration/` (V1–V5) | Mọi profile |
+| Danh mục demo: địa điểm, nhà xe, tuyến, xe, chuyến | `src/main/resources/db/catalogue/R__demo_catalogue.sql` | `dev` |
+| Tài khoản và vé demo, chạy sau danh mục | `src/main/resources/db/seed/R__dev_seed_data.sql` | `dev` |
 
 ## 4.2. Sơ đồ quan hệ (ERD)
 
-Bản nguồn đầy đủ (Mermaid, PlantUML và DBML cho dbdiagram.io) nằm trong [`diagrams/erd/`](diagrams/erd/): [`README.md`](diagrams/erd/README.md), [`erd.mmd`](diagrams/erd/erd.mmd), [`erd.puml`](diagrams/erd/erd.puml), [`database.dbml`](diagrams/erd/database.dbml).
+Bản nguồn của sơ đồ (Mermaid, PlantUML, DBML) nằm trong [`diagrams/erd/`](diagrams/erd/README.md).
 
 ```mermaid
 erDiagram
@@ -218,312 +213,245 @@ erDiagram
     }
 ```
 
-Quan hệ `USERS` – `EMAIL_VERIFICATIONS` và `USERS` – `PASSWORD_RESETS` là **1 – 0..1**: mỗi tài khoản có nhiều nhất một challenge OTP và một challenge đặt lại mật khẩu đang được lưu. `booking_idempotency.booking_id` để trống trong lúc yêu cầu đang xử lý. Các quan hệ một–nhiều khác được thể hiện bằng khóa ngoại ở bảng phía nhiều. Các FK từ `email_verifications`, `password_resets`, `refresh_tokens`, `booking_idempotency` dùng `ON DELETE CASCADE`.
+**Ghi chú về quan hệ**
 
-`catalogue_revision`, `notification_jobs` và `audit.audit_log` không có khóa ngoại. Nhật ký vẫn giữ ID tham chiếu khi đối tượng nghiệp vụ bị xóa.
+- Mỗi tài khoản có tối đa một OTP xác minh email và một mã đặt lại mật khẩu đang chờ (quan hệ 1 – 0..1).
+- Khi xóa tài khoản, các dòng trong `email_verifications`, `password_resets`, `refresh_tokens` và `booking_idempotency` bị xóa theo (`ON DELETE CASCADE`).
+- `booking_idempotency.booking_id` là `NULL` khi yêu cầu đặt vé còn đang xử lý.
+- `catalogue_revision`, `notification_jobs` và `audit.audit_log` không có khóa ngoại. Nhờ vậy, nhật ký vẫn giữ ID của đối tượng sau khi đối tượng đó bị xóa.
 
 ## 4.3. Các bảng và trường chính
 
-> **Quy ước thời gian:** cột `TIMESTAMP` (không múi giờ) lưu **giờ Việt Nam** (`Asia/Ho_Chi_Minh`) theo đúng giá trị ứng dụng làm việc; cột `TIMESTAMPTZ` lưu thời điểm tuyệt đối. Mỗi kết nối của ứng dụng đặt `SET TIME ZONE 'Asia/Ho_Chi_Minh'`.
+**Quy ước thời gian.** Cột `TIMESTAMP` lưu giờ Việt Nam đúng như giá trị ứng dụng dùng. Cột `TIMESTAMPTZ` lưu một thời điểm tuyệt đối. Mọi kết nối của ứng dụng chạy `SET TIME ZONE 'Asia/Ho_Chi_Minh'` khi mở.
+
+Các bảng dưới đây chỉ liệt kê những trường cần giải thích thêm. Khóa chính `id` (BIGINT, identity) không được nhắc lại.
 
 ### 4.3.1. Tài khoản và xác thực
 
-**`roles`**
-
-| Trường | Kiểu | Ý nghĩa |
-|---|---|---|
-| `id` | BIGINT | PK |
-| `name` | VARCHAR(30) | Vai trò duy nhất: `USER`, `ADMIN` (CHECK `ck_roles_name`, V1) |
+**`roles`**: `name` VARCHAR(30), duy nhất, chỉ nhận `USER` hoặc `ADMIN`.
 
 **`users`**
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
-| `id` | BIGINT | PK |
-| `full_name` | VARCHAR(100) | Họ tên |
-| `email` | VARCHAR(100) | Email đăng nhập, duy nhất, lưu dạng chữ thường đã trim |
-| `password` | VARCHAR(255) | `$sha256-bcrypt$`, BCrypt trên Base64 của SHA-256 mật khẩu UTF-8 |
-| `phone` | VARCHAR(20) | Số điện thoại |
-| `role_id` | BIGINT | FK → `roles.id`. Tài khoản ứng dụng không có quyền `UPDATE` cột này và chỉ được thêm tài khoản `USER` (trigger `trg_users_guard_role`). Thay đổi trực tiếp bằng SQL được trigger `trg_users_audit_role_change` ghi vào `audit.audit_log` |
-| `status` | VARCHAR(20) | Trạng thái tài khoản: `ACTIVE`, `INACTIVE` (mặc định `ACTIVE`) |
-| `email_verified` | BOOLEAN | `NOT NULL DEFAULT FALSE`, độc lập với `status`. Chuyển thành `TRUE` khi xác minh OTP hoặc khi đặt lại mật khẩu thành công. Tài khoản chưa xác minh quá 7 ngày bị job định kỳ xóa |
-| `token_version` | INT | `NOT NULL DEFAULT 0`, `>= 0`; tăng khi đăng xuất, đặt lại hoặc đổi mật khẩu; JWT mang phiên bản cũ bị từ chối (V1) |
-| `totp_secret_encrypted` | BYTEA | Secret TOTP đang dùng của ADMIN, mã hóa AES-GCM (V1) |
-| `totp_enabled` | BOOLEAN | `NOT NULL DEFAULT FALSE`; bật thì đăng nhập phải kèm mã TOTP (V1) |
-| `totp_last_step` | BIGINT | Bước thời gian 30 giây của mã đã dùng gần nhất, chống dùng lại mã (V1) |
-| `totp_pending_secret_encrypted`, `totp_pending_expires_at` | BYTEA, TIMESTAMPTZ | Secret mới đang chờ xác nhận khi thiết lập hoặc thay thiết bị; hai cột cùng có hoặc cùng `NULL` (V1) |
-| `totp_failed_attempts` | INT | `NOT NULL DEFAULT 0`, `>= 0`. Số lần nhập sai mã TOTP liên tiếp khi đăng nhập; về 0 khi nhập đúng hoặc khi bắt đầu khóa (V1) |
-| `totp_locked_until` | TIMESTAMPTZ | Sai 5 lần liên tiếp thì khóa đăng nhập bằng TOTP đến mốc này (1 giờ). Trong thời gian khóa, mã đúng cũng bị từ chối (V1) |
-| `totp_setup_code_hash`, `totp_setup_code_expires_at` | VARCHAR(64), TIMESTAMPTZ | SHA-256 và hạn của mã thiết lập 2FA lần đầu do `deploy/admin-account.sql` cấp. Tài khoản ứng dụng chỉ đọc; trigger xóa hai cột khi 2FA được bật |
-| `created_at`, `updated_at` | TIMESTAMPTZ | Mốc thời gian tạo/cập nhật; trigger `trg_users_updated_at` giữ nguyên `created_at` và cập nhật `updated_at` mỗi lần UPDATE |
+| `full_name`, `phone` | VARCHAR(100), VARCHAR(20) | Họ tên và số điện thoại, không được rỗng |
+| `email` | VARCHAR(100) | Email đăng nhập, duy nhất, lưu chữ thường và đã bỏ khoảng trắng hai đầu |
+| `password` | VARCHAR(255) | Mật khẩu băm dạng `$sha256-bcrypt$`: lấy SHA-256 của mật khẩu (UTF-8), mã hóa Base64, rồi băm bằng BCrypt |
+| `role_id` | BIGINT | FK → `roles.id`. Quy tắc đổi vai trò xem ở [4.4](#44-ràng-buộc-toàn-vẹn) |
+| `status` | VARCHAR(20) | `ACTIVE` (mặc định) hoặc `INACTIVE` |
+| `email_verified` | BOOLEAN | Mặc định `FALSE`, không phụ thuộc `status`. Thành `TRUE` khi nhập đúng OTP hoặc khi đặt lại mật khẩu thành công |
+| `token_version` | INT | Mặc định `0`. Tăng khi đăng xuất, đổi hoặc đặt lại mật khẩu, bật hoặc thay TOTP. JWT mang phiên bản cũ bị từ chối |
+| `totp_enabled` | BOOLEAN | `TRUE` thì đăng nhập phải kèm mã TOTP |
+| `totp_secret_encrypted` | BYTEA | Secret TOTP đang dùng, mã hóa AES-GCM |
+| `totp_last_step` | BIGINT | Bước 30 giây của mã TOTP dùng gần nhất, chống dùng lại mã |
+| `totp_pending_secret_encrypted`, `totp_pending_expires_at` | BYTEA, TIMESTAMPTZ | Secret mới đang chờ xác nhận khi thiết lập hoặc thay thiết bị. Hai cột cùng có giá trị hoặc cùng `NULL` |
+| `totp_failed_attempts`, `totp_locked_until` | INT, TIMESTAMPTZ | Nhập sai TOTP 5 lần liên tiếp thì bị khóa 1 giờ. Trong thời gian khóa, mã đúng cũng bị từ chối. Bộ đếm về 0 khi nhập đúng hoặc khi bắt đầu khóa |
+| `totp_setup_code_hash`, `totp_setup_code_expires_at` | VARCHAR(64), TIMESTAMPTZ | SHA-256 và hạn của mã thiết lập 2FA lần đầu, do `deploy/admin-account.sql` cấp. Tài khoản ứng dụng chỉ được đọc. Trigger xóa hai cột khi 2FA được bật |
+| `created_at`, `updated_at` | TIMESTAMPTZ | Trigger `trg_users_updated_at` giữ nguyên `created_at` và cập nhật `updated_at` ở mỗi lần UPDATE |
 
-**`email_verifications`**
+Job xóa tài khoản chưa xác minh chạy mỗi giờ (`auth.unverified-cleanup-interval-ms`). Mỗi lượt xóa tối đa 500 tài khoản tạo quá 7 ngày, dùng `FOR UPDATE SKIP LOCKED`. Lượt nào có xóa thì ghi sự kiện `auth.unverified_accounts_purged`.
+
+**`email_verifications`** và **`password_resets`**
+
+Hai bảng có cùng cấu trúc. Mỗi tài khoản có tối đa một dòng, khóa chính là `user_id`.
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
 | `user_id` | BIGINT | PK, FK → `users.id`, `ON DELETE CASCADE` |
-| `code_hash` | VARCHAR(64) | HMAC-SHA256 digest, không lưu OTP thô |
-| `expires_at` | TIMESTAMPTZ | Hạn OTP |
-| `sent_at` | TIMESTAMPTZ | Thời gian gửi |
-| `failed_attempts` | INT | Số lần xác thực sai |
+| `code_hash` | VARCHAR(64) | HMAC-SHA256 của mã. Không lưu mã gốc |
+| `sent_at`, `expires_at` | TIMESTAMPTZ | Lúc gửi và hạn của mã. `expires_at` phải sau `sent_at` |
+| `failed_attempts` | INT | Số lần nhập sai, mặc định `0` |
 
-Khi xác minh thành công, challenge được xóa và `users.email_verified` được chuyển thành `TRUE` trong cùng giao dịch. Khi gửi lại OTP, challenge được thay mới. Đặt lại mật khẩu thành công cũng xóa challenge đang chờ.
+- **Xác minh email.** Mã mới được ghi trong cùng giao dịch với job email `VERIFY_EMAIL`. Gửi lại thì thay mã cũ. Nhập đúng thì xóa dòng và đặt `users.email_verified = TRUE` trong cùng giao dịch.
+- **Đặt lại mật khẩu.** Mã được cấp cho tài khoản `ACTIVE`, kể cả khi chưa xác minh email. Đặt lại thành công thì làm cùng lúc các việc sau: lưu mật khẩu mới, đặt `email_verified = TRUE`, tăng `token_version`, thu hồi mọi refresh token, xóa cả hai loại mã đang chờ.
 
-Job định kỳ (mặc định mỗi giờ, `auth.unverified-cleanup-interval-ms`) xóa tài khoản chưa xác minh tạo cách đây hơn 7 ngày, tối đa 500 dòng mỗi lượt với `FOR UPDATE SKIP LOCKED`. Challenge, mã đặt lại và refresh token của tài khoản bị xóa theo `ON DELETE CASCADE`. Mỗi lượt có xóa ghi sự kiện `auth.unverified_accounts_purged`.
-
-Challenge mới có hiệu lực ngay khi được ghi, cùng transaction với job email `VERIFY_EMAIL` trong `notification_jobs`.
-
-**`refresh_tokens`** (V1)
+**`refresh_tokens`**
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
-| `token_hash` | VARCHAR(64) | PK, SHA-256 của refresh token; không lưu token thô |
+| `token_hash` | VARCHAR(64) | PK, SHA-256 của refresh token. Không lưu token gốc |
 | `user_id` | BIGINT | FK → `users.id`, `ON DELETE CASCADE` |
-| `token_version` | INT | `users.token_version` lúc cấp; khác phiên bản hiện tại thì token vô hiệu |
-| `created_at`, `expires_at` | TIMESTAMPTZ | Thời điểm cấp và hết hạn, `expires_at > created_at`. Hạn tính từ lúc đăng nhập: 7 ngày với `USER`, 12 giờ với `ADMIN`. Với `ADMIN`, `created_at` của token hiện hành là mốc tính 30 phút không hoạt động |
-| `revoked_at` | TIMESTAMPTZ | Thời điểm token bị xoay hoặc thu hồi. Khi làm mới phiên, việc dùng lại token đã xoay chỉ dẫn đến [thu hồi mọi phiên](adr/ADR-011-secure-browser-sessions.md#hệ-quả-consequences) nếu token còn hạn, tài khoản hợp lệ và `token_version` khớp phiên bản hiện hành. |
+| `token_version` | INT | `users.token_version` lúc cấp. Khác phiên bản hiện tại thì token mất hiệu lực |
+| `created_at`, `expires_at` | TIMESTAMPTZ | Lúc cấp và lúc hết hạn. Hạn tính từ khi đăng nhập: 7 ngày với `USER`, 12 giờ với `ADMIN`. Với `ADMIN`, `created_at` của token hiện hành là mốc tính 30 phút không hoạt động |
+| `revoked_at` | TIMESTAMPTZ | Lúc token bị xoay hoặc thu hồi. Dùng lại token đã xoay dẫn đến [thu hồi mọi phiên](adr/ADR-011-secure-browser-sessions.md#hệ-quả-consequences) |
 
-Job định kỳ (mặc định mỗi 60 giây) xóa token đã hết hạn.
-
-
-**`password_resets`** (V1)
-
-| Trường | Kiểu | Ý nghĩa |
-|---|---|---|
-| `user_id` | BIGINT | PK, FK → `users.id`, `ON DELETE CASCADE` |
-| `code_hash` | VARCHAR(64) | HMAC-SHA256 digest của mã đặt lại, không lưu mã thô |
-| `sent_at` | TIMESTAMPTZ | Thời gian gửi |
-| `expires_at` | TIMESTAMPTZ | Hạn mã, phải sau `sent_at` |
-| `failed_attempts` | INT | Số lần nhập sai (`DEFAULT 0`) |
-
-Mã được cấp cho tài khoản `ACTIVE`, kể cả khi chưa xác minh email. Khi đặt lại mật khẩu thành công, mật khẩu mới được lưu, `users.email_verified` chuyển thành `TRUE`, `users.token_version` tăng 1, mọi refresh token bị thu hồi, challenge đặt lại và challenge xác minh email bị xóa.
+Job dọn token hết hạn chạy mỗi 60 giây.
 
 ### 4.3.2. Nhà xe, địa điểm và phương tiện
 
-**`bus_operators`**
-
-| Trường | Kiểu | Ý nghĩa |
+| Bảng | Trường | Ghi chú |
 |---|---|---|
-| `id` | BIGINT | PK |
-| `name` | VARCHAR(150) | Tên nhà xe |
-| `address` | VARCHAR(255) | Địa chỉ |
-| `phone` | VARCHAR(20) | Điện thoại |
-| `email` | VARCHAR(100) | Email liên hệ |
-| `status` | VARCHAR(20) | Trạng thái: `ACTIVE`, `INACTIVE` |
-| `created_at` | TIMESTAMP | Thời điểm tạo (giờ Việt Nam) |
+| `bus_operators` | `name` VARCHAR(150), `address` VARCHAR(255), `phone` VARCHAR(20), `email` VARCHAR(100), `status`, `created_at` TIMESTAMP | `status`: `ACTIVE` hoặc `INACTIVE` |
+| `locations` | `name` VARCHAR(100), `province` VARCHAR(100), `address` VARCHAR(255) | Không có cột trạng thái |
+| `vehicles` | `operator_id` FK → `bus_operators.id`, `license_plate` VARCHAR(20) duy nhất, `vehicle_type` VARCHAR(50), `seat_capacity` INT, `status`, `created_at` TIMESTAMP | `status`: `ACTIVE`, `INACTIVE` hoặc `MAINTENANCE`. `seat_capacity` được chép sang `trips.seat_capacity` khi gán xe cho chuyến |
 
-**`locations`**
+Quy tắc chuẩn hóa và tính duy nhất của các bảng này xem ở [4.4](#44-ràng-buộc-toàn-vẹn).
 
-| Trường | Kiểu | Ý nghĩa |
-|---|---|---|
-| `id` | BIGINT | PK |
-| `name` | VARCHAR(100) | Tên địa điểm |
-| `province` | VARCHAR(100) | Tỉnh/thành phố |
-| `address` | VARCHAR(255) | Địa chỉ |
+**`catalogue_revision`** chỉ có một dòng (`singleton = true`). Bảng có hai bộ đếm:
 
-**`vehicles`**
+- `trips` tăng mỗi khi có thay đổi ở địa điểm, tuyến, xe hoặc nhà xe.
+- `locations` chỉ tăng khi địa điểm thay đổi.
 
-| Trường | Kiểu | Ý nghĩa |
-|---|---|---|
-| `id` | BIGINT | PK |
-| `operator_id` | BIGINT | FK → `bus_operators.id` |
-| `license_plate` | VARCHAR(20) | Biển số duy nhất |
-| `vehicle_type` | VARCHAR(50) | Loại phương tiện |
-| `seat_capacity` | INT | Sức chứa của xe; được chép sang `trips.seat_capacity` khi gán xe cho chuyến |
-| `status` | VARCHAR(20) | Trạng thái: `ACTIVE`, `INACTIVE`, `MAINTENANCE` |
-| `created_at` | TIMESTAMP | Thời điểm tạo (giờ Việt Nam) |
-
-**`catalogue_revision`**
-
-| Cột | Kiểu | Ý nghĩa |
-|---|---|---|
-| `singleton` | BOOLEAN PK | Chỉ nhận `true`, giới hạn bảng ở một dòng |
-| `trips` | BIGINT | Tăng khi ghi địa điểm, tuyến, xe hoặc nhà xe |
-| `locations` | BIGINT | Tăng khi ghi địa điểm |
-
-Tài khoản ứng dụng chỉ có quyền đọc bảng này. Trigger chạy với quyền chủ sở hữu, cập nhật phiên bản theo câu lệnh trong cùng giao dịch. Xem [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md).
+Các bộ đếm do trigger cập nhật theo từng câu lệnh, trong cùng giao dịch. Trigger chạy bằng quyền chủ sở hữu, còn tài khoản ứng dụng chỉ được đọc bảng. Xem [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md).
 
 ### 4.3.3. Tuyến, chuyến và đặt vé
 
-**`routes`**
+**`routes`** là hành trình giữa hai địa điểm: `origin_id` và `destination_id` (FK → `locations.id`), `estimated_duration_minutes`, `status` (`ACTIVE` hoặc `INACTIVE`).
+
+**`trips`** là một lần khởi hành cụ thể trên một tuyến.
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
-| `id` | BIGINT | PK |
-| `origin_id` | BIGINT | FK → `locations.id` |
-| `destination_id` | BIGINT | FK → `locations.id` |
-| `estimated_duration_minutes` | INT | Thời gian di chuyển dự kiến |
-| `status` | VARCHAR(20) | Trạng thái tuyến: `ACTIVE`, `INACTIVE` |
-
-**`trips`**
-
-| Trường | Kiểu | Ý nghĩa |
-|---|---|---|
-| `id` | BIGINT | PK |
-| `route_id` | BIGINT | FK → `routes.id` |
-| `vehicle_id` | BIGINT | FK → `vehicles.id` |
-| `departure_time`, `arrival_time` | TIMESTAMP | Thời gian đi/đến (giờ Việt Nam) |
+| `route_id`, `vehicle_id` | BIGINT | FK → `routes.id`, `vehicles.id` |
+| `departure_time`, `arrival_time` | TIMESTAMP | Giờ đi và giờ đến |
 | `price` | DECIMAL(12,2) | Giá vé hiện tại |
-| `seat_capacity` | INT | Sức chứa của chuyến, chốt khi tạo chuyến hoặc đổi xe (V3) |
-| `available_seats` | INT | Số ghế còn trống, `0 <= available_seats <= seat_capacity` |
-| `status` | VARCHAR(30) | Trạng thái chuyến: `SCHEDULED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED` |
-| `created_at` | TIMESTAMP | Thời điểm tạo (giờ Việt Nam) |
-
-`routes` thể hiện hành trình; `trips` thể hiện **một chuyến khởi hành cụ thể** trên hành trình đó. Chuyến tự lưu sức chứa nên sửa sức chứa của xe sau này không ảnh hưởng tồn ghế của chuyến đã tạo.
+| `seat_capacity` | INT | Sức chứa của chuyến, chốt khi tạo chuyến hoặc đổi xe. Sửa sức chứa xe sau đó không ảnh hưởng chuyến đã tạo |
+| `available_seats` | INT | Số ghế trống, từ `0` đến `seat_capacity` |
+| `status` | VARCHAR(30) | `SCHEDULED`, `IN_PROGRESS`, `COMPLETED` hoặc `CANCELLED` |
+| `created_at` | TIMESTAMP | Lúc tạo |
 
 **`bookings`**
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
-| `id` | BIGINT | PK |
-| `user_id` | BIGINT | FK → `users.id` |
-| `trip_id` | BIGINT | FK → `trips.id` |
-| `booking_code` | VARCHAR(30) | Mã đặt vé duy nhất |
-| `passenger_name` | VARCHAR(100) | Tên hành khách |
-| `passenger_phone` | VARCHAR(20) | Số điện thoại hành khách |
-| `quantity` | INT | Số vé |
-| `unit_price` | DECIMAL(12,2) | Đơn giá tại thời điểm đặt |
-| `total_amount` | DECIMAL(22,2) | Tổng tiền tại thời điểm đặt |
-| `status` | VARCHAR(30) | Trạng thái đặt vé: `HELD`, `CONFIRMED`, `EXPIRED`, `CANCELLED`, `REFUND_PENDING`, `REFUNDED` |
-| `booked_at` | TIMESTAMP | Thời điểm đặt (giờ Việt Nam) |
-| `cancellation_notice_minutes` | INT | Số phút phải báo trước khi USER hủy, chốt khi giữ vé. Mặc định 30 phút. |
-| `hold_expires_at` | TIMESTAMP | Hạn giữ chỗ (giờ Việt Nam); bắt buộc khi `HELD`, đặt về `NULL` khi xác nhận, hết hạn hoặc hủy (V3) |
-| `refunded_at` | TIMESTAMPTZ | Thời điểm `ADMIN` đánh dấu `REFUNDED` (V3) |
+| `user_id`, `trip_id` | BIGINT | FK → `users.id`, `trips.id` |
+| `booking_code` | VARCHAR(30) | Mã vé, duy nhất |
+| `passenger_name`, `passenger_phone` | VARCHAR(100), VARCHAR(20) | Thông tin hành khách |
+| `quantity` | INT | Số ghế, lớn hơn 0 |
+| `unit_price`, `total_amount` | DECIMAL(12,2), DECIMAL(22,2) | Giá chốt lúc đặt, để đổi giá chuyến sau này không làm sai lịch sử. `total_amount = unit_price × quantity` |
+| `status` | VARCHAR(30) | `HELD`, `CONFIRMED`, `EXPIRED`, `CANCELLED`, `REFUND_PENDING` hoặc `REFUNDED` |
+| `booked_at` | TIMESTAMP | Lúc đặt |
+| `hold_expires_at` | TIMESTAMP | Hạn giữ chỗ. Chỉ có giá trị khi `HELD` |
+| `cancellation_notice_minutes` | INT | Số phút `USER` phải hủy trước giờ đi, chốt lúc giữ chỗ (mặc định 30) |
+| `refunded_at` | TIMESTAMPTZ | Lúc `ADMIN` ghi nhận đã hoàn tiền. Chỉ có giá trị khi `REFUNDED` |
 
-Giữ `unit_price` và `total_amount` trong booking để không làm thay đổi lịch sử thanh toán khi giá của chuyến thay đổi.
+Vòng đời vé ([ADR-004](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md)):
 
-Vòng đời trạng thái booking: tạo mới là `HELD` (ghế đã trừ khỏi `trips.available_seats`) → `CONFIRMED` khi `USER` sở hữu vé hoặc `ADMIN` đã xác thực 2FA xác nhận trước `hold_expires_at`, hoặc `EXPIRED` khi job hết hạn giữ chỗ chạy (ghế được trả lại). `HELD`/`CONFIRMED` → `CANCELLED` khi hủy booking (ghế được trả lại). Khi hủy chuyến, `HELD` → `CANCELLED` và `CONFIRMED` → `REFUND_PENDING`. `ADMIN` chuyển `REFUND_PENDING` → `REFUNDED` sau khi hoàn tiền ngoài hệ thống.
+| Từ | Sang | Khi nào | Ghế |
+|---|---|---|---|
+| (mới) | `HELD` | Đặt vé | Trừ khỏi `trips.available_seats` |
+| `HELD` | `CONFIRMED` | Chủ vé, hoặc `ADMIN` đã xác thực 2FA, xác nhận trước `hold_expires_at` | Không đổi |
+| `HELD` | `EXPIRED` | Job hết hạn giữ chỗ chạy | Trả lại |
+| `HELD`, `CONFIRMED` | `CANCELLED` | Hủy vé | Trả lại |
+| `HELD` | `CANCELLED` | Hủy chuyến | Trả lại, chuyến chuyển `CANCELLED` |
+| `CONFIRMED` | `REFUND_PENDING` | Hủy chuyến | Trả lại, chuyến chuyển `CANCELLED` |
+| `REFUND_PENDING` | `REFUNDED` | `ADMIN` ghi nhận đã hoàn tiền ngoài hệ thống | Không đổi |
 
-**`booking_idempotency`** (V3)
+**`booking_idempotency`**
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
-| `user_id` | BIGINT | Một phần PK, FK → `users.id`, `ON DELETE CASCADE` |
-| `request_key` | VARCHAR(128) | Giá trị header `Idempotency-Key`, một phần PK |
+| `user_id`, `request_key` | BIGINT, VARCHAR(128) | PK ghép. `request_key` là giá trị header `Idempotency-Key` |
 | `request_hash` | VARCHAR(64) | SHA-256 của nội dung yêu cầu (chuyến, hành khách, số vé) |
-| `booking_id` | BIGINT | FK → `bookings.id`, `ON DELETE CASCADE`; `NULL` khi yêu cầu chưa hoàn tất |
-| `expires_at` | TIMESTAMPTZ | Hạn của khóa (24 giờ sau khi tạo); job định kỳ xóa bản ghi hết hạn |
+| `booking_id` | BIGINT | FK → `bookings.id`, `ON DELETE CASCADE`. `NULL` khi yêu cầu chưa xử lý xong |
+| `expires_at` | TIMESTAMPTZ | 24 giờ sau khi tạo. Job định kỳ xóa khóa hết hạn |
 
 ### 4.3.4. Hàng đợi email và nhật ký kiểm toán
 
-**`notification_jobs`** (V4)
+**`notification_jobs`**
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
-| `id` | BIGINT | PK, identity |
-| `kind` | VARCHAR(40) | `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED`, `SECURITY_ALERT`; là dữ liệu liên kết khi mã hóa payload |
-| `supersede_key` | VARCHAR(100) | Ví dụ `verify-email:<userId>`; job mới cùng key kết thúc job cũ còn chờ |
-| `payload` | BYTEA | Người nhận và nội dung email, mã hóa AES-GCM bằng `OTP_OUTBOX_SECRET`; đặt rỗng khi job kết thúc |
-| `attempts` | INT | Số lần worker đã nhận việc. Các thư ngoài `TRIP_CANCELLED` có tối đa 8 lượt. Xem [chỉ số hết lượt thử](07-deployment-and-operations.md#giám-sát-tác-vụ-nền). |
-| `created_at`, `next_attempt_at` | TIMESTAMPTZ | Thời điểm tạo và lần thử gửi sớm nhất tiếp theo (tối đa 15 phút giữa hai lần thử thư hủy chuyến, 2 phút với thư khác) |
+| `kind` | VARCHAR(40) | `VERIFY_EMAIL`, `PASSWORD_RESET`, `REGISTRATION_NOTICE`, `TRIP_CANCELLED` hoặc `SECURITY_ALERT`. Được dùng làm dữ liệu liên kết (AAD) khi mã hóa `payload` |
+| `supersede_key` | VARCHAR(100) | Ví dụ `verify-email:<userId>`. Khi thêm job mới cùng key, các job cũ đang chờ được đánh dấu kết thúc |
+| `payload` | BYTEA | Người nhận và nội dung, mã hóa AES-GCM bằng `OTP_OUTBOX_SECRET`. Được xóa trắng khi job kết thúc |
+| `attempts` | INT | Số lần worker đã nhận job. Mọi loại trừ `TRIP_CANCELLED` có tối đa 8 lần ([chỉ số theo dõi](07-deployment-and-operations.md#giám-sát-tác-vụ-nền)) |
+| `created_at`, `next_attempt_at` | TIMESTAMPTZ | Lúc tạo và lần gửi sớm nhất tiếp theo. Khoảng chờ giữa hai lần thử tối đa 15 phút với thư hủy chuyến, 2 phút với thư khác |
 | `lease_until` | TIMESTAMPTZ | Hạn giữ job của worker đang gửi (60 giây) |
-| `expires_at` | TIMESTAMPTZ | Quá hạn thì không gửi nữa (ví dụ OTP đã hết hiệu lực) |
-| `failed_at` | TIMESTAMPTZ | Thư hủy chuyến cần [đối soát](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến) do mất xác nhận hoặc hết thời gian thử lại. Giữ payload mã hóa. |
-| `finished_at` | TIMESTAMPTZ | Thời điểm kết thúc (gửi xong, bị thay thế, hết hạn hoặc hết lượt thử); job kết thúc được xóa sau một ngày |
+| `expires_at` | TIMESTAMPTZ | Quá mốc này thì không gửi nữa, ví dụ OTP đã hết hạn |
+| `failed_at` | TIMESTAMPTZ | Chỉ dùng cho thư hủy chuyến cần [đối soát](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến) (mất xác nhận gửi hoặc hết thời gian thử). Vẫn giữ `payload` |
+| `finished_at` | TIMESTAMPTZ | Lúc job kết thúc: đã gửi, bị thay thế, hết hạn hoặc hết lượt thử. Job kết thúc bị xóa sau một ngày |
 
-**`audit.audit_log`** (V5) lưu sự kiện theo [ADR-006](adr/ADR-006-isolate-audit-schema.md). Thay đổi nghiệp vụ và sự kiện tương ứng cùng commit. Một số lần từ chối được ghi bằng giao dịch riêng.
+**`audit.audit_log`** lưu sự kiện theo [ADR-006](adr/ADR-006-isolate-audit-schema.md). Phần lớn sự kiện được ghi trong cùng giao dịch với thay đổi nghiệp vụ. Một số lần bị từ chối được ghi bằng giao dịch riêng.
 
 | Trường | Kiểu | Ý nghĩa |
 |---|---|---|
-| `id` | BIGINT | Khóa chính do PostgreSQL sinh (`GENERATED ALWAYS AS IDENTITY`) |
-| `event_id` | UUID | Mã sự kiện duy nhất |
-| `occurred_at` | TIMESTAMPTZ | Thời điểm do bên ghi cung cấp, dùng để tính tuổi bản ghi |
-| `recorded_at` | TIMESTAMPTZ | Mặc định `now()` của PostgreSQL tại đầu giao dịch, có thể sớm hơn `occurred_at` |
+| `id` | BIGINT | `GENERATED ALWAYS AS IDENTITY`, chỉ PostgreSQL được sinh giá trị |
+| `event_id` | UUID | Mã sự kiện, duy nhất |
+| `occurred_at` | TIMESTAMPTZ | Thời điểm do bên ghi cung cấp. Dùng để tính tuổi bản ghi |
+| `recorded_at` | TIMESTAMPTZ | `now()` lúc bắt đầu giao dịch, nên có thể sớm hơn `occurred_at` |
 | `action` | VARCHAR(60) | Ví dụ `auth.login`, `trip.cancelled`, `booking.refunded` |
-| `outcome` | VARCHAR(20) | `SUCCEEDED`, `DENIED`, `FAILED` |
-| `actor_id` | BIGINT | ID tài khoản thực hiện, có thể `NULL` |
-| `subject_type`, `subject_id` | VARCHAR(40), VARCHAR(64) | Loại và mã đối tượng, có thể `NULL` |
-| `request_id` | VARCHAR(64) | Mã liên kết request HTTP, có thể `NULL` |
-| `metadata` | JSONB | Thông tin bổ sung, mặc định `{}`. Không ghi email thô hoặc thông tin xác thực |
+| `outcome` | VARCHAR(20) | `SUCCEEDED`, `DENIED` hoặc `FAILED` |
+| `actor_id` | BIGINT | Tài khoản thực hiện, có thể `NULL` |
+| `subject_type`, `subject_id` | VARCHAR(40), VARCHAR(64) | Loại và mã đối tượng bị tác động, có thể `NULL` |
+| `request_id` | VARCHAR(64) | Mã request HTTP (`X-Request-Id`), có thể `NULL` |
+| `metadata` | JSONB | Thông tin thêm, mặc định `{}`. Không chứa email gốc hay thông tin xác thực |
 
-- Hai trigger `audit_log_no_change` và `audit_log_no_truncate` gọi hàm `audit.audit_log_append_only()`. Hàm chặn `UPDATE`, `TRUNCATE` và chỉ cho phép `DELETE` khi `occurred_at` đã quá 90 ngày. V5 dọn theo lô bằng hàm `audit.prune_expired()`, giới hạn 1.000 dòng mỗi lượt.
-- Tài khoản ứng dụng tách riêng chỉ được `INSERT` và `SELECT` trên bảng này, kể cả với dữ liệu quá 90 ngày.
-- Ba chỉ mục tra cứu theo `occurred_at`, theo `actor_id` khác `NULL` cùng thời điểm và theo cặp `subject_type`, `subject_id` cùng thời điểm.
+- Trigger `audit_log_no_change` và `audit_log_no_truncate` luôn chặn `UPDATE` và `TRUNCATE`. `DELETE` chỉ được phép với dòng có `occurred_at` quá 90 ngày.
+- Hàm `audit.prune_expired()` xóa tối đa 1.000 dòng quá hạn mỗi lần gọi.
+- Tài khoản ứng dụng chỉ có `INSERT` và `SELECT`, kể cả với dòng quá 90 ngày.
 
 ## 4.4. Ràng buộc toàn vẹn
 
-| Nhóm | Quy tắc đáng chú ý |
-|---|---|
-| Khóa chính/ngoại | Liên kết đúng các bảng như ERD; `email_verifications.user_id` và `password_resets.user_id` đồng thời là PK và FK; `booking_idempotency` có PK ghép `(user_id, request_key)` |
-| Duy nhất | `roles.name`, `users.email`, `vehicles.license_plate`, `bookings.booking_code` |
-| Vai trò (V1) | `ck_roles_name` chỉ cho phép `USER` và `ADMIN` |
-| Nhà xe (V2) | Tên/địa chỉ được chuẩn hóa khoảng trắng, email chữ thường, số điện thoại theo mẫu `^0([35789][0-9]{8}\|2[0-9]{9})$`; tên (không phân biệt hoa/thường) và email phải duy nhất |
-| Địa điểm (V2) | Các trường được chuẩn hóa khoảng trắng; bộ ba `(name, province, address)` duy nhất theo so sánh không phân biệt hoa/thường |
-| Tuyến (V2) | Cặp có hướng `(origin_id, destination_id)` không được trùng; tuyến ngược chiều là bản ghi khác |
-| Phương tiện (V2) | Biển số chuẩn hóa thành uppercase, bỏ khoảng trắng và phải duy nhất; loại xe được chuẩn hóa khoảng trắng |
-| Lịch xe (V3) | Exclusion constraint `trips_vehicle_schedule_no_overlap`: hai chuyến không `CANCELLED` trên cùng xe không được có khoảng `[departure_time, arrival_time)` chồng nhau |
-| Giữ chỗ (V3) | V3 yêu cầu `hold_expires_at` có giá trị đúng khi vé là `HELD`. `refunded_at` chỉ có và bắt buộc khi `REFUNDED`, sau lúc đặt theo giờ Việt Nam. Tổng tiền phải bằng đơn giá nhân số lượng. |
-| Sức chứa chuyến (V3) | `ck_trips_seat_capacity`: `seat_capacity > 0 AND available_seats <= seat_capacity` |
-| TOTP chờ xác nhận (V1) | `ck_users_totp_pending_pair`: secret chờ và hạn của nó cùng có hoặc cùng `NULL` |
-| Khóa TOTP (V1) | `ck_users_totp_failed_attempts`: `totp_failed_attempts >= 0` |
-| Vai trò tài khoản (V1) | Tài khoản ứng dụng chỉ có `UPDATE` theo cột trên `users`, không gồm `role_id`, `email`, `status`. Trigger `trg_users_guard_role` từ chối (SQLSTATE `42501`) việc thêm tài khoản khác `USER` hoặc đổi `role_id` khi người thực hiện không thuộc role chủ sở hữu bảng. Trigger `trg_users_audit_role_change` (SECURITY DEFINER) ghi `admin.role_changed` kèm `session_user` cho mọi thay đổi vai trò không đi qua `deploy/admin-account.sql` |
-| Refresh token (V1) | `token_hash` không rỗng, `token_version >= 0`, `expires_at > created_at` |
-| Hàng đợi email (V4) | `kind` thuộc bốn loại hợp lệ, `attempts >= 0` |
-| Audit | `audit.audit_log.outcome` thuộc `SUCCEEDED`/`DENIED`/`FAILED`. Trigger luôn chặn `UPDATE` và `TRUNCATE`, chỉ cho phép xóa sự kiện quá 90 ngày. |
-| Trạng thái | CHECK giới hạn giá trị `status` của `roles.name`, `users`, `bus_operators`, `vehicles`, `routes`, `trips`, `bookings` như mô tả ở mục 4.3 |
-| Chuỗi không rỗng | Họ tên, mật khẩu, điện thoại của tài khoản; tên nhà xe; các trường địa điểm; biển số, loại xe; tên/điện thoại hành khách; `code_hash` của challenge |
-| CHECK cơ bản | `seat_capacity > 0`, `estimated_duration_minutes > 0`, `price >= 0`, `available_seats >= 0`, `arrival_time > departure_time`, `quantity > 0`, `unit_price >= 0`, `total_amount >= 0`, `origin_id <> destination_id`, `token_version >= 0`, `failed_attempts >= 0` và `expires_at > sent_at` của `email_verifications`/`password_resets` |
+Tên ràng buộc nằm trong migration của từng module ([4.6](#46-migration-theo-module)).
 
-Các quy tắc vượt phạm vi CHECK/FK do **tầng nghiệp vụ và transaction** xử lý (xem [03 §3.4.2](03-system-architecture.md#342-quản-lý-giao-dịch-transaction-management)), gồm: không bán vượt số ghế trống; không đặt vé cho chuyến không hợp lệ; hoàn ghế khi hủy booking hợp lệ hoặc khi giữ chỗ hết hạn; giới hạn thời gian và số lần nhập sai OTP/mã đặt lại mật khẩu; chỉ chủ sở hữu hoặc người có thẩm quyền được thao tác với booking.
+| Nhóm | Quy tắc |
+|---|---|
+| Khóa | FK như ERD. `email_verifications.user_id`, `password_resets.user_id` vừa là PK vừa là FK. `booking_idempotency` có PK ghép `(user_id, request_key)` |
+| Duy nhất | `roles.name`, `users.email`, `bus_operators.email`, `vehicles.license_plate`, `bookings.booking_code`, cặp có hướng `routes(origin_id, destination_id)` (tuyến chiều ngược lại là một dòng khác) |
+| Duy nhất, không phân biệt hoa thường | `bus_operators.name`; bộ ba `locations(name, province, address)` |
+| Chuẩn hóa chuỗi | Tên, địa chỉ của nhà xe và địa điểm, loại xe: không có khoảng trắng thừa. Email (`users`, `bus_operators`): chữ thường. Biển số: chữ hoa, không có khoảng trắng. Điện thoại nhà xe khớp `^0([35789][0-9]{8}\|2[0-9]{9})$` |
+| Không rỗng | Họ tên, mật khẩu, điện thoại của tài khoản; tên nhà xe; các trường của địa điểm; biển số và loại xe; tên và điện thoại hành khách; `code_hash`; `token_hash` |
+| Giá trị trạng thái | CHECK giới hạn `roles.name` và cột `status` của `users`, `bus_operators`, `vehicles`, `routes`, `trips`, `bookings` theo danh sách ở 4.3 |
+| Số và thời gian | `seat_capacity > 0`, `0 <= available_seats <= seat_capacity`, `price >= 0`, `estimated_duration_minutes > 0`, `arrival_time > departure_time`, `origin_id <> destination_id`, `quantity > 0`, `unit_price >= 0`, `total_amount >= 0`, các bộ đếm (`token_version`, `failed_attempts`, `totp_failed_attempts`, `attempts`) `>= 0`, `expires_at` sau `sent_at` hoặc `created_at` |
+| Cặp cột đi cùng nhau | `totp_pending_*` và `totp_setup_code_*` cùng có giá trị hoặc cùng `NULL` |
+| Lịch xe | Exclusion constraint `trips_vehicle_schedule_no_overlap`: hai chuyến chưa hủy của cùng một xe không được chồng khoảng `[departure_time, arrival_time)` |
+| Vé | `hold_expires_at` có giá trị khi và chỉ khi `HELD`. `refunded_at` có giá trị khi và chỉ khi `REFUNDED`, và phải sau `booked_at` (tính theo giờ Việt Nam). `total_amount = unit_price × quantity` |
+| Hàng đợi email | `kind` thuộc 5 loại ở 4.3.4. Chỉ job `TRIP_CANCELLED` mới được có `failed_at`, và khi đó job chưa kết thúc và không bị worker nào giữ |
+| Nhật ký kiểm toán | `outcome` thuộc `SUCCEEDED`, `DENIED`, `FAILED`. Quy tắc chặn sửa và xóa xem ở 4.3.4 |
+| Vai trò tài khoản | Tài khoản ứng dụng chỉ được `UPDATE` một số cột của `users`, không gồm `role_id`, `email`, `status` và `totp_setup_code_*`. Trigger `trg_users_guard_role` từ chối (SQLSTATE `42501`) khi một role không thuộc chủ sở hữu bảng thêm tài khoản khác `USER` hoặc đổi `role_id`. Trigger `trg_users_audit_role_change` ghi `admin.role_changed` kèm `session_user` cho mọi lần đổi vai trò không đi qua `deploy/admin-account.sql` |
+
+Những quy tắc không diễn đạt được bằng CHECK hay FK do tầng nghiệp vụ xử lý trong giao dịch ([03 §3.4.2](03-system-architecture.md#342-quản-lý-giao-dịch-transaction-management)):
+
+- không bán quá số ghế trống;
+- không đặt vé cho chuyến không còn hợp lệ;
+- trả ghế khi hủy vé hoặc hết hạn giữ chỗ;
+- giới hạn thời gian và số lần nhập sai OTP, mã đặt lại mật khẩu;
+- chỉ chủ vé hoặc người có quyền mới thao tác được trên vé.
 
 ## 4.5. Index và tra cứu
 
-[Hướng dẫn EXPLAIN](../load-tests/sql/README.md) mô tả cách kiểm tra chỉ mục trên bản sao tạm của schema hiện tại.
+Mỗi `PRIMARY KEY` và `UNIQUE` đều có index tương ứng. Bảng dưới liệt kê các index được tạo thêm. Cách kiểm tra bằng `EXPLAIN` xem ở [hướng dẫn](../load-tests/sql/README.md).
 
-Các khóa `PRIMARY KEY`/`UNIQUE` tạo hoặc dựa trên index tương ứng trong PostgreSQL. Nhóm truy vấn đáng quan tâm khi đánh giá hiệu năng gồm:
+| Nhóm | Index | Phục vụ |
+|---|---|---|
+| Tìm chuyến công khai | `idx_trips_bookable_departure (departure_time, id)`, `idx_trips_bookable_route_departure (route_id, departure_time, id)`, cả hai chỉ gồm chuyến `SCHEDULED` còn ghế | Trang tìm chuyến, có hoặc không lọc tuyến |
+| Lịch sử cá nhân | `idx_bookings_user_booked_at (user_id, booked_at DESC, id DESC)` | Phân trang vé của một `USER` |
+| Quản trị | `idx_bookings_recent`, `idx_bookings_status_recent` | Danh sách vé mới nhất, có hoặc không lọc trạng thái |
+| | `idx_trips_schedule`, `idx_trips_route_schedule` | Danh sách chuyến mọi trạng thái, có hoặc không lọc tuyến |
+| | `idx_trips_vehicle` | Kiểm tra xe đã có chuyến chưa, kể cả chuyến đã hủy |
+| | `idx_bookings_trip_status (trip_id, status)` | Tra cứu và đếm ghế đã bán theo chuyến |
+| Job vòng đời chuyến | `idx_trips_scheduled_departure` (chuyến `SCHEDULED`), `idx_trips_in_progress_arrival` (chuyến `IN_PROGRESS`) | Chuyển trạng thái chuyến theo giờ đi và giờ đến, kể cả chuyến đã hết ghế |
+| Job vé và phiên | `idx_bookings_hold_expiry` (vé `HELD`), `idx_booking_idempotency_expiry` | Hết hạn giữ chỗ, xóa khóa idempotency cũ |
+| | `idx_refresh_tokens_user_id`, `idx_refresh_tokens_expires_at` | Thu hồi phiên theo tài khoản, dọn token hết hạn |
+| Hàng đợi email | `idx_notification_jobs_claim_codes`, `idx_notification_jobs_claim_other` | Worker lấy job tới hạn. Thư chứa mã (OTP, đặt lại mật khẩu) có index riêng để được gửi trước |
+| | `idx_notification_jobs_supersede`, `idx_notification_jobs_finished` | Thay thế job cũ cùng key, dọn job đã kết thúc |
+| | `idx_notification_jobs_key_created` | Kiểm tra đã gửi thư báo đăng ký cho cùng địa chỉ trong 24 giờ chưa, kể cả thư đã gửi xong |
+| Nhật ký kiểm toán | `idx_audit_log_occurred`, `idx_audit_log_actor`, `idx_audit_log_subject` | Tra cứu theo thời gian, theo người thực hiện, theo đối tượng |
 
-| Truy vấn | Trường truy vấn liên quan |
-|---|---|
-| Đăng nhập | `users.email` |
-| Tra cứu challenge | `email_verifications.user_id`, `password_resets.user_id` |
-| Tìm tuyến | `routes.origin_id`, `routes.destination_id` |
-| Tìm chuyến | `trips.route_id`, `trips.departure_time` |
-| Lịch sử đặt vé | `bookings.user_id` |
-| Danh sách booking của chuyến | `bookings.trip_id` |
-
-Reservation tạo hai partial index cho chuyến `SCHEDULED` còn ghế theo `(departure_time, id)` và `(route_id, departure_time, id)`. Index `bookings(user_id, booked_at DESC, id DESC)` hỗ trợ phân trang lịch sử cá nhân.
-
-Reservation tạo index `bookings(trip_id, status)` để quản trị tra cứu và đếm ghế đã bán theo chuyến. Hai partial index theo giờ đi của chuyến `SCHEDULED` và giờ đến của chuyến `IN_PROGRESS` hỗ trợ job chuyển trạng thái, kể cả khi chuyến đã hết ghế.
-
-| Chỉ mục quản trị (V3) | Mục đích |
-|---|---|
-| `idx_bookings_recent`, `idx_bookings_status_recent` | Sắp xếp theo thời điểm đặt và ID giảm dần, có hoặc không lọc trạng thái |
-| `idx_trips_route_schedule`, `idx_trips_schedule` | Phân trang theo giờ đi và ID trên mọi trạng thái, có hoặc không lọc tuyến |
-| `idx_trips_vehicle` | Kiểm tra xe đã có chuyến, kể cả chuyến đã hủy |
-
-Khi xác nhận, hủy hoặc ghi nhận hoàn tiền, Reservation dùng `UPDATE ... RETURNING` để lấy dữ liệu vừa ghi trong cùng câu SQL. Khóa và kiểm tra nghiệp vụ diễn ra trước cập nhật.
-
-Các index phục vụ job nền:
-
-| Index | Phục vụ |
-|---|---|
-| `idx_booking_idempotency_expiry` (V3) | Xóa khóa idempotency hết hạn |
-| `idx_bookings_hold_expiry` (partial, `status = 'HELD'`, V3) | Job hết hạn giữ chỗ |
-| `idx_refresh_tokens_user_id`, `idx_refresh_tokens_expires_at` (V1) | Thu hồi phiên theo tài khoản, dọn token hết hạn |
-| `idx_notification_jobs_claim_codes` và `idx_notification_jobs_claim_other` (partial, V4), `idx_notification_jobs_supersede` và `idx_notification_jobs_finished` (partial, V4) | Worker gửi email: claim job tới hạn, thay thế job cũ, dọn job đã kết thúc |
-| `idx_notification_jobs_key_created` (partial, V4) | Kiểm tra đã xếp thư báo đăng ký cho cùng địa chỉ trong 24 giờ chưa, kể cả thư đã gửi |
-| `idx_audit_log_occurred`, `idx_audit_log_actor`, `idx_audit_log_subject` (V5) | Tra cứu theo thời gian, tác nhân và đối tượng |
+Khi xác nhận, hủy vé hoặc ghi nhận hoàn tiền, `reservation` dùng `UPDATE ... RETURNING` để lấy luôn dòng vừa ghi, không cần đọc lại. Khóa dòng và kiểm tra nghiệp vụ chạy trước câu UPDATE.
 
 ## 4.6. Migration theo module
 
-[Flyway](adr/ADR-010-manage-data-ownership-and-schema.md) dựng trực tiếp 15 bảng trên hai schema. Mỗi migration thuộc một module sở hữu dữ liệu. `discovery`, `reporting`, `workflows` và `platform` không sở hữu bảng. V3 tạo các bảng của `reservation` sau `identity` và `catalogue` vì khóa ngoại của chuyến và vé tham chiếu hai module này.
+Mỗi migration tạo bảng của một module và cấp quyền cho tài khoản ứng dụng trên bảng, sequence của module đó ([ADR-010](adr/ADR-010-manage-data-ownership-and-schema.md)). Các module `discovery`, `reporting`, `workflows` và `platform` không sở hữu bảng.
 
-| Migration | Bảng |
-|---|---|
-| [V1 · Identity](../src/main/resources/db/migration/V1__identity.sql) | `roles`, `users`, `email_verifications`, `password_resets`, `refresh_tokens` |
-| [V2 · Catalogue](../src/main/resources/db/migration/V2__catalogue.sql) | `locations`, `routes`, `bus_operators`, `vehicles`, `catalogue_revision` |
-| [V3 · Reservation](../src/main/resources/db/migration/V3__reservation.sql) | `trips`, `bookings`, `booking_idempotency` |
-| [V4 · Notification](../src/main/resources/db/migration/V4__notification.sql) | `notification_jobs` |
-| [V5 · Audit](../src/main/resources/db/migration/V5__audit.sql) | `audit.audit_log` |
+| Migration | Bảng | Ghi chú |
+|---|---|---|
+| [V1 · Identity](../src/main/resources/db/migration/V1__identity.sql) | `roles`, `users`, `email_verifications`, `password_resets`, `refresh_tokens` | Chỉ cấp `UPDATE` trên các cột tài khoản cần thiết |
+| [V2 · Catalogue](../src/main/resources/db/migration/V2__catalogue.sql) | `locations`, `routes`, `bus_operators`, `vehicles`, `catalogue_revision` | |
+| [V3 · Reservation](../src/main/resources/db/migration/V3__reservation.sql) | `trips`, `bookings`, `booking_idempotency` | Chạy sau V1 và V2 vì có khóa ngoại tới tài khoản, tuyến và xe |
+| [V4 · Notification](../src/main/resources/db/migration/V4__notification.sql) | `notification_jobs` | |
+| [V5 · Audit](../src/main/resources/db/migration/V5__audit.sql) | `audit.audit_log` | Tạo trigger ghi lại thay đổi vai trò, vì trigger này cần bảng `audit_log` |
 
-- V1 chỉ cấp quyền cập nhật các cột tài khoản cần thiết. V5 tạo trigger ghi nhận thay đổi vai trò sau khi có `audit.audit_log`.
-- Các module cấp quyền trên bảng và sequence do mình sở hữu. Hai script repeatable nạp danh mục và dữ liệu demo chạy riêng sau V5 khi được cấu hình.
+Hai script repeatable nạp dữ liệu demo ([4.1](#41-tổng-quan)) chạy sau V5, chỉ ở profile `dev`.
 
 ## 4.7. Migration và vận hành schema
 
-Khởi tạo trên DB trống theo [hướng dẫn phân quyền và nạp dữ liệu mẫu](07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql). [ADR-010](adr/ADR-010-manage-data-ownership-and-schema.md#thay-đổi-so-với-bản-gốc) so sánh hai lịch sử Flyway độc lập. Khi thay đổi entity hoặc DDL, đối chiếu [ERD](diagrams/erd/README.md) và [kiểm tra Java với schema](08-verification-and-validation.md#đối-chiếu-java-với-schema).
+- Khởi tạo DB trống: xem [hướng dẫn phân quyền và nạp dữ liệu mẫu](07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql).
+- Khác biệt giữa lịch sử Flyway của bản gốc và bản hiện tại: xem [ADR-010](adr/ADR-010-manage-data-ownership-and-schema.md#thay-đổi-so-với-bản-gốc).
+- Khi đổi entity hoặc DDL: cập nhật [ERD](diagrams/erd/README.md) và chạy [kiểm tra Java với schema](08-verification-and-validation.md#đối-chiếu-java-với-schema).
 
-Kiểm tra lịch xe chồng lấn trước khi nhập dữ liệu từ hệ thống khác.
+**Kiểm tra lịch xe chồng nhau** trước khi nhập dữ liệu từ hệ thống khác:
 
 ```sql
 SELECT a.vehicle_id, a.id AS first_trip, b.id AS second_trip
@@ -534,7 +462,7 @@ WHERE a.status <> 'CANCELLED' AND b.status <> 'CANCELLED'
   AND b.departure_time < a.arrival_time;
 ```
 
-Để đối soát ghế của chuyến sắp đi, kiểm tra `available_seats + SUM(quantity)` của các booking `HELD` và `CONFIRMED` bằng sức chứa của chuyến.
+**Đối soát ghế** của các chuyến sắp đi. Với mỗi chuyến, số ghế trống cộng số ghế của vé `HELD` và `CONFIRMED` phải bằng sức chứa. Câu lệnh dưới trả về các chuyến bị lệch:
 
 ```sql
 SELECT t.id, t.available_seats,
