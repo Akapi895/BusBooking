@@ -31,12 +31,12 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 |---|---|---|
 | Data integrity | Cập nhật tồn ghế và tạo vé trong một giao dịch PostgreSQL | Các yêu cầu cùng chuyến có thể phải chờ khóa |
 | Responsiveness | Giới hạn số yêu cầu trước khi mở giao dịch giữ chỗ | Khi quá tải, một số yêu cầu phải thử lại |
-| Scalability | Chạy nhiều bản sao backend dùng chung PostgreSQL | Các bản sao vẫn tranh chấp khi ghi vào cùng một chuyến |
+| Scalability | Dùng snapshot danh mục và gộp truy vấn đồng thời cho cùng trang không lọc | Mỗi JVM giữ snapshot riêng và phải kiểm tra phiên bản dữ liệu |
 | Modularity | Chỉ cho phép truy cập qua hợp đồng công khai của module | Thay đổi hợp đồng cần phối hợp với các module sử dụng |
-| Security | Kiểm tra vai trò tại biên HTTP và quyền sở hữu tại module nghiệp vụ | Cần duy trì nhất quán danh tính qua cả hai lớp |
-| Fault tolerance | Lưu tác vụ gửi thư cùng giao dịch nghiệp vụ, gửi sau khi commit | Email có thể đến muộn khi SMTP gián đoạn |
+| Fault tolerance | Giới hạn tải theo chuyến và tách gửi email khỏi giao dịch nghiệp vụ | Yêu cầu có thể phải thử lại và thư có thể đến muộn |
 | Simplicity | Đóng gói chín module trong một JAR | Mọi module cùng phát hành và mở rộng theo backend |
 
+- [Ba động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế)
 - [Thứ tự ưu tiên các đặc tính](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization)
 - [ADR-001 — Lựa chọn Modular Monolith](adr/ADR-001-adopt-modular-monolith.md)
 

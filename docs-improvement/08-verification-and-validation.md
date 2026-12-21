@@ -546,6 +546,14 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 
 ## 8.6. Ma trận kiểm chứng ASR
 
+| [Động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế) | Bằng chứng chính | Giới hạn kết luận |
+|---|---|---|
+| Hotspot Booking | ASR-01, ASR-02 · Đối soát ghế và vé, đo độ trễ chuyến thường trong S2. | S2 đánh giá tranh chấp trên một chuyến sau khi làm nóng. |
+| Peak Load Handling | ASR-03, ASR-05 · S1 đo tải cố định, S8 đo khả năng mở rộng, S7 đo phục hồi. | S7 vượt SLO tại đỉnh. S6 chưa xác định ngưỡng tải với độ chính xác 5%. |
+| Architecture Evolution | ASR-07 · Kiểm tra ranh giới module và phạm vi thay đổi mã nguồn. | Kết quả chỉ áp dụng cho các thay đổi đã kiểm thử. |
+
+[Security](01-overview-and-requirements.md#133-yêu-cầu-phi-chức-năng-non-functional-requirements) được kiểm chứng qua ASR-04 và ASR-08. ASR-06 đánh giá riêng độ tin cậy của thông báo.
+
 [Chương 02, mục 2.5](02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) định nghĩa 8 ASR. Mỗi dòng dưới đây là một tiêu chí nghiệm thu (Acceptance Criterion). Ví dụ, `01.2` là tiêu chí thứ hai của ASR-01. Các mã này chỉ dùng trong ma trận, tách biệt với ràng buộc kiến trúc `AC-xx`.
 
 | Trạng thái tiêu chí | Quy tắc chấm |

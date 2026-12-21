@@ -10,7 +10,9 @@ Phase 1 chia mã theo lớp kỹ thuật. Ranh giới nghiệp vụ chủ yếu 
 
 Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.md#135-luồng-nghiệp-vụ-business-workflows), việc ghi vé và cập nhật số ghế phải cùng thành công hoặc cùng hoàn tác. Khi nhiều người tranh những ghế cuối, tăng số tiến trình xử lý vẫn đòi hỏi một nguồn duy nhất quyết định ai được cấp ghế. Khi dịch vụ email gián đoạn, hệ thống phải lưu được cả quyết định hủy chuyến lẫn yêu cầu thông báo.
 
-[Bảy đặc tính ưu tiên](../02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) gồm hai điều kiện bắt buộc **Data integrity** và **Security**, cùng năm tiêu chí so sánh **Responsiveness**, **Scalability**, **Modularity**, **Fault tolerance** và **Simplicity**. [AC-01 đến AC-05](../02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints) quy định PostgreSQL là nguồn dữ liệu chuẩn, bản demo chạy trên một máy nhỏ và chưa yêu cầu phát hành độc lập từng miền.
+[Ba động lực thiết kế](../02-architecture-drivers.md#21-ba-động-lực-thiết-kế) gồm **Hotspot Booking**, **Peak Load Handling** và **Architecture Evolution**. Trong [sáu đặc tính ưu tiên](../02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization), **Data integrity** là điều kiện bắt buộc. Nhóm so sánh các phương án theo Responsiveness, Scalability, Modularity, Fault tolerance và Simplicity. [Security](../01-overview-and-requirements.md#133-yêu-cầu-phi-chức-năng-non-functional-requirements) là yêu cầu phi chức năng áp dụng cho mọi phương án.
+
+[AC-01 đến AC-05](../02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints) quy định PostgreSQL là nguồn dữ liệu chuẩn, bản demo chạy trên một máy nhỏ và chưa yêu cầu phát hành độc lập từng miền.
 
 ### Tiêu chí so sánh của FoSA
 
@@ -42,7 +44,7 @@ Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.m
 
 **Ranh giới module.** `reservation` giữ chung lịch chuyến, tồn ghế và vòng đời vé. Tách thành hai module đòi hỏi phối hợp hai chiều khi đổi xe và hủy chuyến, đồng thời làm phức tạp thao tác thu hồi vé hết hạn bằng một câu SQL. `reporting` chỉ đọc số liệu tổng hợp, còn `workflows` điều phối thay đổi liên module.
 
-Hai điều kiện bắt buộc chi phối cách phân công trách nhiệm. Khi [giữ chỗ](ADR-004-manage-seat-inventory-and-booking-lifecycle.md), `reservation` ghi vé, trừ ghế và liên kết khóa chống trùng nếu có trong cùng giao dịch. Khi truy cập vé, `identity` kiểm tra phiên và quyền quản trị, còn `reservation` kiểm tra quyền trên từng vé theo [BR-05](../01-overview-and-requirements.md#134-quy-tắc-nghiệp-vụ-business-rules). Quyền quản trị yêu cầu [xác thực hai lớp](ADR-007-manage-admin-privileges-externally.md).
+**Giao dịch và kiểm soát truy cập.** Khi [giữ chỗ](ADR-004-manage-seat-inventory-and-booking-lifecycle.md), `reservation` ghi vé, trừ ghế và liên kết khóa chống trùng nếu có trong cùng giao dịch. Khi truy cập vé, `identity` kiểm tra phiên và quyền quản trị, còn `reservation` kiểm tra quyền trên từng vé theo [BR-05](../01-overview-and-requirements.md#134-quy-tắc-nghiệp-vụ-business-rules). Quyền quản trị yêu cầu [xác thực hai lớp](ADR-007-manage-admin-privileges-externally.md).
 
 | Khía cạnh | Cách áp dụng |
 |---|---|
