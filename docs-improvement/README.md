@@ -38,7 +38,7 @@ Bảng dưới so sánh [mã nguồn gốc](https://github.com/BuiHuy16/Bus-book
 | Đặt vé | Xác nhận hoặc hủy | [Giữ ghế, xác nhận, hết hạn và hoàn tiền](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md) |
 | Tài khoản | JWT mặc định 24 giờ | [JWT 15 phút và refresh cookie](adr/ADR-011-secure-browser-sessions.md), [2FA cho ADMIN](adr/ADR-007-manage-admin-privileges-externally.md) |
 | Kiểm thử | 37 lớp `*Test` | [Kiểm thử tích hợp, trình duyệt, kiến trúc và kiểm tải](08-verification-and-validation.md) |
-| Vận hành | Docker Compose cơ bản | [Compose với Nginx, Redis và giám sát tùy chọn](07-deployment-and-operations.md), CI và Render |
+| Vận hành | Docker Compose cơ bản | [Compose với Nginx và Redis tùy chọn](07-deployment-and-operations.md), CI và Render |
 
 ## Tham khảo
 

@@ -105,7 +105,7 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 | Dừng đột ngột JVM | Dừng sau khi nhận việc và trước lời chào SMTP. Chạy lại JAR trên cùng DB, không chỉnh lease. Mailpit nhận một OTP, ghi nhận hoàn tất sau 61,33 giây tính từ khi dừng. 10.000 lượt giữ chỗ quá hạn tạo lúc ứng dụng dừng được thu hồi sau 14,01 giây tính từ khi khởi động lại. |
 | [SMTP từ chối lô đầu](../src/test/java/com/example/busbooking/notification/SmtpMailpitSmokeIT.java) | Thử lại 10 thư lỗi và nhận đủ 20 OTP, 40 thư hủy chuyến, mỗi địa chỉ một thư. P95 hàng đợi là 7,66 giây cho OTP và 11,36 giây cho thư hủy chuyến. |
 | [Mất xác nhận sau khi gửi](../src/test/java/com/example/busbooking/notification/internal/NotificationQueueIntegrationTest.java) | Giả lập lỗi ghi kết quả tạm thời, chỉ ghi lại DB. Khi worker dừng hai lần ngay sau khi gửi thư hủy chuyến, bộ gửi giả nhận hai lần cùng định danh. Lượt nhận thứ ba chuyển sang đối soát. |
-| [Worker ngừng chạy](../src/test/java/com/example/busbooking/platform/internal/config/WorkerWatchdogTest.java) | Đồng hồ giả lập đạt 180 giây, log báo ngừng một lần rồi báo phục hồi. Với chuỗi mẫu cách nhau 5 giây, `promtool` xác nhận cảnh báo kích hoạt ở giây 195 và hết sau phục hồi. |
+| [Worker ngừng chạy](../src/test/java/com/example/busbooking/platform/internal/config/WorkerWatchdogTest.java) | Đồng hồ giả lập đạt 180 giây, log báo ngừng một lần rồi báo phục hồi. |
 | [Thu hồi ghế](../src/main/java/com/example/busbooking/reservation/internal/persistence/SpringDataBookingRepository.java) | Chạy trực tiếp truy vấn trên 10.000 lượt giữ quá hạn của 250 chuyến. Trả đủ 10.000 ghế trong 361 ms, chạy lại trả 0 ghế. Giao dịch kiểm thử được rollback. |
 | Một chuyến bị khóa trong 4 giây | Trên DB kiểm thử riêng, `SKIP LOCKED` bỏ qua chuyến bận, trả 9.960 ghế trên 249 chuyến. Chạy lại sau khi nhả khóa trả nốt 40 ghế. Chưa đo độ trễ API đặt vé đồng thời. |
 | Gửi bù thư hủy chuyến | [NotificationQueueIntegrationTest](../src/test/java/com/example/busbooking/notification/internal/NotificationQueueIntegrationTest.java) mô phỏng gián đoạn 7 ngày. Thư lỗi giữ payload mã hóa và chỉ được xếp lại một lần cho mỗi lần thất bại. |
@@ -331,7 +331,7 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 | API5: Phân quyền theo chức năng | Đáp ứng | Mỗi route khai báo vai trò, route không khai báo bị từ chối; API quản trị cần ADMIN đã bật 2FA. Danh sách route được cố định bằng kiểm thử. |
 | API6: Luồng nghiệp vụ nhạy cảm | Đáp ứng | Giới hạn tần suất cho đăng ký, đăng nhập và mã email. Tối đa 10 ghế mỗi tài khoản mỗi chuyến. |
 | API7: SSRF | Không áp dụng | Không API nào nhận URL hay gọi ra ngoài theo dữ liệu người dùng. |
-| API8: Cấu hình bảo mật | Đáp ứng | CORS chỉ nhận nguồn khai báo; Swagger tắt mặc định; Actuator chỉ lắng nghe nội bộ; CSP, các header bảo mật, TLS 1.2/1.3 và HSTS. Cơ sở dữ liệu và công cụ giám sát chỉ mở trên loopback. |
+| API8: Cấu hình bảo mật | Đáp ứng | CORS chỉ nhận nguồn khai báo; Swagger tắt mặc định; Actuator chỉ lắng nghe nội bộ; CSP, các header bảo mật, TLS 1.2/1.3 và HSTS. Cơ sở dữ liệu và cổng quản trị chỉ mở trên loopback. |
 | API9: Quản lý danh mục API | Đáp ứng | Đặc tả OpenAPI phủ đủ 44 thao tác và được kiểm thử đối chiếu với mã nguồn. |
 | API10: Dùng API bên thứ ba | Không áp dụng | Hệ thống chỉ kết nối PostgreSQL, Redis và SMTP đã cấu hình. |
 

@@ -68,7 +68,7 @@ Phạm vi của tài sản được gắn với kho dữ liệu (D) và luồng 
 
 ## 9.4. Mô hình và ranh giới tin cậy (Trust Model and Trust Boundaries)
 
-Hệ thống có năm thực thể ngoài: E1 GUEST hoặc USER, E2 ADMIN, E3 người vận hành cơ sở dữ liệu, E4 nhà cung cấp SMTP và E5 hệ thống giám sát. Chỉ E1 và E2 tương tác qua API. E3 và E5 tương tác qua đường vận hành, E4 nhận email từ hệ thống. E3 chuyển mã thiết lập 2FA cho E2 ngoài hệ thống. Danh mục tiến trình, kho dữ liệu và 55 luồng dữ liệu được mô tả tại [sơ đồ luồng dữ liệu bảo mật](diagrams/security-dfd/).
+Hệ thống có năm thực thể ngoài: E1 GUEST hoặc USER, E2 ADMIN, E3 người vận hành cơ sở dữ liệu, E4 nhà cung cấp SMTP và E5 công cụ nội bộ đọc số liệu. Chỉ E1 và E2 tương tác qua API. E3 và E5 tương tác qua đường vận hành, E4 nhận email từ hệ thống. E3 chuyển mã thiết lập 2FA cho E2 ngoài hệ thống. Danh mục tiến trình, kho dữ liệu và 54 luồng dữ liệu được mô tả tại [sơ đồ luồng dữ liệu bảo mật](diagrams/security-dfd/).
 
 **Vùng tin cậy** (trust zone) là tập phần tử có cùng mức tin cậy hoặc quyền hạn. **Ranh giới tin cậy** (trust boundary) là ranh giới giữa hai vùng, nơi dữ liệu hoặc lệnh đổi mức tin cậy và phải được kiểm soát. Ranh giới không phải một thành phần; cơ chế kiểm soát tại ranh giới được thực thi bởi các thành phần ở hai phía.
 
@@ -80,7 +80,7 @@ Hệ thống có năm thực thể ngoài: E1 GUEST hoặc USER, E2 ADMIN, E3 ng
 | Z3 | Đã xác thực và phân quyền | P4, P5, P6, P7 | Mọi yêu cầu mang danh tính đã kiểm chứng: ẩn danh được phép, USER, hoặc ADMIN đã bật 2FA. ADMIN chưa bật 2FA chỉ tới P4 (hồ sơ, đổi mật khẩu, thiết lập 2FA) |
 | Z4 | Dữ liệu nghiệp vụ | D1, D2, D3, D4 | Bảng trong schema `public`, truy cập bằng role ứng dụng có quyền tối thiểu |
 | Z5 | Nhật ký kiểm toán | D5 | Schema `audit`; role ứng dụng chỉ thêm và đọc |
-| Z6 | Mạng giám sát nội bộ | P10, E5 | Không xác thực; chỉ được bảo vệ bằng cách ly mạng |
+| Z6 | Mạng quản trị nội bộ | P10, E5 | Không xác thực; chỉ được bảo vệ bằng cách ly mạng |
 | Z7 | Quản trị cơ sở dữ liệu | E3, P11 | Quyền chủ sở hữu cơ sở dữ liệu, cao hơn ứng dụng |
 
 Ranh giới tin cậy được đặt tại nơi mức tin cậy hoặc quyền hạn thay đổi giữa hai vùng.
@@ -92,7 +92,7 @@ Ranh giới tin cậy được đặt tại nơi mức tin cậy hoặc quyền 
 | TB3 | Z2 ↔ Z3 Đã xác thực | A15–A22, B1–B5, B19 | P3: JWT, trạng thái tài khoản, `token_version`, ma trận route → vai trò, authority `ADMIN_WITH_2FA` cho `/api/admin/**` ([ADR-009](adr/ADR-009-use-two-phase-authentication.md)). Chiều ngược chỉ chuyển sự kiện và yêu cầu gửi thư do Z3 tạo | Như nhau |
 | TB4 | Z2, Z3 ↔ Z4 Dữ liệu nghiệp vụ | A14, A27–A32, B8, B9 | PostgreSQL: grant theo bảng và cột, trigger chặn tạo hoặc nâng ADMIN ([V11](../src/main/resources/db/migration/V11__identity_hardening.sql)); `MigrationPreflight` chạy cùng Flyway và dừng khi role ứng dụng có quyền thừa | Compose: kiểm tra chạy ở service `migrate`, lỗi thì `backend` không được khởi động. Render: kiểm tra chạy ở chính backend |
 | TB5 | Z2, Z3 ↔ Z5 Nhật ký kiểm toán | A33, B10 | PostgreSQL: chỉ cấp `SELECT`, `INSERT`; trigger chặn `UPDATE`, `TRUNCATE` và xóa sự kiện chưa đủ 90 ngày; dọn dữ liệu chỉ qua `audit.prune_expired()` ([ADR-006](adr/ADR-006-isolate-audit-schema.md)) | Như nhau |
-| TB6 | Z2, Z3, Z4 ↔ Z6 Mạng giám sát | B11, B12, B20 | Actuator trên cổng 8081 riêng, chỉ mở `health`, `metrics`, `prometheus`, không xác thực; P5, P9 tự lấy mẫu nên việc đọc số liệu không mở kết nối cơ sở dữ liệu. Riêng `/readyz` (chỉ trả trạng thái) mở trên cổng API. postgres-exporter đăng nhập bằng role ứng dụng | Compose: host chỉ publish loopback; exporter chỉ chạy với profile `metrics`, `dashboard`. Render: Actuator chỉ lắng nghe trên loopback |
+| TB6 | Z2, Z3 ↔ Z6 Mạng quản trị | B11, B12 | Actuator trên cổng 8081 riêng, chỉ mở `health`, `metrics`, `prometheus`, không xác thực; P5, P9 tự lấy mẫu nên việc đọc số liệu không mở kết nối cơ sở dữ liệu. Riêng `/readyz` (chỉ trả trạng thái) mở trên cổng API | Compose: host chỉ publish loopback. Render: Actuator chỉ lắng nghe trên loopback |
 | TB7 | Z7 Quản trị cơ sở dữ liệu ↔ Z4, Z5 | B14–B16 | P11 cấp, thu hồi quyền và khôi phục 2FA; ghi sự kiện, thu hồi phiên và xóa TOTP trong cùng giao dịch; cấp mã thiết lập 2FA dùng một lần, hạn 24 giờ, chỉ lưu hash; đổi `role_id` ngoài script thì trigger ghi `admin.role_changed` | Compose: chỉ P11 và service `migrate` dùng role chủ sở hữu, role này là superuser của PostgreSQL. Render: backend giữ credential chủ sở hữu và tự chạy Flyway ([7.4](07-deployment-and-operations.md#74-cloud-deployment)) |
 
 **Các ranh giới tin cậy trọng yếu**
@@ -248,7 +248,6 @@ P8 ghi sự kiện kiểm toán vào D5 trong giao dịch nghiệp vụ và sao 
 |---|---|---|---|
 | Nhật ký kiểm toán chỉ thêm, ghi cùng giao dịch với thay đổi, gồm thao tác quản trị, xác nhận và hủy vé, sự kiện xác thực; lần đăng nhập và làm mới phiên bị từ chối ghi bằng giao dịch riêng; email lưu dạng tham chiếu băm; sự kiện có `client_ip` | `JdbcAuditRecorder`, V5 | EXT-01, EXT-02, DS-02, DS-03 | [8.3](08-verification-and-validation.md#tính-toàn-vẹn-của-nhật-ký-kiểm-toán) |
 | Lần bị từ chối ở chuỗi filter (`401` do thiếu hoặc sai JWT, `403` do phân quyền hoặc CSRF, `429` theo IP) và sai mã xác minh email được ghi vào `security-audit.log` kèm IP, đã lọc ký tự điều khiển | `SecurityLog`, `RequestCorrelationFilter`, `logback-spring.xml` | EXT-03 | [8.3](08-verification-and-validation.md#tính-toàn-vẹn-của-nhật-ký-kiểm-toán) |
-| Cảnh báo Prometheus khi `401`, `403`, `429` tăng đột biến | `alerts.yml` | EXT-03 | `promtool check rules` |
 
 ### Cấu hình an toàn và chuỗi cung ứng phần mềm (Secure Configuration and Software Supply Chain)
 
@@ -300,6 +299,4 @@ Bảng dưới gồm các mối đe dọa chưa kiểm soát hoặc kiểm soát
 | Actuator (Z6) và Redis (D6) không xác thực, chỉ cách ly mạng | Defense in Depth | Compose |
 | Compose mặc định profile `dev`: có tài khoản demo với mật khẩu đã biết, Swagger bật, cookie phiên không có `Secure` | Secure by Default | Compose không dùng overlay TLS |
 | Mailpit hiển thị mọi email, kể cả mã xác minh | Data Minimization | Compose (mọi profile khi không đặt `SMTP_*`), bind loopback |
-| postgres-exporter đăng nhập PostgreSQL bằng role ứng dụng (B20) | Least Privilege | Profile `metrics` và `dashboard` |
 | Role chủ sở hữu cơ sở dữ liệu là superuser của PostgreSQL | Least Privilege | Compose |
-| Grafana cho phép xem ẩn danh | Least Privilege | Profile `dashboard`, bind loopback |

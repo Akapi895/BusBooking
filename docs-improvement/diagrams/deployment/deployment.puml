@@ -20,9 +20,6 @@ node "Local / Self-Hosted (Docker Compose)" {
     }
     database "Redis 7 Container\n(deploy/compose.scale.yaml, auth_limits vol)" as c_redis
     storage "Volume (audit_logs, security-audit.log, daily rotation)" as vol_audit
-    node "Load-test metrics (optional)" as c_obs {
-        artifact "Prometheus :9090 | postgres-exporter (--profile metrics)\nGrafana :3000 (--profile dashboard, includes metrics)" as art_obs
-    }
 }
 
 node "Cloud Platform (render.yaml, checksPass)" {
@@ -48,8 +45,6 @@ c_db --- vol_db : mount /var/lib/postgresql/data
 art_be --> art_mail : SMTP :1025
 art_be ..> c_redis : shared auth rate limit (internal network)
 art_be --- vol_audit : mount /var/log/busbooking
-art_obs ..> art_be : scrape :8081 /actuator/prometheus
-art_obs ..> c_db : postgres-exporter :9187 -> :5432
 
 art_rweb ..> art_rapi : same-origin /api/* rewrite
 art_rapi --> r_db : Direct JDBC TLS

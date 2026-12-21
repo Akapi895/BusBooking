@@ -46,9 +46,9 @@ rectangle "Z4 · Dữ liệu nghiệp vụ, role ứng dụng" <<zone>> as Z4 {
     }
 }
 
-rectangle "Z6 · Mạng giám sát nội bộ" <<zone>> as Z6 {
+rectangle "Z6 · Mạng quản trị nội bộ" <<zone>> as Z6 {
     rectangle "P10 · Cung cấp số liệu\nvận hành" <<process>> as P10
-    rectangle "E5 · Giám sát\nPrometheus / Grafana" as E5
+    rectangle "E5 · Công cụ nội bộ\nđọc số liệu" as E5
 }
 
 rectangle "Z7 · Quản trị cơ sở dữ liệu" <<zone>> as Z7 {
@@ -96,5 +96,4 @@ P11 --> E3 : B21 mã thiết lập 2FA (hiển thị một lần)
 E3 ..> E2 : B22 mã thiết lập 2FA, ngoài hệ thống
 P3 --> D7 : B18 401, 403, 429 kèm IP
 P4 --> D7 : B19 sai mã xác minh email kèm IP (TB3)
-Z4 --> E5 : B20 thống kê PostgreSQL (TB6)
 @enduml

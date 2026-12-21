@@ -44,7 +44,7 @@ flowchart LR
     reservation --> audit
     catalogue --> audit
     swagger -.-> security
-    actuator -.->|"health, metrics, Prometheus"| reservation
+    actuator -.->|"health, metrics"| reservation
 
     reservation & catalogue & identity --> postgres
     notification -->|"SKIP LOCKED + lease"| postgres
