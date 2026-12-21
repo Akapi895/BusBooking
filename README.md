@@ -104,7 +104,7 @@ Kaggle CPU · `176facf` → `1d9940a` · [15/18 cặp hợp lệ](load-tests/res
 
 Trung vị P95 theo vòng, tỷ lệ thay đổi theo cặp. Đặt vé đo đến `CONFIRMED`.
 
-**S8 riêng Phase 2** · [`1586bcf4` đạt 3/3 lượt ở 200 VU](load-tests/results/kaggle-s8-1586bcf4-user-200.csv). P95 đọc/ghi 28/35 ms, 0 lỗi khi đo, 4 lỗi 503 khi tăng tải.
+**S8 riêng Phase 2** · [`007bf3bc` đạt 24/24 lượt](load-tests/results/kaggle-s8-007bf3bc-evaluation.csv) trên cả ba trục. Ở 200 VU, trung vị P95 đọc/ghi 39/49 ms. Toàn phiên có 0 lỗi khi đo, 1 lỗi 503 lúc làm nóng.
 
 [Kết quả và giới hạn S1–S8](docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) · [Ma trận nghiệm thu ASR](docs-improvement/08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
 

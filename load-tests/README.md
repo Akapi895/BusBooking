@@ -31,7 +31,7 @@
 | S1–S4 · Hai phiên bản | 15/18 cặp hợp lệ. Phase 1 dừng sớm ở Peak. | [Cặp đo](results/kaggle-1d9940a/pairs.csv) · [P95](results/kaggle-1d9940a/comparison.csv) · [Đối soát](results/kaggle-1d9940a/reconciliation.csv) |
 | S1–S2 · Phase 2 | 12/12 lượt đạt, gồm 3/3 cặp ASR-02. | [Fixed](results/kaggle-1d9940a/fixed.csv) · [ADR](results/kaggle-1d9940a/adr.csv) |
 | S5–S7 · Phase 2 | Soak 60 phút không lỗi. Chưa chốt ngưỡng S6. Spike vượt SLO tại đỉnh rồi phục hồi. | [Các giai đoạn](results/kaggle-1d9940a/stages.csv) |
-| S8 · `1586bcf4` | Chỉ 200 VU, 3/3 lượt đạt. P95 đọc/ghi 28/35 ms. Có 4 lỗi 503 trước đo. | [Ba JVM](results/kaggle-s8-1586bcf4-user-200.csv) · [Phạm vi](../docs-improvement/08-verification-and-validation.md#user-scalability-ở-200-vu) |
+| S8 · `007bf3bc` | 24/24 lượt đạt trên ba trục. Ở 200 VU, P95 đọc/ghi 39/49 ms. Không lỗi khi đo, 1 lỗi 503 trước đo. | [Chấm lại](results/kaggle-s8-007bf3bc-evaluation.csv) · [Ba trục](../docs-improvement/08-verification-and-validation.md#s8--khả-năng-mở-rộng) |
 
 <details>
 <summary>Tùy chọn chạy và cách đọc báo cáo</summary>
