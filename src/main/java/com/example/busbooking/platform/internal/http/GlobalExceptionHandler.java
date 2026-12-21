@@ -3,7 +3,6 @@ package com.example.busbooking.platform.internal.http;
 import com.example.busbooking.platform.api.ApiError;
 import com.example.busbooking.platform.api.ApiErrorWriter;
 import com.example.busbooking.platform.api.ApiException;
-import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.*;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
@@ -27,21 +26,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler({org.springframework.dao.PessimisticLockingFailureException.class,
-            org.springframework.dao.QueryTimeoutException.class,
-            org.springframework.jdbc.CannotGetJdbcConnectionException.class,
-            org.springframework.transaction.CannotCreateTransactionException.class})
+            org.springframework.dao.QueryTimeoutException.class})
     public ResponseEntity<Object> temporarilyUnavailable(RuntimeException failure, WebRequest request) {
         ApiError api = errors.businessUnavailable(failure);
         HttpHeaders headers = new HttpHeaders();
         api.headers().forEach(headers::set);
         return reply(request, api.status(), api.code(), api.clientMessage(), api.details(), headers);
-    }
-
-    @ExceptionHandler(DataAccessResourceFailureException.class)
-    public ResponseEntity<Object> resourceFailure(DataAccessResourceFailureException failure, WebRequest request) {
-        return ApiErrorWriter.isConnectionTimeout(failure)
-                ? temporarilyUnavailable(failure, request)
-                : unexpected(failure, request);
     }
 
     /** Dates that parse but overflow later arithmetic. */
@@ -52,6 +42,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> unexpected(Exception error, WebRequest request) {
+        if (error instanceof RuntimeException failure && ApiErrorWriter.isDatabaseUnavailable(failure)) {
+            return temporarilyUnavailable(failure, request);
+        }
         // The client gets a generic body; the cause stays in the server log for operators.
         LOG.error("event=unexpected_error path={}", request.getDescription(false), error);
         // Do not serialize SQL, credentials, rejected values or exception messages.
