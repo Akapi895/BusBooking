@@ -68,6 +68,8 @@ class TripServiceTest {
         var result = queries.searchBookable(List.of(1L, 3L), departureDate, 0, 20);
 
         assertThat(result.items()).containsExactly(trip(10L).snapshot());
+        assertThat(metrics.get("trip.read.queue.wait").timer().count()).isEqualTo(1);
+        assertThat(metrics.get("trip.read.query").tag("kind", "filtered").timer().count()).isEqualTo(1);
         assertThat(result.totalElements()).isEqualTo(1);
     }
 

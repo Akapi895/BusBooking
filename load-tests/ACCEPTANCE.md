@@ -146,7 +146,7 @@ Hành vi dựa trên [yêu cầu nghiệp vụ](#cơ-sở-kiểm-thử). Chưa c
 | LP3 | Đọc và ghi trên cùng chuyến | 200 đọc và 10 đặt/s, thêm 2 lượt kiểm chứng mỗi lần đặt thành công. Chuẩn bị 30 giây, đo 120 giây. |
 | LP4 | Hành trình trên nền LP1 | Mặc định High, tùy chọn Normal và Peak. Mỗi mức có 10 hành trình riêng trong 120 giây, bắt đầu từ giây 6, cách nhau 12 giây. |
 | LP5 | Tải kéo dài | Khi so sánh hai phiên bản, duy trì 50 đọc và 10 đặt/s trong 60 phút. Phase 2 có phép đo riêng ở 65% số người dùng ảo (VU) tại mức đã xác nhận trong 60 phút. |
-| LP6 | Tăng tải theo bậc và thu hẹp khoảng | Bắt đầu ở 20 VU, tăng khoảng 1,6 lần mỗi bậc. [Xác nhận hai đầu khoảng](#cách-tìm-ngưỡng-và-đo-tải-dài) theo từng hành vi. |
+| LP6 | Tăng tải theo bậc và thu hẹp khoảng | Mặc định bắt đầu ở 20 VU, tăng khoảng 1,6 lần mỗi bậc. Mixed có thể dùng dữ liệu cũ để chọn mức bắt đầu. [Xác nhận hai đầu khoảng](#cách-tìm-ngưỡng-và-đo-tải-dài) theo từng hành vi. |
 | LP7 | Tăng đột ngột rồi trở lại tải thấp | Trên cùng JVM, chạy 20% → 200% → 20% mức VU đã xác nhận, lần lượt 60 → 60 → 120 giây. |
 | LP8 | Tăng một biến qua ba mức | Giữ cấu hình máy và một JVM. Thay đổi riêng số VU, số lượt giữ ghế/s hoặc số vé lịch sử. |
 
@@ -195,6 +195,23 @@ Ba trục dưới đây là cách BusBooking thiết kế phép đo. Các mức 
 - **User** dùng tải đóng. Tách 180 giây làm nóng và 30 giây ổn định khỏi 120 giây đo.
 - **Transaction và Data** dùng tải mở, báo riêng 30 giây đầu và chấm 120 giây ổn định. Mỗi giây gồm 120 tìm chuyến, 40 chi tiết, 30 địa điểm và 10 lịch sử. Nhóm xem lịch sử tách khỏi nhóm giữ ghế. Một giao dịch ghi đo tới HELD.
 - **Dữ liệu** phân đều 10, 100 hoặc 500 vé đã xác nhận trên mỗi USER. Tạo dữ liệu trước khi đo. Kiểm tra tổng vé, chủ vé, khóa chống trùng và tồn ghế. Không so trực tiếp RPS giữa tải đóng và tải mở.
+**Cách đánh giá S8**
+
+| Nội dung | Cách kiểm tra | Kết quả |
+|---|---|---|
+| Toàn vẹn dữ liệu và hợp đồng | Đối soát DB, chủ vé, tồn ghế và nội dung phản hồi, kể cả lúc khởi động | Sai lệch đã xác minh luôn làm lượt đo thất bại. |
+| Hiệu lực phép đo | Kiểm tra bộ phát, thời lượng và số VU thực đạt. Tải mở phải phát đủ số yêu cầu đã lên lịch và ghi nhận đủ kết quả thành công hoặc lỗi cho từng thao tác. | Thiếu tải, mất mẫu hoặc chưa đối soát thì chưa đủ bằng chứng. Không dùng lượt đó để tính trung vị. |
+| SLO ổn định | Trong 120 giây, chấm P95 đọc ≤ 300 ms, ghi ≤ 500 ms và tỷ lệ lỗi ngoài dự kiến ≤ 0,1% cho mỗi thao tác trong từng lượt. | `status` phản ánh SLO sau khi kiểm tra hiệu lực và toàn vẹn. Không lấy trung bình giữa các lượt để bù lỗi. |
+| Đối chiếu cách chấm gốc | Tải mở yêu cầu thành công đủ số lượt đọc và giữ ghế theo lịch, không có lỗi. User giữ kết quả gốc của Locust. | `strict_status` giữ kết quả để so sánh. Chế độ `fixed` của S1 và S2 vẫn có tiêu chí nghiệm thu riêng. |
+| Xu hướng | Đối chiếu trung vị P95, thông lượng thành công, tỷ lệ lỗi cao nhất và P99 cao nhất theo từng mức. Báo riêng lỗi khởi động. | Không đặt ngưỡng P99 hoặc hệ số tăng thông lượng. S6 mới dùng để xác định ngưỡng tải. |
+
+Tỷ lệ lỗi tính theo số lỗi chia cho số yêu cầu đã bắt đầu của cùng thao tác. User dùng từng endpoint của Locust. Tải mở tách từng kiểu tìm chuyến, chi tiết, địa điểm, lịch sử và giữ ghế. P95/P99 tải mở tính trên phản hồi hợp lệ. Locust tính cả yêu cầu lỗi và timeout đã hoàn tất. Không gộp hai phân bố.
+
+Ví dụ, phát đủ 24.000 lượt đọc trong 120 giây và có 4 phản hồi 503 thì tải phát là 200 lượt/s, thông lượng thành công là 199,967 lượt/s. Kiểm tra tỷ lệ lỗi riêng theo từng thao tác trước khi kết luận về SLO. Điều kiện thành công đủ 24.000 lượt vẫn trượt.
+
+- **HTTP 500 và 503 trước cửa sổ đo** được ghi riêng trong `early_500` và `early_503`. User tính ramp và warm-up. Transaction/Data tính 30 giây đầu. Đọc cả số này khi kết quả là `PASS`.
+- **Chẩn đoán** dùng `jvm_metrics` lấy từ Micrometer sau khi xử lý xong request, cộng dồn từ khi khởi động JVM, gồm cả warm-up. Đối chiếu bộ đếm `trip_read_coalescing_timeouts`, `trip_read_queue_timeouts`, `hikaricp_connections_timeout` và thời gian giữ kết nối. `http_db_connection_timeouts_total` tách lỗi chờ lấy kết nối theo bước xác thực JWT (`phase="authentication"`) và xử lý trong MVC (`phase="business"`). HikariCP còn tính cả tác vụ nền. Một truy vấn dùng chung có thể ảnh hưởng nhiều request. Thiếu metric không tương đương giá trị 0.
+- **JFR** tùy chọn qua `OVERRIDES = {"runtime": {"profile_s8": True}}`. Chạy thêm 200 VU sau 24 lượt. Bật JFR trước khi phát tải để ghi 100 giây đầu. Ghi riêng `s8-diagnostic.json` và thư mục `diagnostic` trong stage tương ứng. Không đưa lượt profiling vào kết quả nghiệm thu.
 - **Số lượt** gồm 8 cấu hình × 3 vòng = 24 lượt. Transaction và Data dùng chung mốc 200 đọc/s, 10 giữ/s, 100.000 vé. S1 High có cùng tốc độ phát nhưng dùng dữ liệu lịch sử khác nên cần đo riêng. Đảo thứ tự ở vòng hai. Chỉ tính trung vị P95 khi đủ ba lượt hợp lệ. Báo riêng khi bộ phát quá tải. Không ngoại suy ra ngưỡng tối đa.
 
 #### Kiểm chứng quyết định kiến trúc
@@ -212,7 +229,7 @@ So sánh hai phiên bản cho thấy tác động tổng hợp. Để giải th�
 
 #### Các mức tải Phase 2
 
-Theo [điều kiện vận hành giả định](../docs-improvement/01-overview-and-requirements.md#141-điều-kiện-vận-hành), mỗi mức chạy 3 lượt độc lập. Mỗi lượt khởi động một JVM mới. Hai cửa sổ bắt đầu sau khi `/readyz` trả 200. Đo thời gian tới readiness riêng.
+Ba mức tải mô phỏng [bối cảnh vận hành của Phase 2](../docs-improvement/01-overview-and-requirements.md#141-bối-cảnh-vận-hành-operational-context). Mỗi mức chạy 3 lượt độc lập. Mỗi lượt khởi động một JVM mới. Hai cửa sổ bắt đầu sau khi `/readyz` trả 200. Đo thời gian tới readiness riêng.
 
 | Mức tải | Tốc độ đọc / giữ ghế mỗi giây | 30 giây đầu · đọc / giữ | 120 giây tiếp · đọc / giữ |
 |---|---:|---:|---:|
@@ -257,7 +274,7 @@ So sánh trong từng cột. Nếu cần đối chứng giữa hai nhóm, phải
 | Tranh ghế 1 đợt | 180 USER, 100 chuyến được tạo. Mỗi cặp sử dụng 1 chuyến nóng và 40 chuyến thường riêng biệt. |
 | Acceptance | 10.000 USER, 50.000 chuyến × 40 ghế, 100 tuyến theo [fixture mặc định](scripts/bbtest/fixtures.py). |
 
-- Khởi tạo DB trống bằng Flyway của từng JAR (Phase 2 hiện dùng V1–V14). Không trộn seed demo hoặc dữ liệu production. Tạo dữ liệu ngoài khoảng đo.
+- Khởi tạo DB trống bằng Flyway của từng JAR (Phase 2 hiện dùng V1–V5). Không trộn seed demo hoặc dữ liệu production. Tạo dữ liệu ngoài khoảng đo.
 - Dự trù tài khoản và ghế cho cả giai đoạn tăng tải, làm nóng, ổn định và đo. Không bổ sung ghế giữa lượt.
 - Tải dùng tài khoản mô phỏng đã chuẩn bị trước. Chỉ tính độ trễ đăng nhập khi thực sự gọi API đăng nhập.
 
@@ -295,11 +312,12 @@ Chấm từng lượt theo thứ tự dưới đây. Giữ nguyên mã thoát, t
 | 1 | ASR-01 · Toàn vẹn | Đối soát vé đã trả thành công, chủ vé, tiền và tồn ghế. Locust đối chiếu từng Booking ID với USER và Idempotency Key. Với bài đo cặp, đối chiếu cả chuyến và khóa chống trùng khi có hỗ trợ. Bất kỳ sai lệch đã xác minh nào đều làm bài thất bại. |
 | 2 | Hiệu lực phép đo | Đủ mẫu, đúng cấu hình, không hết fixture, không bão hòa bộ phát tải, đối soát có kết quả. Thiếu bằng chứng thì chưa kết luận về backend. Cleanup cần trạng thái PASS ghi sau khi dừng tiến trình. |
 | 3 | ASR-03 · Độ trễ và lỗi | P95 từng nhóm tìm chuyến, chi tiết, địa điểm ≤ 300 ms. P95 giữ ghế thường, xác nhận, hủy và đăng nhập ≤ 500 ms. Lỗi ngoài dự kiến ≤ 0,1%. Vi phạm hợp đồng luôn thất bại. |
-| 4 | Tải cố định | Kiểm tra riêng `latency_pass`, `throughput_pass`, `accounted`, `generator_valid` và `reconciled`. Chấm tốc độ theo số phản hồi hợp lệ cuối lượt của từng nhóm được lên lịch. Yêu cầu đủ mẫu và không có lỗi. Ghi riêng `wall_clock_throughput_pass` để đối chiếu số hoàn tất trong cửa sổ. Chốt mức tải khi 3/3 lượt đạt. |
+| 4 | Nghiệm thu tải cố định S1 trong `fixed` | Kiểm tra riêng `latency_pass`, `throughput_pass`, `accounted`, `generator_valid` và `reconciled`. Chấm tốc độ theo số phản hồi hợp lệ cuối lượt của từng nhóm được lên lịch. Yêu cầu đủ mẫu và không có lỗi. Ghi riêng `wall_clock_throughput_pass` để đối chiếu số hoàn tất trong cửa sổ. Chốt mức tải khi 3/3 lượt đạt. |
 | 5 | ASR-02 · Tranh ghế | Trong `summary.json` của `fixed`, kiểm tra `scenarios.S2.status=PASS`. Cả 3 cặp phải đạt `asr02_pair_pass`. Mỗi nhóm thường giữ được 20/20 ghế, P95 ≤ 500 ms. Thiếu tải chuẩn bị hợp lệ thì cặp chưa đủ điều kiện chấm (`null`). Kiểm tra đủ phản hồi và lý do từ chối. Nếu báo hết ghế trong bài mỗi yêu cầu một ghế, không hủy hay hết hạn, tồn cuối phải bằng 0. |
 | 6 | Capacity | Hai đầu khoảng được xác nhận lặp lại. Khi `confirmed=true` nhưng `stable=false`, chỉ báo khoảng đã quan sát. Báo cáo tự động chỉ xác nhận năng lực khi RSD thông lượng thành công ở mức đạt ≤ 10%. |
 | 7 | Spike và phục hồi | Đạt số VU và có đủ dữ liệu, gồm kết quả của mọi yêu cầu đã bắt đầu, ở cả ba giai đoạn. Đối soát đúng, tải thấp trước và sau đỉnh đạt SLO. Sau chuỗi này, trong tối đa 120 giây cần 5 lần liên tiếp gọi `/api/users/me` trả 200 với độ trễ ≤ 300 ms mỗi lần. |
 | 8 | Endurance | Đo đủ 60 phút, duy trì tải mục tiêu, đạt SLO và đối soát đúng. So sánh 10 phút đầu và cuối về CPU, RSS, chờ DB. Ghi tín hiệu suy giảm chưa giải thích được. |
+| 9 | [S8 · Khả năng mở rộng](#s8--scalability-testing) | Đánh giá từng trục trên cùng cấu hình. Báo song song SLO ổn định, kết quả gốc, P99 và lỗi khởi động. |
 
 **Kiểm tra toàn vẹn**
 
@@ -307,7 +325,23 @@ Chấm từng lượt theo thứ tự dưới đây. Giữ nguyên mã thoát, t
 - Chuyến đã hủy không còn vé giữ hoặc xác nhận. Tổng tiền mỗi vé bằng đơn giá nhân số lượng. Kiểm tra yêu cầu lặp theo cùng khóa khi bài có thử lại.
 - Với chuyến nóng, tách `409 INSUFFICIENT_SEATS` và `503 SERVICE_UNAVAILABLE` có `Retry-After` hợp lệ. Báo riêng tỷ lệ từ chối lần đầu và sau thử lại. `503` trên chuyến thường là lỗi ngoài dự kiến.
 
-**Hiệu lực và giới hạn**
+#### Kiểm tra hợp đồng và lỗi giả lập
+
+Bộ [kiểm tra Phase 2](scripts/bbtest/acceptance.py) chạy riêng với các phép đo S1–S8. Chế độ `acceptance` yêu cầu đủ [20 ca](scripts/bbtest/contracts.py). Mỗi ca khôi phục dữ liệu ban đầu và đối soát DB. Năm ca sau phân biệt kết quả nghiệp vụ với phản hồi khi quá tải hoặc mất kết nối.
+
+| Ca kiểm tra | Điều kiện và kết quả bắt buộc |
+|---|---|
+| `fault.db_lock_timeout` | Khóa dòng chuyến, gửi yêu cầu giữ chỗ. API trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Số ghế không đổi, không có vé hoặc khóa chống trùng tồn dư. Nhả khóa, đợi 1 giây rồi thử lại để tạo vé. |
+| `fault.timeout_retry` | Bộ chuyển tiếp HTTP trên loopback nhận `201` từ backend nhưng giữ phản hồi đến khi client hết hạn đọc 2 giây. Trước khi thử lại, kết nối DB độc lập phải thấy đúng vé và khóa. |
+| `concurrency.cancel` | Hai yêu cầu hủy cùng vé trong hạn mức và một lần hủy lại đều trả `200` cho cùng vé `CANCELLED`. Ghế được trả đúng một lần. Kiểm tra thêm đặt và hủy đồng thời. |
+| `concurrency.cancel_admission` | Giữ hai giao dịch hủy của một tài khoản chờ khóa trên một JVM. Cả 8 yêu cầu vượt hạn mức phải trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Nhả khóa, hai giao dịch hoàn tất, thử lại trả `200` và tồn ghế không tăng thêm. |
+| `concurrency.otp` | Hai yêu cầu gửi lại mã xác minh cho cùng tài khoản đủ điều kiện, trong hạn mức IP, cùng trả `202`. Kiểm tra đúng một tác vụ và một thư trong Mailpit cho người nhận. Mã dùng được một lần. Dùng tài khoản khác để kiểm tra khóa sau 5 lần sai. |
+
+- Cả hai ca timeout phải trả lại cùng vé khi gửi lại đúng khóa và nội dung. Đổi số lượng với khóa đó phải nhận `409 IDEMPOTENCY_CONFLICT`. Cuối cùng chỉ có một vé, trừ ghế một lần.
+- Trong năm ca trên, chỉ chấp nhận `503` khi chủ động giữ khóa DB đến hết hạn hoặc chiếm đủ hai suất hủy của tài khoản. Các phép đo S1–S8 giữ nguyên SLO và cách phân loại lỗi.
+- [Báo cáo Kaggle cũ](../docs-improvement/08-verification-and-validation.md#đối-chiếu-kiểm-tra-kaggle-và-local) gồm 18 ca. Giữ nguyên kết quả gốc, không suy ra hai ca bổ sung đã đạt.
+
+#### Hiệu lực và giới hạn
 
 - Tải cố định mất hiệu lực khi CPU client vượt 90%, có thời điểm gửi sớm hoặc hơn 5% lượt trễ lịch trên 100 ms. Với Locust, kiểm tra mẫu CPU, độ trễ vòng lặp và VU theo [bộ tổng hợp](scripts/bbtest/runner.py). Với bài tranh ghế, ghi cách phân CPU và giới hạn quan sát client.
 - P99 nóng 2 giây và mức tăng P95 thường 20% là mốc theo dõi. Tính mức tăng theo cặp bằng `(P95 cùng / P95 riêng − 1) × 100%`.
@@ -318,11 +352,19 @@ Chấm từng lượt theo thứ tự dưới đây. Giữ nguyên mã thoát, t
 
 Thực hiện theo [hướng dẫn chạy trên Kaggle](README.md#2-chạy-trên-kaggle) và [lịch từng đợt](#10-lịch-thực-hiện). Runner có thể tiếp tục thu bằng chứng sau lỗi chức năng. Chỉ dùng các lượt đó để chẩn đoán.
 
+#### Chạy lại có chọn lọc trong S8
+
+- Giữ 24 vị trí đo theo lịch. Chạy lại tối đa một lần ngay tại vị trí có bằng chứng bộ phát quá tải hoặc lỗi môi trường có thể xác minh. Giữ cùng cấu hình, phiên CPU, dữ liệu, số worker và vòng đo. Khôi phục DB và khởi động JVM mới trước khi lặp.
+- Chỉ lặp khi đã đối soát thành công, còn đủ CPU, không có lỗi API, vi phạm độ trễ hoặc sai dữ liệu. Không tự chạy lại vì HTTP 503, quá tải backend, dừng sớm chưa rõ nguyên nhân hoặc kết quả vượt SLO. Dừng S8 khi phát hiện sai dữ liệu.
+- Lưu lần không hợp lệ trong `scalability/invalid-NN.json`, liên kết từ lần đo chính thức và báo riêng trong `summary.json`. Không chọn lần tốt hơn, không tính hai lần cho cùng vị trí. Nếu lần thứ hai vẫn không hợp lệ, nhóm đó chưa đủ bằng chứng.
+
 #### Cách tìm ngưỡng và đo tải dài
 
 | Giai đoạn | Thiết kế theo [cấu hình mặc định](config/acceptance.yaml) |
 |---|---|
-| Thăm dò | Mặc định chạy `mixed`. Thêm `write`, `read` hoặc `hotspot` khi cần chẩn đoán. Từng workload bắt đầu ở 20 VU, tốc độ tăng 50 VU/s. Tăng mức khoảng 1,6 lần đến khi vi phạm. Nếu chưa có mức đạt, giảm tải để tìm cận dưới. |
+| Mốc khởi đầu S6 | Chỉ tham khảo mức thấp Mixed ổn định có đủ ba lần xác nhận đạt, mỗi lần 300 giây và đối soát đạt. So khớp JAR, JDK, JVM, CPU, bộ nhớ giới hạn, PostgreSQL, thư viện, dữ liệu và cấu hình tải. Không sử dụng mẫu cũ để chấm kết quả mới. |
+| Hiệu chuẩn Mixed | Thử tại mức thấp đã chọn hoặc 250 VU khi thiếu mốc. Đo thử 30 giây sau làm nóng và ổn định. Bắt đầu với tối đa 2 worker theo CPU khả dụng của bộ phát. Chỉ tăng khi bị giới hạn bởi bộ phát và còn CPU. Không đưa lượt thử vào khoảng tải. Giữ số worker đã chọn cho S6 Mixed, S7 và S5, tối đa bằng số VU. |
+| Thăm dò | Mặc định 20 VU, tăng 1,6 lần mỗi bậc. Nếu mốc phù hợp và hiệu chuẩn đạt, bắt đầu gần 80% mốc, làm tròn đến hàng chục, tăng 1,25 lần. Ví dụ 248 VU cho chuỗi 200 → 250 → 313. Giữ tốc độ tăng 50 VU/s. Giảm tải khi chưa tìm được mức đạt. Lỗi bộ phát chưa giải quyết chặn xác nhận. |
 | Thu hẹp | Chia đôi khoảng đạt/trượt tới độ phân giải khoảng 5%, tối thiểu 1 VU. Thử thêm 2 mức cao hơn, mỗi lần tăng khoảng 10%. Nếu mức cao hơn lại đạt, ghi nhận mâu thuẫn. |
 | Xác nhận | Luân phiên hai đầu khoảng 3 lần mỗi đầu. Cận dưới đạt cả 3, cận trên vượt SLO hoặc quá tải cả 3. Chưa xác nhận nếu có mâu thuẫn, hết ngân sách trước khi đủ lượt hoặc client quá tải. |
 | Phục hồi | Sau lượt thăm dò quá tải, đo trước khi khởi động lại hoặc phục hồi snapshot. Kiểm tra một API hoạt động trở lại chưa đủ chứng minh đã xử lý hết hàng đợi. |
@@ -368,6 +410,8 @@ Ngân sách chung của runner là 39.600 giây (11 giờ). S6 mặc định dà
 Ghi người phụ trách thực tế trong hồ sơ đợt chạy. Một người có thể đảm nhiệm nhiều vai trò trong phạm vi đồ án.
 
 ## 10. Lịch thực hiện
+
+[Bộ điều phối Kaggle](phase-comparison/README.md#điều-phối-kaggle) mở các nhóm B, C, D sau khi A đạt. Các nhóm độc lập có thể chạy song song trong giới hạn phiên đã chọn. S6, S7 và S5 chạy nối tiếp trong cùng phiên để giữ nguyên điều kiện đo.
 
 | Đợt | Điều kiện bắt đầu | Đầu ra để chuyển bước |
 |---|---|---|

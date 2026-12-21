@@ -42,6 +42,7 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
 - [TripController](../../src/main/java/com/example/busbooking/discovery/internal/web/TripController.java) chỉ gộp các lượt tìm công khai không có bộ lọc, cùng `page` và `size` trên một JVM.
 - Một yêu cầu đọc dữ liệu. Các yêu cầu trùng đang chờ nhận cùng kết quả hoặc cùng lỗi. Controller xóa khóa trước khi trả kết quả, kể cả khi truy vấn lỗi.
 - Mỗi yêu cầu chờ có thời hạn riêng, mặc định 500 ms. Khi hết hạn hoặc bị ngắt, yêu cầu đó nhận `503` và `Retry-After: 1`. Truy vấn gốc vẫn chạy và tiếp tục phục vụ các yêu cầu đang chờ khác. Giới hạn này chỉ áp dụng cho thời gian chờ kết quả dùng chung.
+- [TripReadGate](../../src/main/java/com/example/busbooking/reservation/internal/trip/TripReadGate.java) chia sẻ giới hạn đọc giữa hai hàng đợi FIFO. Khi cả hai có yêu cầu, mỗi suất trả lại lần lượt phục vụ tìm chuyến không lọc và nhóm tìm có bộ lọc hoặc xem chi tiết. Khi chỉ một nhóm có tải, nhóm đó có thể dùng toàn bộ suất đọc.
 - Lượt tìm có bộ lọc, xem chi tiết, lịch sử vé và các thao tác ghi luôn chạy riêng.
 
 ## Hệ quả (Consequences)
@@ -55,9 +56,14 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
 - [Ghép thông tin chuyến với danh mục](../../src/test/java/com/example/busbooking/discovery/DiscoveryModuleTest.java)
 - [Gộp yêu cầu trùng và phục hồi sau lỗi](../../src/test/java/com/example/busbooking/discovery/TripControllerTest.java)
 - [Thứ tự và tổng số chuyến khi phân trang](../../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java)
-- [Kiểm tải phân trang và khởi động nguội](../appendices/performance-history.md#phân-trang-và-khởi-động-nguội)
+- [Kết quả đọc chuyến và lỗi khi tăng tải ở 200 VU](../08-verification-and-validation.md#user-scalability-ở-200-vu) trên tải hỗn hợp.
 - [Đối chứng TTL danh mục](../../load-tests/phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) đo tác động của cache lên luồng đọc. Hai lượt cùng dùng cách ghép dữ liệu qua hợp đồng module.
 
 **Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
 
-[Danh mục ADR](README.md) · [Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
+---
+
+**Đọc tiếp**
+
+- [Danh mục ADR](README.md)
+- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)

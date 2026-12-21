@@ -189,6 +189,13 @@ def build(root):
               "| Workload | Observed passing VU | Observed failing VU | Repeat-confirmed | Search stop |", "|---|---:|---:|---|---|"]
     for name, result in searches.items():
         lines.append(f"| {name} | {result.get('low_observed')} | {result.get('high_observed')} | {result.get('confirmed')} | {result['stop_reason']} |")
+    for name, result in searches.items():
+        pilot = result.get("calibration")
+        if pilot:
+            seed = result["start"]
+            lines += ["", f"{name} pilot (excluded from capacity bounds): {pilot['vu']} VU, "
+                      f"{pilot['workers']} workers, {pilot['status']}. Discovery: {seed['initial_vu']} VU, "
+                      f"growth {seed['growth']}, source {seed['source']}."]
     lines += ["", "## Repeat variability", "",
               "Median and relative standard deviation (RSD) across confirmation repeats. RSD above "
               f"{config.get('load', {}).get('max_rsd_pct', '?')}% marks the level unstable.", "",

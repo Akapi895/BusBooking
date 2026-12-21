@@ -20,7 +20,8 @@ flowchart LR
     R -.->|Kết quả để ADMIN ghi nhận| A
 ```
 
-[Phạm vi và luồng nghiệp vụ](01-overview-and-requirements.md#135-luồng-nghiệp-vụ-business-workflows) · [Sơ đồ use case](diagrams/use-case/)
+- [Phạm vi và luồng nghiệp vụ](01-overview-and-requirements.md#135-luồng-nghiệp-vụ-business-workflows)
+- [Sơ đồ use case](diagrams/use-case/)
 
 ### 3.1.2. Kiểu kiến trúc (Architecture Style)
 
@@ -36,11 +37,15 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 | Fault tolerance | Lưu tác vụ gửi thư cùng giao dịch nghiệp vụ, gửi sau khi commit | Email có thể đến muộn khi SMTP gián đoạn |
 | Simplicity | Đóng gói chín module trong một JAR | Mọi module cùng phát hành và mở rộng theo backend |
 
-[Thứ tự ưu tiên các đặc tính](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) · [ADR-001 — Lựa chọn Modular Monolith](adr/ADR-001-adopt-modular-monolith.md)
+- [Thứ tự ưu tiên các đặc tính](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization)
+- [ADR-001 — Lựa chọn Modular Monolith](adr/ADR-001-adopt-modular-monolith.md)
 
 ## 3.2. Kiến trúc logic (Logical Architecture)
 
-[27 thành phần](#321-thành-phần-logic-logical-components) · [26 FR](#26-yêu-cầu-chức-năng) · [20 BR](#20-quy-tắc-nghiệp-vụ) · [Quan hệ phụ thuộc](#323-quan-hệ-phụ-thuộc-component-dependencies)
+- [27 thành phần](#321-thành-phần-logic-logical-components)
+- [26 FR](#26-yêu-cầu-chức-năng)
+- [20 BR](#20-quy-tắc-nghiệp-vụ)
+- [Quan hệ phụ thuộc](#323-quan-hệ-phụ-thuộc-component-dependencies)
 
 ### 3.2.1. Thành phần logic (Logical Components)
 
@@ -174,7 +179,8 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 - **LC-27** — `reporting` tổng hợp số liệu từ `catalogue` và `reservation` trong một giao dịch chỉ đọc.
 - **BR-20** — `platform` cung cấp quy ước giờ Việt Nam cho các thành phần xử lý thời gian.
 
-[Sơ đồ phân bổ 27 LC](diagrams/logical-components/) · [Tra cứu lớp triển khai](06-code-organization.md#tra-cứu-theo-logical-component)
+- [Sơ đồ phân bổ 27 LC](diagrams/logical-components/)
+- [Tra cứu lớp triển khai](06-code-organization.md#64-ánh-xạ-thành-phần-logic-logical-component-mapping)
 
 ### 3.3.2. Ranh giới module (Module Boundaries)
 
@@ -182,7 +188,8 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 - **Chi tiết nội bộ** — Mỗi module giữ các lớp triển khai trong `internal/`. Chỉ mã thuộc chính module đó được truy cập.
 - **Quyền truy cập** — `identity` xác thực và kiểm tra vai trò. `reservation` kiểm tra quyền sở hữu vé. API quản trị yêu cầu ADMIN đã hoàn tất 2FA.
 
-[Cấu trúc mã nguồn và hợp đồng từng module](06-code-organization.md#63-từng-module) · [Ma trận phân quyền](05-api-design.md#ma-trận-quyền-tổng-quát)
+- [Quy ước khai báo và sử dụng hợp đồng module](06-code-organization.md#63-quy-ước-tổ-chức-mã-nguồn-code-organization-conventions)
+- [Ma trận phân quyền](05-api-design.md#ma-trận-quyền-tổng-quát)
 
 ### 3.3.3. Phụ thuộc giữa các module (Module Dependencies)
 
@@ -227,7 +234,8 @@ Nếu chuyển nguyên `AdminTripController` vào `reservation`, việc gọi `T
 - `discovery`, `reporting`, `workflows` và `platform` không sở hữu bảng riêng.
 - `reservation` chốt sức chứa khi gán xe cho chuyến. Thay đổi danh mục về sau không tự sửa sức chứa đã chốt. [ADR-004](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md)
 
-[Ánh xạ bảng và module](04-database-design.md#41-tổng-quan) · [ERD](diagrams/erd/)
+- [Ánh xạ bảng và module](04-database-design.md#41-tổng-quan)
+- [ERD](diagrams/erd/)
 
 ## 3.4. Kiến trúc khi thực thi (Runtime Architecture)
 
@@ -277,7 +285,9 @@ actor U as USER
     end
 ```
 
-[Sơ đồ tuần tự API](diagrams/sequence/) · [Đường đi trong mã nguồn](06-code-organization.md#64-đường-đi-của-yêu-cầu-giữ-ghế) · [Hợp đồng đặt vé](05-api-design.md#534-booking)
+- [Sơ đồ tuần tự API](diagrams/sequence/)
+- [Đường đi trong mã nguồn](06-code-organization.md#65-luồng-thực-thi-execution-flow)
+- [Hợp đồng đặt vé](05-api-design.md#534-booking)
 
 ### 3.4.2. Quản lý giao dịch (Transaction Management)
 
@@ -352,7 +362,8 @@ flowchart LR
 - **Mở rộng** — Tăng số bản sao của toàn bộ backend. Mỗi bản sao chạy đủ chín module và kết nối cùng cơ sở dữ liệu.
 - **Định tuyến** — Nginx chuyển tiếp `/api/` trong Compose. Render Static Site dùng quy tắc viết lại đường dẫn tương ứng.
 
-[Sơ đồ triển khai theo môi trường](diagrams/deployment/) · [Cấu hình và vận hành](07-deployment-and-operations.md)
+- [Sơ đồ triển khai theo môi trường](diagrams/deployment/)
+- [Cấu hình và vận hành](07-deployment-and-operations.md)
 
 ### 3.5.2. Phân bố dữ liệu (Data Topology)
 
@@ -363,4 +374,7 @@ flowchart LR
 | Bộ nhớ JVM | Bản sao danh mục và bộ đếm xác thực cục bộ | Instance ghi vô hiệu hóa cache sau commit. Các instance khác kiểm tra phiên bản PostgreSQL khi đọc, mặc định mỗi giây một lần. [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md) |
 | Redis tùy chọn | Bộ đếm giới hạn tần suất xác thực dùng chung | Hạn mức được chia sẻ giữa các bản sao khi bật Redis |
 
-**Đọc tiếp** · [Mục lục](README.md) · [04 · Thiết kế cơ sở dữ liệu](04-database-design.md)
+**Đọc tiếp**
+
+- [Mục lục tài liệu](README.md)
+- [Chương 04 · Thiết kế cơ sở dữ liệu](04-database-design.md)

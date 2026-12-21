@@ -239,6 +239,7 @@ class ContractTest(unittest.TestCase):
                 self.assertIn("load-tests/notebook/busbooking-architecture-acceptance.ipynb", names)
                 self.assertFalse(any(".validation/" in n or "/results/" in n for n in names))
                 for name, sha in manifest.items():
+                    self.assertNotIn(b"\r\n", bundle.read(name))
                     self.assertEqual(hashlib.sha256(bundle.read(name)).hexdigest(), sha)
 
     def test_confirmation_orchestration_runs_all_repeats_without_a_shape_integer(self):

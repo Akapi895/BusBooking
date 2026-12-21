@@ -66,7 +66,7 @@ src/main/java/com/example/busbooking/
 | Thành phần | Công nghệ và cách sử dụng |
 |---|---|
 | Backend | **Java 21, Spring Boot**, build/chạy bằng Maven Wrapper |
-| Database | PostgreSQL 16, Spring Data JPA và Flyway V1–V14. Schema `public` cho nghiệp vụ, `audit` cho nhật ký. Chỉ profile `dev` mặc định nạp dữ liệu demo. |
+| Database | PostgreSQL 16, Spring Data JPA và Flyway V1–V5. Schema `public` cho nghiệp vụ, `audit` cho nhật ký. Chỉ profile `dev` mặc định nạp dữ liệu demo. |
 | Bảo mật | **Spring Security, JWT, BCrypt**, email OTP, [refresh cookie và CSRF](docs-improvement/adr/ADR-011-secure-browser-sessions.md), 2FA cho `ADMIN` |
 | Tích hợp | **SMTP** gửi OTP; **Mailpit** hỗ trợ kiểm tra email khi phát triển |
 | API và kiểm thử | REST/JSON, Springdoc OpenAPI/Swagger, JUnit, Mockito, Locust |
@@ -84,8 +84,6 @@ docker compose up -d --build
 
 Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailpit `127.0.0.1:8026`. Profile `dev` có sẵn tài khoản demo `demo@busbooking.local` (USER) và `admin@busbooking.local` (ADMIN), mật khẩu `matkhau123`. Giao diện quản trị ở `http://localhost:5173/admin.html`. ADMIN phải thiết lập 2FA và đăng nhập lại với mã xác thực mới có thể sử dụng các API quản trị; lần thiết lập đầu của tài khoản demo nhập mã `DE0000000000000000000001`. Xem hướng dẫn cấu hình Mailpit tại mục [Triển khai cục bộ](docs-improvement/07-deployment-and-operations.md#73-local-deployment).
 
-Xem [hướng dẫn gỡ lỗi backend bằng IDE](docs-improvement/06-code-organization.md#67-gỡ-lỗi-backend-bằng-ide).
-
 ## 5. API và kiểm thử
 
 - [Thiết kế API](docs-improvement/05-api-design.md) · [Đặc tả OpenAPI](docs-improvement/openapi.json) · [OpenAPI local](http://localhost:8086/v3/api-docs) khi bật Springdoc
@@ -93,23 +91,27 @@ Xem [hướng dẫn gỡ lỗi backend bằng IDE](docs-improvement/06-code-orga
 
 ### So sánh hiệu năng Phase 1 và Phase 2
 
-Kaggle CPU, 19–20/12/2026 (UTC) · Phase 1 `176facf` và Phase 2 `1d9940a` · **15/18 cặp đo hợp lệ, 42/42 lượt đối soát dữ liệu đạt**.
+Kaggle CPU · `176facf` → `1d9940a` · [15/18 cặp hợp lệ](load-tests/results/kaggle-1d9940a/pairs.csv) · [42/42 lượt đối soát DB đạt](load-tests/results/kaggle-1d9940a/reconciliation.csv).
 
-| Kịch bản | Thao tác | P95 Phase 1 | P95 Phase 2 | Thay đổi theo cặp |
+| Kịch bản | Thao tác | P95 Phase 1 (ms) | P95 Phase 2 (ms) | Theo cặp |
 |---|---|---:|---:|---:|
-| S1 Normal | Đặt vé | 24,04 ms | 28,23 ms | Tăng 17,4% |
-| S1 High | Tìm theo điểm đi và đến | 14,74 ms | 3,34 ms | Giảm 77,4% |
-| S1 Peak | Đặt vé | Dừng sớm cả 3 vòng | 21,25 ms | Thiếu đối chứng |
-| S2 Hotspot | Đặt vé chuyến thường khi có tranh ghế | 2.575,55 ms | 392,81 ms | Giảm 83,8% |
-| S3 Mixed | Tìm theo điểm đi và đến | 14,37 ms | 3,13 ms | Giảm 77,9% |
-| S4 High | Toàn hành trình USER | 620,82 ms | 303,92 ms | Giảm 51,1% |
+| S1 Normal | Đặt vé | 24,04 | 28,23 | Tăng 17,4% |
+| S1 High | Tìm chuyến | 14,74 | 3,34 | Giảm 77,4% |
+| S1 Peak | Đặt vé | Dừng sớm | 21,25 | Thiếu đối chứng |
+| S2 Hotspot | Đặt vé chuyến thường khi tranh ghế | 2.575,55 | 392,81 | Giảm 83,8% |
+| S3 Mixed | Tìm chuyến | 14,37 | 3,13 | Giảm 77,9% |
+| S4 High | Toàn hành trình USER | 620,82 | 303,92 | Giảm 51,1% |
 
-- **Comparative Performance Testing** so sánh Phase 2 với Phase 1 trên cùng kịch bản và lịch tải dự kiến. Đặt vé được đo đến khi xác nhận (`CONFIRMED`).
-- **Paired Comparison** ghép hai lượt chạy theo từng vòng. Bảng ghi trung vị P95 từng phiên bản và trung vị tỷ lệ thay đổi theo cặp.
-- **ASR-02 đạt 3/3 cặp** khi đo riêng đến bước giữ ghế (`HELD`). P95 chuyến thường khi có tranh ghế cao nhất là 270,82 ms, dưới ngưỡng 500 ms.
-- **ASR-03 mới đạt một phần.** Phase 2 đạt 12/12 lượt `fixed`. S6 chưa xác định được ngưỡng tải với độ chính xác 5%. S8 đạt 22/24 lượt ở lần đầu và 12/24 khi chạy lại. Soak và Spike dùng mốc tải tham chiếu riêng.
+Trung vị P95 theo vòng, tỷ lệ thay đổi theo cặp. Đặt vé đo đến `CONFIRMED`.
 
-[Phương pháp, kết quả S1–S8 và giới hạn](docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) · [Đối soát 18 cặp](load-tests/results/kaggle-1d9940a/pairs.csv) · [Ma trận nghiệm thu ASR](docs-improvement/08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
+**S8 riêng Phase 2** · [`1586bcf4` đạt 3/3 lượt ở 200 VU](load-tests/results/kaggle-s8-1586bcf4-user-200.csv). P95 đọc/ghi 28/35 ms, 0 lỗi khi đo, 4 lỗi 503 khi tăng tải.
+
+[Kết quả và giới hạn S1–S8](docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) · [Ma trận nghiệm thu ASR](docs-improvement/08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
+
+**[Nguồn tham chiếu kiểm tải](load-tests/ACCEPTANCE.md#1-tổng-quan)**
+
+- **Quy trình và thiết kế** · [ISO/IEC/IEEE 29119-2:2021](https://www.iso.org/standard/79428.html) · [ISO/IEC/IEEE 29119-3:2021](https://www.iso.org/standard/79429.html) · [ISTQB CT-PT v1.0](https://istqb.org/wp-content/uploads/2024/11/ISTQB-CT-PT_Syllabus_v1.0_2018.pdf#page=33)
+- **Đo lường và so sánh** · [ISO/IEC 25010:2023](https://www.iso.org/standard/78176.html) · [ISO/IEC 25023:2016](https://www.iso.org/standard/35747.html) · [ISO/IEC 14756:1999](https://www.iso.org/standard/25492.html)
 
 ## 6. Tài liệu dự án
 

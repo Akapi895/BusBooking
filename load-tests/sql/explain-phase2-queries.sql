@@ -74,12 +74,24 @@ WITH locked_trips AS MATERIALIZED (
 SELECT count(*) FROM lapsed;
 ROLLBACK TO SAVEPOINT q;
 
-\echo '--- Q7 notification worker: next deliverable job'
+\echo '--- Q7 notification worker: code jobs'
 EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
 SELECT id FROM notification_jobs
- WHERE finished_at IS NULL AND next_attempt_at <= now()
+ WHERE finished_at IS NULL AND failed_at IS NULL AND next_attempt_at <= now()
    AND (expires_at IS NULL OR expires_at > now())
-   AND (lease_until IS NULL OR lease_until <= now()) AND attempts < 8
+   AND (lease_until IS NULL OR lease_until <= now())
+   AND (kind = 'TRIP_CANCELLED' OR attempts < 8)
+   AND kind IN ('VERIFY_EMAIL', 'PASSWORD_RESET')
+ ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED;
+
+\echo '--- Q7 notification worker: other jobs'
+EXPLAIN (ANALYZE, BUFFERS, COSTS OFF)
+SELECT id FROM notification_jobs
+ WHERE finished_at IS NULL AND failed_at IS NULL AND next_attempt_at <= now()
+   AND (expires_at IS NULL OR expires_at > now())
+   AND (lease_until IS NULL OR lease_until <= now())
+   AND (kind = 'TRIP_CANCELLED' OR attempts < 8)
+   AND kind NOT IN ('VERIFY_EMAIL', 'PASSWORD_RESET')
  ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED;
 
 \echo '--- Q8 audit history by subject'

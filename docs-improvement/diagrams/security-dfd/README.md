@@ -145,9 +145,9 @@ Cột kiểm soát ghi đúng những gì code đang làm, kể cả chỗ còn 
 | A4 | P1 → E2 | Dữ liệu quản trị, khóa TOTP mới khi thiết lập | Khóa TOTP chỉ trả một lần; phản hồi `Cache-Control: no-store` | TB1 |
 | A5 | P1 → D0 | Access token, cookie phiên | Access token trong `sessionStorage` nên JavaScript đọc được; refresh và CSRF trong cookie `HttpOnly`, `SameSite=Strict`, tiền tố `__Host-` khi `Secure` | — |
 | A6 | D0 → P1 | Token đã lưu | Như A5 | — |
-| A7 | P1 → P2 | Yêu cầu kèm token, cookie | Qua Nginx: thân yêu cầu tối đa 1 MB; giới hạn của Render Static Site chưa kiểm chứng | TB2 |
+| A7 | P1 → P2 | Yêu cầu kèm token, cookie | Qua Nginx: thân yêu cầu tối đa 1 MiB; giới hạn của Render Static Site chưa kiểm chứng | TB2 |
 | A8 | P2 → P1 | Mã giao diện, phản hồi | CSP chỉ cho script cùng nguồn, `X-Frame-Options: DENY`, `nosniff`; HSTS chỉ có ở overlay TLS của Compose ([`nginx-tls.conf`](../../../deploy/nginx/nginx-tls.conf)), trên Render chưa kiểm chứng | TB2 |
-| A9 | E1 → P3 | Yêu cầu API gửi thẳng | Trên Render, API truy cập trực tiếp được, bỏ qua P2 nên mất CSP, HSTS và giới hạn 1 MB; P3 tự gửi `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`. Trong Compose cổng API chỉ mở trên loopback | TB2 |
+| A9 | E1 → P3 | Yêu cầu API gửi thẳng | API trực tiếp bỏ qua CSP, HSTS và giới hạn 1 MiB của Nginx tại P2. Chưa xác minh ngưỡng tại Render. P3 tự gửi `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`. Trong Compose cổng API chỉ mở trên loopback | TB2 |
 | A10 | P2 → P3 | Yêu cầu kèm IP client | Qua Nginx: P2 ghi đè `X-Forwarded-For` và P3 chỉ tin IP của P2. Trên Render: P3 tin theo mặc định Tomcat, cách Render Static Site chuyển tiếp header chưa kiểm chứng | — |
 | A11 | P3 → P2 | Phản hồi, cookie phiên | Lỗi được chuẩn hóa thành `ApiError`, không lộ chi tiết nội bộ | — |
 | A12 | P3 → D6 | Lượt yêu cầu | Đếm theo IP cho 7 endpoint xác thực, theo tài khoản cho đăng nhập, đổi mật khẩu, 2FA | — |
@@ -242,11 +242,11 @@ D6 khi dùng Redis không có xác thực và nằm trong mạng nội bộ, nê
 - **A15:** mật khẩu mới 12–128 ký tự, không ép thành phần; mã email từ 6 lên 8 số; gửi lại mã luôn trả `202`. P4 có thêm tác vụ xóa tài khoản chưa xác minh quá 7 ngày.
 - **A16, A27:** phiên ADMIN có hạn tuyệt đối 12 giờ và hết sau 30 phút không làm mới; sai TOTP 5 lần thì khóa 1 giờ.
 - **A17:** giới hạn 2 yêu cầu đặt vé đồng thời mỗi tài khoản; giới hạn khoảng `departureDate`; vé của người khác trả `404` thay vì `403`; `BookingRequest` từ chối trường lạ.
-- **B1:** thêm thư `SECURITY_ALERT` (V12); mỗi địa chỉ nhận tối đa một thư báo đăng ký mỗi ngày (V13). Đặt lại mật khẩu được cho cả tài khoản chưa xác minh và đánh dấu email đã xác minh.
+- **B1:** thêm thư `SECURITY_ALERT` (V4); mỗi địa chỉ nhận tối đa một thư báo đăng ký mỗi ngày (V4). Đặt lại mật khẩu được cho cả tài khoản chưa xác minh và đánh dấu email đã xác minh.
 - **B4, B5:** thêm sự kiện audit cho xác nhận, hủy vé của USER, tạo danh mục và sửa địa điểm.
 - **B6:** thêm kiểm tra STARTTLS khi khởi động (`SmtpTransportGuard`).
 - **B10, D5:** sự kiện có `client_ip`.
-- **B16, Z4:** V11 thu hồi `UPDATE (role_id)` của role ứng dụng, chặn tạo hoặc nâng ADMIN và ghi `admin.role_changed` khi đổi vai trò ngoài script.
+- **B16, Z4:** V1 không cấp `UPDATE (role_id)` của role ứng dụng, chặn tạo hoặc nâng ADMIN. V5 ghi `admin.role_changed` khi đổi vai trò ngoài script.
 - **B18, B19 (mới):** lần bị từ chối được ghi vào D7 kèm IP qua `SecurityLog`.
 - **Z7:** migration tách thành service `migrate` một lần; backend trong Compose không còn giữ credential chủ sở hữu.
 - **E5, B20:** gỡ Prometheus, Grafana và postgres-exporter. E5 là công cụ nội bộ đọc Actuator, ví dụ script kiểm tải; không còn luồng B20 đọc thống kê PostgreSQL.

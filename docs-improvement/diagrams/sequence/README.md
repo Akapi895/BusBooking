@@ -4,6 +4,8 @@ Luồng đặt vé 2 bước của `USER`: seat hold (`POST /api/bookings`) qua 
 
 [LC-16](../logical-components/) kiểm soát tải trước giao dịch. LC-17 chỉ cấp ghế bằng cập nhật có điều kiện. LC-18 chốt giá, mốc báo trước khi hủy và hạn giữ chỗ. Khi xác nhận vé, hệ thống vẫn khóa chuyến trước vé.
 
+[Luồng thực thi trong mã nguồn](../../06-code-organization.md#65-luồng-thực-thi-execution-flow)
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -23,13 +25,23 @@ sequenceDiagram
     Repo-->>Sec: Authenticated USER (token_version matches)
     Sec-->>API: Forward request
 
-    API->>API: LC-16 BookingAdmission check outside any transaction (per-trip & total in-flight)
+    API->>API: LC-16 BookingAdmission before transaction (user, trip and global limits)
     alt Overloaded
         API-->>FE: 503 Service Unavailable + Retry-After
         FE->>FE: Retry once if still active, reusing Idempotency-Key
     else Admitted
         API->>Service: create(userId, tripId, passenger, qty, key)
         Service->>DB: BEGIN transaction
+        Service->>Service: Validate request and normalize passenger details
+        Service->>Repo: hasInsufficientSeatsForNewHold(tripId, qty, userId, key, now)
+        Repo->>DB: Check seats and presence of the user request key
+        DB-->>Repo: Precheck result
+        Repo-->>Service: Insufficient seats for a new hold?
+        break Insufficient seats for a new hold
+            Service->>DB: ROLLBACK
+            Service-->>API: InsufficientSeatsException
+            API-->>FE: 409 Insufficient seats
+        end
 
         opt Idempotency-Key provided
             Service->>Repo: reserve(userId, key, sha256(payload), now)
@@ -43,7 +55,9 @@ sequenceDiagram
             Repo->>DB: SELECT booking by id
             DB-->>Repo: Existing booking row
             Repo-->>Service: Existing Booking
-            Service-->>API: BookingResponse (existing)
+            Service->>DB: COMMIT
+            Service-->>API: Existing Booking
+            API->>API: Map Booking to BookingResponse
             API-->>FE: 201 Created + Date header
             FE-->>USER: Display booking
         else Replayed key with different payload hash
@@ -54,7 +68,7 @@ sequenceDiagram
             Service->>Repo: reserveSeats(tripId, qty, now)
             Repo->>DB: UPDATE trips SET available_seats = available_seats - qty<br/>WHERE SCHEDULED & future & enough seats RETURNING price, departure_time
             opt Conditional update returned no row
-                Service->>Repo: findById(tripId)
+                Service->>Repo: readSeats(tripId)
                 Repo->>DB: SELECT trip without a write lock
                 DB-->>Repo: Current state or empty
                 Repo-->>Service: Classify the miss
@@ -67,10 +81,12 @@ sequenceDiagram
                 DB-->>Repo: price, departure_time
                 Repo-->>Service: SeatReservation
                 Service->>Repo: insertHold(HELD, price, cancellation notice, seat limit, key)
-                Repo->>DB: Check quota, insert hold and link key in one statement, then commit on success
-                DB-->>Repo: Committed HELD booking
+                Repo->>DB: JDBC: check quota, insert HELD and link optional key in one statement
+                DB-->>Repo: Booking ID and key linkage result
                 Repo-->>Service: Saved Booking
-                Service-->>API: BookingResponse (HELD + holdExpiresAt)
+                Service->>DB: COMMIT
+                Service-->>API: Booking (HELD + holdExpiresAt)
+                API->>API: Map Booking to BookingResponse
                 API-->>FE: 201 Created + Date header
                 FE-->>USER: Display booking hold countdown
             else Missing trip, departed, quota exceeded or insufficient seats
@@ -85,21 +101,26 @@ sequenceDiagram
     USER->>FE: Confirm booking before holdExpiresAt
     FE->>Sec: POST /api/bookings/{bookingId}/confirm<br/>Bearer JWT
     Sec-->>API: Authenticated principal (USER / ADMIN)
+    API->>API: BookingAdmission.runForUser before confirmation
     API->>Service: confirm(userId, isAdmin, bookingId)
+    Service->>DB: BEGIN transaction
     Service->>Repo: lockForChange(bookingId, userId, admin, CONFIRM)
     Repo->>DB: Check access, lock trip FOR SHARE then booking FOR NO KEY UPDATE
     DB-->>Repo: Locked trip and booking rows
     Repo-->>Service: LockedBooking
     alt Already CONFIRMED
-        Service-->>API: Unchanged BookingResponse
+        Service->>DB: COMMIT
+        Service-->>API: Unchanged Booking
         API-->>FE: 200 OK
         FE-->>USER: Show confirmed ticket
     else Valid HELD before hold_expires_at & trip SCHEDULED
         Service->>Repo: confirm(bookingId)
-        Repo->>DB: UPDATE bookings SET status='CONFIRMED', hold_expires_at=NULL, COMMIT
+        Repo->>DB: UPDATE bookings SET status='CONFIRMED', hold_expires_at=NULL
         DB-->>Repo: Confirmed booking row
         Repo-->>Service: Confirmed Booking
-        Service-->>API: BookingResponse (CONFIRMED)
+        Service->>DB: Record booking.confirmed via AuditRecorder
+        Service->>DB: COMMIT
+        Service-->>API: Booking (CONFIRMED)
         API-->>FE: 200 OK
         FE-->>USER: Show confirmed ticket
     else Hold expired

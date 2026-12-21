@@ -33,22 +33,6 @@ BEGIN
 END
 $$;
 
-CREATE TRIGGER audit_log_no_change BEFORE UPDATE OR DELETE ON audit.audit_log
-    FOR EACH ROW EXECUTE FUNCTION audit.audit_log_append_only();
-CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON audit.audit_log
-    FOR EACH STATEMENT EXECUTE FUNCTION audit.audit_log_append_only();
-
-REVOKE UPDATE, DELETE, TRUNCATE ON audit.audit_log FROM PUBLIC;
-
--- Flyway authenticates as the owner. The application role is provisioned before startup.
-GRANT USAGE ON SCHEMA public, audit TO "${app_role}";
-GRANT SELECT ON roles TO "${app_role}";
-GRANT SELECT, INSERT, UPDATE, DELETE ON users, email_verifications, password_resets, refresh_tokens,
-    locations, bus_operators, routes, vehicles, trips, bookings, booking_idempotency, notification_jobs
-    TO "${app_role}";
-GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO "${app_role}";
-GRANT SELECT, INSERT ON audit.audit_log TO "${app_role}";
-
 -- Only this fixed operation runs as the owner. The caller cannot choose the cutoff.
 CREATE FUNCTION audit.prune_expired() RETURNS integer
     LANGUAGE sql SECURITY DEFINER
@@ -67,5 +51,39 @@ AS $$
     SELECT count(*)::integer FROM removed
 $$;
 
+-- deploy/admin-account.sql sets busbooking.change_ref and audits itself.
+CREATE FUNCTION audit_users_role_change() RETURNS trigger
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF COALESCE(current_setting('busbooking.change_ref', true), '') <> '' THEN
+        RETURN NULL;
+    END IF;
+    INSERT INTO audit.audit_log (event_id, occurred_at, action, outcome, subject_type, subject_id, metadata)
+    VALUES (gen_random_uuid(), now(), 'admin.role_changed', 'SUCCEEDED', 'user', NEW.id::text,
+            jsonb_build_object(
+                'old_role', (SELECT name FROM public.roles WHERE id = OLD.role_id),
+                'new_role', (SELECT name FROM public.roles WHERE id = NEW.role_id),
+                'db_role', session_user::text,
+                'source', 'direct_sql'));
+    RETURN NULL;
+END
+$$;
+
+CREATE TRIGGER audit_log_no_change BEFORE UPDATE OR DELETE ON audit.audit_log
+    FOR EACH ROW EXECUTE FUNCTION audit.audit_log_append_only();
+CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON audit.audit_log
+    FOR EACH STATEMENT EXECUTE FUNCTION audit.audit_log_append_only();
+
+CREATE TRIGGER trg_users_audit_role_change
+    AFTER UPDATE OF role_id ON users
+    FOR EACH ROW WHEN (OLD.role_id IS DISTINCT FROM NEW.role_id)
+    EXECUTE FUNCTION audit_users_role_change();
+
+REVOKE UPDATE, DELETE, TRUNCATE ON audit.audit_log FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.audit_users_role_change() FROM PUBLIC;
 REVOKE ALL ON FUNCTION audit.prune_expired() FROM PUBLIC;
+GRANT USAGE ON SCHEMA audit TO "${app_role}";
+GRANT SELECT, INSERT ON audit.audit_log TO "${app_role}";
 GRANT EXECUTE ON FUNCTION audit.prune_expired() TO "${app_role}";

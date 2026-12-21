@@ -1,12 +1,12 @@
-# Kiểm tra kế hoạch truy vấn PostgreSQL trên schema V8 và V9
+# Kiểm tra kế hoạch truy vấn PostgreSQL trên schema Phase 2
 
 Chỉ chạy trên DB tạm có thể bỏ sau kiểm thử. Script tạo dữ liệu ghi thêm chuyến và vé. Script so sánh chỉ mục dùng `DROP INDEX` trong giao dịch và giữ khóa đến khi `ROLLBACK`. Không chạy trên DB dùng chung.
 
-Kịch bản này đo các câu SQL của schema hiện tại. [Số liệu lịch sử V22](../../docs-improvement/appendices/performance-history.md#kế-hoạch-truy-vấn-sql) dùng bộ dữ liệu và tập chỉ mục khác.
+Kịch bản này đo các câu SQL của schema hiện tại. Khi so sánh kế hoạch truy vấn, dùng cùng bộ dữ liệu và ghi rõ các chỉ mục đang có.
 
 ## Chuẩn bị
 
-Dùng PostgreSQL 16 với DB riêng đã áp dụng [V1–V8](../../docs-improvement/04-database-design.md#46-migration-theo-module), [danh mục mẫu](../../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [dữ liệu dev](../../src/main/resources/db/seed/R__dev_seed_data.sql). Dừng ứng dụng trước khi đo để các job nền không thay đổi dữ liệu.
+Dùng PostgreSQL 16 với DB riêng đã áp dụng [V1–V5](../../docs-improvement/04-database-design.md#46-migration-theo-module), [danh mục mẫu](../../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [dữ liệu dev](../../src/main/resources/db/seed/R__dev_seed_data.sql). Dừng ứng dụng trước khi đo để các job nền không thay đổi dữ liệu.
 
 Từ thư mục gốc repo, chạy bằng `psql` trong Linux hoặc container PostgreSQL. Thay `busbooking_explain` bằng tên DB tạm đã chuẩn bị. Giữ năm file SQL trong cùng thư mục để `\ir` tìm được hai file truy vấn con.
 
@@ -18,25 +18,26 @@ psql -X -v ON_ERROR_STOP=1 -d busbooking_explain -f load-tests/sql/explain-admin
 
 Chạy [script tạo dữ liệu](../../load-tests/sql/scale-explain-data.sql) một lần trên mỗi DB mới, với `-1` để giữ bảng tạm trong cùng giao dịch. Script sinh thêm 75 chuyến cho mỗi xe đã có chuyến, gắn 200.000 vé vào các chuyến mới và trừ số ghế của vé `HELD` hoặc `CONFIRMED`. Đối soát cả vé mẫu và nhóm chuyến mới.
 
-## So sánh V8 và V9
+## So sánh truy vấn quản trị
 
-Tạo bản sao từ DB tạm V8 đã nạp dữ liệu và chạy `VACUUM ANALYZE`. Áp dụng [V9](../../src/main/resources/db/migration/V9__reservation_search_indexes.sql) lên bản sao. Với phép đo SQL độc lập, có thể áp dụng DDL bằng `psql -1` trên bản sao dùng một lần. Khi chạy ứng dụng, luôn nâng cấp qua Flyway.
+Dùng hai DB tạm có cùng dữ liệu và [schema Reservation](../../src/main/resources/db/migration/V3__reservation.sql). Trên bản sao `busbooking_explain_control`, bỏ riêng năm chỉ mục dưới đây. Dừng kết nối đến DB mẫu trước khi sao chép.
 
 ```sh
-psql -X -v ON_ERROR_STOP=1 -v legacy=1 -d busbooking_explain -f load-tests/sql/explain-admin-and-fk-queries.sql
+createdb -T busbooking_explain busbooking_explain_control
+psql -X -v ON_ERROR_STOP=1 -d busbooking_explain_control -c 'DROP INDEX idx_bookings_recent, idx_bookings_status_recent, idx_trips_route_schedule, idx_trips_vehicle, idx_trips_schedule'
+psql -X -v ON_ERROR_STOP=1 -v legacy=1 -d busbooking_explain_control -f load-tests/sql/explain-admin-and-fk-queries.sql
+psql -X -v ON_ERROR_STOP=1 -d busbooking_explain_control -f load-tests/sql/explain-admin-and-fk-queries.sql
 psql -X -v ON_ERROR_STOP=1 -d busbooking_explain -f load-tests/sql/explain-admin-and-fk-queries.sql
-psql -X -v ON_ERROR_STOP=1 -d busbooking_explain_v9 -f load-tests/sql/explain-admin-and-fk-queries.sql
 ```
 
-1. V8 với `legacy=1` dùng điều kiện tùy chọn `OR` làm đối chứng.
-2. V8 mặc định chỉ thêm điều kiện cho bộ lọc đang dùng.
-3. V9 dùng cùng truy vấn ở bước 2 với năm index mới.
+1. So sánh hai lượt trên bản sao để đánh giá điều kiện `OR` tùy chọn và bộ lọc động.
+2. So sánh hai lượt dùng bộ lọc động trên hai DB để đánh giá tác động của năm chỉ mục.
 
 Lặp năm vòng, đảo thứ tự ở vòng chẵn. Lấy trung vị thời gian thực thi từng truy vấn trong từng chế độ lập kế hoạch. Cả ba cấu hình dùng cùng phép chiếu và trang 20 dòng.
 
 ## Đọc kết quả
 
-[So sánh chỉ mục](../../load-tests/sql/explain-phase2-indexes.sql) chạy [Q1–Q8](../../load-tests/sql/explain-phase2-queries.sql) hai lần có ghi kết quả sau các lượt làm nóng bộ nhớ đệm. Hai lượt dùng cùng schema. Trên V9, năm chỉ mục mới vẫn tồn tại trong cả hai lượt. Lượt sau tạm bỏ chín chỉ mục trong giao dịch. Các lệnh cập nhật ở Q5–Q6 dùng savepoint để trả lại dữ liệu.
+[So sánh chỉ mục](../../load-tests/sql/explain-phase2-indexes.sql) chạy [Q1–Q8](../../load-tests/sql/explain-phase2-queries.sql) hai lần có ghi kết quả sau các lượt làm nóng bộ nhớ đệm. Hai lượt dùng cùng schema. Năm chỉ mục quản trị vẫn tồn tại trong cả hai lượt. Lượt sau tạm bỏ mười chỉ mục trong giao dịch. Các lệnh cập nhật ở Q5–Q6 dùng savepoint để trả lại dữ liệu.
 
 | Nhóm | Nội dung | Chỉ mục liên quan |
 |---|---|---|
@@ -44,7 +45,7 @@ Lặp năm vòng, đảo thứ tự ở vòng chẵn. Lấy trung vị thời gi
 | Q3–Q4 | Lịch sử vé của `USER` và số ghế đang được giữ hoặc đã xác nhận. | `idx_bookings_user_booked_at`, `idx_bookings_trip_status` |
 | Q5 | Đổi trạng thái chuyến đã tới giờ đi hoặc giờ đến. | `idx_trips_scheduled_departure`, `idx_trips_in_progress_arrival` |
 | Q6 | Khóa chuyến theo ID, bỏ qua dòng đã khóa, hết hạn giữ chỗ và hoàn ghế. | `idx_bookings_hold_expiry` |
-| Q7–Q8 | Chọn job email đến hạn và xem lịch sử audit của một đối tượng. | `idx_notification_jobs_due`, `idx_audit_log_subject` |
+| Q7–Q8 | Chọn job email đến hạn và xem lịch sử audit của một đối tượng. | `idx_notification_jobs_claim_codes`, `idx_notification_jobs_claim_other`, `idx_audit_log_subject` |
 
 [Truy vấn quản trị](../../load-tests/sql/explain-admin-and-fk-queries.sql) chạy [21 phép đo](../../load-tests/sql/explain-admin-and-fk-queries-body.sql) với `force_custom_plan` và `force_generic_plan`. Đo riêng bảy trang và bảy câu đếm chính xác, cùng bảy phép kiểm tra tham chiếu. So sánh trang booking, bộ lọc chuyến của `ADMIN`, kiểm tra phụ thuộc danh mục và kiểm tra trùng lịch xe. F5 và F5b tách truy vấn ở hai module.
 
