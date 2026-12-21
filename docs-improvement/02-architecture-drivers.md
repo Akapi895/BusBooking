@@ -112,7 +112,7 @@ Các ràng buộc áp dụng chung cho [ba phương án trong ADR-001](adr/ADR-0
 
 | Mã | Nhóm | Ràng buộc | Tác động đến thiết kế |
 |---|---|---|---|
-| AC-01 | Công nghệ | Java 21, Spring Boot, Maven, PostgreSQL, REST/JSON theo OpenAPI và Docker. Dùng phần mềm mã nguồn mở hoặc miễn phí. | Redis, Prometheus và Grafana là tùy chọn. Các chức năng chính phải có cấu hình chạy cơ bản. |
+| AC-01 | Công nghệ | Java 21, Spring Boot, Maven, PostgreSQL, REST/JSON theo OpenAPI và Docker. Dùng phần mềm mã nguồn mở hoặc miễn phí. | Redis là tùy chọn. Các chức năng chính phải có cấu hình chạy cơ bản. |
 | AC-02 | Nghiệp vụ | Mỗi vé ghi số lượng ghế trên một chuyến, không chọn vị trí. Dùng VND và giờ `Asia/Ho_Chi_Minh`. Chỉ lưu vai trò `USER` và `ADMIN`. Cấp quyền quản trị bên ngoài ứng dụng. Nhà xe không có tài khoản. | Xác nhận vé là cam kết mua. Thu tiền và hoàn tiền diễn ra bên ngoài. Hệ thống theo dõi trạng thái hoàn tiền. |
 | AC-03 | Hạ tầng | Demo trên một máy với mục tiêu 1 vCPU, 2 GB RAM, 10 GB đĩa. Gói miễn phí cần chạy đúng chức năng. Đo tải trên cấu hình cố định, ghi rõ giới hạn tài nguyên. | Giới hạn số tiến trình bắt buộc. Tách kiểm tra chức năng trên gói miễn phí khỏi phép đo năng lực phục vụ. |
 | AC-04 | Dữ liệu | PostgreSQL là nguồn quyết định tồn ghế và vé trong giao dịch. Dữ liệu đệm chỉ dùng để hiển thị. Quản lý phiên bản schema, lưu tiền chính xác, dùng dữ liệu giả lập hoặc đã ẩn danh khi kiểm thử. | Kiểm tra lại ghế khi ghi, quản lý thay đổi schema bằng migration và tách dữ liệu kiểm thử khỏi dữ liệu thật. |

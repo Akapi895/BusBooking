@@ -96,16 +96,10 @@ jobs:
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: '1'
-      - name: Validate default, metrics and dashboard Compose configurations
+      - name: Validate the default and overlay Compose configurations
         run: |
-          for profile in default metrics dashboard; do
-            args=()
-            if [ "$profile" != default ]; then
-              args=(--profile "$profile")
-            fi
-            docker compose "${args[@]}" config --quiet
-            docker compose -f compose.yaml -f deploy/compose.scale.yaml -f deploy/compose.tls.yaml "${args[@]}" config --quiet
-          done
+          docker compose config --quiet
+          docker compose -f compose.yaml -f deploy/compose.scale.yaml -f deploy/compose.tls.yaml config --quiet
         env:
           DB_PASSWORD: ci
           JWT_SECRET: ci

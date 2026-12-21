@@ -1,6 +1,6 @@
 # Security Data Flow Diagram
 
-Sơ đồ luồng dữ liệu (DFD) mức 1 của BusBooking theo ký hiệu Gane–Sarson, dùng làm đầu vào cho phân tích STRIDE ở [chương 09](../../09-security-architecture.md). Sơ đồ mô tả hệ thống tại `c1331a7`. Mã phần tử kế thừa từ bản phân tích As-Is tại `3829ea5`; các thay đổi được liệt kê ở [cuối trang](#thay-đổi-so-với-as-is-3829ea5).
+Sơ đồ luồng dữ liệu (DFD) mức 1 của BusBooking theo ký hiệu Gane–Sarson, dùng làm đầu vào cho phân tích STRIDE ở [chương 09](../../09-security-architecture.md). Sơ đồ mô tả hệ thống tại `c1331a7`, không gồm bộ giám sát tùy chọn đã gỡ (E5, B20). Mã phần tử kế thừa từ bản phân tích As-Is tại `3829ea5`; các thay đổi được liệt kê ở [cuối trang](#thay-đổi-so-với-as-is-3829ea5).
 
 ```mermaid
 flowchart TB
@@ -42,9 +42,9 @@ flowchart TB
         end
     end
 
-    subgraph Z6["Z6 · Mạng giám sát nội bộ"]
+    subgraph Z6["Z6 · Mạng quản trị nội bộ"]
         P10("P10 · Cung cấp số liệu<br/>vận hành")
-        E5["E5 · Giám sát<br/>Prometheus / Grafana"]
+        E5["E5 · Công cụ nội bộ<br/>đọc số liệu"]
     end
 
     subgraph Z7["Z7 · Quản trị cơ sở dữ liệu"]
@@ -92,7 +92,6 @@ flowchart TB
     E3 -.->|"B22 mã thiết lập 2FA, ngoài hệ thống"| E2
     P3 -->|"B18 401, 403, 429 kèm IP"| D7
     P4 -->|"B19 sai mã xác minh email kèm IP (TB3)"| D7
-    Z4 -->|"B20 thống kê PostgreSQL (TB6)"| E5
 
     classDef external fill:#f3e8ff,stroke:#7c3aed,color:#111827
     classDef process fill:#e8f1ff,stroke:#2563eb,color:#111827
@@ -185,14 +184,13 @@ Cột kiểm soát ghi đúng những gì code đang làm, kể cả chỗ còn 
 | B10 | P8 → D5 | Sự kiện kiểm toán kèm `client_ip` | Trigger chặn `UPDATE`, `TRUNCATE` và xóa sự kiện chưa đủ 90 ngày | TB5 |
 | B11 | P9 → P10 | Độ dài hàng đợi | P9 tự lấy mẫu D4 mỗi 15 giây; P10 không mở kết nối tới cơ sở dữ liệu khi được đọc | TB6 |
 | B12 | P5 → P10 | Độ trễ thu hồi ghế | P5 tự lấy mẫu D3 mỗi 15 giây | TB6 |
-| B13 | P10 → E5 | Số liệu vận hành | Cổng quản trị riêng, không xác thực; host chỉ publish loopback; kiểm thử chặn mở thêm endpoint nhạy cảm; Grafana cho xem ẩn danh | — |
+| B13 | P10 → E5 | Số liệu vận hành | Cổng quản trị riêng, không xác thực; host chỉ publish loopback; kiểm thử chặn mở thêm endpoint nhạy cảm | — |
 | B14 | D1 → P11 | Tài khoản hiện tại | — | TB7 |
 | B15 | P11 → D1 | Vai trò mới, phiên bị thu hồi, hash mã thiết lập 2FA | Chạy bằng role chủ sở hữu, không qua P3; thu hồi phiên, xóa TOTP và lưu SHA-256 của mã thiết lập cùng giao dịch | TB7 |
 | B16 | P11 → D5 | Sự kiện cấp quyền | Cùng giao dịch; `actor` để trống, đối chiếu bằng `change_ref`; đổi `role_id` không qua script thì trigger ghi `admin.role_changed` khi `busbooking.change_ref` trống, phiên chủ sở hữu tự đặt biến này thì không có sự kiện | TB7 |
 | B17 | E3 → P11 | Hành động (`grant`, `revoke`, `recover`), email tài khoản, mã yêu cầu `change_ref` | psql trực tiếp vào cơ sở dữ liệu | — |
 | B18 | P3 → D7 | Yêu cầu bị từ chối kèm IP, phương thức, đường dẫn: `401` do thiếu hoặc sai JWT, `403` do phân quyền hoặc CSRF, `429` theo IP | Lọc ký tự điều khiển, cắt 200 ký tự; không giới hạn tần suất cho `401`, `403`. Từ chối đăng nhập ghi vào D5 (B3); `429` theo tài khoản của đổi mật khẩu và 2FA không được ghi | — |
 | B19 | P4 → D7 | Lần nhập sai mã xác minh email kèm IP | Như B18 | TB3 |
-| B20 | Z4 → E5 | Thống kê PostgreSQL: số khóa đang chờ và các số liệu mặc định của exporter | Chỉ khi bật profile `metrics` hoặc `dashboard`; postgres-exporter đăng nhập bằng role ứng dụng nên đọc được D1–D4 | TB6 |
 | B21 | P11 → E3 | Mã thiết lập 2FA 24 ký tự khi `grant` hoặc `recover` | In một lần sau khi commit; cơ sở dữ liệu chỉ lưu hash; hạn 24 giờ, hết hiệu lực khi bật 2FA | TB7 |
 | B22 | E3 → E2 | Mã thiết lập 2FA | Ngoài hệ thống, qua kênh khác email đăng nhập; ADMIN nhập mã ở A3 khi thiết lập 2FA lần đầu | — |
 
@@ -206,7 +204,7 @@ Cột kiểm soát ghi đúng những gì code đang làm, kể cả chỗ còn 
 | Z3 | Đã xác thực và phân quyền | P4, P5, P6, P7 | Mọi yêu cầu mang danh tính đã kiểm chứng: ẩn danh được phép, USER, hoặc ADMIN đã bật 2FA. ADMIN chưa bật 2FA chỉ tới P4 (hồ sơ, đổi mật khẩu, thiết lập 2FA). |
 | Z4 | Dữ liệu nghiệp vụ, role ứng dụng | D1, D2, D3, D4 | Bảng trong schema `public`, truy cập bằng role ứng dụng có quyền tối thiểu. |
 | Z5 | Nhật ký kiểm toán, schema `audit` | D5 | Role ứng dụng chỉ được thêm và đọc; chủ sở hữu vẫn sửa được bảng và trigger. |
-| Z6 | Mạng giám sát nội bộ | P10, E5 | Không xác thực; chỉ được bảo vệ bằng cách ly mạng. |
+| Z6 | Mạng quản trị nội bộ | P10, E5 | Không xác thực; chỉ được bảo vệ bằng cách ly mạng. |
 | Z7 | Quản trị cơ sở dữ liệu | E3, P11 | Quyền chủ sở hữu cơ sở dữ liệu, cao hơn ứng dụng. Trong Compose role này là superuser của PostgreSQL. |
 
 D6 khi dùng Redis không có xác thực và nằm trong mạng nội bộ, nên được xếp vào Z2 cùng các bản sao backend.
@@ -220,7 +218,7 @@ D6 khi dùng Redis không có xác thực và nằm trong mạng nội bộ, nê
 | TB3 | Z2 ↔ Z3 | Yêu cầu chỉ vào Z3 sau khi P3 kiểm tra JWT, trạng thái tài khoản và ma trận route → vai trò. Theo chiều ngược, Z3 chuyển sự kiện và yêu cầu gửi thư cho P8, P9. | A15–A22, B1–B5, B19 |
 | TB4 | Z2, Z3 ↔ Z4 | Ứng dụng dùng role bị giới hạn, không có quyền `UPDATE (role_id)`; trigger chặn tạo hoặc nâng ADMIN. Bước migration (service `migrate` trong Compose, backend trên Render) dừng nếu role ứng dụng còn quyền sửa audit hoặc `UPDATE (role_id)`; backend đã tắt Flyway không tự kiểm lại. | A14, A27–A32, B8, B9 |
 | TB5 | Z2, Z3 ↔ Z5 | Role ứng dụng chỉ `SELECT`, `INSERT`; trigger chặn `UPDATE`, `TRUNCATE` và xóa sự kiện chưa đủ 90 ngày. | A33, B10 |
-| TB6 | Z2, Z3, Z4 ↔ Z6 | Số liệu đi từ vùng có xác thực sang vùng ai trong mạng nội bộ cũng đọc được. Riêng `/readyz` (chỉ trả trạng thái) mở trên cổng API. Khi bật profile `metrics`, postgres-exporter đăng nhập bằng role ứng dụng (B20). | B11, B12, B20 |
+| TB6 | Z2, Z3 ↔ Z6 | Số liệu đi từ vùng có xác thực sang vùng ai trong mạng nội bộ cũng đọc được. Riêng `/readyz` (chỉ trả trạng thái) mở trên cổng API. | B11, B12 |
 | TB7 | Z7 ↔ Z4, Z5 | Quyền chủ sở hữu bỏ qua mọi kiểm soát của P3, P4 và của role ứng dụng. Ngoài P11, service `migrate` của Compose cũng dùng quyền này rồi thoát; trên Render, backend vẫn chạy Flyway bằng role này. | B14–B16 |
 
 ## Kho dữ liệu
@@ -251,8 +249,9 @@ D6 khi dùng Redis không có xác thực và nằm trong mạng nội bộ, nê
 - **B16, Z4:** V1 không cấp `UPDATE (role_id)` của role ứng dụng, chặn tạo hoặc nâng ADMIN. V5 ghi `admin.role_changed` khi đổi vai trò ngoài script.
 - **B18, B19 (mới):** lần bị từ chối được ghi vào D7 kèm IP qua `SecurityLog`.
 - **Z7:** migration tách thành service `migrate` một lần; backend trong Compose không còn giữ credential chủ sở hữu.
+- **E5, B20:** gỡ Prometheus, Grafana và postgres-exporter. E5 là công cụ nội bộ đọc Actuator, ví dụ script kiểm tải; không còn luồng B20 đọc thống kê PostgreSQL.
 
 **Chỉnh sơ đồ, không phải thay đổi hệ thống:**
 
-- B11 và B12 xuất phát từ P9 và P5 thay vì D4 và D3, vì Actuator không tự đọc cơ sở dữ liệu. B20 là luồng đã có từ trước nhưng chưa được vẽ.
+- B11 và B12 xuất phát từ P9 và P5 thay vì D4 và D3, vì Actuator không tự đọc cơ sở dữ liệu.
 - Bản As-Is dùng khung TB1–TB7 như bảy vùng. Nay khung là vùng tin cậy Z0–Z7, còn TB1–TB7 là ranh giới giữa hai vùng. E1, E2, E4 nằm trong Z0; E5 nằm trong Z6 cùng P10; E3 nằm trong Z7 cùng P11, nên B13 và B17 không còn đi qua ranh giới.

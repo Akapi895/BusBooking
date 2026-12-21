@@ -37,9 +37,9 @@ flowchart TB
         end
     end
 
-    subgraph Z6["Z6 · Mạng giám sát nội bộ"]
+    subgraph Z6["Z6 · Mạng quản trị nội bộ"]
         P10("P10 · Cung cấp số liệu<br/>vận hành")
-        E5["E5 · Giám sát<br/>Prometheus / Grafana"]
+        E5["E5 · Công cụ nội bộ<br/>đọc số liệu"]
     end
 
     subgraph Z7["Z7 · Quản trị cơ sở dữ liệu"]
@@ -87,7 +87,6 @@ flowchart TB
     E3 -.->|"B22 mã thiết lập 2FA, ngoài hệ thống"| E2
     P3 -->|"B18 401, 403, 429 kèm IP"| D7
     P4 -->|"B19 sai mã xác minh email kèm IP (TB3)"| D7
-    Z4 -->|"B20 thống kê PostgreSQL (TB6)"| E5
 
     classDef external fill:#f3e8ff,stroke:#7c3aed,color:#111827
     classDef process fill:#e8f1ff,stroke:#2563eb,color:#111827

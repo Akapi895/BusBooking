@@ -10,7 +10,6 @@ flowchart TB
         local_mail["mailpit container<br/>SMTP :1025 | UI 127.0.0.1:8026"]
         local_redis[("redis container (deploy/compose.scale.yaml)<br/>Redis 7 + auth_limits volume")]
         local_audit[("audit_logs volume<br/>security-audit.log (daily rotation)")]
-        local_obs["Load-test metrics (--profile metrics)<br/>Prometheus :9090, postgres-exporter<br/>Optional Grafana :3000 (--profile dashboard)"]
 
         local_fe -->|"/api proxy (:8085)"| local_be
         local_mig -->|"JDBC :5432 (owner role)"| local_db
@@ -20,8 +19,6 @@ flowchart TB
         local_be -->|"SMTP :1025"| local_mail
         local_be -.->|"shared auth rate limit (internal network)"| local_redis
         local_be --- local_audit
-        local_obs -.->|"scrape :8081 /actuator/prometheus"| local_be
-        local_obs -.->|"postgres-exporter :9187 -> :5432"| local_db
     end
 
     subgraph cloud["Cloud Deployment (render.yaml, checksPass)"]
@@ -42,6 +39,6 @@ flowchart TB
     classDef runtime fill:#e8f1ff,stroke:#2563eb,color:#111827
     classDef data fill:#fff7ed,stroke:#ea580c,color:#111827
     classDef external fill:#f3e8ff,stroke:#7c3aed,color:#111827
-    class local_fe,local_be,local_mig,local_obs,cloud_web,cloud_api runtime
+    class local_fe,local_be,local_mig,cloud_web,cloud_api runtime
     class local_db,local_vol,local_redis,local_audit,cloud_db data
     class local_mail,cloud_smtp external

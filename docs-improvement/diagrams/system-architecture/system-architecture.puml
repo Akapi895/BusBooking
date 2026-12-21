@@ -56,7 +56,7 @@ identity --> audit
 reservation --> audit
 catalogue --> audit
 swagger ..> security
-actuator ..> reservation : health, metrics, Prometheus
+actuator ..> reservation : health, metrics
 
 reservation --> postgres
 catalogue --> postgres

@@ -160,6 +160,8 @@ docker compose -f compose.yaml -f deploy/compose.scale.yaml up -d --scale backen
 docker compose -f compose.yaml -f deploy/compose.scale.yaml restart frontend
 ```
 
+Khi dùng HTTPS, thêm `-f deploy/compose.tls.yaml` sau các tệp Compose khác trong cả hai lệnh.
+
 | Thành phần | Khi chạy nhiều bản sao |
 |---|---|
 | Nginx | Cân bằng tải qua `http://localhost:5173/api`. Compose bỏ ánh xạ cổng `8086` và `8087`. |
@@ -209,7 +211,7 @@ flowchart LR
 | Công việc | Phạm vi kiểm tra |
 |---|---|
 | `verify` | Maven, ranh giới module trong JAR, HTTP, SMTP và frontend trên Chromium |
-| `docker-image` | Tạo Docker image và kiểm tra cấu hình Compose với các tùy chọn mở rộng, TLS và giám sát |
+| `docker-image` | Tạo Docker image và kiểm tra cấu hình Compose với các tùy chọn mở rộng và TLS |
 | `load-harness` | Kiểm thử bộ công cụ tạo tải. [Kiểm tải hệ thống](../load-tests/README.md) được chạy riêng |
 
 #### Kiểm tra bản phát hành và khả năng mở rộng
@@ -285,10 +287,11 @@ Invoke-RestMethod http://localhost:5173/api/locations
 |---|---|---|
 | Vận hành thường ngày | Nhật ký ứng dụng, Spring Boot Actuator | Theo dõi lỗi khởi động, `/actuator/health` và `/actuator/metrics/hikaricp.connections.pending` trên cổng quản trị |
 | Kiểm toán | PostgreSQL | [Tra cứu sự kiện](#tra-cứu-nhật-ký-kiểm-toán) trong `audit.audit_log`. Tệp `security-audit.log` hỗ trợ chẩn đoán và có thể chứa giao dịch đã hoàn tác |
-| Kiểm tải | Prometheus, PostgreSQL Exporter | Profile `metrics` thu thập chỉ số của từng backend và PostgreSQL |
-| Phân tích kiểm tải | Grafana | Profile `dashboard` bật thêm Grafana cùng các dịch vụ của `metrics` |
+| Kiểm tải | `/actuator/prometheus` | [Script kiểm tải](../load-tests/phase-comparison/README.md) đọc trực tiếp bộ đếm của từng JVM qua cổng quản trị |
 
-- **Actuator** — Chỉ mở `health`, `metrics` và `prometheus` trong mạng nội bộ.
+- **Actuator** — Chỉ mở `health`, `metrics` và `prometheus` trong mạng nội bộ. `/actuator/prometheus` xuất chỉ số theo định dạng văn bản Prometheus để script kiểm tải đọc trực tiếp. Hệ thống không triển khai máy chủ Prometheus.
+- **Xoay tệp log bảo mật** — [Logback](../src/main/resources/logback-spring.xml) xoay `security-audit.log` hằng ngày trong volume `audit_logs`. Mặc định giữ tối đa 90 ngày (`SECURITY_AUDIT_RETENTION_DAYS`). Các tệp nén có thể bị dọn sớm hơn khi tổng dung lượng vượt 1 GiB. Biến này không ảnh hưởng đến [thời hạn bảo vệ bản ghi trong DB](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu).
+- **Chờ khóa** — PostgreSQL trong Compose ghi các lần chờ khóa dài hơn 1 giây vào log qua `log_lock_waits`.
 - **Redis** — Đặt `MANAGEMENT_HEALTH_REDIS=true` để đưa Redis vào trạng thái sức khỏe tổng thể.
 
 #### Giám sát tài nguyên ứng dụng
@@ -336,22 +339,11 @@ Tính tỷ lệ hit hoặc miss bằng số lượt tương ứng chia cho tổn
 | `booking.hold.expiry.lag` | PostgreSQL | Số giây quá hạn của lượt giữ chỗ chưa thu hồi lâu nhất |
 
 - **Tổng hợp** — Chỉ số PostgreSQL được lấy mẫu mỗi 15 giây. Dùng `max` giữa các instance để tránh đếm trùng. Dùng nhãn `kind` cho độ trễ, số lần thử lại và các chỉ số lấy mẫu từ hàng đợi.
-- **Hết lượt thử** — Dùng `sum by (kind) (increase(notification_queue_exhausted_total[5m]))` để xem mức tăng trong 5 phút trên toàn cụm. Nếu chỉ số tăng, kiểm tra lỗi SMTP và hạn mức gửi. Thư hủy chuyến được theo dõi riêng qua `notification.queue.failed`.
+- **Hết lượt thử** — Cộng mức tăng của `notification.queue.exhausted` theo `kind` trên mọi instance. Nếu chỉ số tăng, kiểm tra lỗi SMTP và hạn mức gửi. Thư hủy chuyến được theo dõi riêng qua `notification.queue.failed`.
 - **Theo dõi worker** — Lọc theo `worker=mail_delivery` hoặc `worker=hold_expiry`. Bộ giám sát chạy độc lập mỗi 15 giây, ghi `WORKER_STALLED` sau 180 giây chưa có lượt thành công và `WORKER_RECOVERED` khi phục hồi. Một lượt thành công có thể gồm thư đang chờ thử lại.
 - **Cảnh báo trong log** — `NOTIFICATION_CODE_DELAYED` khi OTP chờ từ 60 giây, `HOLD_EXPIRY_DELAYED` khi ghế quá hạn trên 60 giây, `TRIP_NOTICE_DELIVERY_FAILED` khi cần đối soát.
-- **Sự kiện bảo mật** — Các lần bị từ chối nhiều (`401`, `403`, `429` của API xác thực, sai OTP email) chỉ được ghi vào `security-audit.log` dạng `event=… outcome=DENIED ip=…`, không ghi DB. Prometheus cảnh báo `AuthFailureSpike` (hơn 1 lần `401`/giây), `AccessDeniedSpike` (hơn 1 lần `403` mỗi 2 giây) và `RateLimitSpike` (hơn 1 lần `429` mỗi 5 giây) kéo dài 5 phút; tra IP nguồn trong log. Các dòng `audit.audit_log` ghi trong request có thêm `client_ip` trong `metadata`.
+- **Sự kiện bảo mật** — Các lần bị từ chối nhiều (`401`, `403`, `429` của API xác thực, sai OTP email) chỉ được ghi vào `security-audit.log` dạng `event=… outcome=DENIED ip=…`, không ghi DB. Tra IP nguồn trong log. Các dòng `audit.audit_log` ghi trong request có thêm `client_ip` trong `metadata`.
 - **Hạn mức SMTP** — Điều chỉnh số luồng, kích thước lô và khoảng nghỉ theo [ADR-005](adr/ADR-005-use-transactional-email-outbox.md). Ví dụ, với một instance, lô 2 thư và khoảng nghỉ 1.000 ms cho phép tối đa hai lần gửi mỗi giây. Tính cả các instance khác dùng chung tài khoản SMTP.
-
-#### Giám sát khi kiểm tải
-
-| Docker Compose | Thu thập chỉ số | Thu thập chỉ số và mở Grafana |
-|---|---|---|
-| Một backend | `docker compose --profile metrics up -d` | `docker compose --profile dashboard up -d` |
-| Ba backend | `docker compose -f compose.yaml -f deploy/compose.scale.yaml --profile metrics up -d --scale backend=3` | `docker compose -f compose.yaml -f deploy/compose.scale.yaml --profile dashboard up -d --scale backend=3` |
-
-- Thay `3` bằng số bản sao cần chạy. Sau khi đổi số bản sao, chạy `docker compose -f compose.yaml -f deploy/compose.scale.yaml restart frontend`.
-- Khi dùng HTTPS, thêm `-f deploy/compose.tls.yaml` sau các tệp Compose khác trong mọi lệnh.
-- [Dừng giám sát sau kiểm tải](../deploy/observability/README.md#tắt-monitoring-sau-khi-đo) với cùng bộ tệp Compose.
 
 ## 7.6. Quản trị hệ thống (System Administration)
 
