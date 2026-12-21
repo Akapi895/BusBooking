@@ -135,6 +135,22 @@ class ErrorContractTest {
                 e("resourceFailure", () -> new DataAccessResourceFailureException("SQL secret",
                         new java.sql.SQLNonTransientConnectionException("permanent failure")), 500,
                         "INTERNAL_ERROR", "An internal error occurred"),
+                e("connectionReset", () -> new DataAccessResourceFailureException("SQL secret",
+                        new org.hibernate.exception.JDBCConnectionException("connection",
+                                new java.sql.SQLException("reset", "08006"))), 503,
+                        "SERVICE_UNAVAILABLE", "Please retry shortly", Map.of(), Map.of("Retry-After", "1")),
+                e("databaseShutdown", () -> new org.springframework.jdbc.UncategorizedSQLException(
+                        "query", "SQL secret", new java.sql.SQLException("shutdown", "57P01")), 503,
+                        "SERVICE_UNAVAILABLE", "Please retry shortly", Map.of(), Map.of("Retry-After", "1")),
+                e("closedConnectionDuringRollback", () -> new org.springframework.orm.jpa.JpaSystemException(
+                        new org.hibernate.TransactionException("rollback", new java.sql.SQLException("Connection is closed"))),
+                        503, "SERVICE_UNAVAILABLE", "Please retry shortly", Map.of(), Map.of("Retry-After", "1")),
+                e("unrelatedRollbackFailure", () -> new org.springframework.orm.jpa.JpaSystemException(
+                        new org.hibernate.TransactionException("rollback", new java.sql.SQLException("other failure"))),
+                        500, "INTERNAL_ERROR", "An internal error occurred"),
+                e("protocolFailure", () -> new DataAccessResourceFailureException("SQL secret",
+                        new java.sql.SQLException("protocol error", "08P01")), 500,
+                        "INTERNAL_ERROR", "An internal error occurred"),
                 e("insufficientSeats", () -> new InsufficientSeatsException("Not enough available seats"), 409,
                         "INSUFFICIENT_SEATS", "Not enough available seats"),
                 e("departureDateOutOfRange", TripController.DepartureDateOutOfRange::new, 400, "VALIDATION_ERROR",

@@ -22,6 +22,8 @@ import org.springframework.orm.jpa.hibernate.HibernateExceptionTranslator;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.sql.*;
 import javax.sql.DataSource;
 import java.time.Clock;
@@ -33,6 +35,25 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.mockito.Mockito.*;
 
 class PoolTimeoutContractTest {
+    @ParameterizedTest
+    @ValueSource(strings = {"08001", "08003", "08006", "57P01", "57P02", "57P03"})
+    void disconnectedPrincipalLookupIsUnavailableButNotAPoolTimeout(String state) throws Exception {
+        var metrics = new SimpleMeterRegistry();
+        var errors = new ApiErrorWriter(JsonMapper.builder().build(), Clock.systemUTC(), metrics);
+        var result = new MockHttpServletResponse();
+        new ApiExceptionBoundaryFilter(errors).doFilter(new MockHttpServletRequest(), result, (req, res) -> {
+            throw new DataAccessResourceFailureException("SQL secret",
+                    new SQLException("connection lost", state, new java.net.SocketException("reset")));
+        });
+        assertThat(result.getStatus()).isEqualTo(503);
+        assertThat(result.getHeader("Retry-After")).isEqualTo("1");
+        assertThat(result.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(result.getContentAsString()).contains("SERVICE_UNAVAILABLE")
+                .doesNotContain("SQL secret", "connection lost", state);
+        assertThat(metrics.get("http.db.connection.timeouts").tag("phase", "authentication")
+                .counter().count()).isZero();
+    }
+
     @Test
     void onlyTransientConnectionFailuresInTheFilterCountAsAuthenticationTimeouts() throws Exception {
         var metrics = new SimpleMeterRegistry();

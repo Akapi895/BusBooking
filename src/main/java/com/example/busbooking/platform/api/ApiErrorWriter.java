@@ -3,8 +3,11 @@ package com.example.busbooking.platform.api;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.http.*;
+import org.hibernate.TransactionException;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.transaction.CannotCreateTransactionException;
+import java.sql.SQLException;
 import java.sql.SQLTransientConnectionException;
 import org.springframework.http.*;
 import org.springframework.stereotype.Component;
@@ -13,6 +16,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Map;
+import java.util.Set;
 
 @Component
 public class ApiErrorWriter {
@@ -21,6 +25,8 @@ public class ApiErrorWriter {
 
     private static final ApiError UNAVAILABLE = ApiError.of(503, "SERVICE_UNAVAILABLE", "Please retry shortly")
             .withHeader(HttpHeaders.RETRY_AFTER, "1");
+    // Lost/unavailable connection and PostgreSQL shutdown/startup. Exclude protocol errors (08P01).
+    private static final Set<String> UNAVAILABLE_STATES = Set.of("08001", "08003", "08006", "57P01", "57P02", "57P03");
     private final Counter authenticationTimeouts;
     private final Counter businessTimeouts;
 
@@ -31,8 +37,22 @@ public class ApiErrorWriter {
         businessTimeouts = metrics.counter("http.db.connection.timeouts", "phase", "business");
     }
 
-    /** JDBC and Hibernate wrap the same Hikari acquisition timeout in different Spring exceptions. */
-    public static boolean isConnectionTimeout(RuntimeException failure) {
+    public static boolean isDatabaseUnavailable(RuntimeException failure) {
+        if (failure instanceof CannotGetJdbcConnectionException ||
+                failure instanceof CannotCreateTransactionException || isConnectionTimeout(failure)) return true;
+        // The driver may wrap a socket reset, so the deepest cause need not be the SQLException.
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && sql.getSQLState() != null &&
+                    UNAVAILABLE_STATES.contains(sql.getSQLState())) return true;
+            // Rollback can mask the original 57P01. Hikari's closed proxy supplies no SQLState.
+            if (cause instanceof TransactionException && cause.getCause() instanceof SQLException sql &&
+                    sql.getSQLState() == null && "Connection is closed".equals(sql.getMessage())) return true;
+        }
+        return false;
+    }
+
+    /** A lost connection is not a Hikari acquisition timeout. */
+    private static boolean isConnectionTimeout(RuntimeException failure) {
         if (failure instanceof DataAccessResourceFailureException resource) {
             return resource.contains(SQLTransientConnectionException.class);
         }
