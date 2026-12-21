@@ -89,6 +89,8 @@ Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailp
 - [Thiết kế API](docs-improvement/05-api-design.md) · [Đặc tả OpenAPI](docs-improvement/openapi.json) · [OpenAPI local](http://localhost:8086/v3/api-docs) khi bật Springdoc
 - [Kiểm thử tự động trên database riêng](docs-improvement/08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động) · [Hướng dẫn kiểm tải](load-tests/README.md)
 
+[CI trên `dev` · `1d45844`](docs-improvement/08-verification-and-validation.md#ci-trên-nhánh-dev) đạt 3/3 job. [Nghiệm thu kiến trúc](docs-improvement/08-verification-and-validation.md#ma-trận-nghiệm-thu) đạt 30/30 tiêu chí thuộc 8 ASR trong phạm vi đo.
+
 ### So sánh hiệu năng Phase 1 và Phase 2
 
 Kaggle CPU · `176facf` → `1d9940a` · [15/18 cặp hợp lệ](load-tests/results/kaggle-1d9940a/pairs.csv) · [42/42 lượt đối soát DB đạt](load-tests/results/kaggle-1d9940a/reconciliation.csv).
@@ -106,7 +108,7 @@ Trung vị P95 theo vòng, tỷ lệ thay đổi theo cặp. Đặt vé đo đ�
 
 **S8 riêng Phase 2** · [`007bf3bc` đạt 24/24 lượt](load-tests/results/kaggle-s8-007bf3bc-evaluation.csv) trên cả ba trục. Ở 200 VU, trung vị P95 đọc/ghi 39/49 ms. Toàn phiên có 0 lỗi khi đo, 1 lỗi 503 lúc làm nóng.
 
-[Kết quả và giới hạn S1–S8](docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) · [Ma trận nghiệm thu ASR](docs-improvement/08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
+[Kết quả và giới hạn S1–S8](docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng)
 
 **[Nguồn tham chiếu kiểm tải](load-tests/ACCEPTANCE.md#1-tổng-quan)**
 
