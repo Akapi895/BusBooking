@@ -77,7 +77,7 @@
 | Đường truy cập | Bằng chứng |
 |---|---|
 | Nginx của dự án | Thử `POST` với [cấu hình local](../deploy/nginx/nginx-app.conf) và upstream giả lập. Nginx chuyển tiếp đúng 1 MiB (1.048.576 byte), upstream trả `204`. Thêm 1 byte, Nginx trả `413`. |
-| API trực tiếp và Render | Chưa xác minh được ngưỡng tương đương cho JSON trên các đường này. Xem [REQ-06 trong chương 09](09-security-architecture.md#97-rủi-ro-còn-lại-và-ngoại-lệ-residual-risks-and-exceptions). |
+| API trực tiếp và Render | Chưa xác minh được ngưỡng tương đương cho JSON trên các đường này. Xem [giới hạn kích thước yêu cầu tại mục 9.3](09-security-architecture.md#chống-lạm-dụng). |
 
 ### Truy vết yêu cầu đến dữ liệu
 

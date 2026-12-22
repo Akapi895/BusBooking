@@ -36,9 +36,9 @@ Gửi email đồng bộ kéo dài giao dịch. Nếu worker tự ghép dữ li�
 ## Hệ quả (Consequences)
 
 - Notification chỉ đọc và ghi bảng của chính nó, và không còn phụ thuộc vòng.
-- [Giới hạn gửi và chỉ số hàng đợi](../07-deployment-and-operations.md#giám-sát-tác-vụ-nền) áp dụng theo cấu hình từng instance. Khi tăng số instance, cần kiểm tra lại tổng lưu lượng gửi với hạn mức nhà cung cấp.
+- [Giới hạn gửi và chỉ số hàng đợi](../07-deployment-and-operations.md#chỉ-số-cần-theo-dõi) áp dụng theo cấu hình từng instance. Khi tăng số instance, cần kiểm tra lại tổng lưu lượng gửi với hạn mức nhà cung cấp.
 - Mã OTP có hiệu lực ngay khi phát hành, không đợi gửi xong. Gửi lại mã thì mã cũ hết hiệu lực ngay, kể cả khi email mới chưa tới.
-- Thư hủy chuyến có `failed_at` dừng tự gửi và được giữ để [đối soát, gửi bù](../07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến). SMTP có thể nhận thư trước khi worker kịp đánh dấu hoàn tất. Định danh giúp đối soát. Nếu tiến trình dừng trước khi lưu kết quả, việc nhận lại tác vụ sau khi lease hết hạn vẫn có thể gây trùng thư. Sau lần kiểm tra cuối, mã vẫn có thể bị thay thế trong lúc SMTP nhận thư. Hệ thống chỉ chấp nhận mã đang có hiệu lực khi xác minh.
+- Thư hủy chuyến có `failed_at` dừng tự gửi và được giữ để [đối soát, gửi bù](../07-deployment-and-operations.md#đối-soát-thư-hủy-chuyến). SMTP có thể nhận thư trước khi worker kịp đánh dấu hoàn tất. Định danh giúp đối soát. Nếu tiến trình dừng trước khi lưu kết quả, việc nhận lại tác vụ sau khi lease hết hạn vẫn có thể gây trùng thư. Sau lần kiểm tra cuối, mã vẫn có thể bị thay thế trong lúc SMTP nhận thư. Hệ thống chỉ chấp nhận mã đang có hiệu lực khi xác minh.
 
 ## Kiểm chứng (Compliance)
 

@@ -77,7 +77,7 @@ Bằng chứng: [đặt vé và quản lý chuyến](08-verification-and-validat
 - **BCrypt** - Giới hạn số phép chạy đồng thời và số request chờ, vượt mức trả `503` ([ADR-009](adr/ADR-009-use-two-phase-authentication.md#giới-hạn-bcrypt)).
 - **Đặt vé** - Mỗi tài khoản giữ tối đa 10 ghế trên một chuyến và có tối đa 2 yêu cầu đồng thời trên mỗi instance ([ADR-012](adr/ADR-012-control-booking-concurrency-and-admission.md)).
 - **API đọc công khai** - Mỗi trang tối đa 100 dòng. Truy vấn chuyến dùng tối đa 60% connection pool.
-- <a id="97-rủi-ro-còn-lại-và-ngoại-lệ-residual-risks-and-exceptions"></a>**Kích thước request** - Nginx của dự án giới hạn 1 MiB. Request gửi thẳng tới API không qua giới hạn này, và ngưỡng trên Render chưa được xác minh ([kiểm tra](08-verification-and-validation.md#giới-hạn-thân-yêu-cầu-http)).
+- **Kích thước request** - Nginx của dự án giới hạn 1 MiB. Request gửi thẳng tới API không qua giới hạn này, và ngưỡng trên Render chưa được xác minh ([kiểm tra](08-verification-and-validation.md#giới-hạn-thân-yêu-cầu-http)).
 
 ### Bảo vệ dữ liệu
 
@@ -87,8 +87,6 @@ Bằng chứng: [đặt vé và quản lý chuyến](08-verification-and-validat
 - **Nội dung email** - Bị xóa khi gửi xong hoặc hết lượt thử. Riêng thư hủy chuyến gửi lỗi giữ bản mã hóa để đối soát ([ADR-005](adr/ADR-005-use-transactional-email-outbox.md)).
 
 ### Nhật ký bảo mật
-
-<a id="ghi-nhật-ký-và-giám-sát-bảo-mật-security-logging-and-monitoring"></a>
 
 - **Audit log** - `audit.audit_log` ghi các thao tác quản trị, xác nhận, hủy và hoàn tiền vé, thay đổi phiên và thông tin xác thực, cùng giao dịch với thao tác đó. Lần đăng nhập và làm mới phiên bị từ chối cũng được ghi.
 - **Chống sửa đổi** - Tài khoản ứng dụng chỉ được đọc và thêm. Trigger chặn sửa và chặn xóa sự kiện chưa đủ 90 ngày ([ADR-006](adr/ADR-006-isolate-audit-schema.md)).

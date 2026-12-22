@@ -24,7 +24,7 @@ Sau xác thực, [BookingAdmission](../../src/main/java/com/example/busbooking/r
 
 Giới hạn theo chuyến áp dụng trên từng JVM. Với 1, 2 và 3 JVM, tối đa 2, 4 và 6 yêu cầu cùng chuyến có thể vào giao dịch đồng thời. PostgreSQL tuần tự hóa cập nhật cùng dòng. Xem xét giới hạn tiếp nhận trên toàn cụm nếu thời gian chờ khóa DB tăng theo số JVM.
 
-Tomcat dùng platform thread. Xác thực và nghiệp vụ dùng chung một pool HikariCP. [Bộ đếm timeout theo giai đoạn](../07-deployment-and-operations.md#giám-sát-tài-nguyên-ứng-dụng) giúp xác định bước nào hết thời gian chờ lấy kết nối.
+Tomcat dùng platform thread. Xác thực và nghiệp vụ dùng chung một pool HikariCP. [Bộ đếm timeout theo giai đoạn](../07-deployment-and-operations.md#chỉ-số-cần-theo-dõi) giúp xác định bước nào hết thời gian chờ lấy kết nối.
 
 ### Thu hồi ghế hết hạn
 

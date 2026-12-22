@@ -1,59 +1,47 @@
-# Tài liệu BusBooking
+# Tài liệu hệ thống BusBooking
 
-Để chạy hệ thống, xem [chương 07](07-deployment-and-operations.md). Để đánh giá kiến trúc, bắt đầu từ nghiệp vụ và đối chiếu kết quả trong [ma trận kiểm chứng ASR](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr).
+Tài liệu Phase 2 mô tả yêu cầu nghiệp vụ, kiến trúc **Modular Monolith**, cách triển khai và kết quả kiểm chứng hệ thống đặt vé xe khách BusBooking.
+
+## Mục lục
+
+| Chương | Tài liệu | Phạm vi |
+|:---:|---|---|
+| 01 | [Tổng quan và yêu cầu hệ thống](01-overview-and-requirements.md) | Tác nhân, yêu cầu, quy tắc và luồng nghiệp vụ |
+| 02 | [Các yếu tố chi phối kiến trúc](02-architecture-drivers.md) | Động lực thiết kế, đặc tính ưu tiên và ràng buộc kiến trúc |
+| 03 | [Kiến trúc hệ thống](03-system-architecture.md) | Thành phần logic, ranh giới module và quan hệ phụ thuộc |
+| 04 | [Thiết kế cơ sở dữ liệu](04-database-design.md) | Mô hình dữ liệu, ràng buộc toàn vẹn, chỉ mục và migration |
+| 05 | [Thiết kế API](05-api-design.md) | Giao diện HTTP, phân quyền, định dạng phản hồi và mã lỗi |
+| 06 | [Tổ chức mã nguồn](06-code-organization.md) | Cấu trúc dự án, ánh xạ thành phần vào mã nguồn và luồng thực thi |
+| 07 | [Triển khai và vận hành](07-deployment-and-operations.md) | [Docker Compose](07-deployment-and-operations.md#73-local-deployment), [Render](07-deployment-and-operations.md#74-cloud-deployment), giám sát và [quay lui phiên bản](07-deployment-and-operations.md#quay-lui-phiên-bản-rollback) |
+| 08 | [Kiểm chứng và đánh giá](08-verification-and-validation.md) | Kết quả kiểm thử, mức đáp ứng yêu cầu và giới hạn của phép đo |
+| 09 | [Kiến trúc bảo mật](09-security-architecture.md) | Tài sản cần bảo vệ, ranh giới tin cậy và biện pháp kiểm soát |
 
 ## Từ bài toán đến quyết định kiến trúc
 
-- [Chương 01 · Tổng quan và yêu cầu hệ thống](01-overview-and-requirements.md)<br>
-  Ai sử dụng hệ thống và những quy tắc nào phải được bảo đảm?
-- [Chương 02 · Các yếu tố chi phối kiến trúc](02-architecture-drivers.md)<br>
-  [3 động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế), [6 đặc tính](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization), [8 ASR](02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability) và các quyết định liên quan.
-- [Chương 03 · Kiến trúc hệ thống](03-system-architecture.md)<br>
-  [27 Logical Components](03-system-architecture.md#321-thành-phần-logic-logical-components) được [phân bổ vào 9 module](03-system-architecture.md#331-phân-chia-module-module-decomposition) ra sao? [Ánh xạ 26 FR và 20 BR](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping)
-- [Chương 04 · Thiết kế cơ sở dữ liệu](04-database-design.md)<br>
-  Bảng, ràng buộc, chỉ mục và migration nằm ở đâu?
-- [Chương 05 · Thiết kế API](05-api-design.md)<br>
-  Client gọi API nào và cần quyền gì?
-- [Chương 06 · Tổ chức mã nguồn](06-code-organization.md)<br>
-  Từ một yêu cầu HTTP, cần tìm đến lớp và kiểm thử nào?
-- [Chương 07 · Triển khai và vận hành](07-deployment-and-operations.md)<br>
-  Hướng dẫn Local Deployment, Cloud Deployment, giám sát và khôi phục hệ thống
-- [Chương 08 · Kiểm chứng và đánh giá](08-verification-and-validation.md)<br>
-  Bằng chứng nào hỗ trợ từng yêu cầu và còn thiếu phép đo nào?
-- [Chương 09 · Kiến trúc bảo mật](09-security-architecture.md)<br>
-  Hệ thống bảo vệ tài sản nào, tin ai đến đâu và còn rủi ro nào?
-
-## Quyết định kiến trúc
-
-[ADR-001](adr/ADR-001-adopt-modular-monolith.md) giải thích vì sao nhóm chọn Modular Monolith cho Phase 2. Xem [danh mục 12 ADR](adr/README.md) để tra cứu quyết định theo yêu cầu.
-
-## Tài liệu kỹ thuật
-
-- [Kiến trúc logic](03-system-architecture.md#32-kiến-trúc-logic-logical-architecture)
-- [Sơ đồ 27 thành phần](diagrams/logical-components/)
-- [Các sơ đồ hệ thống](diagrams/README.md)
-- [Sơ đồ luồng dữ liệu bảo mật](diagrams/security-dfd/)
-- [Đặc tả OpenAPI](openapi.json)
-- [Hướng dẫn đồng bộ OpenAPI](05-api-design.md#55-openapi-swagger)
-- [Kết quả Kaggle S1–S8 và kiểm chứng ADR](08-verification-and-validation.md#84-đánh-giá-hiệu-năng)
-- [Đối chiếu tiêu chuẩn](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn) và [kiểm chứng tiếp theo](08-verification-and-validation.md#87-giới-hạn-và-kiểm-chứng-tiếp-theo)
+1. **Xác định yêu cầu.** Từ [3 động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế), nhóm ưu tiên [6 đặc tính kiến trúc](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) và xác định [8 yêu cầu có ý nghĩa kiến trúc (ASR)](02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability).
+2. **Lựa chọn kiến trúc.** [ADR-001](adr/ADR-001-adopt-modular-monolith.md) giải thích vì sao nhóm chọn Modular Monolith. [Danh mục 12 quyết định kiến trúc (ADR)](adr/README.md) liên kết từng quyết định với các ASR liên quan.
+3. **Phân chia trách nhiệm.** Nhóm [ánh xạ 26 yêu cầu chức năng và 20 quy tắc nghiệp vụ](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) vào [27 thành phần logic](03-system-architecture.md#321-thành-phần-logic-logical-components), sau đó tổ chức mã nguồn thành [9 module](03-system-architecture.md#331-phân-chia-module-module-decomposition).
+4. **Kiểm chứng.** [Ma trận kiểm chứng ASR](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) trình bày kết quả theo từng tiêu chí nghiệm thu, kèm [giới hạn và các bước kiểm chứng tiếp theo](08-verification-and-validation.md#87-giới-hạn-và-kiểm-chứng-tiếp-theo).
 
 ## So sánh với bản gốc
 
-Bảng dưới so sánh [mã nguồn gốc](https://github.com/BuiHuy16/Bus-booking-system/tree/fd6b5f3026412d2359d70bfad681fc0773c8bcae) và [tài liệu gốc](../docs-upstream/) với nhánh `dev`.
-
-| Hạng mục | Bản gốc `fd6b5f3` | Hiện tại |
+| Hạng mục | Phase 1 · [`fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system/tree/fd6b5f3026412d2359d70bfad681fc0773c8bcae) | Phase 2 · `dev` |
 |---|---|---|
-| Backend | Phân lớp theo kỹ thuật | [Modular Monolith](adr/ADR-001-adopt-modular-monolith.md#quyết-định-decision) với Spring Modulith và ArchUnit kiểm tra ranh giới |
-| PostgreSQL | 9 bảng, Flyway V1–V16 | [15 bảng, Flyway V1–V5](adr/ADR-010-manage-data-ownership-and-schema.md) trong cùng DB, gồm 14 bảng `public` và `audit.audit_log` |
-| Đặt vé | Xác nhận hoặc hủy | [Giữ ghế, xác nhận, hết hạn và hoàn tiền](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md) |
-| Tài khoản | JWT mặc định 24 giờ | [JWT 15 phút và refresh cookie](adr/ADR-011-secure-browser-sessions.md), [2FA cho ADMIN](adr/ADR-007-manage-admin-privileges-externally.md) |
-| Kiểm thử | 37 lớp `*Test` | [Kiểm thử tích hợp, trình duyệt, kiến trúc và kiểm tải](08-verification-and-validation.md) |
-| Vận hành | Docker Compose cơ bản | [Compose với Nginx và Redis tùy chọn](07-deployment-and-operations.md), CI và Render |
+| Tổ chức backend | Layered Monolith, phân chia theo tầng kỹ thuật | Modular Monolith, phân chia theo miền nghiệp vụ |
+| Ranh giới module | Phụ thuộc theo cấu trúc package | [Spring Modulith và ArchUnit kiểm tra các phụ thuộc được phép](08-verification-and-validation.md#kiểm-tra-ranh-giới-9-module) |
+| Cơ sở dữ liệu | PostgreSQL, 9 bảng, Flyway V1–V16 | [PostgreSQL, 15 bảng, Flyway V1–V5](adr/ADR-010-manage-data-ownership-and-schema.md) |
+| Vòng đời đặt vé | Xác nhận và hủy vé | [Giữ ghế, xác nhận, hủy vé, trả ghế khi hết hạn và theo dõi hoàn tiền](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md) |
+| Phiên đăng nhập | JWT có hiệu lực mặc định 24 giờ | [JWT có hiệu lực mặc định 15 phút, refresh token lưu trong cookie HttpOnly](adr/ADR-011-secure-browser-sessions.md) |
+| Triển khai | Docker Compose | Docker Compose với Nginx cho môi trường local, Render cho môi trường cloud |
 
-## Tham khảo
+Đối chiếu thiết kế với [tài liệu Phase 1](../docs-upstream/). Khi so sánh hiệu năng, dùng [cặp phiên bản thực tế đã kiểm tải trên Kaggle](08-verification-and-validation.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2).
 
-- [`load-tests/ACCEPTANCE.md`](../load-tests/ACCEPTANCE.md): profile tải và ngưỡng SLO
-- [Kịch bản kiểm tra chỉ mục trên DB tạm](../load-tests/sql/README.md)
-- [Baseline `919bcef`](../load-tests/results/phase2-before-after.json)
-- [`docs-improvement/openapi.json`](openapi.json): đặc tả OpenAPI 3 (`/v3/api-docs`)
+## Tài liệu kỹ thuật
+
+| Chủ đề | Tài liệu tham chiếu |
+|---|---|
+| Sơ đồ | [Danh mục sơ đồ](diagrams/README.md) · [Thành phần logic](diagrams/logical-components/) · [Luồng dữ liệu bảo mật](diagrams/security-dfd/) |
+| API | [Đặc tả OpenAPI](openapi.json) · [Quy trình đồng bộ](05-api-design.md#55-openapi-swagger) |
+| Quản trị | [Cấp và thu hồi quyền ADMIN](adr/ADR-007-manage-admin-privileges-externally.md) · [Quản trị hệ thống](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration) |
+| Kiểm tải | [Kịch bản và ngưỡng SLO](../load-tests/ACCEPTANCE.md) · [Kiểm tra chỉ mục](../load-tests/sql/README.md) · [Kết quả S1–S8](08-verification-and-validation.md#84-đánh-giá-hiệu-năng) |
+| Phương pháp đánh giá | [Đối chiếu tiêu chuẩn](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn) · [Mốc kỹ thuật Phase 2 `919bcef`](../load-tests/results/phase2-before-after.json) |
