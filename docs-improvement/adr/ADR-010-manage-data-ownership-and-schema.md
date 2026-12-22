@@ -36,7 +36,7 @@ Phương án đầu phù hợp với kiến trúc Modular Monolith, yêu cầu t
 
 | Quy tắc | Chi tiết |
 |---|---|
-| Mỗi module sở hữu tạo bảng bằng migration của mình | V1 `identity`, V2 `catalogue`, V3 `reservation`, V4 `notification`, V5 `audit` ([04 §4.6](../04-database-design.md#46-migration-theo-module)) |
+| Mỗi module sở hữu tạo bảng bằng migration của mình | V1 `identity`, V2 `catalogue`, V3 `reservation`, V4 `notification`, V5 `audit` ([04 §4.1](../04-database-design.md#41-tổng-quan)) |
 | Module không sở hữu bảng | `discovery`, `reporting`, `workflows`, `platform` chỉ dùng hợp đồng của module khác hoặc cung cấp tiện ích |
 | Truy cập dữ liệu | Mã Java chỉ đọc và ghi bảng qua module sở hữu. Khóa ngoại bảo vệ tham chiếu giữa bảng của các module |
 | Quyền | Migration của module cấp quyền cho tài khoản ứng dụng trên bảng và sequence của module đó. Khi chạy production, tài khoản Flyway và tài khoản ứng dụng là hai tài khoản riêng |

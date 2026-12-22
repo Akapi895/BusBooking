@@ -34,7 +34,7 @@
 - [Các sơ đồ hệ thống](diagrams/README.md)
 - [Sơ đồ luồng dữ liệu bảo mật](diagrams/security-dfd/)
 - [Đặc tả OpenAPI](openapi.json)
-- [Hướng dẫn đồng bộ OpenAPI](05-api-design.md#đồng-bộ-openapi)
+- [Hướng dẫn đồng bộ OpenAPI](05-api-design.md#55-openapi-swagger)
 - [Kết quả Kaggle S1–S8 và kiểm chứng ADR](08-verification-and-validation.md#84-đánh-giá-hiệu-năng)
 - [Đối chiếu tiêu chuẩn](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn) và [kiểm chứng tiếp theo](08-verification-and-validation.md#87-giới-hạn-và-kiểm-chứng-tiếp-theo)
 

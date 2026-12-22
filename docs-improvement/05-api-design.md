@@ -5,7 +5,6 @@
 - [5.3. Hợp đồng và quy tắc nghiệp vụ chính](#53-hợp-đồng-và-quy-tắc-nghiệp-vụ-chính)
 - [5.4. Phân quyền, bảo mật và xử lý lỗi](#54-phân-quyền-bảo-mật-và-xử-lý-lỗi)
 - [5.5. OpenAPI, Swagger](#55-openapi-swagger)
-- [5.6. Cập nhật client](#56-cập-nhật-client)
 
 ## 5.1. Quy ước chung
 
@@ -21,11 +20,11 @@
 
 **Quyền truy cập**
 
-- API công khai dùng được cho mọi tác nhân.
+- API ghi `GUEST`, `USER`, `ADMIN` ở [5.2](#52-danh-sách-các-api-đã-triển-khai) không cần đăng nhập.
 - API cần đăng nhập yêu cầu JWT hợp lệ và tài khoản còn đủ điều kiện. Quy tắc riêng của refresh và logout xem ở [5.3.1](#531-authentication).
 - `ADMIN` phải bật 2FA và đăng nhập lại bằng TOTP trước khi gọi API quản trị, hoặc trước khi dùng quyền quản trị trên API booking. Quyền `ADMIN` được cấp bằng [script SQL](../deploy/admin-account.sql), không qua API.
 - Quyền sở hữu vé được kiểm tra ở tầng nghiệp vụ.
-- Gửi Bearer token không hợp lệ tới endpoint công khai có thể bị từ chối.
+- Gửi Bearer token không hợp lệ tới API không cần đăng nhập vẫn có thể bị từ chối.
 
 **Header**
 
@@ -58,18 +57,16 @@ Hệ thống có **44 endpoint**. Danh sách method và path được cố đị
 
 Cột LC là thành phần logic xử lý chính của request. Các API quản trị chuyến dùng chung `TripViews` của `discovery` để trình bày kết quả.
 
-"Công khai" nghĩa là `GUEST`, `USER` và `ADMIN` đều gọi được.
-
 |  # | Method | Endpoint                              | Quyền                                        | Mô tả                                                       | LC                  |
 | -: | ------ | ------------------------------------- | --------------------------------------------- | ------------------------------------------------------------- | ------------------- |
-|  1 | POST   | `/api/auth/register`                | Công khai                                    | Đăng ký `USER`, gửi OTP xác minh email                 | LC-01               |
-|  2 | POST   | `/api/auth/login`                   | Công khai                                    | Đăng nhập, nhận JWT và refresh cookie                    | LC-04, LC-07        |
-|  3 | GET    | `/api/auth/csrf`                    | Công khai                                    | Lấy mã CSRF                                                 | LC-07               |
+|  1 | POST   | `/api/auth/register`                | `GUEST`, `USER`, `ADMIN` | Đăng ký `USER`, gửi OTP xác minh email                 | LC-01               |
+|  2 | POST   | `/api/auth/login`                   | `GUEST`, `USER`, `ADMIN` | Đăng nhập, nhận JWT và refresh cookie                    | LC-04, LC-07        |
+|  3 | GET    | `/api/auth/csrf`                    | `GUEST`, `USER`, `ADMIN` | Lấy mã CSRF                                                 | LC-07               |
 |  4 | POST   | `/api/auth/refresh`                 | `USER`, `ADMIN` (refresh cookie và CSRF) | Cấp JWT mới, xoay refresh token                             | LC-07               |
-|  5 | POST   | `/api/auth/verify-email`            | Công khai                                    | Xác minh email bằng OTP và mật khẩu đã đăng ký      | LC-02               |
-|  6 | POST   | `/api/auth/resend-verification`     | Công khai                                    | Gửi lại OTP                                                 | LC-02               |
-|  7 | POST   | `/api/auth/forgot-password`         | Công khai                                    | Gửi mã đặt lại mật khẩu                                | LC-08               |
-|  8 | POST   | `/api/auth/reset-password`          | Công khai                                    | Đặt lại mật khẩu bằng mã                               | LC-08               |
+|  5 | POST   | `/api/auth/verify-email`            | `GUEST`, `USER`, `ADMIN` | Xác minh email bằng OTP và mật khẩu đã đăng ký      | LC-02               |
+|  6 | POST   | `/api/auth/resend-verification`     | `GUEST`, `USER`, `ADMIN` | Gửi lại OTP                                                 | LC-02               |
+|  7 | POST   | `/api/auth/forgot-password`         | `GUEST`, `USER`, `ADMIN` | Gửi mã đặt lại mật khẩu                                | LC-08               |
+|  8 | POST   | `/api/auth/reset-password`          | `GUEST`, `USER`, `ADMIN` | Đặt lại mật khẩu bằng mã                               | LC-08               |
 |  9 | POST   | `/api/auth/logout`                  | `USER`, `ADMIN`                           | Thu hồi mọi phiên của tài khoản                         | LC-07               |
 | 10 | GET    | `/api/auth/me`                      | `USER`, `ADMIN`                           | Thông tin tài khoản hiện tại                             | LC-06, LC-07        |
 | 11 | POST   | `/api/auth/2fa/setup`               | `ADMIN`                                     | Bắt đầu thiết lập hoặc thay thiết bị TOTP             | LC-05               |
@@ -79,9 +76,9 @@ Cột LC là thành phần logic xử lý chính của request. Các API quản 
 | 15 | PUT    | `/api/users/me`                     | `USER`, `ADMIN`                           | Sửa họ tên, điện thoại                                  | LC-03               |
 | 16 | PUT    | `/api/users/me/password`            | `USER`, `ADMIN`                           | Đổi mật khẩu                                              | LC-04               |
 | 17 | GET    | `/api/users/me/bookings`            | `USER`                                      | Lịch sử vé của mình, có phân trang                     | LC-19               |
-| 18 | GET    | `/api/locations`                    | Công khai                                    | Danh sách địa điểm                                       | LC-09               |
-| 19 | GET    | `/api/trips`                        | Công khai                                    | Tìm chuyến còn ghế                                        | LC-10               |
-| 20 | GET    | `/api/trips/{tripId}`               | Công khai                                    | Chi tiết chuyến                                             | LC-10               |
+| 18 | GET    | `/api/locations`                    | `GUEST`, `USER`, `ADMIN` | Danh sách địa điểm                                       | LC-09               |
+| 19 | GET    | `/api/trips`                        | `GUEST`, `USER`, `ADMIN` | Tìm chuyến còn ghế                                        | LC-10               |
+| 20 | GET    | `/api/trips/{tripId}`               | `GUEST`, `USER`, `ADMIN` | Chi tiết chuyến                                             | LC-10               |
 | 21 | POST   | `/api/bookings`                     | `USER`                                      | Giữ ghế, tạo vé `HELD`                                  | LC-16, LC-17, LC-18 |
 | 22 | GET    | `/api/bookings/{bookingId}`         | Chủ vé, `ADMIN`                           | Xem vé                                                       | LC-19, LC-20        |
 | 23 | POST   | `/api/bookings/{bookingId}/confirm` | Chủ vé, `ADMIN`                           | Xác nhận vé `HELD` trước hạn                          | LC-18               |
@@ -446,7 +443,7 @@ Không có API xóa cho địa điểm, nhà xe, tuyến và xe. Tạo mới tr�
 
 ### Error response
 
-Mọi lỗi dùng chung định dạng `ErrorResponse`. `GlobalExceptionHandler` và các handler bảo mật tạo phản hồi lỗi. Mỗi exception tự mang mã HTTP và mã lỗi. `ErrorContractTest` cố định hợp đồng này.
+Mọi lỗi dùng chung định dạng `ErrorResponse`. `GlobalExceptionHandler` và các handler bảo mật tạo phản hồi lỗi. Mỗi exception tự mang mã lỗi. `ErrorContractTest` cố định hợp đồng này.
 
 | Trường      | Ý nghĩa                                                                                               |
 | ------------- | ------------------------------------------------------------------------------------------------------- |
@@ -467,26 +464,26 @@ Mọi lỗi dùng chung định dạng `ErrorResponse`. `GlobalExceptionHandler`
 }
 ```
 
-| HTTP | Mã lỗi                                                                                                                                  | Khi nào                                                                                                                                                                                                                              |
-| ---: | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-|  400 | `VALIDATION_ERROR`                                                                                                                      | Dữ liệu không qua validation, có `details`                                                                                                                                                                                      |
-|      | `INVALID_REQUEST`                                                                                                                       | Không đọc được body, enum hoặc thời gian; ngày vượt miền giá trị; body đặt vé có trường lạ                                                                                                                       |
-|      | `INVALID_VERIFICATION_CODE`                                                                                                             | OTP, mã đặt lại mật khẩu hoặc mã thiết lập 2FA sai                                                                                                                                                                          |
-|      | `BUSINESS_ERROR`                                                                                                                        | Đặt vé cho chuyến không `SCHEDULED`; xác nhận hoặc hủy vé sai trạng thái; không trả ghế được                                                                                                                      |
-|  401 | `UNAUTHORIZED`                                                                                                                          | Thiếu hoặc sai JWT; sai thông tin đăng nhập. Có header `WWW-Authenticate: Bearer`                                                                                                                                            |
-|  403 | `FORBIDDEN`                                                                                                                             | Không đủ quyền; thiếu hoặc sai CSRF khi dùng cookie                                                                                                                                                                            |
-|      | `EMAIL_NOT_VERIFIED`                                                                                                                    | Đúng mật khẩu nhưng chưa xác minh email                                                                                                                                                                                        |
-|      | `TOTP_REQUIRED`                                                                                                                         | Đúng mật khẩu nhưng thiếu mã 2FA                                                                                                                                                                                               |
-|  404 | `NOT_FOUND`                                                                                                                             | Không tìm thấy tài nguyên, hoặc vé thuộc tài khoản khác                                                                                                                                                                    |
-|  409 | `LOCATION_ALREADY_EXISTS`, `OPERATOR_ALREADY_EXISTS`, `ROUTE_ALREADY_EXISTS`, `VEHICLE_ALREADY_EXISTS`                            | Trùng dữ liệu danh mục                                                                                                                                                                                                            |
-|      | `OPERATOR_IN_USE`, `ROUTE_IN_USE`, `VEHICLE_IN_USE`, `ROUTE_ENDPOINTS_LOCKED`, `VEHICLE_IDENTITY_LOCKED`, `OPERATOR_INACTIVE` | Thay đổi danh mục xung đột với dữ liệu đang dùng                                                                                                                                                                            |
-|      | `TRIP_CONFLICT`                                                                                                                         | Sửa hoặc hủy chuyến trái điều kiện                                                                                                                                                                                            |
-|      | `INSUFFICIENT_SEATS`                                                                                                                    | Không đủ ghế                                                                                                                                                                                                                      |
-|      | `HOLD_EXPIRED`                                                                                                                          | Xác nhận vé đã hết hạn giữ                                                                                                                                                                                                    |
-|      | `IDEMPOTENCY_CONFLICT`                                                                                                                  | Dùng lại `Idempotency-Key` với nội dung khác                                                                                                                                                                                   |
-|  429 | `RATE_LIMITED`                                                                                                                          | Vượt giới hạn tần suất xác thực. Có `Retry-After`. Gửi lại OTP trong thời gian chờ không trả `429` mà trả `202`                                                                                                |
-|  503 | `SERVICE_UNAVAILABLE`                                                                                                                   | Có `Retry-After: 1`. Quá tải đặt vé hoặc xử lý mật khẩu; một tài khoản đã có 2 yêu cầu vé đang xử lý; DB tạm lỗi, hết kết nối hoặc hết thời gian chờ khóa; Redis của rate limit không khả dụng |
-|      | `EMAIL_DELIVERY_UNAVAILABLE`                                                                                                            | Chỉ khi tắt hàng đợi email (`auth.email-outbox.enabled=false`) và SMTP lỗi lúc gửi mã                                                                                                                                     |
+| Mã lỗi | Khi nào |
+|---|---|
+| `VALIDATION_ERROR`                                                                                                                      | Dữ liệu không qua validation, có `details`                                                                                                                                                                                      |
+| `INVALID_REQUEST`                                                                                                                       | Không đọc được body, enum hoặc thời gian; ngày vượt miền giá trị; body đặt vé có trường lạ                                                                                                                       |
+| `INVALID_VERIFICATION_CODE`                                                                                                             | OTP, mã đặt lại mật khẩu hoặc mã thiết lập 2FA sai                                                                                                                                                                          |
+| `BUSINESS_ERROR`                                                                                                                        | Đặt vé cho chuyến không `SCHEDULED`; xác nhận hoặc hủy vé sai trạng thái; không trả ghế được                                                                                                                      |
+| `UNAUTHORIZED`                                                                                                                          | Thiếu hoặc sai JWT; sai thông tin đăng nhập. Có header `WWW-Authenticate: Bearer`                                                                                                                                            |
+| `FORBIDDEN`                                                                                                                             | Không đủ quyền; thiếu hoặc sai CSRF khi dùng cookie                                                                                                                                                                            |
+| `EMAIL_NOT_VERIFIED`                                                                                                                    | Đúng mật khẩu nhưng chưa xác minh email                                                                                                                                                                                        |
+| `TOTP_REQUIRED`                                                                                                                         | Đúng mật khẩu nhưng thiếu mã 2FA                                                                                                                                                                                               |
+| `NOT_FOUND`                                                                                                                             | Không tìm thấy tài nguyên, hoặc vé thuộc tài khoản khác                                                                                                                                                                    |
+| `LOCATION_ALREADY_EXISTS`, `OPERATOR_ALREADY_EXISTS`, `ROUTE_ALREADY_EXISTS`, `VEHICLE_ALREADY_EXISTS`                            | Trùng dữ liệu danh mục                                                                                                                                                                                                            |
+| `OPERATOR_IN_USE`, `ROUTE_IN_USE`, `VEHICLE_IN_USE`, `ROUTE_ENDPOINTS_LOCKED`, `VEHICLE_IDENTITY_LOCKED`, `OPERATOR_INACTIVE` | Thay đổi danh mục xung đột với dữ liệu đang dùng                                                                                                                                                                            |
+| `TRIP_CONFLICT`                                                                                                                         | Sửa hoặc hủy chuyến trái điều kiện                                                                                                                                                                                            |
+| `INSUFFICIENT_SEATS`                                                                                                                    | Không đủ ghế                                                                                                                                                                                                                      |
+| `HOLD_EXPIRED`                                                                                                                          | Xác nhận vé đã hết hạn giữ                                                                                                                                                                                                    |
+| `IDEMPOTENCY_CONFLICT`                                                                                                                  | Dùng lại `Idempotency-Key` với nội dung khác                                                                                                                                                                                   |
+| `RATE_LIMITED`                                                                                                                          | Vượt giới hạn tần suất xác thực. Có `Retry-After`. Gửi lại OTP trong thời gian chờ không bị tính là lỗi                                                                                                |
+| `SERVICE_UNAVAILABLE`                                                                                                                   | Có `Retry-After: 1`. Quá tải đặt vé hoặc xử lý mật khẩu; một tài khoản đã có 2 yêu cầu vé đang xử lý; DB tạm lỗi, hết kết nối hoặc hết thời gian chờ khóa; Redis của rate limit không khả dụng |
+| `EMAIL_DELIVERY_UNAVAILABLE`                                                                                                            | Chỉ khi tắt hàng đợi email (`auth.email-outbox.enabled=false`) và SMTP lỗi lúc gửi mã                                                                                                                                     |
 
 Phản hồi lỗi không bao giờ chứa giá trị băm mật khẩu, OTP, JWT hay thông tin nội bộ. CORS chỉ cho phép các origin đã cấu hình trong `SecurityConfig`.
 
@@ -527,23 +524,13 @@ Header CSRF luôn là `X-XSRF-TOKEN`.
 | `GET /api/auth/csrf`                               | `CsrfResponse`: `token`                                                                | Dùng giá trị này cho header `X-XSRF-TOKEN`                                |
 | `POST /api/auth/2fa/setup`                         | `TotpSetupResponse`: `secret`, `otpauthUri`                                          | Đầu vào xem [5.3.1](#531-authentication)                                      |
 
-### Đồng bộ OpenAPI
-
-[OpenApiConsoleContractTest](../src/test/java/com/example/busbooking/api/OpenApiConsoleContractTest.java) làm các việc sau:
-
-1. Lấy đặc tả từ `/v3/api-docs` bằng MockMvc với profile `test`.
-2. Ghi ra `target/openapi.actual.json`.
-3. So sánh với [bản trong repo](openapi.json). Phép so sánh bỏ qua `servers` ở cấp gốc và thứ tự khóa trong object, nhưng giữ thứ tự phần tử trong mảng.
-
-Test còn kiểm tra quyền truy cập theo phiên, phản hồi giới hạn tần suất và các trường bắt buộc của phản hồi xác thực. CI chạy test này trong `mvn verify`.
-
-Chạy riêng (cần [DB kiểm thử](08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động)):
+**Kiểm tra và cập nhật `openapi.json`.** [OpenApiConsoleContractTest](../src/test/java/com/example/busbooking/api/OpenApiConsoleContractTest.java) sinh đặc tả từ mã nguồn ra `target/openapi.actual.json` rồi so với bản trong repo, bỏ qua `servers` và thứ tự khóa. CI chạy test này trong `mvn verify`. Chạy riêng (cần [DB kiểm thử](08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động)):
 
 ```powershell
 .\mvnw.cmd -B "-Dtest=OpenApiConsoleContractTest" test
 ```
 
-Khi test báo `OpenAPI drift`, đối chiếu thay đổi với hợp đồng API. Nếu thay đổi là có chủ đích, định dạng lại bản vừa sinh, xem diff, chạy lại test, rồi commit `openapi.json` cùng với mã nguồn:
+Nếu test báo `OpenAPI drift` và thay đổi là có chủ đích, chạy lệnh dưới để cập nhật bản trong repo, xem diff, chạy lại test, rồi commit cùng mã nguồn:
 
 ```powershell
 @"
@@ -555,22 +542,7 @@ Path("docs-improvement/openapi.json").write_text(
     json.dumps(spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 "@ | python -
 git diff -- docs-improvement/openapi.json
-.\mvnw.cmd -B "-Dtest=OpenApiConsoleContractTest" test
 ```
-
-## 5.6. Cập nhật client
-
-Dành cho client đang dùng phiên bản cũ. Method và path hiện hành
-
-| Luồng             | Cần sửa                                                                                                                                                                                                                                                   |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Đăng ký         | Xử lý `202` với `MessageResponse` cho cả email mới lẫn email đã có. Bỏ nhánh chờ `201 UserResponse` hoặc `409` do trùng email                                                                                                         |
-| Đăng nhập       | Xử lý `403 EMAIL_NOT_VERIFIED` và `403 TOTP_REQUIRED`. `ADMIN` đã bật 2FA phải gửi `totpCode`. Đọc `refreshExpiresIn` và để trình duyệt tự nhận cookie                                                                           |
-| Refresh và logout | Không lưu refresh token phía client nữa. Dùng [cookie và CSRF](adr/ADR-011-secure-browser-sessions.md) như trong [client dùng chung](../frontend/shared/api.js)                                                                                       |
-| Giữ ghế          | `POST /api/bookings` trả vé `HELD`. Tính thời gian còn lại của `holdExpiresAt` theo header `Date`. Gọi `confirm` trước hạn                                                                                                             |
-| Hoàn tiền        | Sau khi hoàn tiền bên ngoài, `ADMIN` gọi `POST /api/admin/bookings/{id}/refund` cho vé `REFUND_PENDING`                                                                                                                                         |
-| Phân trang        | Đọc bốn [header phân trang](#532-user-profile-booking-history) ở năm API danh sách                                                                                                                                                                    |
-| Quyền và 2FA     | Bỏ hai API đã gỡ: `PUT /api/admin/users/{userId}/role` và `POST /api/auth/2fa/disable`. Cấp quyền, thay hoặc khôi phục thiết bị theo [quy trình vận hành](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration) |
 
 **Đọc tiếp**
 
