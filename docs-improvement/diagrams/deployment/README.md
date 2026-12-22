@@ -58,5 +58,5 @@ flowchart TB
 
 - Service `migrate` dùng chung image với backend, chạy Flyway với `DB_MIGRATION_*` rồi thoát. `backend` chỉ khởi động khi `migrate` thoát thành công, tắt Flyway và không nhận credential của role chủ sở hữu. Render gói miễn phí chưa tách được bước này, xem [07 §7.2](../../07-deployment-and-operations.md).
 - Compose mặc định mở cổng API và Actuator trên loopback của host. [Cấu hình nhiều backend](../../../deploy/compose.scale.yaml) bỏ cả hai cổng publish. Nginx kết nối qua mạng nội bộ.
-- Trên Render, hai giao diện dùng chung static site. Trình duyệt gọi `/api` cùng origin để gửi [cookie phiên và CSRF](../../adr/ADR-011-secure-browser-sessions.md). Render chuyển tiếp yêu cầu tới API. Cả hai dịch vụ chờ CI thành công trước khi tự triển khai.
+- Trên Render, hai giao diện dùng chung static site. Trình duyệt gọi `/api` cùng origin để gửi [cookie phiên và CSRF](../../09-security-architecture.md#xác-thực-và-phiên). Render chuyển tiếp yêu cầu tới API. Cả hai dịch vụ chờ CI thành công trước khi tự triển khai.
 - [Báo cáo kiểm chứng](../../08-verification-and-validation.md) ghi rõ phạm vi kiểm tra của từng môi trường.

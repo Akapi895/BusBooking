@@ -52,7 +52,7 @@ Các tham số còn lại đã có giá trị mặc định trong [application.p
 | Tài khoản ứng dụng | `busbooking_app` | Có thuộc tính `LOGIN`, không sở hữu cơ sở dữ liệu và không thuộc vai trò chạy Flyway |
 
 - **Tài khoản** - Dùng hai mật khẩu riêng. Tên tài khoản ứng dụng phải khớp `[a-zA-Z_][a-zA-Z0-9_]*`. [Script khởi tạo](../deploy/postgres/01-runtime.sh) chỉ tạo tài khoản trên volume trống. Với tài khoản đã tồn tại, đổi mật khẩu trong PostgreSQL và cập nhật `.env`.
-- **Cài đặt lần đầu** - Dùng cơ sở dữ liệu trống. [Flyway V1–V5](adr/ADR-010-manage-data-ownership-and-schema.md) có checksum khác lịch sử cũ, kể cả khi DB cũ cũng dừng ở V5.
+- **Cài đặt lần đầu** - Dùng cơ sở dữ liệu trống. [Flyway V1–V5](04-database-design.md#41-tổng-quan) có checksum khác lịch sử cũ, kể cả khi DB cũ cũng dừng ở V5.
 - **DB đã có dữ liệu** - Kiểm tra lịch sử và checksum trước khi phát hành. Nếu khác, tạo DB mới, chạy Flyway, chuyển dữ liệu cần giữ và đối soát trước khi chuyển kết nối. Giữ DB cũ để [quay lui phiên bản](#quay-lui-phiên-bản-rollback). Không dùng `repair` hoặc sửa bảng lịch sử để bỏ qua sai lệch.
 - **Docker Compose** - Service `migrate` dùng tài khoản chủ sở hữu để chạy Flyway rồi thoát. `backend` khởi động sau đó, chỉ nhận tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`.
 - **Render** - API tự chạy Flyway lúc khởi động. Khi cần DB mới, chuẩn bị song song và giữ bản đang phục vụ kết nối với DB cũ cho đến khi phát hành được bản mới.
@@ -133,7 +133,7 @@ docker compose -f compose.yaml -f deploy/compose.scale.yaml restart frontend
 4. **Biến môi trường** - Nhập bảy biến `sync: false` trong bảng dưới.
 5. **Khóa bí mật** - Blueprint tạo ba khóa cho dịch vụ mới. Với cơ sở dữ liệu hiện có, khôi phục khóa tương ứng trước khi chạy.
 6. **Định tuyến** - Để trống [URL gốc của API](../frontend/config.js) cho các yêu cầu cùng nguồn. Chuyển tiếp `/api/*` đến URL HTTPS của backend.
-7. **CORS** - Đặt `CORS_ALLOWED_ORIGINS` khớp với nguồn của frontend. Xem [cookie phiên và CSRF](adr/ADR-011-secure-browser-sessions.md).
+7. **CORS** - Đặt `CORS_ALLOWED_ORIGINS` khớp với nguồn của frontend. Xem [cookie phiên và CSRF](09-security-architecture.md#xác-thực-và-phiên).
 
 | Biến cần nhập | Giá trị |
 |---|---|
@@ -195,7 +195,7 @@ docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d --build
 | Actuator | `127.0.0.1:8087` | Nội bộ |
 | Hộp thư thử nghiệm | `http://localhost:8026` | Hộp thư của người nhận |
 
-`GET /readyz` trả `200` với `{"status":"UP"}` khi Spring Boot, PostgreSQL và [bước làm nóng](adr/ADR-008-cache-catalogue-snapshots.md#làm-nóng-trước-khi-nhận-tải) đã sẵn sàng, `503` khi chưa. Lỗi khi gọi API đọc bắt buộc trong bước làm nóng sẽ dừng khởi động. SMTP không nằm trong kiểm tra này, cần gửi thư thử nghiệm riêng.
+`GET /readyz` trả `200` với `{"status":"UP"}` khi Spring Boot, PostgreSQL và [bước làm nóng truy vấn](../src/main/java/com/example/busbooking/discovery/internal/web/PublicReadWarmup.java) đã sẵn sàng, `503` khi chưa. Lỗi khi gọi API đọc bắt buộc trong bước làm nóng sẽ dừng khởi động. SMTP không nằm trong kiểm tra này, cần gửi thư thử nghiệm riêng.
 
 ```powershell
 # Docker Compose mặc định
@@ -221,7 +221,7 @@ Invoke-RestMethod http://localhost:5173/api/locations
 - **Actuator** - Chỉ mở `health`, `metrics` và `prometheus` trong mạng nội bộ. [Script kiểm tải](../load-tests/phase-comparison/README.md) đọc trực tiếp `/actuator/prometheus` của từng JVM. Hệ thống không triển khai máy chủ Prometheus.
 - **Nhật ký kiểm toán** - Dùng `audit.audit_log` trong PostgreSQL để [tra cứu sự kiện](#tra-cứu-nhật-ký-kiểm-toán). Tệp `security-audit.log` chỉ hỗ trợ chẩn đoán và có thể chứa giao dịch đã hoàn tác.
 - **Yêu cầu bị chặn** - `401`, `403`, `429` theo IP và lần nhập sai OTP email chỉ có trong `security-audit.log`. Đăng nhập, làm mới phiên và đặt lại mật khẩu bị từ chối được ghi vào `audit.audit_log`. Xem [ghi nhật ký bảo mật](09-security-architecture.md#nhật-ký-bảo-mật).
-- **Xoay tệp log bảo mật** - [Logback](../src/main/resources/logback-spring.xml) xoay `security-audit.log` hằng ngày trong volume `audit_logs`, mặc định giữ tối đa 90 ngày (`SECURITY_AUDIT_RETENTION_DAYS`) và 1 GiB. Biến này không ảnh hưởng đến [thời hạn bảo vệ bản ghi trong DB](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu).
+- **Xoay tệp log bảo mật** - [Logback](../src/main/resources/logback-spring.xml) xoay `security-audit.log` hằng ngày trong volume `audit_logs`, mặc định giữ tối đa 90 ngày (`SECURITY_AUDIT_RETENTION_DAYS`) và 1 GiB. Biến này không ảnh hưởng đến [thời hạn bảo vệ bản ghi trong DB](09-security-architecture.md#nhật-ký-bảo-mật).
 - **Chờ khóa** - PostgreSQL trong Compose ghi các lần chờ khóa dài hơn 1 giây vào log qua `log_lock_waits`.
 - **Redis** - Đặt `MANAGEMENT_HEALTH_REDIS=true` để đưa Redis vào trạng thái sức khỏe tổng thể.
 
@@ -249,7 +249,7 @@ Invoke-RestMethod http://localhost:5173/api/locations
 #### Đối soát thư hủy chuyến
 
 1. Tìm `jobId` và `deliveryId` trong log `TRIP_NOTICE_DELIVERY_FAILED`, rồi đối chiếu với nhà cung cấp SMTP.
-2. Chỉ khi xác nhận nhà cung cấp chưa nhận thư, dùng tài khoản sở hữu hàm để chạy `SELECT * FROM public.retry_trip_notice(<jobId>);` và [gửi bù](adr/ADR-005-use-transactional-email-outbox.md).
+2. Chỉ khi xác nhận nhà cung cấp chưa nhận thư, dùng tài khoản sở hữu hàm để chạy `SELECT * FROM public.retry_trip_notice(<jobId>);` và [gửi bù](08-verification-and-validation.md#xử-lý-bất-đồng-bộ-và-phục-hồi).
 
 ## 7.6. Quản trị hệ thống (System Administration)
 
@@ -269,7 +269,7 @@ psql -X "service=busbooking-prod" --set=action=grant --set=account_email=operato
 
 - **Tác động chung** - Cả ba thao tác đều thu hồi phiên, xóa cấu hình TOTP cũ, gỡ khóa TOTP và ghi nhật ký kiểm toán trong cùng giao dịch.
 - **Mã thiết lập** - `grant` và `recover` in `totp_setup_code` một lần, hạn 24 giờ. Gửi mã cho đúng chủ tài khoản qua kênh khác email đăng nhập, ví dụ trực tiếp hoặc điện thoại. Không ghi mã vào ticket hay log. Nếu mã hết hạn trước khi bật 2FA, chạy `recover`.
-- **Đổi vai trò ngoài script** - Trigger ghi sự kiện `admin.role_changed` với `metadata.source = direct_sql`. Xem [ADR-007](adr/ADR-007-manage-admin-privileges-externally.md).
+- **Đổi vai trò ngoài script** - Trigger ghi sự kiện `admin.role_changed` với `metadata.source = direct_sql`.
 
 ### Xác thực hai yếu tố (2FA)
 

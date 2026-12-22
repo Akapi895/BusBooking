@@ -117,15 +117,15 @@ Xem [API quản trị](05-api-design.md#535-admin-trip-và-booking) để đối
 
 [Ba động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế) định hướng việc lựa chọn sáu đặc tính kiến trúc. **Security** là yêu cầu phi chức năng bắt buộc cho mọi phương án. Các quy tắc nghiệp vụ luôn phải đúng. Mục tiêu chất lượng dịch vụ (SLO) được đánh giá theo từng kịch bản và môi trường đo. [Chương 02](02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) mô tả điều kiện đo cho từng ASR. [Chương 08](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) ghi kết quả kiểm chứng thực tế.
 
-| Yêu cầu phi chức năng | Ưu tiên | Mục tiêu chính | Yêu cầu kiến trúc |
-|---|---|---|---|
-| Data integrity | Rất cao | Không bán vượt số ghế, tạo vé trùng hay ghi dở giao dịch. Vé đã lưu thành công phải được bảo toàn khi một instance API gặp sự cố hoặc PostgreSQL khởi động lại. | ASR&#8209;01,&nbsp;ASR&#8209;05,&nbsp;ASR&#8209;08 |
-| Responsiveness | Rất cao | P95 tra cứu ≤ 300 ms. P95 giữ chỗ chuyến thường, xác nhận, hủy vé và đăng nhập ≤ 500 ms. Tỷ lệ lỗi ngoài dự kiến ≤ 0,1% cho từng thao tác. Với bài tranh ghế, chấm độ trễ chuyến thường sau 30 giây tải Normal. | ASR&#8209;02,&nbsp;ASR&#8209;03 |
-| Scalability | Rất cao | Theo dõi độ trễ, thông lượng thành công và tỷ lệ lỗi khi tăng riêng số người dùng đồng thời, tốc độ giao dịch hoặc lượng dữ liệu lịch sử trên cùng cấu hình. AC-06 quy định tính nhất quán giữa các instance. | ASR&#8209;03 |
-| Modularity | Rất cao | Thay đổi hạn giữ chỗ qua cấu hình. Có thể thay nhà cung cấp email mà vẫn giữ nguyên mã xử lý đặt vé và lớp tiếp nhận yêu cầu. | ASR&#8209;07 |
-| Security | Cao | Kiểm tra quyền trên từng vé, bắt buộc 2FA cho quản trị, thu hồi phiên trên mọi instance và bảo vệ nhật ký kiểm toán tối thiểu 90 ngày. | ASR&#8209;04,&nbsp;ASR&#8209;08 |
-| Fault tolerance | Cao | Cô lập tải trên chuyến nóng để chuyến khác vẫn nhận đặt vé. Duy trì tra cứu và đặt vé khi SMTP gián đoạn. Giữ công việc gửi thư hủy chuyến ít nhất 7 ngày để có thể gửi bù. Tạm dừng nhận đặt vé khi không thể xác minh tồn ghế. | ASR&#8209;02,&nbsp;ASR&#8209;05,&nbsp;ASR&#8209;06 |
-| Simplicity | Cao | Giới hạn phạm vi thay đổi, giữ một đơn vị triển khai backend và quy trình vận hành đơn giản. | ASR&#8209;07 |
+| Yêu cầu phi chức năng | Mục tiêu chính | Yêu cầu kiến trúc |
+|---|---|---|
+| Data integrity | Không bán vượt số ghế, tạo vé trùng hay ghi dở giao dịch. Vé đã lưu thành công phải được bảo toàn khi một instance API gặp sự cố hoặc PostgreSQL khởi động lại. | ASR&#8209;01,&nbsp;ASR&#8209;05,&nbsp;ASR&#8209;08 |
+| Responsiveness | P95 tra cứu ≤ 300 ms. P95 giữ chỗ chuyến thường, xác nhận, hủy vé và đăng nhập ≤ 500 ms. Tỷ lệ lỗi ngoài dự kiến ≤ 0,1% cho từng thao tác. Với bài tranh ghế, chấm độ trễ chuyến thường sau 30 giây tải Normal. | ASR&#8209;02,&nbsp;ASR&#8209;03 |
+| Scalability | Theo dõi độ trễ, thông lượng thành công và tỷ lệ lỗi khi tăng riêng số người dùng đồng thời, tốc độ giao dịch hoặc lượng dữ liệu lịch sử trên cùng cấu hình. AC-06 quy định tính nhất quán giữa các instance. | ASR&#8209;03 |
+| Modularity | Thay đổi hạn giữ chỗ qua cấu hình. Có thể thay nhà cung cấp email mà vẫn giữ nguyên mã xử lý đặt vé và lớp tiếp nhận yêu cầu. | ASR&#8209;07 |
+| Security | Kiểm tra quyền trên từng vé, bắt buộc 2FA cho quản trị, thu hồi phiên trên mọi instance và bảo vệ nhật ký kiểm toán tối thiểu 90 ngày. | ASR&#8209;04,&nbsp;ASR&#8209;08 |
+| Fault tolerance | Cô lập tải trên chuyến nóng để chuyến khác vẫn nhận đặt vé. Duy trì tra cứu và đặt vé khi SMTP gián đoạn. Giữ công việc gửi thư hủy chuyến ít nhất 7 ngày để có thể gửi bù. Tạm dừng nhận đặt vé khi không thể xác minh tồn ghế. | ASR&#8209;02,&nbsp;ASR&#8209;05,&nbsp;ASR&#8209;06 |
+| Simplicity | Giới hạn phạm vi thay đổi, giữ một đơn vị triển khai backend và quy trình vận hành đơn giản. | ASR&#8209;07 |
 
 P95 là thời gian mà ít nhất 95% yêu cầu hoàn tất trong giới hạn đó. Theo dõi thêm P99 để phát hiện các yêu cầu chậm ở cuối phân bố.
 
@@ -250,7 +250,7 @@ flowchart TD
     L -->|ADMIN hủy chuyến| P["Xử lý theo BF-05"]
 ```
 
-Khi không nhận được phản hồi, người đặt có thể kiểm tra lịch sử hoặc gửi lại cùng nội dung và mã chống đặt trùng đã dùng. Nếu hết ghế, người đặt có thể quay lại BF-02 để chọn chuyến khác. Xem [quyết định về vòng đời vé](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md), [hợp đồng đặt vé](05-api-design.md#534-booking) và [sơ đồ trình tự kỹ thuật](diagrams/sequence/README.md).
+Khi không nhận được phản hồi, người đặt có thể kiểm tra lịch sử hoặc gửi lại cùng nội dung và mã chống đặt trùng đã dùng. Nếu hết ghế, người đặt có thể quay lại BF-02 để chọn chuyến khác. Xem [hợp đồng đặt vé](05-api-design.md#534-booking) và [sơ đồ trình tự kỹ thuật](diagrams/sequence/README.md).
 
 #### BF-04. Hủy vé
 

@@ -4,7 +4,7 @@ Kaggle, 18/12/2026. **Ở Peak, P95 giữ ghế trong 30 giây đầu giảm 92,
 
 ## So sánh hai bản Phase 2
 
-[CSV từng lượt](kaggle-78d0e088-direct.csv) · A là [bản trước](kaggle-b13d4d65.md) `b13d4d65`, B là `78d0e088`. Chỉ thay đổi [PublicReadWarmup](../../src/main/java/com/example/busbooking/discovery/internal/web/PublicReadWarmup.java). Ứng dụng thử từng truy vấn, sau đó chạy song song tối đa bốn truy vấn và tái sử dụng kết nối HTTP theo [ADR-008](../../docs-improvement/adr/ADR-008-cache-catalogue-snapshots.md). Không tạo đặt vé giả.
+[CSV từng lượt](kaggle-78d0e088-direct.csv) · A là [bản trước](kaggle-b13d4d65.md) `b13d4d65`, B là `78d0e088`. Chỉ thay đổi [PublicReadWarmup](../../src/main/java/com/example/busbooking/discovery/internal/web/PublicReadWarmup.java). Ứng dụng thử từng truy vấn, sau đó chạy song song tối đa bốn truy vấn và tái sử dụng kết nối HTTP. Không tạo đặt vé giả.
 
 Mỗi ô là trung vị của ba P95, đơn vị ms. Tìm chuyến theo ngày và cặp điểm. Cả hai mức tải đều có 500 lượt đọc/s. Mỗi mức có 3/3 cặp hợp lệ.
 

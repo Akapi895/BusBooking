@@ -47,8 +47,8 @@ Các mối đe dọa được phân tích theo STRIDE trên sơ đồ này. Bả
 
 - **Mật khẩu** - Dài 12-128 ký tự, không thuộc danh sách khoảng 10.000 mật khẩu phổ biến. Hệ thống băm SHA-256 rồi BCrypt (cost 10). Đăng nhập với email không tồn tại vẫn so khớp hash giả để cân bằng thời gian phản hồi.
 - **Mã qua email** - Mã xác minh và mã đặt lại mật khẩu gồm 8 chữ số, hạn 10 phút, tối đa 5 lần sai, gửi lại sau ít nhất 60 giây. Đăng ký, gửi lại mã và quên mật khẩu trả cùng phản hồi dù email đã có tài khoản hay chưa.
-- **2FA cho ADMIN** - Dùng TOTP, mỗi mã chỉ dùng một lần. Sai 5 lần liên tiếp thì khóa 1 giờ. Thiết lập lần đầu cần mã do người vận hành cấp, hạn 24 giờ ([ADR-009](adr/ADR-009-use-two-phase-authentication.md)).
-- **Token** - Access JWT ký HS256, hạn 15 phút. Refresh token xoay vòng, đặt trong cookie `HttpOnly`, `SameSite=Strict`, thêm `Secure` ngoài `dev`. Làm mới phiên và đăng xuất bằng cookie yêu cầu CSRF token. Dùng lại refresh token đã xoay sẽ thu hồi mọi phiên ([ADR-011](adr/ADR-011-secure-browser-sessions.md)).
+- **2FA cho ADMIN** - Dùng TOTP, mỗi mã chỉ dùng một lần. Sai 5 lần liên tiếp thì khóa 1 giờ. Thiết lập lần đầu cần mã do người vận hành cấp, hạn 24 giờ.
+- **Token** - Access JWT ký HS256, hạn 15 phút. Refresh token xoay vòng, đặt trong cookie `HttpOnly`, `SameSite=Strict`, thêm `Secure` ngoài `dev`. Làm mới phiên và đăng xuất bằng cookie yêu cầu CSRF token. Dùng lại refresh token đã xoay sẽ thu hồi mọi phiên.
 - **Thời hạn và thu hồi** - Phiên USER tối đa 7 ngày, phiên ADMIN tối đa 12 giờ và kết thúc sau 30 phút không làm mới. Mỗi request đối chiếu `token_version` trong database, nên đăng xuất, đổi mật khẩu hoặc thay đổi quyền có hiệu lực ngay trên mọi instance.
 - **Cảnh báo** - Gửi email khi mật khẩu thay đổi, khi 2FA được bật hoặc thay thiết bị, và khi TOTP bị khóa.
 
@@ -58,7 +58,7 @@ Bằng chứng: [hợp đồng xác thực](08-verification-and-validation.md#h�
 
 - **Theo route** - Mỗi route khai báo quyền, route không khai báo bị từ chối. `/api/admin/**` chỉ dành cho ADMIN đã bật 2FA. Xem [ma trận quyền](05-api-design.md#ma-trận-quyền-tổng-quát).
 - **Theo vé** - Service và câu truy vấn đều kiểm tra chủ vé. Vé của tài khoản khác trả `404` như vé không tồn tại.
-- **Cấp quyền ADMIN** - Không có API đổi vai trò. Người vận hành dùng [script SQL](../deploy/admin-account.sql), thu hồi phiên và ghi audit trong cùng giao dịch ([ADR-007](adr/ADR-007-manage-admin-privileges-externally.md)).
+- **Cấp quyền ADMIN** - Không có API đổi vai trò. Người vận hành dùng [script SQL](../deploy/admin-account.sql), thu hồi phiên và ghi audit trong cùng giao dịch.
 - **Tại database** - Tài khoản ứng dụng không có quyền sửa `role_id`. Trigger chặn việc tạo ADMIN hoặc đổi vai trò bằng tài khoản này.
 
 Bằng chứng: [nâng cấp cơ sở dữ liệu và quyền quản trị](08-verification-and-validation.md#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị).
@@ -66,7 +66,7 @@ Bằng chứng: [nâng cấp cơ sở dữ liệu và quyền quản trị](08-v
 ### Đầu vào và nghiệp vụ
 
 - **Kiểm tra đầu vào** - DTO có kiểu, từ chối trường lạ và enum dạng số. SQL dùng truy vấn tham số hóa.
-- **Giá và tồn ghế** - Giá lấy từ chuyến, không nhận từ client. Trừ ghế bằng một câu `UPDATE` có điều kiện, kèm ràng buộc `CHECK` trong database ([ADR-004](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md)).
+- **Giá và tồn ghế** - Giá lấy từ chuyến, không nhận từ client. Trừ ghế bằng một câu `UPDATE` có điều kiện, kèm ràng buộc `CHECK` trong database.
 - **Phản hồi lỗi** - Trả `ApiError` kèm mã yêu cầu, không chứa stack trace hay câu SQL.
 
 Bằng chứng: [đặt vé và quản lý chuyến](08-verification-and-validation.md#đặt-vé-và-quản-lý-chuyến).
@@ -74,8 +74,8 @@ Bằng chứng: [đặt vé và quản lý chuyến](08-verification-and-validat
 ### Chống lạm dụng
 
 - **Giới hạn tần suất** - Các API xác thực giới hạn theo IP từ 5 đến 20 lượt mỗi phút. Đăng nhập, đổi mật khẩu và thiết lập 2FA còn giới hạn 5 lượt mỗi phút cho từng tài khoản. Khi chạy nhiều instance, bộ đếm dùng chung trên Redis. Xem [bảng giới hạn](05-api-design.md#531-authentication).
-- **BCrypt** - Giới hạn số phép chạy đồng thời và số request chờ, vượt mức trả `503` ([ADR-009](adr/ADR-009-use-two-phase-authentication.md#giới-hạn-bcrypt)).
-- **Đặt vé** - Mỗi tài khoản giữ tối đa 10 ghế trên một chuyến và có tối đa 2 yêu cầu đồng thời trên mỗi instance ([ADR-012](adr/ADR-012-control-booking-concurrency-and-admission.md)).
+- **BCrypt** - Giới hạn số phép chạy đồng thời và số request chờ, vượt mức trả `503`.
+- **Đặt vé** - Mỗi tài khoản giữ tối đa 10 ghế trên một chuyến và có tối đa 2 yêu cầu đồng thời trên mỗi instance.
 - **API đọc công khai** - Mỗi trang tối đa 100 dòng. Truy vấn chuyến dùng tối đa 60% connection pool.
 - **Kích thước request** - Nginx của dự án giới hạn 1 MiB. Request gửi thẳng tới API không qua giới hạn này, và ngưỡng trên Render chưa được xác minh ([kiểm tra](08-verification-and-validation.md#giới-hạn-thân-yêu-cầu-http)).
 
@@ -84,12 +84,12 @@ Bằng chứng: [đặt vé và quản lý chuyến](08-verification-and-validat
 - **Lưu trữ** - Mã email lưu dạng HMAC-SHA256. Refresh token và mã thiết lập 2FA lưu dạng SHA-256. Secret TOTP và nội dung email chờ gửi được mã hóa AES-256-GCM.
 - **Khóa bí mật** - `JWT_SECRET`, `EMAIL_OTP_SECRET` và `OTP_OUTBOX_SECRET` cấp từ bên ngoài repository, kiểm tra định dạng và độ dài khi khởi động ([7.2](07-deployment-and-operations.md#quản-lý-khóa-bí-mật)).
 - **Đường truyền** - HTTPS dùng TLS 1.2/1.3 với HSTS ở [overlay TLS](../deploy/compose.tls.yaml). Render phục vụ qua HTTPS và kết nối Neon với `sslmode=require`. Ngoài `dev`, SMTP từ xa bắt buộc STARTTLS.
-- **Nội dung email** - Bị xóa khi gửi xong hoặc hết lượt thử. Riêng thư hủy chuyến gửi lỗi giữ bản mã hóa để đối soát ([ADR-005](adr/ADR-005-use-transactional-email-outbox.md)).
+- **Nội dung email** - Bị xóa khi gửi xong hoặc hết lượt thử. Riêng thư hủy chuyến gửi lỗi giữ bản mã hóa để đối soát.
 
 ### Nhật ký bảo mật
 
 - **Audit log** - `audit.audit_log` ghi các thao tác quản trị, xác nhận, hủy và hoàn tiền vé, thay đổi phiên và thông tin xác thực, cùng giao dịch với thao tác đó. Lần đăng nhập và làm mới phiên bị từ chối cũng được ghi.
-- **Chống sửa đổi** - Tài khoản ứng dụng chỉ được đọc và thêm. Trigger chặn sửa và chặn xóa sự kiện chưa đủ 90 ngày ([ADR-006](adr/ADR-006-isolate-audit-schema.md)).
+- **Chống sửa đổi** - Tài khoản ứng dụng chỉ được đọc và thêm. Trigger chặn sửa và chặn xóa sự kiện chưa đủ 90 ngày.
 - **Security log** - `security-audit.log` ghi request bị từ chối (`401`, `403`, `429` theo IP) kèm địa chỉ IP.
 - **Riêng tư** - Audit log lưu mã tham chiếu băm thay cho email.
 
@@ -114,10 +114,9 @@ Bằng chứng: [tính toàn vẹn của nhật ký kiểm toán](08-verificatio
 | [RFC 6238](08-verification-and-validation.md#855-rfc-7519-rfc-8725-rfc-6238--rfc-9110)                   | Thuật toán mã dùng một lần theo thời gian (TOTP)  | 2FA cho ADMIN                                                       |
 | [RFC 9110](08-verification-and-validation.md#855-rfc-7519-rfc-8725-rfc-6238--rfc-9110)                   | Ngữ nghĩa của giao thức HTTP                      | Mã trạng thái, `Retry-After`                                        |
 
-Kết quả tự đánh giá nằm trong [mục 8.5](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn). Dự án không tuyên bố đạt ASVS Level 2 vì còn ba yêu cầu chưa đạt: 2.2.1 (số lần thử sai mỗi giờ trên một tài khoản), 3.3.2 (thời hạn phiên USER, [đã chấp nhận](adr/ADR-011-secure-browser-sessions.md#hệ-quả-consequences)) và 9.2.2 (mã hóa kết nối tới database).
+Kết quả tự đánh giá nằm trong [mục 8.5](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn). Dự án không tuyên bố đạt ASVS Level 2 vì còn ba yêu cầu chưa đạt: 2.2.1 (số lần thử sai mỗi giờ trên một tài khoản), 3.3.2 ([thời hạn phiên USER](05-api-design.md#51-quy-ước-chung)) và 9.2.2 (mã hóa kết nối tới database).
 
 **Đọc tiếp**
 
 - [Mục lục tài liệu](README.md)
 - [Chương 08 · Kiểm chứng và đánh giá](08-verification-and-validation.md)
-- [Danh mục ADR](adr/README.md)

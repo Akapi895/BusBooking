@@ -14,7 +14,7 @@
 | Prefix           | `/api`                                                                                                                                                                  |
 | URL phát triển | `http://localhost:8085` (tùy cấu hình)                                                                                                                               |
 | Access token     | JWT trong header `Authorization: Bearer <token>`, hạn 15 phút                                                                                                         |
-| Refresh token    | Cookie `HttpOnly`. Phiên `USER` 7 ngày. Phiên `ADMIN` tối đa 12 giờ và hết sau 30 phút không làm mới ([ADR-011](adr/ADR-011-secure-browser-sessions.md)) |
+| Refresh token    | Cookie `HttpOnly`. Phiên `USER` 7 ngày. Phiên `ADMIN` tối đa 12 giờ và hết sau 30 phút không làm mới |
 | Tác nhân       | `GUEST` (chưa đăng nhập), `USER`, `ADMIN`. Chỉ `USER` và `ADMIN` được lưu trong DB                                                                    |
 | Mô tả API      | Springdoc OpenAPI và Swagger UI ([5.5](#55-openapi-swagger))                                                                                                              |
 
@@ -155,7 +155,7 @@ Lỗi khi đăng nhập:
 
 Đăng nhập kiểm tra mật khẩu bên ngoài giao dịch, rồi khóa dòng tài khoản để kiểm tra lại trạng thái, kiểm tra TOTP và cấp phiên.
 
-Thời hạn phiên như ở [5.1](#51-quy-ước-chung), cấu hình bằng `JWT_EXPIRATION_MS`, `JWT_REFRESH_EXPIRATION_MS`, `AUTH_ADMIN_SESSION_ABSOLUTE` và `AUTH_ADMIN_SESSION_IDLE`. `refreshExpiresIn` là số giây còn lại đến hạn tuyệt đối của phiên. Mỗi request, bộ lọc bảo mật kiểm tra JWT rồi đối chiếu vai trò, trạng thái tài khoản và `token_version` với dữ liệu hiện tại. Gửi lại một refresh token đã xoay sẽ [thu hồi mọi phiên](adr/ADR-011-secure-browser-sessions.md#hệ-quả-consequences).
+Thời hạn phiên như ở [5.1](#51-quy-ước-chung), cấu hình bằng `JWT_EXPIRATION_MS`, `JWT_REFRESH_EXPIRATION_MS`, `AUTH_ADMIN_SESSION_ABSOLUTE` và `AUTH_ADMIN_SESSION_IDLE`. `refreshExpiresIn` là số giây còn lại đến hạn tuyệt đối của phiên. Mỗi request, bộ lọc bảo mật kiểm tra JWT rồi đối chiếu vai trò, trạng thái tài khoản và `token_version` với dữ liệu hiện tại. Gửi lại một refresh token đã xoay sẽ [thu hồi mọi phiên](09-security-architecture.md#xác-thực-và-phiên).
 
 **Mật khẩu**
 
@@ -203,7 +203,7 @@ Mật khẩu được băm dạng `$sha256-bcrypt$`: lấy SHA-256 trước, sau
 - Khi dùng Redis để chia sẻ bộ đếm (`AUTH_RATE_LIMIT_BACKEND=redis`) mà Redis lỗi, API trả `503 SERVICE_UNAVAILABLE`.
 - Giới hạn này không áp dụng cho `logout` và các request `GET`.
 
-Các API băm mật khẩu (đăng ký, xác minh email, đăng nhập, đổi hoặc đặt lại mật khẩu, thiết lập 2FA) dùng chung [giới hạn BCrypt](adr/ADR-009-use-two-phase-authentication.md#giới-hạn-bcrypt). Khi hàng đợi đầy hoặc hết thời gian chờ, API trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Request đã qua bước kiểm tra tần suất vẫn bị tính vào hạn mức.
+Các API băm mật khẩu (đăng ký, xác minh email, đăng nhập, đổi hoặc đặt lại mật khẩu, thiết lập 2FA) dùng chung [giới hạn BCrypt](09-security-architecture.md#chống-lạm-dụng). Khi hàng đợi đầy hoặc hết thời gian chờ, API trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Request đã qua bước kiểm tra tần suất vẫn bị tính vào hạn mức.
 
 ### 5.3.2. User Profile, Booking History
 
@@ -248,7 +248,7 @@ GET /api/trips?originId=1&destinationId=2&departureDate=2026-11-10
 ```
 
 - `departureDate` dạng `YYYY-MM-DD` theo giờ Việt Nam, từ hôm qua đến một năm sau. Ngoài khoảng này trả `400 VALIDATION_ERROR`.
-- Tổng số kết quả luôn chính xác, kể cả khi trang yêu cầu vượt trang cuối ([quy tắc phân trang](adr/ADR-002-compose-trip-read-models.md#phân-trang-tìm-chuyến)).
+- Tổng số kết quả luôn chính xác, kể cả khi trang yêu cầu vượt trang cuối.
 - Nhiều lượt tìm cùng lúc, không bộ lọc, cùng `page` và `size` có thể dùng chung một kết quả. Chờ quá hạn thì trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`.
 
 Hai dạng phản hồi dùng cùng bộ lọc, cùng thứ tự và cùng header phân trang:

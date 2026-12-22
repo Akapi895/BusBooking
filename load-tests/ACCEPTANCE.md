@@ -173,7 +173,7 @@ ASR-01 áp dụng cho mọi thao tác ghi. ASR-02 chấm riêng khả năng cô 
 | S7 · Phục hồi sau đỉnh tải | OP6 × LP7 | Phase 2 · `acceptance` trên cùng JVM | ASR-03, ASR-05 · Kiểm tra SLO trước/sau đỉnh và khả năng phục hồi theo mục 7.9. Chỉ đánh giá sự cố quá tải. | ADR-012 |
 | S8 · Scalability | OP6 hoặc OP1 + OP2 và phần lịch sử của OP5 × LP8 | Phase 2 · [User, Transaction, Data](scripts/bbtest/scalability.py) | ASR-01, ASR-03 · P95, thông lượng, lỗi và đối soát qua từng mức trên cùng cấu hình. | ADR-002, ADR-004, ADR-012 |
 
-Mã ADR đối chiếu với [danh mục quyết định](../docs-improvement/adr/README.md). Bộ chạy xuất trường `phase2_adrs` trong `scenarios` theo phạm vi kịch bản. Đánh giá riêng từng quyết định cần đối chứng kiểm soát hoặc kiểm thử tương ứng.
+Bộ chạy xuất trường `phase2_adrs` trong `scenarios` theo phạm vi kịch bản. Đánh giá riêng từng quyết định cần đối chứng kiểm soát hoặc kiểm thử tương ứng.
 
 #### Giới hạn diễn giải
 
@@ -221,10 +221,10 @@ So sánh hai phiên bản cho thấy tác động tổng hợp. Để giải th�
 
 | Quyết định | Đối chứng trên cùng phiên bản | Bằng chứng cần có |
 |---|---|---|
-| [ADR-002 · Ghép dữ liệu chuyến](../docs-improvement/adr/ADR-002-compose-trip-read-models.md) và [ADR-008 · Catalogue Snapshot](../docs-improvement/adr/ADR-008-cache-catalogue-snapshots.md) | `adr.py --experiment cache` chạy S1 ở High với `CATALOGUE_SNAPSHOT_TTL` lần lượt là `0` và `30s`. Xác minh cấu hình có hiệu lực và cùng kết quả tra cứu. | So sánh P95 tìm kiếm, số cache hit, thời gian chờ connection và tổng số lệnh SQL nếu có `pg_stat_statements`. S3 đo độ mới tồn ghế, chưa kiểm tra làm mới danh mục. |
-| [ADR-009 · Xác thực hai giai đoạn](../docs-improvement/adr/ADR-009-use-two-phase-authentication.md) | `adr.py --experiment login` so sánh nền High khi có và khi không có thêm 2 đăng nhập/s. | 240 mẫu đăng nhập mỗi lượt có tải, P95 so với 500 ms, lỗi 429 và tác động lên pool, tìm chuyến, đặt vé. S4 chỉ có 10 hành trình mỗi mức. Chưa tách riêng tác động của hai giai đoạn. |
-| [ADR-004 · Tồn ghế và vòng đời vé](../docs-improvement/adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md) và [ADR-012 · Đồng thời và tiếp nhận](../docs-improvement/adr/ADR-012-control-booking-concurrency-and-admission.md) | Thí nghiệm đề xuất, chưa tự động hóa. Lặp S1 ở High khi không có việc tồn và khi worker thu hồi một lô giữ chỗ hết hạn trên nhóm chuyến khác. | Đo P95 giữ ghế, tỷ lệ từ chối, thời gian chờ khóa và thời gian xử lý hết lô. Đối soát cả hai nhóm. Qua đó đánh giá cạnh tranh tài nguyên giữa API và worker. |
-| [ADR-012 · Cô lập chuyến nóng](../docs-improvement/adr/ADR-012-control-booking-concurrency-and-admission.md) | S2 trong `fixed` đo chuyến thường chạy riêng và cùng đợt tranh ghế sau tải Normal. | Đối soát tồn ghế theo ADR-004. So P95, số lượt thành công, từ chối và lỗi; chấm ASR-02 theo mục 7.9. |
+| Ghép dữ liệu chuyến và Catalogue Snapshot | `adr.py --experiment cache` chạy S1 ở High với `CATALOGUE_SNAPSHOT_TTL` lần lượt là `0` và `30s`. Xác minh cấu hình có hiệu lực và cùng kết quả tra cứu. | So sánh P95 tìm kiếm, số cache hit, thời gian chờ connection và tổng số lệnh SQL nếu có `pg_stat_statements`. S3 đo độ mới tồn ghế, chưa kiểm tra làm mới danh mục. |
+| Xác thực hai giai đoạn | `adr.py --experiment login` so sánh nền High khi có và khi không có thêm 2 đăng nhập/s. | 240 mẫu đăng nhập mỗi lượt có tải, P95 so với 500 ms, lỗi 429 và tác động lên pool, tìm chuyến, đặt vé. S4 chỉ có 10 hành trình mỗi mức. Chưa tách riêng tác động của hai giai đoạn. |
+| Tồn ghế và vòng đời vé và Đồng thời và tiếp nhận | Thí nghiệm đề xuất, chưa tự động hóa. Lặp S1 ở High khi không có việc tồn và khi worker thu hồi một lô giữ chỗ hết hạn trên nhóm chuyến khác. | Đo P95 giữ ghế, tỷ lệ từ chối, thời gian chờ khóa và thời gian xử lý hết lô. Đối soát cả hai nhóm. Qua đó đánh giá cạnh tranh tài nguyên giữa API và worker. |
+| Cô lập chuyến nóng | S2 trong `fixed` đo chuyến thường chạy riêng và cùng đợt tranh ghế sau tải Normal. | Đối soát tồn ghế theo ADR-004. So P95, số lượt thành công, từ chối và lỗi; chấm ASR-02 theo mục 7.9. |
 
 Đánh giá hiệu năng và tính đúng đắn cùng nhau. Thiếu số liệu SQL, khóa hoặc tài nguyên thì ghi rõ phần chưa đo. Chỉ kết luận về tác động của yếu tố đã thay đổi.
 
