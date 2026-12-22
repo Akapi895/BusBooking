@@ -6,7 +6,7 @@ Kịch bản này đo các câu SQL của schema hiện tại. Khi so sánh kế
 
 ## Chuẩn bị
 
-Dùng PostgreSQL 16 với DB riêng đã áp dụng [V1–V5](../../docs-improvement/04-database-design.md#46-migration-theo-module), [danh mục mẫu](../../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [dữ liệu dev](../../src/main/resources/db/seed/R__dev_seed_data.sql). Dừng ứng dụng trước khi đo để các job nền không thay đổi dữ liệu.
+Dùng PostgreSQL 16 với DB riêng đã áp dụng [V1–V5](../../docs-improvement/04-database-design.md#41-tổng-quan), [danh mục mẫu](../../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [dữ liệu dev](../../src/main/resources/db/seed/R__dev_seed_data.sql). Dừng ứng dụng trước khi đo để các job nền không thay đổi dữ liệu.
 
 Từ thư mục gốc repo, chạy bằng `psql` trong Linux hoặc container PostgreSQL. Thay `busbooking_explain` bằng tên DB tạm đã chuẩn bị. Giữ năm file SQL trong cùng thư mục để `\ir` tìm được hai file truy vấn con.
 

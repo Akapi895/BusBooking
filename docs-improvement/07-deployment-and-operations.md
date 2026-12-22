@@ -79,7 +79,7 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 - **Cài đặt lần đầu** - Dùng cơ sở dữ liệu trống. Bộ V1–V5 có checksum khác lịch sử cũ, kể cả khi DB cũ cũng dừng ở V5.
 - **DB đã có dữ liệu** - Kiểm tra lịch sử và checksum trước khi phát hành. Nếu khác, tạo DB mới, chạy Flyway, chuyển dữ liệu cần giữ và đối soát trước khi chuyển kết nối. Giữ DB cũ để quay lui. Không dùng `repair` hoặc sửa bảng lịch sử để bỏ qua sai lệch.
 - **Render** - API chạy Flyway lúc khởi động. Chuẩn bị DB mới song song và giữ bản đang phục vụ kết nối với DB cũ cho đến khi có thể phát hành bản mới. Xem [điều kiện chuyển đổi và quay lui](#quay-lui-phiên-bản-rollback).
-- **Schema** - [Flyway V1–V5](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+- **Schema** - [Flyway V1–V5](04-database-design.md#41-tổng-quan) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
 - **Docker Compose** - Service `migrate` dùng tài khoản chủ sở hữu để chạy Flyway rồi thoát. `backend` chỉ nhận tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`.
 
 ```powershell
@@ -279,7 +279,7 @@ Invoke-RestMethod http://localhost:5173/api/locations
 
 - **Thử nghiệm** - Đăng ký, xác minh OTP qua Mailpit và [giữ chỗ, xác nhận, hủy vé](05-api-design.md#534-booking).
 - **Production** - Ưu tiên thao tác chỉ đọc với tài khoản đã cấp.
-- **Tham khảo** - [kiểm thử tự động](08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động) và [đồng bộ OpenAPI](05-api-design.md#đồng-bộ-openapi).
+- **Tham khảo** - [kiểm thử tự động](08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động) và [đồng bộ OpenAPI](05-api-design.md#55-openapi-swagger).
 
 ### Nhật ký và chỉ số vận hành
 
