@@ -18,8 +18,8 @@ Tài liệu Phase 2 mô tả yêu cầu nghiệp vụ, kiến trúc **Modular Mo
 
 ## Từ bài toán đến quyết định kiến trúc
 
-1. **Xác định yêu cầu.** Từ [3 động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế), nhóm ưu tiên [6 đặc tính kiến trúc](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) và xác định [8 yêu cầu có ý nghĩa kiến trúc (ASR)](02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability).
-2. **Lựa chọn kiến trúc.** [Mục 3.1.2](03-system-architecture.md#312-kiểu-kiến-trúc-architecture-style) mô tả cách tổ chức backend theo Modular Monolith. [Mục 2.7](02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability) liên kết từng ASR với biện pháp thiết kế tương ứng.
+1. **Xác định yêu cầu.** Từ [3 động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế), nhóm ưu tiên [6 đặc tính kiến trúc](02-architecture-drivers.md#22-đặc-tính-kiến-trúc-architecture-characteristics) và xác định [8 yêu cầu có ý nghĩa kiến trúc (ASR)](02-architecture-drivers.md#24-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements).
+2. **Lựa chọn kiến trúc.** [Mục 3.1.2](03-system-architecture.md#312-kiểu-kiến-trúc-architecture-style) mô tả cách tổ chức backend theo Modular Monolith. [Mục 2.4](02-architecture-drivers.md#24-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) liên kết từng ASR với yêu cầu nghiệp vụ, chức năng, quy tắc và ràng buộc liên quan.
 3. **Phân chia trách nhiệm.** Nhóm [ánh xạ 26 yêu cầu chức năng và 20 quy tắc nghiệp vụ](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) vào [27 thành phần logic](03-system-architecture.md#321-thành-phần-logic-logical-components), sau đó tổ chức mã nguồn thành [9 module](03-system-architecture.md#331-phân-chia-module-module-decomposition).
 4. **Kiểm chứng.** [Ma trận kiểm chứng ASR](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) trình bày kết quả theo từng tiêu chí nghiệm thu, kèm [giới hạn và các bước kiểm chứng tiếp theo](08-verification-and-validation.md#87-giới-hạn-và-kiểm-chứng-tiếp-theo).
 

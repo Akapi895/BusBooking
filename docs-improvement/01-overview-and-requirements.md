@@ -115,7 +115,7 @@ Xem [API quản trị](05-api-design.md#535-admin-trip-và-booking) để đối
 
 ### 1.3.3. Yêu cầu phi chức năng (Non-functional Requirements)
 
-[Ba động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế) định hướng việc lựa chọn sáu đặc tính kiến trúc. **Security** là yêu cầu phi chức năng bắt buộc cho mọi phương án. Các quy tắc nghiệp vụ luôn phải đúng. Mục tiêu chất lượng dịch vụ (SLO) được đánh giá theo từng kịch bản và môi trường đo. [Chương 02](02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) mô tả điều kiện đo cho từng ASR. [Chương 08](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) ghi kết quả kiểm chứng thực tế.
+[Ba động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế) định hướng việc lựa chọn sáu đặc tính kiến trúc. **Security** là yêu cầu phi chức năng bắt buộc cho mọi phương án. Các quy tắc nghiệp vụ luôn phải đúng. Mục tiêu chất lượng dịch vụ (SLO) được đánh giá theo từng kịch bản và môi trường đo. [Chương 02](02-architecture-drivers.md#24-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) tóm tắt điều kiện cần đạt của từng ASR. [Chương 08](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) ghi kết quả kiểm chứng thực tế.
 
 | Yêu cầu phi chức năng | Mục tiêu chính | Yêu cầu kiến trúc |
 |---|---|---|
@@ -361,7 +361,7 @@ Phase 2 chưa có số liệu sử dụng thực tế. Các giả định dướ
 | Tranh chấp ghế | Nhiều `USER` có thể cùng yêu cầu giữ những ghế cuối của một chuyến trong khi các chuyến khác vẫn nhận đặt vé. |
 | Dịch vụ email | Khi dịch vụ email gián đoạn, mã xác minh và thông báo có thể đến muộn. `ADMIN` vẫn có thể theo dõi và ghi nhận hoàn tiền cho từng vé. |
 | Tăng trưởng dữ liệu | Lịch sử chuyến xe, vé và nhật ký kiểm toán tích lũy theo thời gian. |
-| Môi trường triển khai | Hệ thống phục vụ học tập, trình diễn và đánh giá kiến trúc. Môi trường demo và kiểm tải tuân theo [ràng buộc hạ tầng AC&#8209;03](02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints). |
+| Môi trường triển khai | Hệ thống phục vụ học tập, trình diễn và đánh giá kiến trúc. Môi trường demo và kiểm tải tuân theo [ràng buộc hạ tầng AC&#8209;03](02-architecture-drivers.md#23-ràng-buộc-kiến-trúc-architecture-constraints). |
 
 ### 1.4.2. Phạm vi hệ thống (System Scope)
 

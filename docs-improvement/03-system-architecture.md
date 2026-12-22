@@ -37,7 +37,7 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 | Simplicity | Đóng gói chín module trong một JAR | Mọi module cùng phát hành và mở rộng theo backend |
 
 - [Ba động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế)
-- [Thứ tự ưu tiên các đặc tính](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization)
+- [Thứ tự ưu tiên các đặc tính](02-architecture-drivers.md#22-đặc-tính-kiến-trúc-architecture-characteristics)
 
 ## 3.2. Kiến trúc logic (Logical Architecture)
 
@@ -49,7 +49,7 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 ### 3.2.1. Thành phần logic (Logical Components)
 
 - **LC** — Mã thành phần logic, đánh số liên tục theo 8 nhóm nghiệp vụ.
-- **ASR** — Số hiệu [yêu cầu kiến trúc chi phối](02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements). Mã `02` tương ứng `ASR-02`. AC-06 áp dụng cho toàn bộ backend.
+- **ASR** — Số hiệu [yêu cầu kiến trúc chi phối](02-architecture-drivers.md#24-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements). Mã `02` tương ứng `ASR-02`. AC-06 áp dụng cho toàn bộ backend.
 
 | Mã | Logical Component | Nhóm nghiệp vụ | Trách nhiệm | ASR |
 |---|---|---|---|---|

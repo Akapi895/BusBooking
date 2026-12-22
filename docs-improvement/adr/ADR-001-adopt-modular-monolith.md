@@ -10,9 +10,9 @@ Phase 1 chia mã theo lớp kỹ thuật. Ranh giới nghiệp vụ chủ yếu 
 
 Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.md#135-luồng-nghiệp-vụ-business-workflows), việc ghi vé và cập nhật số ghế phải cùng thành công hoặc cùng hoàn tác. Khi nhiều người tranh những ghế cuối, tăng số tiến trình xử lý vẫn đòi hỏi một nguồn duy nhất quyết định ai được cấp ghế. Khi dịch vụ email gián đoạn, hệ thống phải lưu được cả quyết định hủy chuyến lẫn yêu cầu thông báo.
 
-[Ba động lực thiết kế](../02-architecture-drivers.md#21-ba-động-lực-thiết-kế) gồm **Hotspot Booking**, **Peak Load Handling** và **Architecture Evolution**. Trong [sáu đặc tính ưu tiên](../02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization), **Data integrity** là điều kiện bắt buộc. Nhóm so sánh các phương án theo Responsiveness, Scalability, Modularity, Fault tolerance và Simplicity. [Security](../01-overview-and-requirements.md#133-yêu-cầu-phi-chức-năng-non-functional-requirements) là yêu cầu phi chức năng áp dụng cho mọi phương án.
+[Ba động lực thiết kế](../02-architecture-drivers.md#21-ba-động-lực-thiết-kế) gồm **Hotspot Booking**, **Peak Load Handling** và **Architecture Evolution**. Trong [sáu đặc tính ưu tiên](../02-architecture-drivers.md#22-đặc-tính-kiến-trúc-architecture-characteristics), **Data integrity** là điều kiện bắt buộc. Nhóm so sánh các phương án theo Responsiveness, Scalability, Modularity, Fault tolerance và Simplicity. [Security](../01-overview-and-requirements.md#133-yêu-cầu-phi-chức-năng-non-functional-requirements) là yêu cầu phi chức năng áp dụng cho mọi phương án.
 
-[AC-01 đến AC-05](../02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints) quy định PostgreSQL là nguồn dữ liệu chuẩn, bản demo chạy trên một máy nhỏ và chưa yêu cầu phát hành độc lập từng miền.
+[AC-01 đến AC-05](../02-architecture-drivers.md#23-ràng-buộc-kiến-trúc-architecture-constraints) quy định PostgreSQL là nguồn dữ liệu chuẩn, bản demo chạy trên một máy nhỏ và chưa yêu cầu phát hành độc lập từng miền.
 
 ### Tiêu chí so sánh của FoSA
 
@@ -28,7 +28,7 @@ Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.m
 
 ### Các phương án
 
-[Phân tích khoảng cách với Phase 1](../02-architecture-drivers.md#232-phân-tích-khoảng-cách-gap-analysis) xác định những điểm cần cải thiện. [Các đánh đổi kiến trúc](../02-architecture-drivers.md#26-đánh-đổi-kiến-trúc-architecture-trade-offs) giải thích thứ tự ưu tiên khi hai mục tiêu xung đột.
+[Đánh giá Phase 1 theo sáu đặc tính](../02-architecture-drivers.md#22-đặc-tính-kiến-trúc-architecture-characteristics) xác định những điểm cần cải thiện. [Các đánh đổi kiến trúc](../02-architecture-drivers.md#25-đánh-đổi-kiến-trúc-architecture-trade-offs) giải thích thứ tự ưu tiên khi hai mục tiêu xung đột.
 
 | Phương án | Lợi thế cho BusBooking | Chi phí và rủi ro |
 |---|---|---|
@@ -77,7 +77,7 @@ Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.m
 
 Kiểm tra chiều phụ thuộc, API công khai và quyền sở hữu dữ liệu của các module. Xem [`ModularityTests`](../../src/test/java/com/example/busbooking/architecture/ModularityTests.java), [`ArchitectureRulesTest`](../../src/test/java/com/example/busbooking/architecture/ArchitectureRulesTest.java).
 
-**Ràng buộc mở rộng** · [AC-06](../02-architecture-drivers.md#24-ràng-buộc-kiến-trúc-architecture-constraints) yêu cầu các instance dùng chung trạng thái cần thiết để xác thực, thu hồi phiên và chống trùng. Phase 2 chưa yêu cầu triển khai độc lập hoặc tự động co giãn.
+**Ràng buộc mở rộng** · [AC-06](../02-architecture-drivers.md#23-ràng-buộc-kiến-trúc-architecture-constraints) yêu cầu các instance dùng chung trạng thái cần thiết để xác thực, thu hồi phiên và chống trùng. Phase 2 chưa yêu cầu triển khai độc lập hoặc tự động co giãn.
 
 **Yêu cầu liên quan** · [ASR-02](../02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng), [ASR-05](../02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi), [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)
 

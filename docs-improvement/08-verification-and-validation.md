@@ -1,6 +1,6 @@
 # 8. Kiểm chứng và đánh giá (Verification and Validation)
 
-Chương này đối chiếu [yêu cầu nghiệp vụ](01-overview-and-requirements.md) và [8 yêu cầu có ý nghĩa kiến trúc (ASR)](02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) với kết quả kiểm thử trên CI, môi trường local và Kaggle.
+Chương này đối chiếu [yêu cầu nghiệp vụ](01-overview-and-requirements.md) và [8 yêu cầu có ý nghĩa kiến trúc (ASR)](02-architecture-drivers.md#24-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) với kết quả kiểm thử trên CI, môi trường local và Kaggle.
 
 - [8.1. Phạm vi và kết quả chính](#81-phạm-vi-và-kết-quả-chính)
 - [8.2. Nghiệp vụ và tính nhất quán](#82-nghiệp-vụ-và-tính-nhất-quán)
@@ -810,6 +810,19 @@ Nhóm tự đánh giá **54 tiêu chí** theo các tiêu chuẩn và hướng d�
 | Ngưỡng tải và độ bền | Xác nhận lại S6 khi đổi cấu hình trước khi dùng ngưỡng mới cho S5 và S7. |
 | Tính đúng đắn và phục hồi | Đo thời gian bộ cân bằng tải phát hiện và loại instance lỗi. Chạy lại [các ca đã tách](#đối-chiếu-kiểm-tra-kaggle-và-local) trên Kaggle và đối soát trạng thái DB, số thư và phản hồi HTTP. |
 | Triển khai thực tế | [Bản `9746723`](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị) đã qua kiểm tra sau triển khai. Cần đo riêng hiệu năng và [giới hạn thân yêu cầu](#giới-hạn-thân-yêu-cầu-http) trên Render. |
+
+<details>
+<summary>Chỉ số theo dõi và mục tiêu đề xuất ngoài tiêu chí nghiệm thu</summary>
+
+| Phạm vi | Nội dung |
+|---|---|
+| ASR-01, ASR-02 | Độ trễ trả ghế hết hạn, P99 chuyến nóng, thời gian giữ đủ ghế và mức tăng P95 theo cặp. Mốc tăng 20% và P99 nóng 2 giây chỉ dùng để so sánh. |
+| ASR-03 | Theo dõi P99 từng thao tác. Đề xuất độ trễ hiển thị tồn ghế tối đa 30 giây ở Normal và 60 giây ở High, Peak. Giá và thống kê ADMIN tối đa 60 giây, trạng thái hủy chuyến tối đa 30 giây. |
+| ASR-05 | Khi mất máy chủ dữ liệu, đề xuất RPO ≤ 1 phút cho vé, ≤ 5 phút cho dữ liệu khác và RTO ≤ 1 giờ. Cần xác nhận qua diễn tập. Theo dõi tính sẵn sàng theo chức năng. Chưa cam kết tỷ lệ sẵn sàng ở production. |
+| ASR-06 | Đo tỷ lệ gửi trùng, số công việc tồn và số thư chưa rõ kết quả. Kiểm tra [gửi bù thủ công](07-deployment-and-operations.md#đối-soát-thư-hủy-chuyến) khi SMTP mất xác nhận. |
+| ASR-08 | Chưa xác nhận thời hạn tra cứu và lưu trữ booking hay chính sách xóa tài khoản. Mốc 90 ngày chỉ áp dụng cho nhật ký kiểm toán. |
+
+</details>
 
 ### Chạy lại các kiểm tra tự động
 
