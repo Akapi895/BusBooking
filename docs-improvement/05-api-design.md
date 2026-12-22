@@ -28,28 +28,18 @@
 
 **Header**
 
-| Header                                                            | Hướng    | Dùng cho                                                                       |
-| ----------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------- |
-| `Cache-Control: no-store`                                       | Phản hồi | Mọi phản hồi của `/api/auth/**` và `PUT /api/users/me/password`        |
-| `Idempotency-Key`                                               | Yêu cầu  | `POST /api/bookings`, tùy chọn ([5.3.4](#534-booking))                       |
-| `X-Request-Id`                                                  | Hai chiều | Liên kết request với log và nhật ký kiểm toán                           |
-| `Retry-After`                                                   | Phản hồi | Kèm `429` và `503`                                                        |
-| `Date`                                                          | Phản hồi | Client dùng để đếm ngược hạn giữ chỗ                                  |
-| `X-Page`, `X-Page-Size`, `X-Total-Count`, `X-Total-Pages` | Phản hồi | Năm API danh sách có phân trang ([5.3.2](#532-user-profile-booking-history)) |
+| Header | Hướng | Dùng cho | Ý nghĩa |
+|---|---|---|---|
+| `Cache-Control: no-store` | Phản hồi | `/api/auth/**`, hồ sơ và đổi mật khẩu, nhật ký kiểm toán, mọi phản hồi lỗi | Không cho trình duyệt hay proxy lưu lại dữ liệu nhạy cảm |
+| `Idempotency-Key` | Yêu cầu | `POST /api/bookings`, tùy chọn ([5.3.4](#534-booking)) | Gửi lại yêu cầu khi mạng lỗi mà không tạo hai vé |
+| `X-XSRF-TOKEN` | Yêu cầu | `refresh`, và `logout` khi có refresh cookie ([5.3.1](#531-authentication)) | Chứng minh request đến từ đúng trang web, vì trình duyệt tự gửi cookie |
+| `X-Request-Id` | Hai chiều | Mọi API. Client không gửi thì server tự tạo | Mã riêng của một request, để tìm đúng dòng log và nhật ký kiểm toán khi có sự cố |
+| `Retry-After` | Phản hồi | Kèm `429` và `503` | Cho client biết chờ bao nhiêu giây rồi mới thử lại |
+| `Date` | Phản hồi | Đồng hồ đếm ngược hạn giữ chỗ | Đếm theo giờ máy chủ, không phụ thuộc đồng hồ trên máy người dùng |
+| `ETag`, `If-None-Match` | Phản hồi, yêu cầu | `GET /api/locations` ([5.3.3](#533-public-location-và-public-trip)) | Không phải tải lại danh sách địa điểm khi nội dung chưa đổi |
+| `X-Page`, `X-Page-Size`, `X-Total-Count`, `X-Total-Pages` | Phản hồi | Năm API danh sách có phân trang ([5.3.2](#532-user-profile-booking-history)) | Trang hiện tại (tính từ 0), số dòng mỗi trang, tổng số kết quả, tổng số trang. Client dùng để vẽ thanh phân trang |
 
-CORS cho phép client gửi `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Request-Id`, và cho trình duyệt đọc các header phản hồi trong bảng trên.
-
-**Mã HTTP thường gặp**
-
-| Mã                                         | Ý nghĩa                                                                                                                                      |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `200`                                     | Đọc, cập nhật, xác nhận hoặc hủy mềm thành công                                                                                     |
-| `201`                                     | Đã tạo                                                                                                                                      |
-| `202`                                     | Đã tiếp nhận, xử lý sau (ví dụ gửi email)                                                                                             |
-| `204`                                     | Thành công, không có body                                                                                                                  |
-| `400`, `401`, `403`, `404`, `409` | Đầu vào sai, chưa xác thực, không đủ quyền, không tìm thấy, xung đột nghiệp vụ                                                |
-| `429`                                     | Vượt giới hạn tần suất                                                                                                                   |
-| `503`                                     | Tạm thời không phục vụ được: quá tải đặt vé hoặc xử lý mật khẩu, DB hoặc Redis tạm lỗi, dịch vụ email không khả dụng |
+Khi gọi từ origin khác, CORS cho phép client gửi `Authorization`, `Content-Type`, `Idempotency-Key`, `X-Request-Id`, và đọc `Retry-After`, `Date`, `X-Request-Id` cùng bốn header phân trang. Các API dùng refresh cookie phải gọi cùng origin.
 
 ## 5.2. Danh sách các API đã triển khai
 
@@ -104,7 +94,7 @@ Cột LC là thành phần logic xử lý chính của request. Các API quản 
 | 43 | GET    | `/api/admin/audit-logs`             | `ADMIN`                                     | Tra cứu nhật ký kiểm toán                                | LC-26               |
 | 44 | GET    | `/api/admin/dashboard/summary`      | `ADMIN`                                     | Số bản ghi danh mục, số chuyến và vé theo trạng thái | LC-27               |
 
-Mọi API `/api/admin/**` yêu cầu `ADMIN` đã đăng nhập bằng TOTP.
+`ADMIN` phải đăng nhập bằng TOTP để gọi mọi API `/api/admin/**` và các API vé 22–24.
 
 ## 5.3. Hợp đồng và quy tắc nghiệp vụ chính
 
@@ -275,9 +265,9 @@ API chi tiết chuyến và các API quản trị luôn trả `TripView`.
 | API                                        | Quyền                                  | Quy tắc                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `POST /api/bookings`                     | `USER`                                | Chuyến phải `SCHEDULED`, chưa khởi hành và còn đủ ghế. Mỗi tài khoản giữ tối đa 10 ghế (`HELD` cộng `CONFIRMED`) trên một chuyến. Vé lưu giá hiện tại, trạng thái `HELD`, `holdExpiresAt` = lúc đặt + 10 phút (`booking.hold-minutes`). Ghế bị trừ trong cùng giao dịch |
-| `GET /api/bookings/{bookingId}`          | Chủ vé, `ADMIN`                     | Vé của người khác trả `404`, giống vé không tồn tại                                                                                                                                                                                                                                                         |
+| `GET /api/bookings/{bookingId}`          | Chủ vé, `ADMIN` đã xác thực 2FA | Vé của người khác trả `404`, giống vé không tồn tại                                                                                                                                                                                                                                                         |
 | `POST /api/bookings/{bookingId}/confirm` | Chủ vé, `ADMIN` đã xác thực 2FA | Vé `HELD` còn hạn, chuyến còn `SCHEDULED` và chưa khởi hành: trả `200`, vé thành `CONFIRMED`, `holdExpiresAt = null`. Xác nhận lại vé đã `CONFIRMED` trả nguyên trạng                                                                                                                   |
-| `DELETE /api/bookings/{bookingId}`       | Chủ vé, `ADMIN`                     | Chỉ hủy vé `HELD` hoặc `CONFIRMED` trên chuyến `SCHEDULED` chưa khởi hành. Chủ vé phải hủy trước giờ đi một khoảng đã chốt lúc giữ chỗ (mặc định 30 phút). `ADMIN` hủy được đến trước giờ đi                                                                              |
+| `DELETE /api/bookings/{bookingId}`       | Chủ vé, `ADMIN` đã xác thực 2FA | Chỉ hủy vé `HELD` hoặc `CONFIRMED` trên chuyến `SCHEDULED` chưa khởi hành. Chủ vé phải hủy trước giờ đi một khoảng đã chốt lúc giữ chỗ (mặc định 30 phút). `ADMIN` hủy được đến trước giờ đi                                                                              |
 
 ```http
 POST /api/bookings
@@ -425,21 +415,19 @@ Không có API xóa cho địa điểm, nhà xe, tuyến và xe. Tạo mới tr�
 
 ### Ma trận quyền tổng quát
 
-`ADMIN` có thể thiết lập 2FA ngay sau khi đăng nhập. Các quyền quản trị ở dòng cuối bảng chỉ có hiệu lực sau khi bật 2FA và đăng nhập lại bằng TOTP.
+| Nhóm thao tác | GUEST | USER | ADMIN |
+|---|:---:|:---:|:---:|
+| Đăng ký, đăng nhập, xác minh email, gửi lại OTP, quên và đặt lại mật khẩu | ✓ | ✓ | ✓ |
+| Xem địa điểm, tìm và xem chuyến, lấy mã CSRF | ✓ | ✓ | ✓ |
+| Xem và sửa hồ sơ, đổi mật khẩu, làm mới phiên, đăng xuất | – | ✓ | ✓ |
+| Đặt vé, xem lịch sử vé của mình | – | ✓ | – |
+| Xem, xác nhận, hủy vé | – | Vé của mình | Mọi vé (2FA) |
+| Xem trạng thái, thiết lập, thay thiết bị và bật TOTP | – | – | ✓ |
+| Quản trị danh mục, chuyến và vé, xem Dashboard, tra cứu nhật ký kiểm toán | – | – | ✓ (2FA) |
 
-| Nhóm thao tác                                                                           | GUEST | USER | ADMIN |
-| ----------------------------------------------------------------------------------------- | :---: | :--: | :---: |
-| Đăng ký, đăng nhập, xác minh email, gửi lại OTP, quên và đặt lại mật khẩu |  ✓  |  ✓  |  ✓  |
-| Xem địa điểm, tìm và xem chuyến, lấy mã CSRF                                     |  ✓  |  ✓  |  ✓  |
-| Xem và sửa hồ sơ, đổi mật khẩu, làm mới phiên, đăng xuất                    |  –  |  ✓  |  ✓  |
-| Xem trạng thái, thiết lập, thay thiết bị và bật TOTP                              |  –  |  –  |  ✓  |
-| Đặt vé, xem lịch sử vé của mình                                                   |  –  |  ✓  |  –  |
-| Xem, xác nhận, hủy vé của mình                                                      |  –  |  ✓  |  ✓  |
-| Xem, xác nhận, hủy vé của người khác                                              |  –  |  –  |  ✓  |
-| Quản trị danh mục, chuyến và vé, xem Dashboard, tra cứu nhật ký kiểm toán      |  –  |  –  |  ✓  |
-
-- Quy tắc theo method và path nằm trong `SecurityConfig`. Quyền sở hữu vé được kiểm tra trong service, nên `USER` không xem hay hủy được vé của người khác bằng cách đổi `bookingId`.
-- Vai trò không đổi được qua API.
+- **(2FA)**: `ADMIN` phải bật TOTP rồi đăng nhập lại bằng mã TOTP. Chưa làm bước này thì API trả `403`. Lần thiết lập đầu tiên cần `setupCode` do người vận hành cấp ([5.3.1](#531-authentication)).
+- Quy tắc theo method và path nằm trong `SecurityConfig`. Method hoặc path không được khai báo sẽ bị từ chối: `401` nếu chưa đăng nhập, `403` nếu đã đăng nhập.
+- Quyền sở hữu vé được kiểm tra trong service. `USER` đổi `bookingId` sang vé của người khác sẽ nhận `404`, giống vé không tồn tại.
 
 ### Error response
 
@@ -464,28 +452,31 @@ Mọi lỗi dùng chung định dạng `ErrorResponse`. `GlobalExceptionHandler`
 }
 ```
 
-| Mã lỗi | Khi nào |
-|---|---|
-| `VALIDATION_ERROR`                                                                                                                      | Dữ liệu không qua validation, có `details`                                                                                                                                                                                      |
-| `INVALID_REQUEST`                                                                                                                       | Không đọc được body, enum hoặc thời gian; ngày vượt miền giá trị; body đặt vé có trường lạ                                                                                                                       |
-| `INVALID_VERIFICATION_CODE`                                                                                                             | OTP, mã đặt lại mật khẩu hoặc mã thiết lập 2FA sai                                                                                                                                                                          |
-| `BUSINESS_ERROR`                                                                                                                        | Đặt vé cho chuyến không `SCHEDULED`; xác nhận hoặc hủy vé sai trạng thái; không trả ghế được                                                                                                                      |
-| `UNAUTHORIZED`                                                                                                                          | Thiếu hoặc sai JWT; sai thông tin đăng nhập. Có header `WWW-Authenticate: Bearer`                                                                                                                                            |
-| `FORBIDDEN`                                                                                                                             | Không đủ quyền; thiếu hoặc sai CSRF khi dùng cookie                                                                                                                                                                            |
-| `EMAIL_NOT_VERIFIED`                                                                                                                    | Đúng mật khẩu nhưng chưa xác minh email                                                                                                                                                                                        |
-| `TOTP_REQUIRED`                                                                                                                         | Đúng mật khẩu nhưng thiếu mã 2FA                                                                                                                                                                                               |
-| `NOT_FOUND`                                                                                                                             | Không tìm thấy tài nguyên, hoặc vé thuộc tài khoản khác                                                                                                                                                                    |
-| `LOCATION_ALREADY_EXISTS`, `OPERATOR_ALREADY_EXISTS`, `ROUTE_ALREADY_EXISTS`, `VEHICLE_ALREADY_EXISTS`                            | Trùng dữ liệu danh mục                                                                                                                                                                                                            |
-| `OPERATOR_IN_USE`, `ROUTE_IN_USE`, `VEHICLE_IN_USE`, `ROUTE_ENDPOINTS_LOCKED`, `VEHICLE_IDENTITY_LOCKED`, `OPERATOR_INACTIVE` | Thay đổi danh mục xung đột với dữ liệu đang dùng                                                                                                                                                                            |
-| `TRIP_CONFLICT`                                                                                                                         | Sửa hoặc hủy chuyến trái điều kiện                                                                                                                                                                                            |
-| `INSUFFICIENT_SEATS`                                                                                                                    | Không đủ ghế                                                                                                                                                                                                                      |
-| `HOLD_EXPIRED`                                                                                                                          | Xác nhận vé đã hết hạn giữ                                                                                                                                                                                                    |
-| `IDEMPOTENCY_CONFLICT`                                                                                                                  | Dùng lại `Idempotency-Key` với nội dung khác                                                                                                                                                                                   |
-| `RATE_LIMITED`                                                                                                                          | Vượt giới hạn tần suất xác thực. Có `Retry-After`. Gửi lại OTP trong thời gian chờ không bị tính là lỗi                                                                                                |
-| `SERVICE_UNAVAILABLE`                                                                                                                   | Có `Retry-After: 1`. Quá tải đặt vé hoặc xử lý mật khẩu; một tài khoản đã có 2 yêu cầu vé đang xử lý; DB tạm lỗi, hết kết nối hoặc hết thời gian chờ khóa; Redis của rate limit không khả dụng |
-| `EMAIL_DELIVERY_UNAVAILABLE`                                                                                                            | Chỉ khi tắt hàng đợi email (`auth.email-outbox.enabled=false`) và SMTP lỗi lúc gửi mã                                                                                                                                     |
+| HTTP | Mã lỗi | Khi nào |
+|:---:|---|---|
+| `400` | `VALIDATION_ERROR` | Dữ liệu không qua validation. Có `details` theo từng trường |
+| `400` | `INVALID_REQUEST` | Không đọc được body, enum hoặc thời gian; ngày vượt miền giá trị; body đặt vé có trường lạ |
+| `400` | `INVALID_VERIFICATION_CODE` | Sai hoặc hết hạn OTP, mã đặt lại mật khẩu, mã thiết lập 2FA |
+| `400` | `BUSINESS_ERROR` | Trái quy tắc nghiệp vụ không có mã riêng:<br>- chuyến không nhận đặt, hoặc quá 10 ghế trên một chuyến;<br>- xác nhận, hủy vé hoặc ghi nhận hoàn tiền khi vé sai trạng thái, hoặc đã quá hạn hủy;<br>- tuyến hoặc xe ngừng hoạt động khi tạo, sửa chuyến;<br>- `page`, `size` hoặc khoảng thời gian không hợp lệ;<br>- lượt thiết lập 2FA đã hết hạn |
+| `401` | `UNAUTHORIZED` | Thiếu hoặc sai JWT; phiên hết hạn hoặc đã bị thu hồi; sai thông tin đăng nhập; sai mã TOTP hoặc TOTP đang bị khóa. Có header `WWW-Authenticate: Bearer` |
+| `403` | `FORBIDDEN` | Sai vai trò; `ADMIN` chưa xác thực 2FA; thiếu hoặc sai CSRF khi dùng cookie; origin không được phép |
+| `403` | `EMAIL_NOT_VERIFIED` | Đúng mật khẩu nhưng chưa xác minh email |
+| `403` | `TOTP_REQUIRED` | Đúng mật khẩu nhưng thiếu mã 2FA |
+| `404` | `NOT_FOUND` | Không tìm thấy tài nguyên, hoặc vé thuộc tài khoản khác |
+| `405` | `METHOD_NOT_ALLOWED` | Sai method trên path `/api/admin/**` |
+| `409` | `LOCATION_ALREADY_EXISTS`, `OPERATOR_ALREADY_EXISTS`, `ROUTE_ALREADY_EXISTS`, `VEHICLE_ALREADY_EXISTS` | Trùng dữ liệu danh mục |
+| `409` | `OPERATOR_IN_USE`, `ROUTE_IN_USE`, `VEHICLE_IN_USE`, `ROUTE_ENDPOINTS_LOCKED`, `VEHICLE_IDENTITY_LOCKED`, `OPERATOR_INACTIVE` | Thay đổi danh mục xung đột với dữ liệu đang dùng |
+| `409` | `TRIP_CONFLICT` | Sửa hoặc hủy chuyến trái điều kiện; xe bị trùng lịch |
+| `409` | `INSUFFICIENT_SEATS` | Không đủ ghế |
+| `409` | `HOLD_EXPIRED` | Xác nhận vé đã hết hạn giữ |
+| `409` | `IDEMPOTENCY_CONFLICT` | Dùng lại `Idempotency-Key` với nội dung khác |
+| `415` | `UNSUPPORTED_MEDIA_TYPE` | Body không phải JSON |
+| `429` | `RATE_LIMITED` | Vượt giới hạn tần suất xác thực. Có `Retry-After`. Gửi lại OTP trong thời gian chờ không bị tính là lỗi |
+| `500` | `INTERNAL_ERROR` | Lỗi ngoài dự kiến. Phản hồi chỉ có thông báo chung, chi tiết nằm trong log máy chủ |
+| `503` | `SERVICE_UNAVAILABLE` | Tạm thời quá tải hoặc mất kết nối. Có `Retry-After: 1`:<br>- quá tải đặt vé, tìm chuyến hoặc xử lý mật khẩu;<br>- tài khoản đã có 2 yêu cầu vé đang xử lý;<br>- DB tạm lỗi, hết kết nối hoặc hết thời gian chờ khóa;<br>- Redis của rate limit không khả dụng |
+| `503` | `EMAIL_DELIVERY_UNAVAILABLE` | Chỉ khi tắt hàng đợi email (`auth.email-outbox.enabled=false`) và SMTP lỗi lúc gửi mã |
 
-Phản hồi lỗi không bao giờ chứa giá trị băm mật khẩu, OTP, JWT hay thông tin nội bộ. CORS chỉ cho phép các origin đã cấu hình trong `SecurityConfig`.
+Phản hồi lỗi không bao giờ chứa giá trị băm mật khẩu, OTP, JWT hay thông tin nội bộ. CORS chỉ cho phép các origin khai báo trong `CORS_ALLOWED_ORIGINS`, mặc định không có origin nào.
 
 ## 5.5. OpenAPI, Swagger
 

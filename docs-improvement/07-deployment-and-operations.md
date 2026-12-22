@@ -62,7 +62,7 @@ java -jar target/busbooking-0.0.1-SNAPSHOT.jar
 | Tài khoản ứng dụng | `busbooking_app` | Có thuộc tính `LOGIN`, không sở hữu cơ sở dữ liệu và không thuộc vai trò chạy Flyway |
 
 - **Tài khoản** - Dùng hai mật khẩu riêng. Tên tài khoản ứng dụng phải khớp `[a-zA-Z_][a-zA-Z0-9_]*`. [Script khởi tạo](../deploy/postgres/01-runtime.sh) chỉ tạo tài khoản trên volume trống. Với tài khoản đã tồn tại, đổi mật khẩu trong PostgreSQL và cập nhật `.env`.
-- **Cài đặt lần đầu** - Dùng cơ sở dữ liệu trống. [Flyway V1–V5](04-database-design.md#46-migration-theo-module) có checksum khác lịch sử cũ, kể cả khi DB cũ cũng dừng ở V5.
+- **Cài đặt lần đầu** - Dùng cơ sở dữ liệu trống. [Flyway V1–V5](adr/ADR-010-manage-data-ownership-and-schema.md) có checksum khác lịch sử cũ, kể cả khi DB cũ cũng dừng ở V5.
 - <a id="quay-lui-phiên-bản-rollback"></a>**DB đã có dữ liệu** - Kiểm tra lịch sử và checksum trước khi phát hành. Nếu khác, tạo DB mới, chạy Flyway, chuyển dữ liệu cần giữ và đối soát trước khi chuyển kết nối. Giữ DB cũ để quay lui. Không dùng `repair` hoặc sửa bảng lịch sử để bỏ qua sai lệch.
 - **Docker Compose** - Service `migrate` dùng tài khoản chủ sở hữu để chạy Flyway rồi thoát. `backend` khởi động sau đó, chỉ nhận tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`.
 - **Render** - API tự chạy Flyway lúc khởi động. Khi cần DB mới, chuẩn bị song song và giữ bản đang phục vụ kết nối với DB cũ cho đến khi phát hành được bản mới.
