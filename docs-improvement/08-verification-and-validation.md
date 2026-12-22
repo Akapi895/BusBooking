@@ -12,10 +12,10 @@
 
 | Câu hỏi | Kết quả trên Kaggle | Bằng chứng |
 |---|---|---|
-| Phase 2 cải thiện ở đâu? | Tìm chuyến nhanh hơn ở Normal, High và Mixed. Khi tranh ghế, P95 đặt vé chuyến thường giảm 83,8%. Ở Normal, P95 đặt vé tăng 17,4%. | [15/18 cặp đo hợp lệ](#đối-chiếu-hiệu-năng-phase-1-và-phase-2) |
-| Dữ liệu sau kiểm tải có khớp? | 42/42 lượt đối soát S1–S4 đạt. Mỗi vòng trên chuyến nóng bán đúng 40 ghế. | [Đối soát dữ liệu](../load-tests/results/kaggle-1d9940a/reconciliation.csv) |
-| Chuyến thường có đạt SLO giữ ghế? | Đạt 3/3 cặp sau 30 giây tải Normal. P95 cao nhất khi có tranh ghế là 270,82 ms. | [ASR-02](#giữ-ghế-trên-chuyến-thường-asr-02) |
-| Có thể chốt ngưỡng tải chưa? | S8 đạt 24/24 lượt trên ba trục, không có lỗi khi đo. S6 vẫn chưa xác định ngưỡng tải ở độ chính xác 5%. | [S5–S7](#s5s7--tải-dài-ngưỡng-tải-và-phục-hồi) · [S8](#s8--khả-năng-mở-rộng) |
+| Phase 2 cải thiện ở đâu? | Tìm chuyến nhanh hơn ở Normal, High và Mixed. Khi tranh ghế, P95 đặt vé chuyến thường giảm trung bình 84,4%. Ở Normal, P95 đặt vé tăng trung bình 11,1%. | [50/60 cặp đo hợp lệ](#đối-chiếu-hiệu-năng-phase-1-và-phase-2) |
+| Dữ liệu sau kiểm tải có khớp? | 140/140 lượt đối soát S1–S4 đạt. Mỗi vòng trên chuyến nóng bán đúng 40 ghế. | [Đối soát dữ liệu](../load-tests/results/kaggle-370ee33/reconciliation.csv) |
+| Chuyến thường có đạt SLO giữ ghế? | Đạt 3/3 cặp sau 30 giây tải Normal. P95 cao nhất khi có tranh ghế là 391,49 ms. | [ASR-02](#giữ-ghế-trên-chuyến-thường-asr-02) |
+| Có thể chốt ngưỡng tải chưa? | S8 đạt 23/24 lượt. Chạy riêng mức 20 giữ ghế/s đạt 3/3. S6 xác nhận khoảng 264–277 VU trên cấu hình Kaggle đã đo. | [S5–S7](#s5s7--tải-dài-ngưỡng-tải-và-phục-hồi) · [S8](#s8--khả-năng-mở-rộng) |
 
 ### CI trên nhánh dev
 
@@ -252,118 +252,168 @@ Hai lớp SmokeIT chạy lại trên PostgreSQL 16.4 và Mailpit 1.32.0 với ba
 
 ### Đối chiếu hiệu năng Phase 1 và Phase 2
 
-Kaggle CPU, 19–20/12/2026 (UTC) · Phase 1 `176facf` và Phase 2 `1d9940a` · [15/18 cặp hợp lệ](../load-tests/results/kaggle-1d9940a/pairs.csv) · [42/42 lượt đối soát DB đạt](../load-tests/results/kaggle-1d9940a/reconciliation.csv).
+Kaggle CPU · `97886a6` → `370ee33` · [50/60 cặp hợp lệ](../load-tests/results/kaggle-370ee33/pairs.csv) · [140/140 lượt đối soát DB đạt](../load-tests/results/kaggle-370ee33/reconciliation.csv).
 
-S1–S4 so sánh theo cặp (Paired Comparison). Đặt vé đo đến `CONFIRMED`. Bảng ghi trung vị P95 của thao tác thành công và trung vị tỷ lệ thay đổi theo cặp.
+**Mean ± Std** của P95 từng vòng (n = 10, độ lệch chuẩn mẫu). Mức giảm tính riêng từng cặp rồi tổng hợp. Số âm nghĩa là Phase 2 chậm hơn. Đặt vé đo đến `CONFIRMED`.
 
-| Kịch bản | Thao tác | Cặp hợp lệ | P95 Phase 1 (ms) | P95 Phase 2 (ms) | Thay đổi theo cặp |
-|---|---|---:|---:|---:|---:|
-| S1 Normal | Tìm theo điểm đi và đến | 3/3 | 13,30 | 5,06 | Giảm 61,8% |
-| S1 Normal | Xem chi tiết chuyến | 3/3 | 4,18 | 4,73 | Tăng 11,3% |
-| S1 Normal | Đặt vé | 3/3 | 24,04 | 28,23 | Tăng 17,4% |
-| S1 High | Tìm theo điểm đi và đến | 3/3 | 14,74 | 3,34 | Giảm 77,4% |
-| S1 High | Đặt vé | 3/3 | 20,80 | 19,19 | Giảm 6,9% |
-| S1 Peak | Đặt vé | 0/3 | Dừng sớm | 21,25 | Thiếu đối chứng |
-| S2 Hotspot | Đặt vé chuyến thường khi có tranh ghế | 3/3 | 2.575,55 | 392,81 | Giảm 83,8% |
-| S2 Hotspot | Đặt vé chuyến nóng | 3/3 | 2.232,93 | 932,46 | Giảm 58,2% |
-| S3 Mixed | Tìm theo điểm đi và đến | 3/3 | 14,37 | 3,13 | Giảm 77,9% |
-| S3 Mixed | Đặt vé | 3/3 | 18,32 | 17,78 | Giảm 2,9% |
-| S4 High | Toàn hành trình USER | 3/3 | 620,82 | 303,92 | Giảm 51,1% |
+| Kịch bản | Thao tác | P95 Phase 1 (ms) | P95 Phase 2 (ms) | Giảm theo cặp (%) |
+|---|---|---:|---:|---:|
+| S1 Normal | Tìm chuyến | 13,01 ± 0,39 | 5,07 ± 0,06 | 61,0 ± 1,2 |
+| S1 Normal | Chi tiết chuyến | 4,38 ± 0,18 | 4,78 ± 0,07 | -9,1 ± 4,1 |
+| S1 Normal | Đặt vé | 23,51 ± 1,41 | 26,06 ± 1,31 | -11,1 ± 7,9 |
+| S1 High | Tìm chuyến | 15,65 ± 0,91 | 3,84 ± 0,15 | 75,4 ± 1,4 |
+| S1 High | Chi tiết chuyến | 5,73 ± 0,72 | 3,50 ± 0,13 | 38,1 ± 6,6 |
+| S1 High | Đặt vé | 27,64 ± 3,37 | 20,99 ± 1,16 | 23,2 ± 8,9 |
+| S1 Peak | Đặt vé | Dừng sớm | 25,80 ± 2,43 | Thiếu đối chứng |
+| S2 Hotspot | Đặt vé chuyến thường khi tranh ghế | 2.670,66 ± 118,89 | 416,48 ± 53,42 | 84,4 ± 2,3 |
+| S2 Hotspot | Đặt vé chuyến nóng | 2.254,20 ± 62,66 | 919,66 ± 58,08 | 59,2 ± 2,9 |
+| S3 Mixed | Tìm chuyến | 21,52 ± 4,17 | 4,90 ± 0,49 | 76,8 ± 2,6 |
+| S3 Mixed | Đặt vé | 36,13 ± 8,45 | 26,31 ± 3,26 | 25,2 ± 11,4 |
+| S4 High | Toàn hành trình USER | 377,49 ± 46,08 | 232,35 ± 16,41 | 37,5 ± 10,1 |
 
-- **S1 Peak** — 500 lượt đọc/s và 10 lượt đặt vé/s trong 120 giây. Phase 2 hoàn tất 61.200/61.200 thao tác mỗi vòng. Phase 1 lần lượt hoàn tất 10.970, 6.192 và 6.711 trước khi bộ phát chạm giới hạn yêu cầu chờ. Cả ba cặp bị loại.
-- **S2 Hotspot** — Mỗi phiên bản bán đúng 40 ghế, trả 120 kết quả hết ghế và phục vụ 20/20 yêu cầu chuyến thường mỗi vòng.
-- **S3 Mixed** — Cả hai phiên bản đều ghi nhận 0 lần đọc sai tồn ghế và 0 lỗi khi kiểm tra sau xác nhận.
-- **S4 User Journey** — Mỗi phiên bản hoàn tất 30/30 hành trình. Với 10 mẫu mỗi vòng, P95 là giá trị lớn nhất của vòng.
+- **S1 Normal** · P95 chi tiết chuyến tăng 0,40 ms (+9,1%), đặt vé tăng 2,55 ms (+11,1%). Ở High, hai chỉ số giảm lần lượt 38,1% và 23,2%. Phép đo toàn hệ thống chưa tách được nguyên nhân.
+- **S1 Peak** · Phase 1 dừng sau 4.546–7.753 thao tác. Phase 2 hoàn tất 61.200/61.200 mỗi vòng. Cả 10 cặp bị loại khỏi so sánh.
+- **S2 Hotspot** · Mỗi vòng, mỗi phiên bản bán đủ 40 ghế, ghi nhận 120 kết quả hết ghế và phục vụ 20/20 yêu cầu chuyến thường.
+- **S3 Mixed** · [Đọc ngay sau xác nhận](../load-tests/results/kaggle-370ee33/s3-freshness.csv) trên mỗi phiên bản có 12.000 lượt tìm chuyến và 12.000 lượt xem chi tiết, 0 phản hồi cũ, 0 lỗi kiểm tra. P95 từ lúc nhận xác nhận đến phản hồi mới đầu tiên qua 10 vòng giảm từ **23,66 ± 4,27 xuống 4,57 ± 0,56 ms** khi tìm chuyến và từ **8,78 ± 1,89 xuống 4,01 ± 0,46 ms** khi xem chi tiết. Số đo gồm cả thời gian gọi API.
+- **S4 High** · Mỗi phiên bản hoàn tất 1.000/1.000 hành trình, 100 mỗi vòng.
 
-<details>
-<summary>Phương pháp và dữ liệu gốc</summary>
+[So sánh theo cặp](../load-tests/phase-comparison/README.md) dùng cùng lịch tải, DB riêng, một JVM mỗi lượt. Đối soát gồm 120 lượt chính và 20 lượt đối chứng chuyến thường. Các vòng cùng cấu hình dùng chung phiên CPU. Std mô tả độ phân tán giữa các vòng.
 
-- [So sánh theo cặp](../load-tests/phase-comparison/README.md) dùng cùng lịch tải, DB riêng và một JVM mỗi lượt. Phase 1 chạy trước ở vòng 1 và 3, Phase 2 chạy trước ở vòng 2.
-- Java 21, PostgreSQL 16 và bộ phát chạy cùng máy. Đối soát gồm 36 lượt đo và 6 lượt đối chứng chuyến thường, kể cả Peak dừng sớm.
-- [Kế hoạch](../load-tests/ACCEPTANCE.md) · [10 phiên và SHA-256](../load-tests/results/kaggle-1d9940a/summary.json) · [25 chỉ số](../load-tests/results/kaggle-1d9940a/comparison.csv) · [Từng cửa sổ đo](../load-tests/results/kaggle-1d9940a/requests.csv)
-- [Baseline Locust Phase 1](../load-tests/phase1-baseline/README.md) dùng mô hình tải riêng.
-
-</details>
+[Thống kê](../load-tests/results/kaggle-370ee33/statistics.csv) · [Từng cặp P95](../load-tests/results/kaggle-370ee33/rounds.csv) · [Cửa sổ đo](../load-tests/results/kaggle-370ee33/windows.csv) · [Peak và hành trình Phase 2](../load-tests/results/kaggle-370ee33/phase2.csv) · [Baseline Locust riêng](../load-tests/phase1-baseline/README.md)
 
 ### Tải cố định trên Phase 2
 
-[`fixed` đạt 12/12 lượt](../load-tests/results/kaggle-1d9940a/fixed.csv) gồm 9 lượt S1 và 3 cặp S2. Đo đến giữ ghế (`HELD`). S1 lấy trung vị P95 của ba vòng, mỗi vòng đo 120 giây sau 30 giây làm nóng.
+[`fixed` đạt 12/12 lượt](../load-tests/results/kaggle-370ee33/fixed.csv) gồm 9 lượt S1 và 3 cặp S2. Đo đến `HELD`. S1 báo Mean ± Std của P95 qua ba vòng, mỗi vòng đo 120 giây sau 30 giây làm nóng.
 
-| S1 | Lượt đọc/s | Lượt giữ ghế/s | P95 tìm theo điểm đi và đến (ms) | P95 giữ ghế (ms) |
+| S1 | Lượt đọc/s | Lượt giữ ghế/s | P95 tìm chuyến (ms) | P95 giữ ghế (ms) |
 |---|---:|---:|---:|---:|
-| Normal | 50 | 1 | 5,95 | 14,17 |
-| High | 200 | 10 | 5,15 | 13,54 |
-| Peak | 500 | 10 | 7,55 | 20,93 |
+| Normal | 50 | 1 | 5,14 ± 0,13 | 16,03 ± 1,37 |
+| High | 200 | 10 | 4,34 ± 0,13 | 12,87 ± 0,55 |
+| Peak | 500 | 10 | 5,55 ± 0,16 | 17,52 ± 0,45 |
 
 ### Giữ ghế trên chuyến thường (ASR-02)
 
 **S2 đạt 3/3 cặp.** Sau 30 giây tải Normal, mỗi nhóm thường giữ đủ 20/20 ghế. Khi thêm 160 yêu cầu tranh 40 ghế trên một chuyến nóng, P95 chuyến thường vẫn dưới SLO 500 ms.
 
-| P95 giữ ghế (ms) | Vòng 1 | Vòng 2 | Vòng 3 |
-|---|---:|---:|---:|
-| Chạy riêng | 12,91 | 13,48 | 13,24 |
-| Khi có tranh ghế trên chuyến nóng | 270,82 | 151,56 | 217,97 |
+| P95 giữ ghế (ms) | Mean ± Std (n = 3) | Cao nhất |
+|---|---:|---:|
+| Chạy riêng | 14,23 ± 0,81 | 14,91 |
+| Khi có tranh ghế trên chuyến nóng | 220,45 ± 148,16 | 391,49 |
 
 ### Kiểm chứng quyết định kiến trúc
 
-[6/6 cặp đối chứng](../load-tests/results/kaggle-1d9940a/adr.csv) trên cùng JAR Phase 2 ở High. S2 bổ sung bằng chứng về tồn ghế và giới hạn đồng thời.
+[6/6 cặp đối chứng](../load-tests/results/kaggle-370ee33/adr.csv) trên cùng JAR Phase 2 ở High. Mỗi thử nghiệm dùng ba cặp.
 
 | ADR | Kết quả | Giới hạn |
 |---|---|---|
-| ADR-002, ADR-008 | TTL danh mục 0 → 30 giây. P95 tìm chuyến 6,96 → 3,89 ms. Trung vị số lệnh SQL 90.173 → 32.693. | SQL tính toàn DB. Chưa tách tác động của ADR-002. |
-| ADR-009 | Thêm 2 đăng nhập/s. Thành công 720/720, P95 từng vòng 124,34 / 123,49 / 129,25 ms. | Hạn mức IP 150 lượt/phút. Cả hai cấu hình dùng xác thực hai giai đoạn. |
+| ADR-002, ADR-008 | TTL danh mục 0 → 30 giây. P95 tìm chuyến 7,14 ± 0,59 → 4,51 ± 0,24 ms. Mỗi vòng 90.173 → 32.693 lệnh SQL. | SQL tính toàn DB. Chưa tách tác động của ADR-002. |
+| ADR-009 | Thêm 2 đăng nhập/s. Thành công 720/720, P95 146,67 ± 5,91 ms. | Hạn mức IP 150 lượt/phút. Cả hai cấu hình dùng xác thực hai giai đoạn. |
 | ADR-004, ADR-012 | S2 bán đúng sức chứa, giữ ghế chuyến thường đạt SLO. | Chưa tách tác động của kiểm soát tiếp nhận và thu hồi ghế. |
 
 ### S5–S7 · Tải dài, ngưỡng tải và phục hồi
 
-Các phép đo sau chỉ áp dụng cho Phase 2. S5 và S7 dùng mốc tham chiếu 160 người dùng ảo (VU).
+Phase 2 `370ee33` trên Kaggle CPU, một JVM. S5 và S7 dùng cận dưới Mixed 264 VU. Ngưỡng chỉ áp dụng trên cấu hình đã đo.
 
 | Kịch bản | Kết quả | Kết luận |
 |---|---|---|
-| S5 · Soak | 104 VU trong 60 phút, 1.093.119 yêu cầu, 303,64 yêu cầu/s. P95 đọc/ghi 15/19 ms. | 0 lỗi ngoài dự kiến, đối soát khớp 192.594 giao dịch. |
-| S6 · Capacity | Với hai worker, 248 và 256 VU đều đạt 3/3 lượt. Phiên tham chiếu đạt ở 160 VU và vượt SLO ở 300 VU. | **Chưa xác định ngưỡng với độ chính xác 5%.** Các phiên khác điều kiện đo. |
-| S7 · Spike | 32 → 320 → 32 VU. Tại đỉnh, P95 đọc/ghi 439/170 ms, 3 lỗi. Sau đỉnh, 63/48 ms, 0 lỗi. | **Vượt SLO tại đỉnh**. Đạt 5 lần kiểm tra phục hồi liên tiếp trong 4,17 giây, đối soát khớp 12.734 giao dịch. |
+| [S5 · Soak](../load-tests/results/kaggle-370ee33/s5-soak.csv) | 171 VU trong 60 phút, 1.770.993 yêu cầu. P95 đọc/ghi 28/34 ms. | 0 lỗi ngoài dự kiến, đối soát khớp 309.945 booking. |
+| [S6 · Capacity](../load-tests/results/kaggle-370ee33/s6-capacity.csv) | 264 VU đạt 3/3, 277 VU vượt SLO 3/3. | Khoảng rộng 4,92%, RSD thông lượng cận dưới 2,65%. |
+| S7 · Spike | 52 → 528 → 52 VU. Phục hồi lần lượt 7, 9 và 9 giây. | [Xác nhận trực tiếp 3/3](../load-tests/results/kaggle-370ee33/s7-confirmation.csv). Đối soát đủ 227.822 request và 54.186 booking, gồm cả booking khi làm nóng. |
 
-[Chi tiết từng giai đoạn](../load-tests/results/kaggle-1d9940a/stages.csv) · Phiên S6 mặc định thiếu dữ liệu xác nhận do worker Locust quá tải CPU tại 216 VU. S7 chưa đo thời gian xử lý hết hàng đợi.
+#### S5 · Tài nguyên trong 60 phút
+
+| [Trung bình theo cửa sổ](../load-tests/results/kaggle-370ee33/s5-resources.csv) | 10 phút đầu | 10 phút cuối |
+|---|---:|---:|
+| CPU Java (% một lõi) | 81,65 | 74,63 |
+| RSS Java (MiB) | 608,07 | 612,91 |
+| Số phiên PostgreSQL đang hoạt động có sự kiện chờ | 1,14 | 1,14 |
+
+RSS tăng 4,84 MiB (+0,8%). Không thấy phiên bị chặn trong 118 mẫu DB mỗi cửa sổ. Một lượt Soak chỉ phản ánh 60 phút quan sát.
+
+#### S6 · Ngưỡng Mixed và quá tải
+
+| VU | Loại phép đo | Request thành công/s | P95 đọc (ms) | P95 ghi (ms) | Đạt SLO |
+|---:|---|---:|---:|---:|---:|
+| 264 | Xác nhận | 658,12 ± 17,44 | 239,33 ± 30,66 | 120,67 ± 10,41 | 3/3 |
+| 277 | Xác nhận | 649,38 ± 19,93 | 339,67 ± 42,85 | 147,00 ± 14,42 | 0/3 |
+| 305 | Quá tải | 634,67 | 449 | 182 | 0/1 |
+| 336 | Quá tải | 622,73 | 587 | 230 | 0/1 |
+
+- **Giới hạn** · Khi tăng tải vượt 264 VU, thông lượng trung bình giảm và độ trễ đọc tăng. Ở một lượt 277 VU, P95 đọc chung là 292 ms nhưng tìm chuyến có lọc đạt 318 ms, vượt SLO 300 ms.
+- **Toàn vẹn** · Cả tám lượt trên đều khớp DB, 0 lỗi ngoài dự kiến và 0 yêu cầu bị từ chối. CSV lưu cả các bước thăm dò quá tải và xác nhận trước đó. Chỉ dùng `final_confirmation=true` để tính Mean ± Std cho hai đầu khoảng cuối.
+- **Phạm vi** · Phiên gốc chứa S5 và S6 đạt riêng từng bài. S7 trong phiên đó thiếu ba phản hồi nên kết quả chung vẫn là `FAIL_OR_INCOMPLETE`.
+
+#### S7 · Phân tích phục hồi
+
+Ba phiên Kaggle độc lập dùng cùng JAR, mốc S6 và tiêu chí đã chốt trước khi chạy. [Chấm lại từ nhật ký](../load-tests/scripts/rescore_spike.py) khớp cả ba kết quả trực tiếp. Không có lỗi, timeout hay request chưa kết thúc. Hậu kiểm API đạt 5/5 mỗi lượt.
+
+| Chỉ số | Lượt 1 | Lượt 2 | Lượt 3 | Mean ± Std |
+|---|---:|---:|---:|---:|
+| P95 đọc tại đỉnh (ms) | 565 | 1.029 | 754 | 782,67 ± 233,32 |
+| Thời gian hạ tải (s) | 10,46 | 9,87 | 9,58 | 9,97 ± 0,45 |
+| Thời gian phục hồi (s) | 7 | 9 | 9 | **8,33 ± 1,15** |
+| P95 đọc sau khi về 52 VU (ms) | 8 | 10 | 9 | **9,00 ± 1,00** |
+| P95 ghi sau khi về 52 VU (ms) | 12 | 16 | 13 | **13,67 ± 2,08** |
+| P95 đọc cả 120 giây, gồm hạ tải (ms) | 215 | 358 | 350 | 307,67 ± 80,35 |
+
+- **Tại đỉnh** · P95 đọc vượt 300 ms ở cả ba lượt. Trạng thái chung của giai đoạn phát tải là `SLO_BREACH`. Kết quả S7 xác nhận khả năng phục hồi, chưa chứng minh hệ thống duy trì SLO ở 528 VU.
+- **Phục hồi** · Tính từ lúc bắt đầu hạ tải đến hết 5 giây liên tiếp đạt SLO, giới hạn 30 giây. Độ trễ có thể trở lại ngưỡng trước khi số VU giảm về 52. Chấm riêng 50.380 request ở mức nền sau đỉnh.
+- **Đối chiếu** · [Ba lượt chấm hồi cứu](../load-tests/results/s7-370ee33-reassessment.csv) trước đây phục hồi trong 9–10 giây. Giữ riêng dữ liệu này, không đưa vào thống kê xác nhận.
 
 ### S8 · Khả năng mở rộng
 
-**[24/24 lượt đạt](../load-tests/results/kaggle-s8-007bf3bc-evaluation.csv)** trên JAR `007bf3bc`, cả theo SLO và cách chấm nghiêm ngặt. Không có lỗi trong 120 giây đo mỗi lượt. Không phải thay thế lượt nào.
+**[Phiên đầy đủ](../load-tests/results/kaggle-370ee33/s8-full.csv) · 23/24 lượt đạt** trên Phase 2 `370ee33`. User 9/9, Transaction 8/9, Data 9/9. Transaction và Data dùng chung ba lượt ở 10 giữ ghế/s với 100.000 vé. Mỗi lượt chạy trên một JVM mới.
 
-| Trục | Ba mức tải | Trung vị P95 theo mức (ms) | Thông lượng thành công theo mức | P99 cao nhất (ms) |
-|---|---|---|---|---|
-| User | 50 / 100 / 200 VU | Đọc 9 / 12 / 39 · Ghi 13 / 18 / 49 | 146,39 / 292,55 / 569,67 request/s | 32 / 50 / 165 |
-| Transaction | 5 / 10 / 20 lượt giữ ghế/s | Giữ ghế 19,01 / 18,92 / 21,09 | 5 / 10 / 20 lượt giữ ghế/s | 54,66 / 55,69 / 53,17 |
-| Data | 100 nghìn / 1 triệu / 5 triệu vé | Lịch sử 12,75 / 12,25 / 12,61 | 10 / 10 / 10 lượt giữ ghế/s | 55,69 / 41,37 / 45,04 |
+| Trục · thao tác | Mức | Đạt | P95 (ms) | Thông lượng | P99 tối đa (ms) | 503 trước đo |
+|---|---|---:|---:|---:|---:|---:|
+| User · đọc / ghi | 50 VU | 3/3 | 10,00 ± 1,00 / 13,67 ± 0,58 | 146,19 ± 0,14 | 41,00 | 0 |
+| User · đọc / ghi | 100 VU | 3/3 | 12,67 ± 1,53 / 18,33 ± 1,53 | 292,04 ± 1,58 | 62,00 | 0 |
+| User · đọc / ghi | 200 VU | 3/3 | 60,00 ± 28,00 / 65,33 ± 22,12 | 559,44 ± 13,67 | 217,00 | 26 |
+| Transaction · giữ ghế | 5 giữ/s | 3/3 | 22,04 ± 3,29 | 5,00 ± 0,00 | 67,05 | 0 |
+| Transaction · giữ ghế | 10 giữ/s | 3/3 | 19,83 ± 1,16 | 10,00 ± 0,00 | 59,28 | 0 |
+| Transaction · giữ ghế | 20 giữ/s | 2/3 | Thiếu lượt hợp lệ | — | — | 104 |
+| Data · lịch sử | 100 nghìn vé | 3/3 | 13,38 ± 0,46 | 10,00 ± 0,00 | 59,28 | 0 |
+| Data · lịch sử | 1 triệu vé | 3/3 | 13,42 ± 0,98 | 10,00 ± 0,00 | 46,74 | 0 |
+| Data · lịch sử | 5 triệu vé | 3/3 | 14,90 ± 2,55 | 10,00 ± 0,00 | 53,23 | 0 |
 
-- **Thiết kế** · Ba vòng mỗi mức, mỗi lượt một JVM mới. Transaction và Data cùng phát 200 lượt đọc/s, dùng chung mốc 10 lượt giữ ghế/s với 100.000 vé. Tổng cộng 8 cấu hình × 3 vòng.
-- **Đối soát** · 9 lượt User có 363.664 request khi đo. Đối soát 9 lượt này khớp 157.199 vé mới, gồm cả trước đo. 15 lượt tải mở thực hiện đủ 360.000 lượt đọc và 19.800 lượt giữ ghế trong cửa sổ đo. Cả 24 lượt đều khớp dữ liệu.
-- **Giới hạn** · Khi tăng từ 50 lên 200 VU, thông lượng tăng khoảng 3,9 lần và P95 đọc tăng từ 9 lên 39 ms. Lịch sử vẫn dưới 13 ms theo trung vị P95 ở cả ba mức. P99 là giá trị lớn nhất trong các thao tác và lượt của từng mức.
+- **Thống kê** · Mean ± Std của ba lượt hợp lệ cùng mức. User đo request/s, hai trục còn lại đo lượt giữ ghế/s với 200 lượt đọc/s. P99 lấy giá trị cao nhất trong các thao tác và lượt cùng mức.
+- **Khởi động** · 0 lỗi 500 và 130 lỗi 503 trước đo. Lượt 06 dừng sau 5,63 giây với 104 phản hồi 503 ở các API đọc. Hai lượt còn lại tại 20 giữ ghế/s có P95 giữ ghế 20,49 và 18,06 ms. Không gộp với phiên chạy riêng.
+
+| Lượt gốc | Phạm vi | HTTP 503 trước đo | Hết thời gian chờ hàng đợi đọc | Hết thời gian chờ kết nối DB khi xử lý HTTP |
+|---|---|---:|---:|---:|
+| 06 | 20 giữ ghế/s | 104 | 104 | 0 |
+| 14 | 200 VU | 20 | 19 | 1 |
+| 19 | 200 VU | 6 | 6 | 0 |
+
+Bộ đếm Micrometer cộng dồn theo JVM. Tổng số lần hết thời gian chờ khớp số phản hồi 503, nhưng chưa có liên kết theo từng request. 23 lượt vào được cửa sổ đo đều không ghi nhận lỗi.
+
+#### Transaction Scalability ở 20 lượt giữ ghế/s
+
+**[Chạy riêng đạt 3/3](../load-tests/results/kaggle-370ee33/s8-transaction20.csv)** · Cùng JAR, 100.000 vé lịch sử. Mỗi JVM làm nóng 30 giây và đo 120 giây. Đủ 72.000/72.000 lượt đọc và 7.200/7.200 lượt giữ ghế, không lỗi trong cửa sổ đo. Đối soát dữ liệu khớp cả ba lượt.
+
+| Lượt | HTTP 500 / 503 trước đo | P95 cao nhất trong các API đọc (ms) | P95 giữ ghế (ms) | Giữ ghế/s |
+|---|---:|---:|---:|---:|
+| 1 | 0 / 0 | 37,06 | 18,64 | 20,00 |
+| 2 | 0 / 0 | 34,84 | 17,18 | 20,00 |
+| 3 | 0 / 0 | 33,19 | 16,09 | 20,00 |
+| Mean ± Std | — | 35,03 ± 1,94 | 17,30 ± 1,28 | 20,00 ± 0,00 |
+
+[Chấm lại từ ZIP](../load-tests/scripts/evaluate_s8.py) · [SHA-256 và mã thoát](../load-tests/results/kaggle-370ee33/receipts.csv). Phiên riêng xác nhận mức 20 giữ ghế/s, không thay thế lượt 06. Phiên đầy đủ vẫn là **23/24**, chưa đạt `SCALABILITY_PASS`. Ba lần khởi động thành công chưa chứng minh đã loại bỏ lỗi 503.
 
 #### User Scalability ở 200 VU
 
 | Lượt | HTTP 500 / 503 trước đo | P95 đọc (ms) | P95 ghi (ms) | Request thành công/s | Lỗi khi đo |
 |---|---:|---:|---:|---:|---:|
-| 03 | 0 / 0 | 27 | 38 | 577,28 | 0 |
-| 14 | 0 / 1 | 43 | 55 | 566,89 | 0 |
-| 19 | 0 / 0 | 39 | 49 | 569,67 | 0 |
-
-**Lượt 14** · Một `POST /api/bookings` trả 503 trong lúc làm nóng. HikariCP và bộ đếm chờ kết nối ở bước nghiệp vụ cùng ghi nhận 1 timeout. Các bộ đếm ở bước xác thực, chờ suất đọc và chờ truy vấn dùng chung đều bằng 0. Chưa xác định nguyên nhân khiến kết nối không sẵn sàng. Không ghi nhận HTTP 500 trước hoặc trong cửa sổ đo.
-
-<details>
-<summary>Nguồn và cách đối soát phiên S8</summary>
-
-- Kaggle CPU, 21/12/2026 · Java 21, PostgreSQL 16.16, 2 CPU cho dịch vụ và 2 CPU cho bộ phát. Phiên 1 đạt smoke, sau đó gặp `OSError` trước lượt S8 đầu tiên. Phiên 2 chạy riêng S8 trong khoảng 2 giờ 7 phút.
-- [Chấm lại từ ZIP](../load-tests/scripts/evaluate_s8.py) xác minh kế hoạch, cửa sổ đo, lỗi trước đo và từng kết quả. SHA-256 của JAR trùng với [bản kiểm thử local](#kiểm-thử-phục-hồi-và-phiên-local). `cleanup` đạt. SHA-256 của `scalability.zip` là `4fa31ec66316b72d5c693da0da78c8138979bd86a81e0ad730ede96281faeabb`.
-- [Quy tắc đo](../load-tests/ACCEPTANCE.md#s8--scalability-testing) tách 180 giây làm nóng và 30 giây ổn định cho User, 30 giây đầu cho tải mở. Phép đo này chỉ đánh giá Phase 2.
-
-</details>
+| 3 | 0 / 0 | 32 | 42 | 573,70 | 0 |
+| 14 | 0 / 20 | 88 | 86 | 546,45 | 0 |
+| 19 | 0 / 6 | 60 | 68 | 558,16 | 0 |
 
 <details>
 <summary>So sánh các JAR Phase 2 và kết quả đủ ba trục S8</summary>
 
 | JAR | Phạm vi và kết quả |
 |---|---|
+| [`007bf3bc`](../load-tests/results/kaggle-s8-007bf3bc-evaluation.csv) | Phiên trước đạt 24/24, 1 phản hồi 503 trước đo. |
 | [`1586bcf4`](../load-tests/results/kaggle-s8-1586bcf4-user-200.csv) | Chỉ 200 VU, 3/3 đạt. Trung vị P95 đọc/ghi 28/35 ms, 4 lỗi 503 trước đo. |
 | [Ban đầu](../load-tests/results/kaggle-1d9940a/scalability.csv) | Đạt 34/48 lượt theo cách chấm gốc. Tại 200 VU, P95 đọc cao nhất 685 ms. |
 | [`58c295db`](../load-tests/results/kaggle-s8-58c295db.csv) | Tối ưu truy vấn và làm nóng. Đạt 48/48, còn 50 phản hồi 503 trước đo ở 200 VU. |
@@ -386,7 +436,7 @@ Các phép đo sau chỉ áp dụng cho Phase 2. S5 và S7 dùng mốc tham chi�
 
 ### Đối chiếu kiểm tra Kaggle và local
 
-Nhóm kiểm tra nghiệp vụ, đồng thời và lỗi giả lập được chấm riêng với 18 cặp đo hiệu năng.
+Nhóm kiểm tra nghiệp vụ, đồng thời và lỗi giả lập được chấm riêng với các cặp đo hiệu năng.
 
 | Môi trường | Kết quả | Phạm vi |
 |---|---|---|
@@ -443,7 +493,7 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 | Đặc tính | Đánh giá | Cơ sở đánh giá |
 |---|---|---|
 | Phù hợp chức năng | Đáp ứng | Kiểm thử tích hợp, kiểm thử HTTP và SMTP chạy thật, kiểm thử giao diện trên trình duyệt. Xem [kiểm thử tự động](#ci-trên-nhánh-dev) và [kiểm chứng nghiệp vụ](#82-nghiệp-vụ-và-tính-nhất-quán). |
-| Hiệu quả hiệu năng | Đáp ứng một phần | [Tải cố định](#tải-cố-định-trên-phase-2) đạt 12/12 lượt, gồm [3/3 cặp tranh ghế](#giữ-ghế-trên-chuyến-thường-asr-02). [S8](#s8--khả-năng-mở-rộng) trên `007bf3bc` đạt 24/24. [S6](#s5s7--tải-dài-ngưỡng-tải-và-phục-hồi) chưa chốt ngưỡng tải. |
+| Hiệu quả hiệu năng | Đáp ứng một phần | [Tải cố định](#tải-cố-định-trên-phase-2) đạt 12/12 lượt, gồm [3/3 cặp tranh ghế](#giữ-ghế-trên-chuyến-thường-asr-02). [S8](#s8--khả-năng-mở-rộng) trên `370ee33` đạt 23/24, chạy riêng 20 giữ ghế/s đạt 3/3. [S6](#s5s7--tải-dài-ngưỡng-tải-và-phục-hồi) xác nhận 264–277 VU trên Kaggle. |
 | Tương thích | Đáp ứng | API REST/JSON có đặc tả OpenAPI 3 đầy đủ. Hệ thống chạy được bằng Docker Compose và trên Render. |
 | Khả năng tương tác | Đáp ứng | Giao diện phủ các luồng tìm chuyến, giữ và quản lý vé, tài khoản, 2FA và quản trị. Tuân theo các yêu cầu WCAG 2.1 AA về điều hướng, nhãn và độ tương phản. |
 | Độ tin cậy | Đáp ứng | Khóa chống gửi trùng, ràng buộc chống trùng lịch xe, hàng đợi thư ghi cùng giao dịch nghiệp vụ, vòng đời giữ chỗ và hoàn tiền. Đối soát không phát hiện lệch ghế hay doanh thu. |
@@ -549,7 +599,7 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 | [Động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế) | Bằng chứng chính | Giới hạn kết luận |
 |---|---|---|
 | Hotspot Booking | ASR-01, ASR-02 · Đối soát ghế và vé, đo độ trễ chuyến thường trong S2. | S2 đánh giá tranh chấp trên một chuyến sau khi làm nóng. |
-| Peak Load Handling | ASR-03, ASR-05 · S1 đo tải cố định, S8 đo khả năng mở rộng, S7 đo phục hồi. | S7 vượt SLO tại đỉnh. S6 chưa xác định ngưỡng tải với độ chính xác 5%. |
+| Peak Load Handling | ASR-03, ASR-05 · S1 đo tải cố định, S8 đo khả năng mở rộng, S7 đo phục hồi. | S7 vượt SLO đọc tại đỉnh, phục hồi trong 7–9 giây. S6 xác nhận 264–277 VU. |
 | Architecture Evolution | ASR-07 · Kiểm tra ranh giới module và phạm vi thay đổi mã nguồn. | Kết quả chỉ áp dụng cho các thay đổi đã kiểm thử. |
 
 [Security](01-overview-and-requirements.md#133-yêu-cầu-phi-chức-năng-non-functional-requirements) được kiểm chứng qua ASR-04 và ASR-08. ASR-06 đánh giá riêng độ tin cậy của thông báo.
@@ -567,13 +617,13 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 
 ### Ma trận nghiệm thu
 
-**30/30 tiêu chí đạt, 8/8 ASR đạt trong phạm vi đo.**
+**30/30 tiêu chí đạt trong phạm vi đo của 8 ASR.** ASR-03.4 dùng bằng chứng theo từng mức từ hai phiên cùng JAR. Phiên S8 đầy đủ chưa đạt 24/24.
 
 | ASR | Kết luận | Phạm vi và tiêu chí còn mở |
 |---|---|---|
 | [`ASR-01`](02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch) · Toàn vẹn giao dịch | Đạt trong phạm vi đo | PostgreSQL khởi động lại với dữ liệu còn nguyên. Mất lưu trữ thuộc ASR-05. |
 | [`ASR-02`](02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng) · Cô lập chuyến nóng | Đạt trong phạm vi đo | Một JVM sau 30 giây tải Normal. |
-| [`ASR-03`](02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng) · Đáp ứng và mở rộng | Đạt trong phạm vi đo | S8 đạt cả ba trục trên `007bf3bc`. Các phép đo S1–S4 thuộc đợt trước. |
+| [`ASR-03`](02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng) · Đáp ứng và mở rộng | Đạt trong phạm vi đo | Đủ bằng chứng theo từng mức trên `370ee33`. Phiên S8 đầy đủ đạt 23/24, mức 20 giữ ghế/s được kiểm chứng riêng. |
 | [`ASR-04`](02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập) · Xác thực và truy cập | Đạt trong phạm vi đo | Phiên trên hai JVM và hạn mức Redis được kiểm tra riêng. |
 | [`ASR-05`](02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi) · Chịu lỗi và phục hồi | Đạt trong phạm vi đo | Hai JVM dùng chung PostgreSQL trên một máy. Chưa đo chuyển hướng tự động qua bộ cân bằng tải. |
 | [`ASR-06`](02-architecture-drivers.md#asr-06--độ-tin-cậy-của-thông-báo) · Độ tin cậy của thông báo | Đạt trong phạm vi đo | Đến khi SMTP thử nghiệm nhận thư. |
@@ -584,18 +634,18 @@ Nhóm tự đánh giá 54 tiêu chí đã chọn. **Đáp ứng** yêu cầu có
 
 | Mã | Tiêu chí nghiệm thu | Kết quả | Bằng chứng và giới hạn |
 |---|---|---|---|
-| 01.1 | Không bán vượt ghế hoặc tạo vé trùng. Vé, tồn ghế và khóa chống trùng cùng ghi hoặc cùng hoàn tác. | Đạt | [42/42 lượt đối soát](../load-tests/results/kaggle-1d9940a/reconciliation.csv). [Chờ khóa và mất phản hồi](#đặt-vé-và-quản-lý-chuyến) cho hai kết quả khác nhau trước và sau commit. |
+| 01.1 | Không bán vượt ghế hoặc tạo vé trùng. Vé, tồn ghế và khóa chống trùng cùng ghi hoặc cùng hoàn tác. | Đạt | [42/42 lượt đối soát](../load-tests/results/kaggle-370ee33/reconciliation.csv). [Chờ khóa và mất phản hồi](#đặt-vé-và-quản-lý-chuyến) cho hai kết quả khác nhau trước và sau commit. |
 | 01.2 | Giữ giá và điều kiện hủy đã chốt. Hết hạn hoặc hủy chỉ trả ghế một lần. Từ chối xác nhận quá hạn kể cả khi worker chưa chạy. | Đạt | [TripBookingIntegrationTest](../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java) kiểm tra xác nhận, hủy lặp và tranh chấp với job hết hạn. |
 | 01.3 | Hủy chuyến cập nhật vé, ghế và trạng thái hoàn tiền trong cùng giao dịch. | Đạt | [Quản lý chuyến](#đặt-vé-và-quản-lý-chuyến), [AdminManagementIntegrationTest](../src/test/java/com/example/busbooking/integration/AdminManagementIntegrationTest.java) và [hoàn tác khi ghi thông báo lỗi](#kiểm-thử-phục-hồi-và-phiên-local). |
 | 01.4 | Khởi động lại API hoặc PostgreSQL vẫn giữ vé đã xác nhận. Thử lại trong 24 giờ trả vé cũ. | Đạt | [Thử nghiệm phục hồi local](#kiểm-thử-phục-hồi-và-phiên-local) đối soát mã vé, chủ vé, giá, số ghế và khóa trước và sau mỗi lần khởi động lại. |
-| 02.1 | Cả 3 cặp giữ đủ 20/20 ghế thường ở từng nhóm, P95 đến HELD ≤ 500 ms, lỗi ngoài dự kiến ≤ 0,1%. | Đạt | [S2](#giữ-ghế-trên-chuyến-thường-asr-02) có P95 cao nhất 270,82 ms khi thêm 160 yêu cầu tranh 40 ghế. |
+| 02.1 | Cả 3 cặp giữ đủ 20/20 ghế thường ở từng nhóm, P95 đến HELD ≤ 500 ms, lỗi ngoài dự kiến ≤ 0,1%. | Đạt | [S2](#giữ-ghế-trên-chuyến-thường-asr-02) có P95 cao nhất 391,49 ms khi thêm 160 yêu cầu tranh 40 ghế. |
 | 02.2 | Phân biệt hết ghế với quá tải tạm thời, cho phép thử lại và đối soát tồn ghế. | Đạt | [S2 theo cặp](#đối-chiếu-hiệu-năng-phase-1-và-phase-2) bán đủ 40 ghế, 120 kết quả hết ghế. [Từ chối tạm thời](#đặt-vé-và-quản-lý-chuyến) trả 503 và Retry-After. |
 | 03.1 | P95 tìm chuyến, chi tiết và địa điểm ≤ 300 ms, giữ ghế thường ≤ 500 ms, lỗi ngoài dự kiến ≤ 0,1% từng thao tác. | Đạt | [Tải cố định](#tải-cố-định-trên-phase-2) đạt 12/12 lượt S1 và S2. |
-| 03.2 | P95 đăng nhập, xác nhận và hủy ≤ 500 ms, lỗi ngoài dự kiến ≤ 0,1% từng thao tác. | Đạt | [720/720 đăng nhập](#kiểm-chứng-quyết-định-kiến-trúc). [S4 High](../load-tests/results/kaggle-1d9940a/requests.csv) hoàn tất 30/30 hành trình, P95 cao nhất trong ba vòng khi xác nhận 7,78 ms, khi hủy 22,39 ms. |
+| 03.2 | P95 đăng nhập, xác nhận và hủy ≤ 500 ms, lỗi ngoài dự kiến ≤ 0,1% từng thao tác. | Đạt | [720/720 đăng nhập](#kiểm-chứng-quyết-định-kiến-trúc). [S4 High](../load-tests/results/kaggle-370ee33/phase2.csv) hoàn tất 1.000/1.000 hành trình, P95 cao nhất trong 10 vòng khi xác nhận 13,09 ms, khi hủy 15,19 ms. |
 | 03.3 | Đọc lại đúng vé, lịch sử và tồn ghế sau xác nhận hoặc hủy. | Đạt | [S3 và S4](#đối-chiếu-hiệu-năng-phase-1-và-phase-2) không ghi nhận mẫu sai trong phạm vi đo. |
-| 03.4 | Kiểm tra tải thực phát và SLO theo User, Transaction và Data trên cùng bản. | Đạt | [S8](#s8--khả-năng-mở-rộng) đạt 24/24, đối soát khớp. [Một lỗi 503 lúc làm nóng](#user-scalability-ở-200-vu) nằm ngoài cửa sổ đo. |
+| 03.4 | Kiểm tra tải thực phát và SLO theo User, Transaction và Data trên cùng bản. | Đạt | [S8](#s8--khả-năng-mở-rộng) đạt 23/24. [Phiên riêng](#transaction-scalability-ở-20-lượt-giữ-ghếs) đạt 3/3 cùng JAR, đủ tải và đối soát khớp. Lỗi khởi động được báo riêng. |
 
-S6 chưa xác định ngưỡng ở độ chính xác 5%. Phase 1 dừng sớm ở Peak nên không tính chênh lệch P95. ASR-03 chỉ kết luận ở các mức tải đã đo.
+S6 xác nhận khoảng rộng 4,92% trên cấu hình đã đo. Phase 1 dừng sớm ở Peak nên không tính chênh lệch P95. ASR-03 chỉ kết luận ở các mức tải đã đo.
 
 ### Xác thực, phục hồi và thông báo
 
@@ -607,7 +657,7 @@ S6 chưa xác định ngưỡng ở độ chính xác 5%. Phase 1 dừng sớm �
 | 04.4 | Dùng chung hạn mức xác thực khi chạy nhiều instance. | Đạt | [Hai backend dùng Redis](#email-xác-thực-và-giới-hạn-tần-suất) trả 429 ở lần thứ ba với hạn mức 2. Bằng chứng từ lần đo trước, chưa bao phủ Redis đầy bộ nhớ. |
 | 05.1 | Khi không xác minh được tồn ghế, không bán vé. Đối soát trước khi thử đặt lại. | Đạt | [Dừng DB và ngắt kết nối giữa giao dịch](#kiểm-thử-phục-hồi-và-phiên-local) cho 13/13 phản hồi 503 kèm `Retry-After: 1`. Không mất vé hoặc trừ ghế hai lần. Bộ kiểm thử chủ động đối soát trước khi gửi lại. |
 | 05.2 | Dịch vụ phụ trợ gián đoạn chỉ làm dừng chức năng không còn an toàn. | Đạt | [Redis lỗi](#email-xác-thực-và-giới-hạn-tần-suất) chặn xác thực nhưng API công khai vẫn trả 200. SMTP lỗi vẫn lưu yêu cầu gửi theo ASR-06. |
-| 05.3 | Phục hồi sau đỉnh tải trên cùng JVM. | Đạt | [S7](#s5s7--tải-dài-ngưỡng-tải-và-phục-hồi) đạt 5 lần kiểm tra liên tiếp trong 4,17 giây sau đỉnh. Tại đỉnh có 3 lỗi và vượt SLO. Chưa đo thời gian xử lý hết hàng đợi. |
+| 05.3 | Phục hồi sau đỉnh tải trên cùng JVM. | Đạt | [S7](#s5s7--tải-dài-ngưỡng-tải-và-phục-hồi) đạt 3/3 lượt xác nhận trực tiếp. Phục hồi trong 7–9 giây, hậu kiểm API đạt 5/5 mỗi lượt. Chưa đo thời gian xử lý hết hàng đợi. |
 | 05.4 | Mất một instance khi đang phục vụ, các yêu cầu còn lại tiếp tục an toàn. | Đạt | [Dừng đột ngột một JVM](#mất-một-instance-khi-hai-jvm-đang-phục-vụ) khi cả hai đang giữ ghế. JVM còn lại trả 201. Không mất vé đã ghi, không trừ ghế hai lần khi thử lại. |
 | 05.5 | Khôi phục bản sao lưu và quay lui API, worker, DB tương thích. Đối soát giao dịch phát sinh trước khi mở bán lại. | Đạt | [Diễn tập local](#chuyển-phiên-bản-và-phục-hồi-local) bảo toàn cả giao dịch sau chuyển đổi. Đối soát dữ liệu trước khi chạy lại API và worker. |
 | 06.1 | Ghi outbox cùng nghiệp vụ, giữ tác vụ hợp lệ qua lần khởi động lại. | Đạt | [Kiểm thử hàng đợi](#xử-lý-bất-đồng-bộ-và-phục-hồi) kiểm tra rollback và nhận lại việc sau khi hết lease. Lần dừng JVM trước ghi nhận một OTP sau khi chạy lại. |
@@ -636,7 +686,7 @@ S6 chưa xác định ngưỡng ở độ chính xác 5%. Phase 1 dừng sớm �
 | Phát hành và quay lui | Đo thời gian CI, phát hiện lỗi và quay lui. Các mốc tham khảo 15, 5 và 5 phút chỉ dùng theo dõi. Kiểm tra quyền backup và [quay lui phiên bản](07-deployment-and-operations.md#quay-lui-phiên-bản-rollback) trên môi trường tương đương production. |
 | Khởi động và khả năng mở rộng | Đối chiếu thời gian giữ kết nối và mức sử dụng pool trong lúc làm nóng ở 200 VU để giải thích [lỗi 503 ở lượt 14](#user-scalability-ở-200-vu). |
 | Đối chứng Peak | Cần hai phiên bản cùng hoàn tất lịch tải. Tách ảnh hưởng của bộ phát, JVM và DB trước khi giải thích chênh lệch. |
-| Ngưỡng tải và độ bền | Xác nhận lại cận dưới và cận trên S6 ở độ chính xác 5% với bộ phát đủ tài nguyên. Chạy lại S5 và S7 theo [ngưỡng đã xác nhận](../load-tests/ACCEPTANCE.md#cách-tìm-ngưỡng-và-đo-tải-dài). |
+| Ngưỡng tải và độ bền | Xác nhận lại S6 khi đổi cấu hình trước khi dùng ngưỡng mới cho S5 và S7. |
 | Tính đúng đắn và phục hồi | Đo thời gian bộ cân bằng tải phát hiện và loại instance lỗi. Chạy lại [các ca đã tách](#đối-chiếu-kiểm-tra-kaggle-và-local) trên Kaggle và đối soát trạng thái DB, số thư và phản hồi HTTP. |
 | Triển khai thực tế | [Bản `9746723`](#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị) đã qua kiểm tra sau triển khai. Cần đo riêng hiệu năng và [giới hạn thân yêu cầu](#giới-hạn-thân-yêu-cầu-http) trên Render. |
 

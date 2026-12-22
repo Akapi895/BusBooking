@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from bbtest.common import save
 from bbtest.runner import aggregate
+from bbtest.spike import analyze
 import yaml
 
 
@@ -83,7 +84,10 @@ class WorkerProcessTest(unittest.TestCase):
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
-            for workload, status in (("read", 200), ("read", 503), ("mixed", 200), ("write", 200)):
+            for workload, status in (("spike", 200), ("read", 200), ("read", 503), ("mixed", 200), ("write", 200)):
+                spike = workload == "spike"
+                if spike:
+                    workload = "read"
                 server.delay = workload == "write"
                 server.inflight = threading.Event()
                 Handler.issued.clear()
@@ -97,6 +101,9 @@ class WorkerProcessTest(unittest.TestCase):
                                 connect_timeout=0.2, read_timeout=3)
                     fixture = {"users": [1, 2], "trips": [{"id": 1, "route": 1, "origin": 1, "destination": 2, "date": "2030-01-01"}],
                                "price": 150000, "capacity": 4000}
+                    if spike:
+                        fixture["users"] = list(range(1, 7))
+                        load["spawn_rate"] = 2
                     save(directory / "fixture.json", fixture)
                     save(directory / "settings.json", {"fixture_path": str(directory / "fixture.json"), "load": load,
                         "directory": str(directory), "worker_index": 0, "workers": 1, "vu": 2,
@@ -114,7 +121,11 @@ class WorkerProcessTest(unittest.TestCase):
                                 time.sleep(0.1)
                             self.assertTrue((directory / "ready-0.json").exists(), (directory / "process.log").read_text())
                             now = time.time()
-                            save(directory / "schedule.json", {"measure_start": now + 1.2, "measure_end": now + 3.2})
+                            schedule = {"measure_start": now + 1.2, "measure_end": now + 3.2}
+                            if spike:
+                                schedule.update(measure_end=now + 13.2, sequence=[
+                                    {"at": 0, "vu": 2}, {"at": 2, "vu": 6}, {"at": 7, "vu": 2}])
+                            save(directory / "schedule.json", schedule)
                             if server.delay:
                                 server.inflight.clear()
                                 self.assertTrue(server.inflight.wait(5))
@@ -125,7 +136,15 @@ class WorkerProcessTest(unittest.TestCase):
                                 proc.kill()
                                 proc.wait()
                     worker = json.loads((directory / "worker-0.json").read_text())
-                    result = aggregate([worker], 2, load)
+                    result = aggregate([worker], 12 if spike else 2, load)
+                    if spike:
+                        audit = analyze(directory, 1, schedule, result)
+                        self.assertTrue(audit["valid"], audit["counts"])
+                        self.assertEqual(audit["counts"]["completed"], result["started"])
+                        self.assertTrue(7 < audit["steady_start_s"] < 12)
+                        self.assertGreater(audit["windows"]["steady"]["counts"]["completed"], 0)
+                        history = (directory / "worker-0-history.jsonl").read_text().splitlines()
+                        self.assertEqual(max(json.loads(row)["user_count"] for row in history), 6)
                     self.assertTrue(result["complete"])
                     if workload in ("mixed", "write"):
                         lines = (directory / "bookings-0.csv").read_text().splitlines()

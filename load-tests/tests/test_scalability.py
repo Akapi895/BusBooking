@@ -140,6 +140,32 @@ http_server_requests_seconds_count{uri="/anything"} 200
         data[-1]["status"] = "CANCELLED"
         self.assertFalse(valid_history(response, data, 17, 100))
 
+    def test_transaction20_is_scoped_and_uses_sample_sd(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            with self.assertRaises(ValueError):
+                list(plan(transaction20="false"))
+            specs = list(plan(transaction20=True))
+            self.assertEqual(specs, [s for s in plan() if s["holds_s"] == 20])
+            rows = [dict(**spec, metrics=dict(pair=4, history=7, hold=spec["round"]),
+                         throughput=20, errors=0, status="PASS") for spec in specs]
+            save(root / "config.json", {"runtime": {"s8_transaction20": True}})
+            save(root / "cleanup.json", {"status": "PASS"})
+            save(root / "scalability.json", rows)
+            result = build(root)
+            self.assertEqual(result["overall_status"], "TRANSACTION20_PASS")
+            scope = result["scenarios"]["S8"]
+            self.assertEqual(scope["status"], "PARTIAL_SCOPE")
+            self.assertEqual(list(scope["series"]), ["Transaction"])
+            group = scope["series"]["Transaction"][20]
+            self.assertEqual(group["mean_p95_ms"]["hold"], 2)
+            self.assertEqual(group["sd_p95_ms"]["hold"], 1)
+            rows[0]["status"] = "INCOMPLETE"
+            save(root / "scalability.json", rows)
+            failed = build(root)
+            self.assertFalse(failed["scenarios"]["S8"]["series"]["Transaction"][20]["mean_p95_ms"])
+            self.assertEqual(failed["overall_status"], "FAIL_OR_INCOMPLETE")
+
     def test_summary_needs_all_valid_rounds_and_cleanup(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

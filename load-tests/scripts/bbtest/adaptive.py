@@ -17,6 +17,14 @@ class Search:
         self.history = []
         self.contradictions = []
 
+    def promote_upper(self):
+        """Resume above a bracket whose two endpoints both passed confirmation."""
+        if self.stopped != "BRACKETED" or self.contradictions:
+            raise ValueError("Only a consistent bracket can be promoted")
+        self.low, self.high = self.high, None
+        self.phase, self.probed, self.stopped = "discovery", 0, None
+        self.next = max(self.low + 1, math.ceil(self.low * self.overload_factor))
+
     def observe(self, vu, status):
         self.history.append({"vu": vu, "status": status, "phase": self.phase})
         if status in INVALID or status == "CORRECTNESS_FAILURE":
@@ -47,7 +55,7 @@ class Search:
             else:
                 self.phase = "overload"
                 self.next = math.ceil(self.high * self.overload_factor) if self.probes else None
-        elif self.high - self.low > max(1, math.ceil(self.low * self.precision)):
+        elif self.high - self.low > max(1, math.floor(self.low * self.precision)):
             self.phase = "refine"
             self.next = (self.low + self.high) // 2
         else:

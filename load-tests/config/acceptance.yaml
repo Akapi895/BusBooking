@@ -20,12 +20,12 @@ load:
   confirm_seconds: 300
   confirm_repeats: 3
   warmup_seconds: 180
-  discovery_warmup_seconds: 60
   recovery_seconds: 120
   spike_seconds: 60
   soak_seconds: 3600
-  discovery_budget_seconds: 5400
-  workload_budget_seconds: 10800
+  # Cumulative across initial search and at most one re-bracketing.
+  discovery_budget_seconds: 10800
+  workload_budget_seconds: 18000
   total_budget_seconds: 39600
   think_min: 0.2
   think_max: 0.6

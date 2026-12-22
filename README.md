@@ -89,24 +89,31 @@ Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailp
 - [Thiết kế API](docs-improvement/05-api-design.md) · [Đặc tả OpenAPI](docs-improvement/openapi.json) · [OpenAPI local](http://localhost:8086/v3/api-docs) khi bật Springdoc
 - [Kiểm thử tự động trên database riêng](docs-improvement/08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động) · [Hướng dẫn kiểm tải](load-tests/README.md)
 
-[CI trên `dev` · `1d45844`](docs-improvement/08-verification-and-validation.md#ci-trên-nhánh-dev) đạt 3/3 job. [Nghiệm thu kiến trúc](docs-improvement/08-verification-and-validation.md#ma-trận-nghiệm-thu) đạt 30/30 tiêu chí thuộc 8 ASR trong phạm vi đo.
+[CI trên `dev` · `1d45844`](docs-improvement/08-verification-and-validation.md#ci-trên-nhánh-dev) đạt 3/3 job. [Nghiệm thu kiến trúc](docs-improvement/08-verification-and-validation.md#ma-trận-nghiệm-thu) tách kết quả từng mức tải và trạng thái phiên đầy đủ.
 
 ### So sánh hiệu năng Phase 1 và Phase 2
 
-Kaggle CPU · `176facf` → `1d9940a` · [15/18 cặp hợp lệ](load-tests/results/kaggle-1d9940a/pairs.csv) · [42/42 lượt đối soát DB đạt](load-tests/results/kaggle-1d9940a/reconciliation.csv).
+Kaggle CPU · `97886a6` → `370ee33` · [50/60 cặp hợp lệ](load-tests/results/kaggle-370ee33/pairs.csv) · [140/140 lượt đối soát DB đạt](load-tests/results/kaggle-370ee33/reconciliation.csv).
 
-| Kịch bản | Thao tác | P95 Phase 1 (ms) | P95 Phase 2 (ms) | Theo cặp |
+**Mean ± Std** của P95 từng vòng (n = 10, độ lệch chuẩn mẫu). Mức giảm tính riêng từng cặp rồi tổng hợp. Số âm nghĩa là Phase 2 chậm hơn. Đặt vé đo đến `CONFIRMED`.
+
+| Kịch bản | Thao tác | P95 Phase 1 (ms) | P95 Phase 2 (ms) | Giảm theo cặp (%) |
 |---|---|---:|---:|---:|
-| S1 Normal | Đặt vé | 24,04 | 28,23 | Tăng 17,4% |
-| S1 High | Tìm chuyến | 14,74 | 3,34 | Giảm 77,4% |
-| S1 Peak | Đặt vé | Dừng sớm | 21,25 | Thiếu đối chứng |
-| S2 Hotspot | Đặt vé chuyến thường khi tranh ghế | 2.575,55 | 392,81 | Giảm 83,8% |
-| S3 Mixed | Tìm chuyến | 14,37 | 3,13 | Giảm 77,9% |
-| S4 High | Toàn hành trình USER | 620,82 | 303,92 | Giảm 51,1% |
+| S1 Normal | Đặt vé | 23,51 ± 1,41 | 26,06 ± 1,31 | -11,1 ± 7,9 |
+| S1 High | Tìm chuyến | 15,65 ± 0,91 | 3,84 ± 0,15 | 75,4 ± 1,4 |
+| S1 Peak | Đặt vé | Dừng sớm | 25,80 ± 2,43 | Thiếu đối chứng |
+| S2 Hotspot | Đặt vé chuyến thường khi tranh ghế | 2.670,66 ± 118,89 | 416,48 ± 53,42 | 84,4 ± 2,3 |
+| S3 Mixed | Tìm chuyến | 21,52 ± 4,17 | 4,90 ± 0,49 | 76,8 ± 2,6 |
+| S4 High | Toàn hành trình USER | 377,49 ± 46,08 | 232,35 ± 16,41 | 37,5 ± 10,1 |
 
-Trung vị P95 theo vòng, tỷ lệ thay đổi theo cặp. Đặt vé đo đến `CONFIRMED`.
+- **S1 Normal** · P95 đặt vé tăng 2,55 ms (+11,1%), chi tiết chuyến tăng 0,40 ms (+9,1%). Cả hai giảm ở High.
+- **[S3 Mixed](load-tests/results/kaggle-370ee33/s3-freshness.csv)** · 24.000 lượt kiểm tra sau xác nhận trên mỗi phiên bản, không ghi nhận tồn ghế cũ.
+- **[S5 Soak](load-tests/results/kaggle-370ee33/s5-soak.csv)** · 171 VU trong 60 phút, 0 lỗi ngoài dự kiến. [RSS Java](load-tests/results/kaggle-370ee33/s5-resources.csv) tăng 0,8% giữa 10 phút đầu và cuối.
+- **[S6 Mixed](load-tests/results/kaggle-370ee33/s6-capacity.csv)** · 264 VU đạt 3/3 với 658,12 ± 17,44 request/s. 277 VU vượt SLO đọc cả ba lượt.
 
-**S8 riêng Phase 2** · [`007bf3bc` đạt 24/24 lượt](load-tests/results/kaggle-s8-007bf3bc-evaluation.csv) trên cả ba trục. Ở 200 VU, trung vị P95 đọc/ghi 39/49 ms. Toàn phiên có 0 lỗi khi đo, 1 lỗi 503 lúc làm nóng.
+**S7 · `370ee33`** · [3/3 lượt xác nhận](load-tests/results/kaggle-370ee33/s7-confirmation.csv) với 52 → 528 → 52 VU. P95 đọc vượt SLO ở đỉnh. Phục hồi trong **8,33 ± 1,15 giây**. Sau khi về 52 VU, P95 đọc/ghi là 9,00 ± 1,00 / 13,67 ± 2,08 ms.
+
+**S8 · `370ee33`** · [Phiên đầy đủ đạt 23/24](load-tests/results/kaggle-370ee33/s8-full.csv). [Chạy riêng 20 lượt giữ ghế/s đạt 3/3](load-tests/results/kaggle-370ee33/s8-transaction20.csv), P95 giữ ghế **17,30 ± 1,28 ms**. Phiên gốc có 130 phản hồi 503 trước đo, trong đó 104 ở lượt dừng sớm. Phiên riêng đủ 7.200 lượt giữ ghế, 0 lỗi 500/503 trước đo và 0 lỗi khi đo.
 
 [Kết quả và giới hạn S1–S8](docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng)
 

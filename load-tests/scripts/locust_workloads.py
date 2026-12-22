@@ -9,12 +9,14 @@ import time
 from collections import Counter, defaultdict, deque
 
 import gevent
+from requests.exceptions import Timeout
 from locust import HttpUser, events, task
 from locust.exception import StopUser
 import psutil
 
 from bbtest.common import append, jwt, save, slot_permutation, slot_trip_index
 from bbtest.contracts import booking_valid
+from bbtest.spike import RequestLog, retiring
 
 
 SETTINGS = json.loads(Path(os.environ["BB_SETTINGS"]).read_text(encoding="utf-8"))
@@ -36,6 +38,8 @@ SCHEDULE = None
 DRAINING = False
 EXHAUSTED = False
 ACKNOWLEDGED = 0
+RANKS = itertools.count(1)
+TRACE = None
 LAGS, CPU = [], []
 VALIDITY = defaultdict(lambda: {"samples": 0, "lag_bad": 0, "cpu_bad": 0, "vu_bad": 0})
 JOURNAL = open(DIRECTORY / f"bookings-{INDEX}.csv", "a", encoding="utf-8", buffering=1024 * 1024)
@@ -79,6 +83,10 @@ def completed(request_type, name, response_time, response_length, response=None,
     context = context or {}
     if "phase" not in context:
         return
+    if "trace_id" in context:
+        error = getattr(response, "error", None)
+        outcome = "timeout" if isinstance(error, Timeout) else "completed"
+        TRACE.finish(context["trace_id"], outcome, math.ceil(response_time), response.status_code if response is not None else 0)
     keys = [context["phase"]] + ([context["segment"]] if "segment" in context else [])
     for key in keys:
         row = STATS[key]
@@ -130,10 +138,12 @@ def monitor(environment, **kwargs):
     @environment.events.quit.add_listener
     def finished(**kwargs):
         JOURNAL.close()
+        if TRACE:
+            TRACE.close()
         dump(environment, final=True)
 
     def loop():
-        global SCHEDULE, DRAINING
+        global SCHEDULE, DRAINING, TRACE
         process = psutil.Process()
         process.cpu_percent()
         ready = False
@@ -161,6 +171,8 @@ def monitor(environment, **kwargs):
             schedule_path = DIRECTORY / "schedule.json"
             if SCHEDULE is None and schedule_path.exists():
                 SCHEDULE = json.loads(schedule_path.read_text())
+                if SCHEDULE.get("sequence"):
+                    TRACE = RequestLog(DIRECTORY, INDEX)
             phase = current_phase()
             sample_keys = [phase]
             target = SETTINGS["vu"]
@@ -184,7 +196,9 @@ def monitor(environment, **kwargs):
                     if step["at"] <= elapsed and last_shape != i and not any(
                             later["at"] <= elapsed for later in SCHEDULE["sequence"][i + 1:]):
                         target = step["vu"] // WORKERS + (INDEX < step["vu"] % WORKERS)
-                        environment.runner.start(target, max(1, LOAD["spawn_rate"] / WORKERS))
+                        # Downward steps are handled cooperatively at dispatch boundaries.
+                        if i == 0 or step["vu"] > SCHEDULE["sequence"][i-1]["vu"]:
+                            environment.runner.start(target, max(1, LOAD["spawn_rate"] / WORKERS))
                         last_shape = i
             dump(environment)
             if SCHEDULE and time.time() >= SCHEDULE["measure_end"] + LOAD["drain_seconds"]:
@@ -214,6 +228,7 @@ class AcceptanceUser(HttpUser):
 
     def on_start(self):
         global EXHAUSTED
+        self.rank = next(RANKS)
         try:
             self.uid = next(USERS)
         except StopIteration:
@@ -233,7 +248,6 @@ class AcceptanceUser(HttpUser):
             gevent.sleep(0.1)
             return None
         context = {"phase": phase, "family": family}
-        STATS[phase]["started"] += 1
         if phase == "measure" and SCHEDULE.get("sequence"):
             elapsed = time.time() - SCHEDULE["measure_start"]
             for i, step in enumerate(SCHEDULE["sequence"]):
@@ -243,6 +257,7 @@ class AcceptanceUser(HttpUser):
                         SCHEDULE["sequence"][i + 1]["at"] if i + 1 < len(SCHEDULE["sequence"]) else
                         SCHEDULE["measure_end"] - SCHEDULE["measure_start"])
             STATS[context["segment"]]["started"] += 1
+        STATS[phase]["started"] += 1
         name = method + " " + ("/api/bookings/{id}/confirm" if path.endswith("/confirm") else
             "/api/trips/{id}" if path.startswith("/api/trips/") else
             "/api/bookings/{id}" if path.startswith("/api/bookings/") else path.split("?", 1)[0])
@@ -251,6 +266,18 @@ class AcceptanceUser(HttpUser):
         headers = {"Authorization": "Bearer " + self.token} if authenticated else {}
         if method == "POST" and path == "/api/bookings":
             headers["Idempotency-Key"] = body["passengerName"]
+        if "segment" in context:
+            request_id = TRACE.start(elapsed, family, name)
+            context["trace_id"] = request_id
+            headers["X-Request-ID"] = SETTINGS["marker"] + "-" + request_id
+            try:
+                return self.send(method, path, name, body, headers, context, hot, expected, validate)
+            finally:
+                TRACE.cancel_if_open(request_id)
+        return self.send(method, path, name, body, headers, context, hot, expected, validate)
+
+    def send(self, method, path, name, body, headers, context, hot, expected, validate):
+        phase = context["phase"]
         with self.client.request(method, path, name=name, json=body, headers=headers,
                 timeout=(LOAD["connect_timeout"], LOAD["read_timeout"]), catch_response=True, context=context) as response:
             context = response.request_meta["context"]
@@ -312,6 +339,11 @@ class AcceptanceUser(HttpUser):
 
     @task
     def exercise(self):
+        # Retire between tasks. A hold already dispatched must still be confirmed.
+        if SCHEDULE and SCHEDULE.get("sequence") and retiring(
+                self.rank, time.time() - SCHEDULE["measure_start"], SCHEDULE["sequence"],
+                INDEX, WORKERS, LOAD["spawn_rate"]):
+            raise StopUser()
         if current_phase() == "drain":
             gevent.sleep(0.1)
             return

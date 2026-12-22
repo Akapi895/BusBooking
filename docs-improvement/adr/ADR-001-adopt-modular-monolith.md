@@ -64,7 +64,7 @@ Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.m
 - **Thay đổi và phát hành.** Nhóm giữ cấu trúc phân lớp với ports và adapters bên trong từng module. CI kiểm tra ranh giới, nhưng mọi thay đổi vẫn cần phát hành lại cả backend. Hợp đồng và quyền sở hữu bảng tạo điểm tách nếu sau này cần dịch vụ riêng.
 - **Đọc dữ liệu.** [Ghép dữ liệu qua hợp đồng](ADR-002-compose-trip-read-models.md) có thể tăng số truy vấn. [Bản sao danh mục](ADR-008-cache-catalogue-snapshots.md) giảm chi phí đọc. [Sức chứa chốt trên chuyến](ADR-004-manage-seat-inventory-and-booking-lifecycle.md) cho phép `reservation` kiểm tra tồn ghế độc lập.
 - **Chịu lỗi.** Mọi bản sao đều có thể chạy tác vụ gửi email. Các worker phối hợp bằng `SKIP LOCKED` và lease, chưa bầu leader. Cần kiểm chứng riêng khả năng phục hồi khi mất máy chủ PostgreSQL theo ASR-05.
-- **Cô lập tải.** Trong [3 cặp đo S2 trên một JVM](../08-verification-and-validation.md#giữ-ghế-trên-chuyến-thường-asr-02), tranh ghế làm tăng độ trễ trên chuyến thường. P95 giữ ghế cao nhất là 270,82 ms, dưới ngưỡng 500 ms của ASR-02. Cần kiểm chứng riêng khi chạy nhiều JVM.
+- **Cô lập tải.** Trong [3 cặp đo S2 trên một JVM](../08-verification-and-validation.md#giữ-ghế-trên-chuyến-thường-asr-02), tranh ghế làm tăng độ trễ trên chuyến thường. P95 giữ ghế cao nhất là 391,49 ms, dưới ngưỡng 500 ms của ASR-02. Cần kiểm chứng riêng khi chạy nhiều JVM.
 
 ### Khi nào cần xem xét lại?
 

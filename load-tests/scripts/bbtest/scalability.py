@@ -3,7 +3,7 @@ import asyncio
 import json
 import socket
 from pathlib import Path
-from statistics import median
+from statistics import mean, median, stdev
 
 import requests
 
@@ -21,11 +21,15 @@ REPEATS = 3
 FIXTURE = {"users": 10_000, "trips": 50_000, "capacity": 40}
 
 
-def plan():
+def plan(transaction20=False):
+    if not isinstance(transaction20, bool):
+        raise ValueError("runtime.s8_transaction20 must be a boolean")
     # One shared reference at 10 holds/s and 100k bookings.
     levels = [(vu, None, VOLUMES[0]) for vu in USERS]
     levels += [(None, rate, VOLUMES[0]) for rate in RATES]
     levels += [(None, 10, size) for size in VOLUMES[1:]]
+    if transaction20:
+        levels = [(None, 20, VOLUMES[0])]
     for repeat in range(1, REPEATS + 1):
         for vu, rate, size in (levels if repeat % 2 else reversed(levels)):
             yield dict(round=repeat, vu=vu, holds_s=rate, history=size)
@@ -206,7 +210,8 @@ def run(rt):
         rt.management_port = sock.getsockname()[1]
     runner = Runner(rt, fx, Path(__file__).resolve().parents[1])
     trials = []
-    for index, spec in enumerate(plan(), 1):
+    scoped = rt.config["runtime"].get("s8_transaction20", False)
+    for index, spec in enumerate(plan(scoped), 1):
         result, path, previous = measured_trial(rt, runner, day, tokens, spec, index)
         if spec["vu"]:
             if "stats" not in result:
@@ -229,7 +234,7 @@ def run(rt):
             break
     else:
         # Additional diagnostic only. Keep JFR overhead out of all 24 scored trials.
-        if rt.config["runtime"].get("profile_s8", False):
+        if not scoped and rt.config["runtime"].get("profile_s8", False):
             profile_user(rt, runner)
 
 
@@ -241,21 +246,27 @@ def build(root):
 
     trials = read("scalability", [])
     cleanup = read("cleanup", {}).get("status", "UNKNOWN")
-    specs = list(plan())
+    scoped = read("config", {}).get("runtime", {}).get("s8_transaction20", False)
+    specs = list(plan(scoped))
     complete = [{k: trial.get(k) for k in ("round", "vu", "holds_s", "history")}
                 for trial in trials] == specs
     passed = complete and all(t["status"] == "PASS" for t in trials) and cleanup == "PASS" and not read("fatal", None)
     groups = {}
     model = "operation_slo" if trials and all("evaluation" in t for t in trials) else "original"
     heading = "SLO" if model == "operation_slo" else "Original"
-    lines = ["# S8 · Scalability", "", f"Trials {len(trials)}/{len(specs)} · Cleanup {cleanup}",
-             "", "User throughput counts successful HTTP requests/s. Transaction and Data count successful holds/s.",
+    title = "S8 · Transaction 20 holds/s only" if scoped else "S8 · Scalability"
+    units = ("Transaction throughput counts successful holds/s. This run covers one level only." if scoped else
+             "User throughput counts successful HTTP requests/s. Transaction and Data count successful holds/s.")
+    lines = ["# " + title, "", f"Trials {len(trials)}/{len(specs)} · Cleanup {cleanup}",
+             "", units,
              "ASR-03 uses steady P95 and per-operation error rates. Strict retains the original runner checks.",
-             "P99 and successful throughput are observations. The two open series share one reference.",
-             "", f"| Series | Level | {heading} | Strict | Median P95 (ms) | Max P99 (ms) | Median throughput | Max error rate | Errors |",
+             "P99 and successful throughput are observations.",
+             "", f"| Series | Level | {heading} | Strict | P95 mean ± sample SD (ms) | Max P99 (ms) | Throughput mean ± sample SD | Max error rate | Errors |",
              "|---|---:|---:|---:|---|---:|---:|---:|---:|"]
-    for axis, levels, field in (("User", USERS, "vu"), ("Transaction", RATES, "holds_s"),
-                                ("Data", VOLUMES, "history")):
+    axes = (("User", USERS, "vu"), ("Transaction", RATES, "holds_s"), ("Data", VOLUMES, "history"))
+    if scoped:
+        axes = (("Transaction", (20,), "holds_s"),)
+    for axis, levels, field in axes:
         groups[axis] = {}
         for level in levels:
             rows = [t for t in trials if t[field] == level and
@@ -278,12 +289,18 @@ def build(root):
             passed = passed and valid and len(medians) == len(names)
             if model == "operation_slo":
                 passed = passed and all(e["valid"] and e["correct"] and e["status"] == "PASS" for e in evaluations)
-            groups[axis][level] = dict(passed=count, trials=len(rows), median_p95_ms=medians,
+            averages = {k: mean(t["metrics"][k] for t in rows) for k in medians}
+            deviations = {k: stdev(t["metrics"][k] for t in rows) for k in medians}
+            rates = [t["throughput"] for t in rows] if valid else []
+            groups[axis][level] = dict(mean_p95_ms=averages, sd_p95_ms=deviations,
+                                       mean_throughput=mean(rates) if rates else None,
+                                       sd_throughput=stdev(rates) if rates else None,
+                                       passed=count, trials=len(rows), median_p95_ms=medians,
                                        median_throughput=throughput, errors=errors, strict_passed=strict,
                                        max_error_ratio=peak, max_p99_ms=tail,
                                        throughput_unit="requests/s" if axis == "User" else "holds/s")
-            times = ", ".join(f"{k} {v:.2f}" for k, v in medians.items()) or "incomplete"
-            rate = f"{throughput:.2f}" if throughput is not None else "—"
+            times = ", ".join(f"{k} {v:.2f} ± {deviations[k]:.2f}" for k, v in averages.items()) or "incomplete"
+            rate = f"{mean(rates):.2f} ± {stdev(rates):.2f}" if rates else "—"
             tail_text = f"{tail:.2f}" if tail is not None else "—"
             error_text = f"{peak:.4%}" if peak is not None else "—"
             lines.append(f"| {axis} | {level} | {count}/{REPEATS} | {strict}/{REPEATS} | {times} | "
@@ -300,17 +317,23 @@ def build(root):
         lines += ["", f"HTTP {code} before measurement (separate from steady errors):"]
         for name, closed in (("User ramp + warm-up", True), ("Transaction/Data first 30 s", False)):
             values = [t[key] for t in trials if bool(t["vu"]) == closed]
+            if not values:
+                continue
             lines.append(f"- {name}: {sum(values)} responses in {sum(n > 0 for n in values)}/{len(values)} trials.")
     retries = [t["previous"] for t in trials if t.get("previous")]
     if retries:
         lines += ["", "Invalid attempts retained before one selective retry:", *("- " + p for p in retries)]
     lines.insert(3, f"Scoring: {model} · Passed {counts['passed']}/{len(specs)} · "
                     f"Strict {counts['strict_passed']}/{len(specs)}")
-    summary = dict(mode="scalability", scoring=model, counts=counts, invalid_attempts=retries,
+    summary = dict(mode="scalability", scope="transaction20" if scoped else "full", scoring=model, counts=counts, invalid_attempts=retries,
                    cleanup_status=cleanup, fatal=read("fatal", None),
                    overall_status="SCALABILITY_PASS" if passed else "FAIL_OR_INCOMPLETE",
                    scenarios={"S8": dict(**describe("S8"), status="PASS" if passed else "FAIL_OR_INCOMPLETE",
                                          series=groups)})
+    if scoped:
+        summary["overall_status"] = "TRANSACTION20_PASS" if passed else "FAIL_OR_INCOMPLETE"
+        summary["scenarios"]["S8"]["status"] = "PARTIAL_SCOPE"
+        summary["scenarios"]["S8"]["transaction20_status"] = "PASS" if passed else "FAIL_OR_INCOMPLETE"
     save(root / "summary.json", summary)
     lines.insert(2, summary["overall_status"])
     (root / "REPORT.md").write_text("\n".join(lines) + "\n", encoding="utf-8")

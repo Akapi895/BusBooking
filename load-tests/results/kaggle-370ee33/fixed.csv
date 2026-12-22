@@ -1,0 +1,13 @@
+round,level,read_p95_ms,hold_p95_ms,regular_alone_ms,regular_mixed_ms,passed
+1,normal,5.23,14.9,,,True
+1,high,4.25,13.05,,,True
+1,peak,5.55,17.01,,,True
+1,hotspot,,,14.45,131.76,True
+2,normal,5.2,15.65,,,True
+2,high,4.28,12.25,,,True
+2,peak,5.39,17.69,,,True
+2,hotspot,,,14.91,391.49,True
+3,normal,4.99,17.55,,,True
+3,high,4.48,13.31,,,True
+3,peak,5.7,17.87,,,True
+3,hotspot,,,13.33,138.11,True
