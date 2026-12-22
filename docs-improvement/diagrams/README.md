@@ -11,7 +11,7 @@ BusBooking có bảy nhóm sơ đồ. Mỗi nhóm có các tệp sau.
 |---:|---|---|---|---|
 | 1 | Use Case | [use-case/](use-case/) | `.mmd`, `.puml`, `README.md` | Các ca sử dụng của `GUEST`, `USER`, `ADMIN` và thành phần xử lý chính |
 | 2 | Logical Components | [logical-components/](logical-components/) | `.mmd`, `.puml`, `README.md` | 27 thành phần, 9 module và [phân bổ FR, BR](../03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) |
-| 3 | System Architecture | [system-architecture/](system-architecture/) | `.mmd`, `.puml`, `README.md` | Static frontend, Nginx, backend modular monolith 9 module, PostgreSQL (public và audit), Redis, SMTP |
+| 3 | System Architecture | [system-architecture/](system-architecture/) | `.mmd`, `.puml`, `README.md` | Static frontend, Nginx, backend modular monolith và [phụ thuộc giữa 9 module](../03-system-architecture.md#sơ-đồ-phụ-thuộc-module-module-dependency-diagram), PostgreSQL (public và audit), Redis, SMTP |
 | 4 | Entity Relationship (ERD) | [erd/](erd/) | `.mmd`, `.puml`, `.dbml`, `README.md` | 15 bảng PostgreSQL (Flyway `V1`–`V5`), khóa ngoại và ràng buộc |
 | 5 | API Sequence | [sequence/](sequence/) | `.mmd`, `.puml`, `README.md` | Giữ ghế và xác nhận vé, đăng nhập, 2FA, refresh và logout |
 | 6 | Deployment | [deployment/](deployment/) | `.mmd`, `.puml`, `README.md` | Docker Compose (`local`/`scale`/`TLS`) và cloud deployment (`render.yaml`) |

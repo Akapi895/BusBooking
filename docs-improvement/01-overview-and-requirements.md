@@ -59,7 +59,7 @@ Mỗi mã `BReq` mô tả một kết quả mà hành khách hoặc đơn vị v
 
 ### 1.3.2. Yêu cầu chức năng (Functional Requirements)
 
-[Bảng truy vết](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) nối 26 FR và 20 BR với 27 Logical Components. Xem [cách phân chia 9 module](03-system-architecture.md#331-phân-chia-module-module-decomposition). Các mã FR mô tả kết quả người dùng hoặc người vận hành có thể kiểm tra. Một chức năng có thể cần nhiều API. Xem [danh sách API](05-api-design.md#52-danh-sách-các-api-đã-triển-khai) để đối chiếu phương thức, đường dẫn và quyền truy cập.
+[Bảng truy vết](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) nối 26 FR và 20 BR với 27 Logical Components. Xem [cách phân chia 9 module](03-system-architecture.md#33-kiến-trúc-module-module-architecture). Các mã FR mô tả kết quả người dùng hoặc người vận hành có thể kiểm tra. Một chức năng có thể cần nhiều API. Xem [danh sách API](05-api-design.md#52-danh-sách-các-api-đã-triển-khai) để đối chiếu phương thức, đường dẫn và quyền truy cập.
 
 #### Tài khoản, xác thực và phân quyền
 
@@ -311,7 +311,7 @@ flowchart TD
     N --> O["Ghi nhận REFUNDED cho từng vé đã hoàn tiền"]
 ```
 
-Gửi email và hoàn tiền là hai công việc riêng. Lỗi gửi thư sau khi giao dịch thành công không khôi phục chuyến đã hủy. Nếu thiếu thông tin tuyến hoặc email, hệ thống [ghi nhận để xử lý thủ công](03-system-architecture.md#hủy-chuyến-khi-dịch-vụ-email-gián-đoạn) và giữ vé ở trạng thái chờ hoàn tiền. `ADMIN` dùng FR-24 để theo dõi từng vé, FR-25 để đối chiếu thao tác và FR-26 để xem tổng số vé theo trạng thái.
+Gửi email và hoàn tiền là hai công việc riêng. Lỗi gửi thư sau khi giao dịch thành công không khôi phục chuyến đã hủy. Nếu thiếu thông tin tuyến hoặc email, hệ thống [ghi nhận để xử lý thủ công](03-system-architecture.md#343-hủy-chuyến-khi-dịch-vụ-email-gián-đoạn) và giữ vé ở trạng thái chờ hoàn tiền. `ADMIN` dùng FR-24 để theo dõi từng vé, FR-25 để đối chiếu thao tác và FR-26 để xem tổng số vé theo trạng thái.
 
 #### BF-06. Quản lý tài khoản, phiên đăng nhập và khôi phục mật khẩu
 

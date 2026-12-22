@@ -2,7 +2,7 @@
 
 ## Trạng thái (Status)
 
-**Accepted** · Đã áp dụng trong [kiến trúc 9 module](../03-system-architecture.md#331-phân-chia-module-module-decomposition).
+**Accepted** · Đã áp dụng trong [kiến trúc 9 module](../03-system-architecture.md#33-kiến-trúc-module-module-architecture).
 
 ## Bối cảnh (Context)
 
@@ -19,7 +19,7 @@ Giữ `workflows` là module hỗ trợ riêng cho các thao tác quản trị c
 | Tạo chuyến | `TripResources` khóa tuyến rồi khóa xe. `reservation` kiểm tra lịch và tạo chuyến. `workflows` gọi `audit` để ghi nhận kết quả. |
 | Sửa chuyến | Khóa chuyến trước, sau đó khóa tuyến và xe. `reservation` kiểm tra lịch, hành trình và sức chứa trước khi lưu. |
 | Hủy chuyến | `reservation` khóa chuyến, xử lý vé và trả ghế. Với lần hủy đầu tiên, `workflows` ghi nhật ký và xếp thư cho các vé chờ hoàn tiền có đủ thông tin. [Worker gửi thư sau khi giao dịch thành công](ADR-005-use-transactional-email-outbox.md). |
-| Sửa danh mục | `catalogue` khóa bản ghi cần sửa rồi gọi `CatalogueUsageGuard`. `TripBackedUsageGuard` lấy dữ kiện từ `TripUsageQueries` để `catalogue` áp dụng quy tắc của mình. |
+| Ngừng hoạt động nhà xe, sửa xe hoặc tuyến | `catalogue` khóa bản ghi cần sửa và gọi `CatalogueUsageGuard` khi cần kiểm tra tham chiếu đến chuyến. `TripBackedUsageGuard` lấy dữ kiện từ `TripUsageQueries` để `catalogue` áp dụng quy tắc của mình. |
 
 **Đảo chiều phụ thuộc.** `catalogue` định nghĩa giao diện mở rộng (SPI) [`CatalogueUsageGuard`](../../src/main/java/com/example/busbooking/catalogue/api/coordination/CatalogueUsageGuard.java). `workflows` cung cấp [lớp triển khai](../../src/main/java/com/example/busbooking/workflows/internal/catalogue/TripBackedUsageGuard.java). Khi chạy, `catalogue` gọi SPI mà không cần tham chiếu mã nguồn của `workflows` hoặc `reservation`.
 

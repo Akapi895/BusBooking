@@ -15,7 +15,7 @@ Backend BusBooking sử dụng [Java 21 và Spring Boot 4](../pom.xml). [`BusBoo
 |---|---|
 | Yêu cầu chức năng hoặc quy tắc nghiệp vụ | Tìm mã LC trong [ma trận FR và BR](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping), sau đó tra [lớp triển khai](#64-ánh-xạ-thành-phần-logic-logical-component-mapping). |
 | Một API | Tra phương thức và đường dẫn ở [chương 05](05-api-design.md#52-danh-sách-các-api-đã-triển-khai), rồi đi từ controller đến lớp xử lý và adapter. |
-| Thay đổi liên quan nhiều module | Kiểm tra [chiều phụ thuộc](03-system-architecture.md#333-phụ-thuộc-giữa-các-module-module-dependencies) và các [hợp đồng công khai](#63-quy-ước-tổ-chức-mã-nguồn-code-organization-conventions) trước khi sửa. |
+| Thay đổi liên quan nhiều module | Kiểm tra [chiều phụ thuộc](03-system-architecture.md#sơ-đồ-phụ-thuộc-module-module-dependency-diagram) và các [hợp đồng công khai](#63-quy-ước-tổ-chức-mã-nguồn-code-organization-conventions) trước khi sửa. |
 
 ## 6.2. Cấu trúc dự án (Project Structure)
 
@@ -68,12 +68,12 @@ src/
 
 - `identity` và `catalogue` tách `application/`, `domain/`, `port/` và `persistence/`. Ví dụ, [`OperatorService`](../src/main/java/com/example/busbooking/catalogue/internal/application/OperatorService.java) dùng cổng [`OperatorRepository`](../src/main/java/com/example/busbooking/catalogue/internal/port/OperatorRepository.java) do [`BusOperatorRepositoryAdapter`](../src/main/java/com/example/busbooking/catalogue/internal/persistence/BusOperatorRepositoryAdapter.java) triển khai.
 - `reservation` nhóm nghiệp vụ theo `booking/` và `trip/`. Hai nhóm trao đổi qua [`SeatInventory`](../src/main/java/com/example/busbooking/reservation/internal/inventory/SeatInventory.java) và [`SeatCommitments`](../src/main/java/com/example/busbooking/reservation/internal/inventory/SeatCommitments.java) trong `internal/inventory/`.
-- `workflows` điều phối các lệnh qua [`TripScheduling`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java). [`TripBackedUsageGuard`](../src/main/java/com/example/busbooking/workflows/internal/catalogue/TripBackedUsageGuard.java) triển khai hợp đồng [`CatalogueUsageGuard`](../src/main/java/com/example/busbooking/catalogue/api/coordination/CatalogueUsageGuard.java) để kiểm tra danh mục đang được chuyến sử dụng.
+- `workflows` điều phối các lệnh qua [`TripScheduling`](../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java). [`TripBackedUsageGuard`](../src/main/java/com/example/busbooking/workflows/internal/catalogue/TripBackedUsageGuard.java) triển khai hợp đồng [`CatalogueUsageGuard`](../src/main/java/com/example/busbooking/catalogue/api/coordination/CatalogueUsageGuard.java) để kiểm tra các chuyến liên quan đến nhà xe, phương tiện hoặc tuyến.
 - `platform` cung cấp các kiểu dùng chung như [`TravelTime`](../src/main/java/com/example/busbooking/platform/api/TravelTime.java), [`PayloadCipher`](../src/main/java/com/example/busbooking/platform/api/PayloadCipher.java) và [`JobMonitor`](../src/main/java/com/example/busbooking/platform/api/JobMonitor.java). [`GlobalExceptionHandler`](../src/main/java/com/example/busbooking/platform/internal/http/GlobalExceptionHandler.java) chuyển ngoại lệ thành [phản hồi lỗi HTTP](05-api-design.md#54-phân-quyền-bảo-mật-và-xử-lý-lỗi).
 
 ## 6.4. Ánh xạ thành phần logic (Logical Component Mapping)
 
-Cột **Module chủ trì** theo [mục 3.3.1](03-system-architecture.md#331-phân-chia-module-module-decomposition). Một lớp có thể xử lý nhiều thành phần logic. Với LC-13 và LC-14, `workflows` điều phối qua `TripScheduling`, còn `reservation` thực thi quy tắc trên chuyến và vé.
+Cột **Module chủ trì** theo [mục 3.3.1](03-system-architecture.md#331-phân-chia-trách-nhiệm). Một lớp có thể xử lý nhiều thành phần logic. Với LC-13 và LC-14, `workflows` điều phối qua `TripScheduling`, còn `reservation` thực thi quy tắc trên chuyến và vé.
 
 | Mã | Logical Component | Module chủ trì | Điểm vào hoặc lớp xử lý |
 |---|---|---|---|
@@ -100,7 +100,7 @@ Cột **Module chủ trì** theo [mục 3.3.1](03-system-architecture.md#331-ph�
 | `LC-21` | Booking Cancellation | `reservation` | [`BookingService`](../src/main/java/com/example/busbooking/reservation/internal/booking/BookingService.java) |
 | `LC-22` | Refund Tracking | `reservation` | [`BookingService`](../src/main/java/com/example/busbooking/reservation/internal/booking/BookingService.java), [`AdminBookingController`](../src/main/java/com/example/busbooking/reservation/internal/web/AdminBookingController.java) |
 | `LC-23` | OTP Email Delivery | `notification` | [`NotificationJobs`](../src/main/java/com/example/busbooking/notification/internal/NotificationJobs.java), [`SmtpEmailVerificationSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpEmailVerificationSender.java), [`SmtpPasswordResetSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpPasswordResetSender.java) |
-| `LC-24` | Event Email Delivery | `notification` | [`NotificationDeliveryWorker`](../src/main/java/com/example/busbooking/notification/internal/NotificationDeliveryWorker.java), [`SmtpTripCancellationSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpTripCancellationSender.java) |
+| `LC-24` | Event Email Delivery | `notification` | [`NotificationDeliveryWorker`](../src/main/java/com/example/busbooking/notification/internal/NotificationDeliveryWorker.java), [`NotificationDispatcher`](../src/main/java/com/example/busbooking/notification/internal/NotificationDispatcher.java), [`SmtpSecurityAlertSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpSecurityAlertSender.java), [`SmtpTripCancellationSender`](../src/main/java/com/example/busbooking/notification/internal/SmtpTripCancellationSender.java) |
 | `LC-25` | Audit Logging | `audit` | [`JdbcAuditRecorder`](../src/main/java/com/example/busbooking/audit/internal/JdbcAuditRecorder.java), [`AuditRetentionJob`](../src/main/java/com/example/busbooking/audit/internal/AuditRetentionJob.java) |
 | `LC-26` | Audit Inquiry | `audit` | [`AdminAuditController`](../src/main/java/com/example/busbooking/audit/internal/AdminAuditController.java), [`AuditLogQuery`](../src/main/java/com/example/busbooking/audit/internal/AuditLogQuery.java) |
 | `LC-27` | Dashboard Reporting | `reporting` | [`AdminDashboardController`](../src/main/java/com/example/busbooking/reporting/internal/web/AdminDashboardController.java), [`DashboardQuery`](../src/main/java/com/example/busbooking/reporting/internal/application/DashboardQuery.java) |
