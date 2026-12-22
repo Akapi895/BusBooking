@@ -38,7 +38,6 @@ BusBooking Phase 2 sử dụng **Modular Monolith**. Một ứng dụng Spring B
 
 - [Ba động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế)
 - [Thứ tự ưu tiên các đặc tính](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization)
-- [ADR-001 — Lựa chọn Modular Monolith](adr/ADR-001-adopt-modular-monolith.md)
 
 ## 3.2. Kiến trúc logic (Logical Architecture)
 
@@ -209,16 +208,16 @@ Spring Modulith giới hạn phụ thuộc mã nguồn theo `allowedDependencies
 
 Hai module hỗ trợ nằm ở hai đầu của đồ thị phụ thuộc. `workflows` gọi API của các module khác và không công bố API Java cho chúng. `platform` cung cấp API dùng chung và không phụ thuộc module nào trong hệ thống.
 
-Nếu chuyển nguyên `AdminTripController` vào `reservation`, việc gọi `TripViews` sẽ tạo vòng `reservation → discovery → reservation`. [ADR-003](adr/ADR-003-enforce-catalogue-usage-rules.md) giải thích lựa chọn giữ `workflows` riêng và cách kiểm soát phạm vi của module này.
+Nếu chuyển nguyên `AdminTripController` vào `reservation`, việc gọi `TripViews` sẽ tạo vòng `reservation → discovery → reservation`. Vì vậy, `workflows` điều phối các thao tác cần cả hai module.
 
 ### 3.3.4. Giao tiếp giữa các module (Module Communication)
 
 | Cơ chế | Hợp đồng và cách sử dụng |
 |---|---|
-| Truy vấn đồng bộ | `discovery` đọc dữ liệu qua `reservation::read` và `catalogue::read`. [ADR-002](adr/ADR-002-compose-trip-read-models.md) |
+| Truy vấn đồng bộ | `discovery` đọc dữ liệu qua `reservation::read` và `catalogue::read`. |
 | Điều phối lệnh | `workflows` lấy thông tin tuyến, xe qua `catalogue::coordination` và gọi `reservation::commands` trong cùng giao dịch. |
-| Đảo chiều phụ thuộc | `catalogue` định nghĩa `CatalogueUsageGuard`. `workflows` hiện thực giao diện này và hỏi `reservation` về chuyến đang sử dụng danh mục. [ADR-003](adr/ADR-003-enforce-catalogue-usage-rules.md) |
-| Gửi thư bất đồng bộ | `identity` hoặc `workflows` gọi `notification::api` để lưu tác vụ. Tiến trình gửi thư xử lý sau khi giao dịch hoàn tất. [ADR-005](adr/ADR-005-use-transactional-email-outbox.md) |
+| Đảo chiều phụ thuộc | `catalogue` định nghĩa `CatalogueUsageGuard`. `workflows` hiện thực giao diện này và hỏi `reservation` về chuyến đang sử dụng danh mục. |
+| Gửi thư bất đồng bộ | `identity` hoặc `workflows` gọi `notification::api` để lưu tác vụ. Tiến trình gửi thư xử lý sau khi giao dịch hoàn tất. |
 
 ### 3.3.5. Quyền sở hữu dữ liệu (Data Ownership)
 
@@ -232,7 +231,7 @@ Nếu chuyển nguyên `AdminTripController` vào `reservation`, việc gọi `T
 
 - Mỗi module chỉ truy vấn trực tiếp các bảng mình sở hữu. Các module khác tham chiếu bằng ID và lấy dữ liệu qua hợp đồng.
 - `discovery`, `reporting`, `workflows` và `platform` không sở hữu bảng riêng.
-- `reservation` chốt sức chứa khi gán xe cho chuyến. Thay đổi danh mục về sau không tự sửa sức chứa đã chốt. [ADR-004](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md)
+- `reservation` chốt sức chứa khi gán xe cho chuyến. Thay đổi danh mục về sau không tự sửa sức chứa đã chốt.
 
 - [Ánh xạ bảng và module](04-database-design.md#41-tổng-quan)
 - [ERD](diagrams/erd/)
@@ -244,9 +243,9 @@ Nếu chuyển nguyên `AdminTripController` vào `reservation`, việc gọi `T
 | Luồng | Tương tác chính | Điều kiện cần bảo đảm |
 |---|---|---|
 | Đăng ký và khôi phục mật khẩu | `identity` tạo yêu cầu xác minh, `notification` nhận tác vụ gửi OTP | Chỉ gửi mã còn hiệu lực |
-| Đăng nhập | LC-04 kiểm tra mật khẩu trước khi khóa tài khoản. LC-07 cấp phiên sau khi kiểm tra lại trạng thái tài khoản và TOTP nếu áp dụng. Lần sai TOTP được ghi trước khi từ chối; sai 5 lần liên tiếp thì khóa TOTP 1 giờ | Giới hạn thời gian giữ kết nối trong lúc xử lý BCrypt. [ADR-009](adr/ADR-009-use-two-phase-authentication.md) |
-| Tìm chuyến | LC-10 ghép dữ liệu chuyến với bản sao danh mục trên từng instance | Giá, trạng thái và số ghế lấy từ PostgreSQL. [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md) |
-| Lịch sử vé | LC-19 lấy một trang vé của USER. Discovery ghép thông tin chuyến theo lô qua `BookingTripViews` | Giữ thứ tự vé, kể cả chuyến đã hủy hoặc đã kết thúc. [ADR-002](adr/ADR-002-compose-trip-read-models.md) |
+| Đăng nhập | LC-04 kiểm tra mật khẩu trước khi khóa tài khoản. LC-07 cấp phiên sau khi kiểm tra lại trạng thái tài khoản và TOTP nếu áp dụng. Lần sai TOTP được ghi trước khi từ chối; sai 5 lần liên tiếp thì khóa TOTP 1 giờ | Giới hạn thời gian giữ kết nối trong lúc xử lý BCrypt. |
+| Tìm chuyến | LC-10 ghép dữ liệu chuyến với bản sao danh mục trên từng instance | Giá, trạng thái và số ghế lấy từ PostgreSQL. |
+| Lịch sử vé | LC-19 lấy một trang vé của USER. Discovery ghép thông tin chuyến theo lô qua `BookingTripViews` | Giữ thứ tự vé, kể cả chuyến đã hủy hoặc đã kết thúc. |
 | Lập lịch | LC-13 kiểm tra tuyến, xe và lịch đã sử dụng trước khi ghi chuyến | Bảo toàn cam kết với vé đã nhận |
 | Báo cáo | LC-27 trong `reporting` lấy số liệu tổng hợp từ `catalogue` và `reservation` | Mỗi module tự đếm trên dữ liệu mình sở hữu |
 
@@ -303,9 +302,9 @@ Module chủ trì hoặc `workflows` mở giao dịch. Các hợp đồng ghi d�
 | Thay đổi danh mục | `catalogue` | Kiểm tra dữ liệu đang được sử dụng trước khi cập nhật và ghi nhật ký |
 | Đăng ký, cấp lại OTP hoặc quên mật khẩu | `identity` | Lưu yêu cầu xác minh và tác vụ gửi thư tương ứng |
 | Đổi hoặc đặt lại mật khẩu | `identity` | Cập nhật mật khẩu, thu hồi phiên và ghi nhật ký |
-| Làm mới phiên | `identity` | Khóa tài khoản, xoay refresh token và xử lý việc dùng lại token theo [ADR-011](adr/ADR-011-secure-browser-sessions.md). Từ chối phiên `ADMIN` đã quá 30 phút không làm mới |
+| Làm mới phiên | `identity` | Khóa tài khoản, xoay refresh token và xử lý việc dùng lại token. Từ chối phiên `ADMIN` đã quá 30 phút không làm mới |
 
-**Ngoại lệ kiểm toán** — `audit` có thể ghi riêng kết quả bị từ chối qua `recordOutcome` khi không có đồng bộ giao dịch hoặc trong `afterCompletion`. [ADR-006](adr/ADR-006-isolate-audit-schema.md#khi-nào-sự-kiện-được-lưu)
+**Ngoại lệ kiểm toán** — `audit` có thể ghi riêng kết quả bị từ chối qua `recordOutcome` khi không có đồng bộ giao dịch hoặc trong `afterCompletion`.
 
 ### 3.4.3. Kiểm soát đồng thời (Concurrency Control)
 
@@ -316,14 +315,14 @@ Module chủ trì hoặc `workflows` mở giao dịch. Các hợp đồng ghi d�
 | Thu hồi chỗ hết hạn | `SKIP LOCKED` bỏ qua chuyến đang bận để xử lý ở lượt sau |
 | Tạo hoặc sửa chuyến | Tạo theo thứ tự tuyến → xe → chuyến. Sửa theo thứ tự chuyến → tuyến → xe |
 | Xác minh OTP | Khóa tài khoản trước yêu cầu xác minh. Ghi nhận cả lần nhập sai |
-| Xử lý email | Worker nhận tác vụ bằng `SKIP LOCKED`, kiểm tra lại trạng thái tác vụ, lease và hạn OTP ngay trước khi truyền nội dung. Thư hủy chuyến mất phản hồi sau khi truyền nội dung được giữ để đối soát. SMTP chạy ngoài giao dịch. [ADR-005](adr/ADR-005-use-transactional-email-outbox.md) |
+| Xử lý email | Worker nhận tác vụ bằng `SKIP LOCKED`, kiểm tra lại trạng thái tác vụ, lease và hạn OTP ngay trước khi truyền nội dung. Thư hủy chuyến mất phản hồi sau khi truyền nội dung được giữ để đối soát. SMTP chạy ngoài giao dịch. |
 
 #### Hai nhóm cùng đặt ghế cuối
 
 1. Hai nhóm cùng thấy 3 ghế trống khi [tìm chuyến](01-overview-and-requirements.md#bf-02-tìm-kiếm-chuyến-xe). Mỗi nhóm yêu cầu 2 ghế.
 2. LC-16 kiểm soát số yêu cầu trên từng JVM trước khi mở giao dịch. Các bản sao backend cùng cập nhật một dòng chuyến trong PostgreSQL.
 3. LC-17 dùng `UPDATE … RETURNING` có điều kiện. Sau khi nhóm đầu giữ thành công, chỉ còn 1 ghế. Nếu chưa có ghế được trả, yêu cầu 2 ghế còn lại bị từ chối toàn bộ.
-4. Nếu mất phản hồi, nhóm đã giữ chỗ gửi lại cùng khóa và nội dung để nhận vé gốc theo BR-16. [ADR-004](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md)
+4. Nếu mất phản hồi, nhóm đã giữ chỗ gửi lại cùng khóa và nội dung để nhận vé gốc theo BR-16.
 
 ### 3.4.4. Xử lý lỗi khi thực thi (Failure Handling)
 
@@ -371,7 +370,7 @@ flowchart LR
 |---|---|---|
 | PostgreSQL, schema `public` | Dữ liệu nghiệp vụ và hàng đợi email dùng chung | Mọi bản sao backend cùng kiểm tra và cấp ghế trên dữ liệu gốc |
 | PostgreSQL, schema `audit` | Nhật ký kiểm toán trong cùng cơ sở dữ liệu | Có thể ghi cùng giao dịch nghiệp vụ. Sự cố cơ sở dữ liệu ảnh hưởng cả hai schema |
-| Bộ nhớ JVM | Bản sao danh mục và bộ đếm xác thực cục bộ | Instance ghi vô hiệu hóa cache sau commit. Các instance khác kiểm tra phiên bản PostgreSQL khi đọc, mặc định mỗi giây một lần. [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md) |
+| Bộ nhớ JVM | Bản sao danh mục và bộ đếm xác thực cục bộ | Instance ghi vô hiệu hóa cache sau commit. Các instance khác kiểm tra phiên bản PostgreSQL khi đọc, mặc định mỗi giây một lần. |
 | Redis tùy chọn | Bộ đếm giới hạn tần suất xác thực dùng chung | Hạn mức được chia sẻ giữa các bản sao khi bật Redis |
 
 **Đọc tiếp**

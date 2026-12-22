@@ -51,4 +51,4 @@ Lặp năm vòng, đảo thứ tự ở vòng chẵn. Lấy trung vị thời gi
 
 ## Cách diễn giải
 
-Đọc `Execution Time`, số dòng, `Buffers` và loại scan. Chú ý số dòng thực tế ở cả hai lượt, nhất là khi hàng đợi trống. Đo riêng chi phí lọc, cập nhật và duy trì chỉ mục. Q1–Q2 đo câu lấy trang chuyến. Q1c và Q2c đo [truy vấn đếm tổng](../../docs-improvement/adr/ADR-002-compose-trip-read-models.md#quyết-định-decision). Thời gian gọi HTTP và ghép dữ liệu danh mục nằm ngoài phép đo này. Để kiểm tra SLO của ứng dụng, dùng [bộ nghiệm thu](../ACCEPTANCE.md).
+Đọc `Execution Time`, số dòng, `Buffers` và loại scan. Chú ý số dòng thực tế ở cả hai lượt, nhất là khi hàng đợi trống. Đo riêng chi phí lọc, cập nhật và duy trì chỉ mục. Q1–Q2 đo câu lấy trang chuyến. Q1c và Q2c đo [truy vấn đếm tổng](../../docs-improvement/05-api-design.md#533-public-location-và-public-trip). Thời gian gọi HTTP và ghép dữ liệu danh mục nằm ngoài phép đo này. Để kiểm tra SLO của ứng dụng, dùng [bộ nghiệm thu](../ACCEPTANCE.md).

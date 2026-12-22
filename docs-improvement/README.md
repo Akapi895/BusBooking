@@ -19,7 +19,7 @@ Tài liệu Phase 2 mô tả yêu cầu nghiệp vụ, kiến trúc **Modular Mo
 ## Từ bài toán đến quyết định kiến trúc
 
 1. **Xác định yêu cầu.** Từ [3 động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế), nhóm ưu tiên [6 đặc tính kiến trúc](02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) và xác định [8 yêu cầu có ý nghĩa kiến trúc (ASR)](02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability).
-2. **Lựa chọn kiến trúc.** [ADR-001](adr/ADR-001-adopt-modular-monolith.md) giải thích vì sao nhóm chọn Modular Monolith. [Danh mục 12 quyết định kiến trúc (ADR)](adr/README.md) liên kết từng quyết định với các ASR liên quan.
+2. **Lựa chọn kiến trúc.** [Mục 3.1.2](03-system-architecture.md#312-kiểu-kiến-trúc-architecture-style) mô tả cách tổ chức backend theo Modular Monolith. [Mục 2.7](02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability) liên kết từng ASR với biện pháp thiết kế tương ứng.
 3. **Phân chia trách nhiệm.** Nhóm [ánh xạ 26 yêu cầu chức năng và 20 quy tắc nghiệp vụ](03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) vào [27 thành phần logic](03-system-architecture.md#321-thành-phần-logic-logical-components), sau đó tổ chức mã nguồn thành [9 module](03-system-architecture.md#331-phân-chia-module-module-decomposition).
 4. **Kiểm chứng.** [Ma trận kiểm chứng ASR](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) trình bày kết quả theo từng tiêu chí nghiệm thu, kèm [giới hạn và các bước kiểm chứng tiếp theo](08-verification-and-validation.md#87-giới-hạn-và-kiểm-chứng-tiếp-theo).
 
@@ -29,9 +29,9 @@ Tài liệu Phase 2 mô tả yêu cầu nghiệp vụ, kiến trúc **Modular Mo
 |---|---|---|
 | Tổ chức backend | Layered Monolith, phân chia theo tầng kỹ thuật | Modular Monolith, phân chia theo miền nghiệp vụ |
 | Ranh giới module | Phụ thuộc theo cấu trúc package | [Spring Modulith và ArchUnit kiểm tra các phụ thuộc được phép](08-verification-and-validation.md#kiểm-tra-ranh-giới-9-module) |
-| Cơ sở dữ liệu | PostgreSQL, 9 bảng, Flyway V1–V16 | [PostgreSQL, 15 bảng, Flyway V1–V5](adr/ADR-010-manage-data-ownership-and-schema.md) |
-| Vòng đời đặt vé | Xác nhận và hủy vé | [Giữ ghế, xác nhận, hủy vé, trả ghế khi hết hạn và theo dõi hoàn tiền](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md) |
-| Phiên đăng nhập | JWT có hiệu lực mặc định 24 giờ | [JWT có hiệu lực mặc định 15 phút, refresh token lưu trong cookie HttpOnly](adr/ADR-011-secure-browser-sessions.md) |
+| Cơ sở dữ liệu | PostgreSQL, 9 bảng, Flyway V1–V16 | [PostgreSQL, 15 bảng, Flyway V1–V5](04-database-design.md#41-tổng-quan) |
+| Vòng đời đặt vé | Xác nhận và hủy vé | [Giữ ghế, xác nhận, hủy vé, trả ghế khi hết hạn và theo dõi hoàn tiền](05-api-design.md#534-booking) |
+| Phiên đăng nhập | JWT có hiệu lực mặc định 24 giờ | [JWT có hiệu lực mặc định 15 phút, refresh token lưu trong cookie HttpOnly](09-security-architecture.md#xác-thực-và-phiên) |
 | Triển khai | Docker Compose | Docker Compose với Nginx cho môi trường local, Render cho môi trường cloud |
 
 Đối chiếu thiết kế với [tài liệu Phase 1](../docs-upstream/). Khi so sánh hiệu năng, dùng [cặp phiên bản thực tế đã kiểm tải trên Kaggle](08-verification-and-validation.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2).
@@ -42,6 +42,6 @@ Tài liệu Phase 2 mô tả yêu cầu nghiệp vụ, kiến trúc **Modular Mo
 |---|---|
 | Sơ đồ | [Danh mục sơ đồ](diagrams/README.md) · [Thành phần logic](diagrams/logical-components/) · [Luồng dữ liệu bảo mật](diagrams/security-dfd/) |
 | API | [Đặc tả OpenAPI](openapi.json) · [Quy trình đồng bộ](05-api-design.md#55-openapi-swagger) |
-| Quản trị | [Cấp và thu hồi quyền ADMIN](adr/ADR-007-manage-admin-privileges-externally.md) · [Quản trị hệ thống](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration) |
+| Quản trị | [Cấp và thu hồi quyền ADMIN](07-deployment-and-operations.md#cấp-và-thu-hồi-quyền-admin) · [Quản trị hệ thống](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration) |
 | Kiểm tải | [Kịch bản và ngưỡng SLO](../load-tests/ACCEPTANCE.md) · [Kiểm tra chỉ mục](../load-tests/sql/README.md) · [Kết quả S1–S8](08-verification-and-validation.md#84-đánh-giá-hiệu-năng) |
 | Phương pháp đánh giá | [Đối chiếu tiêu chuẩn](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn) · [Mốc kỹ thuật Phase 2 `919bcef`](../load-tests/results/phase2-before-after.json) |
