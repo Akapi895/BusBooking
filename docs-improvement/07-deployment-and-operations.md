@@ -19,8 +19,8 @@
 | Email | Mailpit | Resend SMTP qua STARTTLS | SMTP có xác thực |
 | Giới hạn thân yêu cầu HTTP | 1 MiB khi qua Nginx trên `5173`. Cổng API `8086` đi thẳng đến backend | Chưa xác minh giới hạn trên Render Static Site và Web Service | 1 MiB khi qua [Nginx](../deploy/nginx/nginx-app.conf) của dự án |
 
-- **Backend** — Mỗi tiến trình chạy đủ [9 module và 27 thành phần logic](03-system-architecture.md#321-thành-phần-logic-logical-components).
-- **Định tuyến** — Frontend chuyển tiếp `/api/*` đến backend. Xem [sơ đồ triển khai](diagrams/deployment/README.md).
+- **Backend** - Mỗi tiến trình chạy đủ [9 module và 27 thành phần logic](03-system-architecture.md#321-thành-phần-logic-logical-components).
+- **Định tuyến** - Frontend chuyển tiếp `/api/*` đến backend. Xem [sơ đồ triển khai](diagrams/deployment/README.md).
 
 ## 7.2. Cấu hình hệ thống (System Configuration)
 
@@ -70,17 +70,17 @@ Docker Compose nhận các tham số trên từ `.env`. Xem giá trị mặc đ�
 
 ### Quản lý khóa bí mật
 
-- **Tạo khóa** — Chạy `openssl rand -base64 32` ba lần trong phiên riêng tư cho mỗi môi trường.
-- **Lưu trữ** — Lưu khóa trong kho bí mật, dùng chung giữa các bản sao backend. Loại mật khẩu, khóa và `.env` khỏi Git.
-- **Triển khai lại và khôi phục** — Giữ nguyên `OTP_OUTBOX_SECRET` kể cả khi hàng đợi trống. Theo cấu hình mặc định, [khóa mã hóa hàng đợi email cũng bảo vệ khóa TOTP](../src/main/java/com/example/busbooking/identity/internal/config/AuthConfig.java).
+- **Tạo khóa** - Chạy `openssl rand -base64 32` ba lần trong phiên riêng tư cho mỗi môi trường.
+- **Lưu trữ** - Lưu khóa trong kho bí mật, dùng chung giữa các bản sao backend. Loại mật khẩu, khóa và `.env` khỏi Git.
+- **Triển khai lại và khôi phục** - Giữ nguyên `OTP_OUTBOX_SECRET` kể cả khi hàng đợi trống. Theo cấu hình mặc định, [khóa mã hóa hàng đợi email cũng bảo vệ khóa TOTP](../src/main/java/com/example/busbooking/identity/internal/config/AuthConfig.java).
 
 ### Khởi tạo và phân quyền PostgreSQL
 
-- **Cài đặt lần đầu** — Dùng cơ sở dữ liệu trống. Bộ V1–V5 có checksum khác lịch sử cũ, kể cả khi DB cũ cũng dừng ở V5.
-- **DB đã có dữ liệu** — Kiểm tra lịch sử và checksum trước khi phát hành. Nếu khác, tạo DB mới, chạy Flyway, chuyển dữ liệu cần giữ và đối soát trước khi chuyển kết nối. Giữ DB cũ để quay lui. Không dùng `repair` hoặc sửa bảng lịch sử để bỏ qua sai lệch.
-- **Render** — API chạy Flyway lúc khởi động. Chuẩn bị DB mới song song và giữ bản đang phục vụ kết nối với DB cũ cho đến khi có thể phát hành bản mới. Xem [điều kiện chuyển đổi và quay lui](#quay-lui-phiên-bản-rollback).
-- **Schema** — [Flyway V1–V5](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
-- **Docker Compose** — Service `migrate` dùng tài khoản chủ sở hữu để chạy Flyway rồi thoát. `backend` chỉ nhận tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`.
+- **Cài đặt lần đầu** - Dùng cơ sở dữ liệu trống. Bộ V1–V5 có checksum khác lịch sử cũ, kể cả khi DB cũ cũng dừng ở V5.
+- **DB đã có dữ liệu** - Kiểm tra lịch sử và checksum trước khi phát hành. Nếu khác, tạo DB mới, chạy Flyway, chuyển dữ liệu cần giữ và đối soát trước khi chuyển kết nối. Giữ DB cũ để quay lui. Không dùng `repair` hoặc sửa bảng lịch sử để bỏ qua sai lệch.
+- **Render** - API chạy Flyway lúc khởi động. Chuẩn bị DB mới song song và giữ bản đang phục vụ kết nối với DB cũ cho đến khi có thể phát hành bản mới. Xem [điều kiện chuyển đổi và quay lui](#quay-lui-phiên-bản-rollback).
+- **Schema** - [Flyway V1–V5](04-database-design.md#46-migration-theo-module) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
+- **Docker Compose** - Service `migrate` dùng tài khoản chủ sở hữu để chạy Flyway rồi thoát. `backend` chỉ nhận tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`.
 
 ```powershell
 # Chạy riêng bước migration (ngoài Compose), cùng JAR với backend
@@ -105,7 +105,7 @@ java -jar target/busbooking-0.0.1-SNAPSHOT.jar
 | V4 · Notification | Cấp quyền thao tác hàng đợi. Hàm gửi bù dành cho người vận hành. |
 | V5 · Audit | Tạo schema `audit`, ghi nhật ký đổi vai trò, cấp quyền đọc, thêm sự kiện và gọi hàm dọn dữ liệu hết hạn. |
 | Sau migration | Preflight từ chối nếu `app_role` còn quyền `UPDATE` trên `users.role_id`. |
-| Trước khi phục vụ API | Backend kiểm tra [quyền truy cập nhật ký](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu). |
+| Khi backend tắt Flyway | Preflight không chạy, nên backend không kiểm tra lại [quyền truy cập nhật ký](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu). Sau khi đổi quyền thủ công, chạy lại service `migrate` để kiểm tra. |
 
 ### Spring Profiles
 
@@ -147,8 +147,8 @@ java -jar target/busbooking-0.0.1-SNAPSHOT.jar
 
 > Cổng `5173` mặc định chỉ lắng nghe trên `127.0.0.1`. Đặt `FRONTEND_BIND=0.0.0.0` để máy khác truy cập, và khi đó dùng `SPRING_PROFILES_ACTIVE=prod` vì profile `dev` có tài khoản demo với mật khẩu đã biết.
 
-- **Dừng hệ thống** — `docker compose down` giữ dữ liệu. Tùy chọn `-v` xóa volume.
-- **Phạm vi** — Các bản sao kho mã nguồn cùng dùng tên dự án Compose `busbooking` theo mặc định.
+- **Dừng hệ thống** - `docker compose down` giữ dữ liệu. Tùy chọn `-v` xóa volume.
+- **Phạm vi** - Các bản sao kho mã nguồn cùng dùng tên dự án Compose `busbooking` theo mặc định.
 
 ### Mở rộng theo chiều ngang (Horizontal Scaling)
 
@@ -175,13 +175,13 @@ Khi dùng HTTPS, thêm `-f deploy/compose.tls.yaml` sau các tệp Compose khác
 
 #### Cấu hình dịch vụ
 
-1. **Neon** — Chọn dự án, nhánh dữ liệu và cơ sở dữ liệu. Chuẩn bị [hai tài khoản PostgreSQL](#khởi-tạo-và-phân-quyền-postgresql).
-2. **HikariCP** — Dùng *direct endpoint* để giữ cấu hình múi giờ và `lock_timeout` cho từng kết nối.
-3. **Render** — Áp dụng [render.yaml](../render.yaml). Chọn nhánh `dev` cho cả `busbooking-api` và `busbooking-web` trong Render.
-4. **Biến môi trường** — Nhập bảy biến `sync: false` trong bảng dưới.
-5. **Khóa bí mật** — Blueprint tạo ba khóa cho dịch vụ mới. Với cơ sở dữ liệu hiện có, khôi phục khóa tương ứng trước khi chạy.
-6. **Định tuyến** — Để trống [URL gốc của API](../frontend/config.js) cho các yêu cầu cùng nguồn. Chuyển tiếp `/api/*` đến URL HTTPS của backend.
-7. **CORS** — Đặt `CORS_ALLOWED_ORIGINS` khớp với nguồn của frontend. Xem [cookie phiên và CSRF](adr/ADR-011-secure-browser-sessions.md).
+1. **Neon** - Chọn dự án, nhánh dữ liệu và cơ sở dữ liệu. Chuẩn bị [hai tài khoản PostgreSQL](#khởi-tạo-và-phân-quyền-postgresql).
+2. **HikariCP** - Dùng *direct endpoint* để giữ cấu hình múi giờ và `lock_timeout` cho từng kết nối.
+3. **Render** - Áp dụng [render.yaml](../render.yaml). Chọn nhánh `dev` cho cả `busbooking-api` và `busbooking-web` trong Render.
+4. **Biến môi trường** - Nhập bảy biến `sync: false` trong bảng dưới.
+5. **Khóa bí mật** - Blueprint tạo ba khóa cho dịch vụ mới. Với cơ sở dữ liệu hiện có, khôi phục khóa tương ứng trước khi chạy.
+6. **Định tuyến** - Để trống [URL gốc của API](../frontend/config.js) cho các yêu cầu cùng nguồn. Chuyển tiếp `/api/*` đến URL HTTPS của backend.
+7. **CORS** - Đặt `CORS_ALLOWED_ORIGINS` khớp với nguồn của frontend. Xem [cookie phiên và CSRF](adr/ADR-011-secure-browser-sessions.md).
 
 | Biến cần nhập | Giá trị |
 |---|---|
@@ -192,8 +192,8 @@ Khi dùng HTTPS, thêm `-f deploy/compose.tls.yaml` sau các tệp Compose khác
 
 #### Tích hợp và triển khai liên tục (CI/CD)
 
-- **CI** — [GitHub Actions](../.github/workflows/ci.yml) chạy ba công việc song song khi có thay đổi trên `dev`.
-- **CD** — Hai dịch vụ Render tự triển khai khi CI thành công (`autoDeployTrigger: checksPass`).
+- **CI** - [GitHub Actions](../.github/workflows/ci.yml) chạy ba công việc song song khi có thay đổi trên `dev`.
+- **CD** - Hai dịch vụ Render tự triển khai khi CI thành công (`autoDeployTrigger: checksPass`).
 
 ```mermaid
 flowchart LR
@@ -222,18 +222,18 @@ flowchart LR
 | Sau khi CI thành công | Đối chiếu commit, xác nhận cả hai dịch vụ ở trạng thái `Live` và thực hiện [kiểm tra sau triển khai](#75-giám-sát-và-xác-minh-monitoring-and-verification). |
 | Khi tăng số bản sao | Kiểm tra tổng số kết nối tối đa của các pool PostgreSQL và cấu hình Redis dùng chung cho giới hạn tần suất xác thực. |
 
-- **Redis** — Dùng `AUTH_RATE_LIMIT_BACKEND=redis`, `SPRING_DATA_REDIS_*` và cùng `AUTH_RATE_REDIS_PREFIX`. Đặt `maxmemory-policy volatile-ttl` như `deploy/compose.scale.yaml`: mọi khóa giới hạn đều có TTL, nên khi đầy bộ nhớ Redis bỏ cửa sổ sắp hết hạn thay vì báo lỗi ghi (API xác thực sẽ trả `503`). Bản trong bộ nhớ (`local`) giữ tối đa `AUTH_RATE_MAX_KEYS` (mặc định 100.000) cửa sổ; khi đầy thì bỏ cửa sổ cũ nhất và ghi `auth.rate_limit_table_full` vào `security-audit.log`.
-- **Blueprint hiện tại** — Chưa cấu hình Redis hoặc tự động điều chỉnh số bản sao (*autoscaling*).
+- **Redis** - Dùng `AUTH_RATE_LIMIT_BACKEND=redis`, `SPRING_DATA_REDIS_*` và cùng `AUTH_RATE_REDIS_PREFIX`. Đặt `maxmemory-policy volatile-ttl` như `deploy/compose.scale.yaml`: mọi khóa giới hạn đều có TTL, nên khi đầy bộ nhớ Redis bỏ cửa sổ sắp hết hạn thay vì báo lỗi ghi (API xác thực sẽ trả `503`). Bản trong bộ nhớ (`local`) giữ tối đa `AUTH_RATE_MAX_KEYS` (mặc định 100.000) cửa sổ; khi đầy thì bỏ cửa sổ cũ nhất và ghi `auth.rate_limit_table_full` vào `security-audit.log`.
+- **Blueprint hiện tại** - Chưa cấu hình Redis hoặc tự động điều chỉnh số bản sao (*autoscaling*).
 
 ### Self-hosted Deployment
 
 **HTTPS trên máy chủ ảo (VM) tự quản lý**
 
-- **Khởi tạo** — Dùng máy chủ riêng với volume trống cho lần cài đầu. Tạo `.env` từ [.env.docker.example](../.env.docker.example) và điền [mật khẩu, khóa bí mật](#biến-môi-trường).
-- **Backend** — Đặt `SPRING_PROFILES_ACTIVE=prod`.
-- **Email** — Cấu hình `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_AUTH=true` và `SMTP_STARTTLS=true`. Ngoài profile `dev`, backend từ chối khởi động nếu `SMTP_HOST` không phải loopback hay `mailpit` mà `SMTP_STARTTLS=false`, để mã OTP không đi qua mạng ở dạng rõ.
-- **Chứng chỉ** — `deploy/certs/fullchain.pem`
-- **Khóa riêng** — `deploy/certs/privkey.pem`
+- **Khởi tạo** - Dùng máy chủ riêng với volume trống cho lần cài đầu. Tạo `.env` từ [.env.docker.example](../.env.docker.example) và điền [mật khẩu, khóa bí mật](#biến-môi-trường).
+- **Backend** - Đặt `SPRING_PROFILES_ACTIVE=prod`.
+- **Email** - Cấu hình `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM`, `SMTP_AUTH=true` và `SMTP_STARTTLS=true`. Ngoài profile `dev`, backend từ chối khởi động nếu `SMTP_HOST` không phải loopback hay `mailpit` mà `SMTP_STARTTLS=false`, để mã OTP không đi qua mạng ở dạng rõ.
+- **Chứng chỉ** - `deploy/certs/fullchain.pem`
+- **Khóa riêng** - `deploy/certs/privkey.pem`
 
 ```powershell
 docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d --build
@@ -258,8 +258,8 @@ docker compose -f compose.yaml -f deploy/compose.tls.yaml up -d --build
 
 Compose và Render dùng `GET /readyz` để kiểm tra Spring Boot và kết nối PostgreSQL. Khi bật làm nóng, API chỉ báo sẵn sàng sau khi [PublicReadWarmup](../src/main/java/com/example/busbooking/discovery/internal/web/PublicReadWarmup.java) hoàn tất. Lỗi khi gọi API đọc bắt buộc sẽ dừng khởi động. Lỗi HTTP hoặc hết thời gian chờ ở bước tìm chuyến bổ sung chỉ dừng bước đó. Kiểm tra log, kết nối HTTP loopback và PostgreSQL trước khi thử lại.
 
-- HTTP `200` với `{"status":"UP"}` — Sẵn sàng phục vụ.
-- HTTP `503` — Chưa sẵn sàng phục vụ.
+- HTTP `200` với `{"status":"UP"}` - Sẵn sàng phục vụ.
+- HTTP `503` - Chưa sẵn sàng phục vụ.
 - Kiểm tra SMTP riêng bằng cách gửi thư thử nghiệm.
 
 ```powershell
@@ -277,9 +277,9 @@ Invoke-RestMethod http://localhost:5173/api/locations
 | USER | Đăng nhập, mở hồ sơ và lịch sử đặt vé, đăng xuất | Xem được dữ liệu của mình, phiên đã đăng xuất không thể làm mới |
 | ADMIN | Đăng nhập với 2FA, mở trang quản trị và nhật ký kiểm toán | Xem được dữ liệu quản trị. USER hoặc ADMIN chưa hoàn tất 2FA nhận `403` khi gọi API quản trị |
 
-- **Thử nghiệm** — Đăng ký, xác minh OTP qua Mailpit và [giữ chỗ, xác nhận, hủy vé](05-api-design.md#534-booking).
-- **Production** — Ưu tiên thao tác chỉ đọc với tài khoản đã cấp.
-- **Tham khảo** — [kiểm thử tự động](08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động) và [đồng bộ OpenAPI](05-api-design.md#đồng-bộ-openapi).
+- **Thử nghiệm** - Đăng ký, xác minh OTP qua Mailpit và [giữ chỗ, xác nhận, hủy vé](05-api-design.md#534-booking).
+- **Production** - Ưu tiên thao tác chỉ đọc với tài khoản đã cấp.
+- **Tham khảo** - [kiểm thử tự động](08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động) và [đồng bộ OpenAPI](05-api-design.md#đồng-bộ-openapi).
 
 ### Nhật ký và chỉ số vận hành
 
@@ -289,10 +289,10 @@ Invoke-RestMethod http://localhost:5173/api/locations
 | Kiểm toán | PostgreSQL | [Tra cứu sự kiện](#tra-cứu-nhật-ký-kiểm-toán) trong `audit.audit_log`. Tệp `security-audit.log` hỗ trợ chẩn đoán và có thể chứa giao dịch đã hoàn tác |
 | Kiểm tải | `/actuator/prometheus` | [Script kiểm tải](../load-tests/phase-comparison/README.md) đọc trực tiếp bộ đếm của từng JVM qua cổng quản trị |
 
-- **Actuator** — Chỉ mở `health`, `metrics` và `prometheus` trong mạng nội bộ. `/actuator/prometheus` xuất chỉ số theo định dạng văn bản Prometheus để script kiểm tải đọc trực tiếp. Hệ thống không triển khai máy chủ Prometheus.
-- **Xoay tệp log bảo mật** — [Logback](../src/main/resources/logback-spring.xml) xoay `security-audit.log` hằng ngày trong volume `audit_logs`. Mặc định giữ tối đa 90 ngày (`SECURITY_AUDIT_RETENTION_DAYS`). Các tệp nén có thể bị dọn sớm hơn khi tổng dung lượng vượt 1 GiB. Biến này không ảnh hưởng đến [thời hạn bảo vệ bản ghi trong DB](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu).
-- **Chờ khóa** — PostgreSQL trong Compose ghi các lần chờ khóa dài hơn 1 giây vào log qua `log_lock_waits`.
-- **Redis** — Đặt `MANAGEMENT_HEALTH_REDIS=true` để đưa Redis vào trạng thái sức khỏe tổng thể.
+- **Actuator** - Chỉ mở `health`, `metrics` và `prometheus` trong mạng nội bộ. `/actuator/prometheus` xuất chỉ số theo định dạng văn bản Prometheus để script kiểm tải đọc trực tiếp. Hệ thống không triển khai máy chủ Prometheus.
+- **Xoay tệp log bảo mật** - [Logback](../src/main/resources/logback-spring.xml) xoay `security-audit.log` hằng ngày trong volume `audit_logs`. Mặc định giữ tối đa 90 ngày (`SECURITY_AUDIT_RETENTION_DAYS`). Các tệp nén có thể bị dọn sớm hơn khi tổng dung lượng vượt 1 GiB. Biến này không ảnh hưởng đến [thời hạn bảo vệ bản ghi trong DB](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu).
+- **Chờ khóa** - PostgreSQL trong Compose ghi các lần chờ khóa dài hơn 1 giây vào log qua `log_lock_waits`.
+- **Redis** - Đặt `MANAGEMENT_HEALTH_REDIS=true` để đưa Redis vào trạng thái sức khỏe tổng thể.
 
 #### Giám sát tài nguyên ứng dụng
 
@@ -338,12 +338,12 @@ Tính tỷ lệ hit hoặc miss bằng số lượt tương ứng chia cho tổn
 | `notification.delivery.latency` | Instance | Thời gian từ khi ghi tác vụ đến khi SMTP chấp nhận thư. Chỉ tính lần gửi thành công |
 | `booking.hold.expiry.lag` | PostgreSQL | Số giây quá hạn của lượt giữ chỗ chưa thu hồi lâu nhất |
 
-- **Tổng hợp** — Chỉ số PostgreSQL được lấy mẫu mỗi 15 giây. Dùng `max` giữa các instance để tránh đếm trùng. Dùng nhãn `kind` cho độ trễ, số lần thử lại và các chỉ số lấy mẫu từ hàng đợi.
-- **Hết lượt thử** — Cộng mức tăng của `notification.queue.exhausted` theo `kind` trên mọi instance. Nếu chỉ số tăng, kiểm tra lỗi SMTP và hạn mức gửi. Thư hủy chuyến được theo dõi riêng qua `notification.queue.failed`.
-- **Theo dõi worker** — Lọc theo `worker=mail_delivery` hoặc `worker=hold_expiry`. Bộ giám sát chạy độc lập mỗi 15 giây, ghi `WORKER_STALLED` sau 180 giây chưa có lượt thành công và `WORKER_RECOVERED` khi phục hồi. Một lượt thành công có thể gồm thư đang chờ thử lại.
-- **Cảnh báo trong log** — `NOTIFICATION_CODE_DELAYED` khi OTP chờ từ 60 giây, `HOLD_EXPIRY_DELAYED` khi ghế quá hạn trên 60 giây, `TRIP_NOTICE_DELIVERY_FAILED` khi cần đối soát.
-- **Sự kiện bảo mật** — Các lần bị từ chối nhiều (`401`, `403`, `429` của API xác thực, sai OTP email) chỉ được ghi vào `security-audit.log` dạng `event=… outcome=DENIED ip=…`, không ghi DB. Tra IP nguồn trong log. Các dòng `audit.audit_log` ghi trong request có thêm `client_ip` trong `metadata`.
-- **Hạn mức SMTP** — Điều chỉnh số luồng, kích thước lô và khoảng nghỉ theo [ADR-005](adr/ADR-005-use-transactional-email-outbox.md). Ví dụ, với một instance, lô 2 thư và khoảng nghỉ 1.000 ms cho phép tối đa hai lần gửi mỗi giây. Tính cả các instance khác dùng chung tài khoản SMTP.
+- **Tổng hợp** - Chỉ số PostgreSQL được lấy mẫu mỗi 15 giây. Dùng `max` giữa các instance để tránh đếm trùng. Dùng nhãn `kind` cho độ trễ, số lần thử lại và các chỉ số lấy mẫu từ hàng đợi.
+- **Hết lượt thử** - Cộng mức tăng của `notification.queue.exhausted` theo `kind` trên mọi instance. Nếu chỉ số tăng, kiểm tra lỗi SMTP và hạn mức gửi. Thư hủy chuyến được theo dõi riêng qua `notification.queue.failed`.
+- **Theo dõi worker** - Lọc theo `worker=mail_delivery` hoặc `worker=hold_expiry`. Bộ giám sát chạy độc lập mỗi 15 giây, ghi `WORKER_STALLED` sau 180 giây chưa có lượt thành công và `WORKER_RECOVERED` khi phục hồi. Một lượt thành công có thể gồm thư đang chờ thử lại.
+- **Cảnh báo trong log** - `NOTIFICATION_CODE_DELAYED` khi OTP chờ từ 60 giây, `HOLD_EXPIRY_DELAYED` khi ghế quá hạn trên 60 giây, `TRIP_NOTICE_DELIVERY_FAILED` khi cần đối soát.
+- **Sự kiện bảo mật** - Yêu cầu bị chặn trước khi vào API (`401`, `403`, `429` theo IP) và lần nhập sai OTP email chỉ được ghi vào `security-audit.log` dạng `event=… outcome=DENIED ip=…`, không ghi DB. Tra IP nguồn trong log. Lần đăng nhập, làm mới phiên và đặt lại mật khẩu bị từ chối vẫn được ghi vào `audit.audit_log` với `outcome = DENIED` và `reason`. Các dòng `audit.audit_log` ghi trong request có thêm `client_ip` trong `metadata`.
+- **Hạn mức SMTP** - Điều chỉnh số luồng, kích thước lô và khoảng nghỉ theo [ADR-005](adr/ADR-005-use-transactional-email-outbox.md). Ví dụ, với một instance, lô 2 thư và khoảng nghỉ 1.000 ms cho phép tối đa hai lần gửi mỗi giây. Tính cả các instance khác dùng chung tài khoản SMTP.
 
 ## 7.6. Quản trị hệ thống (System Administration)
 
@@ -390,9 +390,9 @@ ADMIN chưa bật 2FA và không còn mã trong hạn cần chạy `recover` đ�
 3. Dùng **Bộ lọc nâng cao** để tìm theo người thực hiện, đối tượng hoặc mã yêu cầu. Chọn **Áp dụng**.
 4. Với HTTP, đối chiếu `requestId` với `X-Request-Id` theo [hợp đồng API nhật ký](05-api-design.md#nhật-ký-kiểm-toán).
 
-- **Giao dịch SQL** — Script quản trị cập nhật tài khoản và ghi sự kiện trong cùng giao dịch.
-- **Đối chiếu** — Dùng `subject_id` và `change_ref` vì `actor_id` và `request_id` là `NULL`.
-- **Quyền tra cứu** — `USAGE` trên schema `audit` và `SELECT` trên `audit.audit_log`.
+- **Giao dịch SQL** - Script quản trị cập nhật tài khoản và ghi sự kiện trong cùng giao dịch.
+- **Đối chiếu** - Dùng `subject_id` và `change_ref` vì `actor_id` và `request_id` là `NULL`.
+- **Quyền tra cứu** - `USAGE` trên schema `audit` và `SELECT` trên `audit.audit_log`.
 
 ```sql
 SELECT occurred_at, event_id, action, outcome, subject_id,
@@ -436,12 +436,12 @@ ORDER BY occurred_at DESC, id DESC;
 
 ### Khôi phục thư hủy chuyến
 
-- **Thử lại** — Khoảng cách giữa hai lần gửi tối đa 15 phút.
-- **Hết thời gian thử lại** — `retry_window_elapsed` khi gửi lỗi sau ít nhất 7 ngày kể từ lúc tạo tác vụ.
-- **Mất phản hồi SMTP** — `smtp_ack_unknown` khi đã bắt đầu truyền nội dung nhưng chưa xác định được kết quả. Dừng gửi ngay để đối soát.
-- **Lease hết hạn** — `delivery_uncertain` khi nhận lại tác vụ do lease hết hạn từ lượt nhận thứ ba.
-- **Tra cứu** — Tra `TRIP_NOTICE_DELIVERY_FAILED` theo `jobId` và đối chiếu `deliveryId` với `X-BusBooking-Delivery-Id` hoặc `Message-ID` nếu nhà cung cấp giữ nguyên header.
-- **Đối soát** — Tìm các thư cần xử lý bằng truy vấn sau.
+- **Thử lại** - Khoảng cách giữa hai lần gửi tối đa 15 phút.
+- **Hết thời gian thử lại** - `retry_window_elapsed` khi gửi lỗi sau ít nhất 7 ngày kể từ lúc tạo tác vụ.
+- **Mất phản hồi SMTP** - `smtp_ack_unknown` khi đã bắt đầu truyền nội dung nhưng chưa xác định được kết quả. Dừng gửi ngay để đối soát.
+- **Lease hết hạn** - `delivery_uncertain` khi nhận lại tác vụ do lease hết hạn từ lượt nhận thứ ba.
+- **Tra cứu** - Tra `TRIP_NOTICE_DELIVERY_FAILED` theo `jobId` và đối chiếu `deliveryId` với `X-BusBooking-Delivery-Id` hoặc `Message-ID` nếu nhà cung cấp giữ nguyên header.
+- **Đối soát** - Tìm các thư cần xử lý bằng truy vấn sau.
 
 ```sql
 SELECT id, attempts, created_at, failed_at
@@ -450,7 +450,7 @@ WHERE kind = 'TRIP_CANCELLED' AND failed_at IS NOT NULL
 ORDER BY failed_at, id;
 ```
 
-**Nhà cung cấp đã nhận thư** — Sau khi đối chiếu đúng tác vụ và lượt nhận, đánh dấu hoàn tất để tránh gửi trùng. Thay `123` và `3` bằng `id` và `attempts` đã kiểm tra. Nếu không có dòng trả về, kiểm tra lại trạng thái.
+**Nhà cung cấp đã nhận thư** - Sau khi đối chiếu đúng tác vụ và lượt nhận, đánh dấu hoàn tất để tránh gửi trùng. Thay `123` và `3` bằng `id` và `attempts` đã kiểm tra. Nếu không có dòng trả về, kiểm tra lại trạng thái.
 
 ```sql
 UPDATE public.notification_jobs
@@ -460,7 +460,7 @@ WHERE id = 123 AND attempts = 3 AND kind = 'TRIP_CANCELLED'
 RETURNING id, finished_at;
 ```
 
-**Nhà cung cấp chưa nhận thư** — Nếu chưa đủ bằng chứng, giữ nguyên tác vụ.
+**Nhà cung cấp chưa nhận thư** - Nếu chưa đủ bằng chứng, giữ nguyên tác vụ.
 
 1. Khôi phục SMTP và xác nhận cần gửi bù.
 2. Dùng tài khoản sở hữu hàm hoặc tài khoản có quyền `EXECUTE` trên hàm và quyền đọc, cập nhật `public.notification_jobs`.
