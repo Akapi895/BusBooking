@@ -52,7 +52,7 @@ Các mục 7.1–7.10 dưới đây do dự án cụ thể hóa. Nhóm sử dụ
 |---|---|
 | [Yêu cầu gốc](../docs-upstream/01-overview-and-requirements.md) · FR-12, BR-10 | Khi đặt đồng thời, số ghế và giao dịch đặt vé phải nhất quán. |
 | [Yêu cầu Phase 2](../docs-improvement/01-overview-and-requirements.md#131-yêu-cầu-nghiệp-vụ-business-requirements) · BReq-01–04, BReq-06 | Chọn hành trình người dùng, trường hợp tranh chấp và kết quả nghiệp vụ cần kiểm tra. |
-| [Yêu cầu kiến trúc](../docs-improvement/02-architecture-drivers.md#25-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) · ASR-01, ASR-02, ASR-03, ASR-05 | Xác định quy tắc bắt buộc, SLO nội bộ và chỉ số theo dõi. |
+| [Yêu cầu kiến trúc](../docs-improvement/02-architecture-drivers.md#24-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) · ASR-01, ASR-02, ASR-03, ASR-05 | Xác định quy tắc bắt buộc, SLO nội bộ và chỉ số theo dõi. |
 | [Hợp đồng API](../docs-improvement/05-api-design.md) và [thiết kế dữ liệu](../docs-improvement/04-database-design.md) | Kiểm tra phản hồi, danh tính chủ vé, chuyển trạng thái, số tiền và tồn ghế trong DB. |
 | [So sánh theo cặp](../docs-improvement/08-verification-and-validation.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) | Chọn bài đối chứng và nhận diện sai khác về dữ liệu, môi trường, phiên bản và cách đặt vé. |
 
