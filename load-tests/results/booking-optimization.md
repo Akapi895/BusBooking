@@ -65,7 +65,7 @@ Mỗi lượt đo riêng 20 chuyến thường rồi lặp lại cùng lịch tr
 
 ## Thay đổi và giới hạn
 
-- [Xác nhận và hủy vé](../../docs-improvement/03-system-architecture.md#343-kiểm-soát-đồng-thời-concurrency-control) kiểm tra quyền và khóa chuyến trước vé trong một câu SQL. Trên local, 60 lần xác nhận giảm từ 180 xuống 60 câu SQL ở bước đọc và khóa. Xác nhận các vé khác nhau có thể chia sẻ khóa chuyến. Hủy vé vẫn khóa để hoàn ghế.
+- [Xác nhận và hủy vé](../../docs-improvement/03-system-architecture.md#341-phạm-vi-giao-dịch) kiểm tra quyền và khóa chuyến trước vé trong một câu SQL. Trên local, 60 lần xác nhận giảm từ 180 xuống 60 câu SQL ở bước đọc và khóa. Xác nhận các vé khác nhau có thể chia sẻ khóa chuyến. Hủy vé vẫn khóa để hoàn ghế.
 - [Làm nóng](../../docs-improvement/07-deployment-and-operations.md#kiểm-tra-trạng-thái-và-khả-năng-phục-vụ) chuẩn bị đọc theo tuyến, ngày và chi tiết trước khi API sẵn sàng. Bước xử lý đặt vé chuẩn bị thêm bộ chuyển đổi của Spring MVC và bộ đọc JSON. Không tạo vé hoặc đăng nhập thử.
 - `2e1a662d` là phương án trung gian vẫn khóa độc quyền chuyến khi xác nhận. Đã loại do một lượt chẩn đoán local gặp 3 lỗi HTTP 500 và sai đối soát. `f3789eda` và `repeat` so sánh A với bản dùng khóa chia sẻ khi xác nhận. `b13d4d65` so sánh bản khóa chia sẻ với B để đo riêng bước làm nóng phía đọc.
 - Chỉ so sánh trực tiếp trong từng phiên. Dữ liệu local dùng để chẩn đoán, tách khỏi số liệu Kaggle. Kết quả giới hạn ở một JVM và ba kịch bản, chưa đo lại toàn bộ hành trình USER, độ mới dữ liệu hay tải kéo dài.

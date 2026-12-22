@@ -1,6 +1,6 @@
 # 27 Logical Components trong 9 module
 
-Mỗi mã LC xuất hiện một lần. Trong ô `reservation + workflows`, `reservation` chủ trì LC-13 và LC-14, còn `workflows` điều phối các bước liên module. `platform` cung cấp các tiện ích kỹ thuật dùng chung. Xem [phụ thuộc giữa các module](../system-architecture/) để biết chiều gọi được phép.
+Mỗi mã LC xuất hiện một lần. Trong ô `reservation + workflows`, `reservation` chủ trì LC-13 và LC-14, còn `workflows` điều phối các bước liên module. `platform` cung cấp các tiện ích kỹ thuật dùng chung. Xem [sơ đồ phụ thuộc module](../../03-system-architecture.md#sơ-đồ-phụ-thuộc-module-module-dependency-diagram) để tra chiều phụ thuộc mã nguồn.
 
 ```mermaid
 ---
@@ -41,7 +41,9 @@ flowchart TB
 | Tìm chuyến | LC-09 cung cấp địa điểm. LC-10 kết hợp dữ liệu danh mục và lịch chuyến để trả kết quả. |
 | Đặt vé | LC-16 kiểm soát tải trước giao dịch. LC-17 và LC-18 cùng bảo đảm số ghế và trạng thái vé nhất quán. |
 | Hủy chuyến | LC-14 phối hợp đổi trạng thái và xếp thư. LC-24 xử lý thư sau commit. LC-22 ghi nhận hoàn tiền khi ADMIN xác nhận. |
-| Quên mật khẩu | LC-08 quản lý mã, LC-23 gửi mã và LC-07 thu hồi phiên sau khi đặt mật khẩu mới. |
+| Quên mật khẩu | LC-08 quản lý mã, LC-23 gửi mã. Sau khi đặt lại mật khẩu, LC-07 thu hồi phiên và LC-24 gửi cảnh báo. |
+| Cảnh báo bảo mật | LC-24 gửi `SECURITY_ALERT` khi đổi hoặc đặt lại mật khẩu, bật TOTP hoặc bị khóa đăng nhập bằng TOTP. |
+| Xác nhận vé | LC-18 xác nhận vé còn hạn. LC-25 ghi `booking.confirmed` khi vé chuyển sang `CONFIRMED`. |
 
 - [Trách nhiệm của từng LC](../../03-system-architecture.md#321-thành-phần-logic-logical-components)
 - [26 FR và 20 BR](../../03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping)

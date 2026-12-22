@@ -68,7 +68,7 @@ Mỗi ASR liên kết với các [yêu cầu và quy tắc nghiệp vụ](01-ove
 
 ## 2.5. Đánh đổi kiến trúc (Architecture Trade-offs)
 
-Nhóm chọn [Modular Monolith](03-system-architecture.md#312-kiểu-kiến-trúc-architecture-style) để giữ giao dịch cục bộ và kiểm soát ranh giới nghiệp vụ trong một backend.
+Nhóm chọn [Modular Monolith](03-system-architecture.md#31-tổng-quan-kiến-trúc-architecture-overview) để giữ giao dịch cục bộ và kiểm soát ranh giới nghiệp vụ trong một backend.
 
 | Quyết định | Lợi ích | Chi phí hoặc giới hạn |
 |---|---|---|

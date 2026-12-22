@@ -48,7 +48,7 @@ Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.m
 
 | Khía cạnh | Cách áp dụng |
 |---|---|
-| Component topology | [27 Logical Components](../03-system-architecture.md#321-thành-phần-logic-logical-components) được hiện thực trong chín [module theo trách nhiệm](../03-system-architecture.md#331-phân-chia-module-module-decomposition), mỗi module là một package con của `com.example.busbooking`. Bảy module nghiệp vụ gồm `reservation`, `catalogue`, `discovery`, `identity`, `notification`, `audit` và `reporting`. Hai module hỗ trợ là `workflows` và `platform`. |
+| Component topology | [27 Logical Components](../03-system-architecture.md#321-thành-phần-logic-logical-components) được hiện thực trong chín [module theo trách nhiệm](../03-system-architecture.md#33-kiến-trúc-module-module-architecture), mỗi module là một package con của `com.example.busbooking`. Bảy module nghiệp vụ gồm `reservation`, `catalogue`, `discovery`, `identity`, `notification`, `audit` và `reporting`. Hai module hỗ trợ là `workflows` và `platform`. |
 | Physical architecture | Backend nguyên khối. Mỗi tiến trình chứa đủ chín module và dùng chung PostgreSQL. |
 | Deployment | Một ứng dụng Spring Boot trong một dự án Maven. Có thể chạy nhiều bản sao giống nhau sau bộ cân bằng tải. |
 | Communication style | Gọi đồng bộ qua hợp đồng `api/`. Ghi công việc gửi email trong giao dịch và [gửi qua SMTP sau commit](ADR-005-use-transactional-email-outbox.md). |
@@ -57,7 +57,7 @@ Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.m
 ### Kiểm soát ranh giới
 
 - Chỉ công bố các named interface dưới `api/`. Giữ `internal/` riêng tư và khai báo danh sách phụ thuộc cho phép bằng `allowedDependencies` trong `package-info.java`. Cấm phụ thuộc vòng. `platform` cung cấp tiện ích chung và không phụ thuộc module khác. `workflows` điều phối nghiệp vụ liên module, không sở hữu bảng và không có module nào phụ thuộc vào nó.
-- Module chủ trì hoặc `workflows` mở [giao dịch](../03-system-architecture.md#342-quản-lý-giao-dịch-transaction-management). Hợp đồng ghi tham gia giao dịch bằng `MANDATORY`. Nhật ký thành công đi cùng thay đổi nghiệp vụ. Riêng [`JdbcAuditRecorder.recordOutcome`](ADR-006-isolate-audit-schema.md#khi-nào-sự-kiện-được-lưu) dùng `REQUIRES_NEW` khi không có đồng bộ giao dịch hoặc trong `afterCompletion`.
+- Module chủ trì hoặc `workflows` mở [giao dịch](../03-system-architecture.md#341-phạm-vi-giao-dịch). Hợp đồng ghi tham gia giao dịch bằng `MANDATORY`. Nhật ký thành công đi cùng thay đổi nghiệp vụ. Riêng [`JdbcAuditRecorder.recordOutcome`](ADR-006-isolate-audit-schema.md#khi-nào-sự-kiện-được-lưu) dùng `REQUIRES_NEW` khi không có đồng bộ giao dịch hoặc trong `afterCompletion`.
 
 ## Hệ quả (Consequences)
 
