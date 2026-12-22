@@ -44,17 +44,7 @@ Các tham số còn lại đã có giá trị mặc định trong [application.p
 
 ### Khởi tạo và phân quyền PostgreSQL
 
-- **Cài đặt lần đầu** - Dùng cơ sở dữ liệu trống. Bộ V1–V5 có checksum khác lịch sử cũ, kể cả khi DB cũ cũng dừng ở V5.
-- **DB đã có dữ liệu** - Kiểm tra lịch sử và checksum trước khi phát hành. Nếu khác, tạo DB mới, chạy Flyway, chuyển dữ liệu cần giữ và đối soát trước khi chuyển kết nối. Giữ DB cũ để quay lui. Không dùng `repair` hoặc sửa bảng lịch sử để bỏ qua sai lệch.
-- **Render** - API chạy Flyway lúc khởi động. Chuẩn bị DB mới song song và giữ bản đang phục vụ kết nối với DB cũ cho đến khi có thể phát hành bản mới. Xem [điều kiện chuyển đổi và quay lui](#quay-lui-phiên-bản-rollback).
 - **Schema** - [Flyway V1–V5](04-database-design.md#41-tổng-quan) quản lý `public` (nghiệp vụ) và `audit` (kiểm toán) trong cùng cơ sở dữ liệu.
-- **Docker Compose** - Service `migrate` dùng tài khoản chủ sở hữu để chạy Flyway rồi thoát. `backend` chỉ nhận tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`.
-
-```powershell
-# Chạy riêng bước migration (ngoài Compose), cùng JAR với backend
-$env:APP_MIGRATE_ONLY = "true"   # hoặc: java -jar app.jar --app.migrate-only=true
-java -jar target/busbooking-0.0.1-SNAPSHOT.jar
-```
 
 | Vai trò PostgreSQL | Docker Compose | Yêu cầu trên môi trường production |
 |---|---|---|
@@ -63,15 +53,14 @@ java -jar target/busbooking-0.0.1-SNAPSHOT.jar
 
 - **Tài khoản** - Dùng hai mật khẩu riêng. Tên tài khoản ứng dụng phải khớp `[a-zA-Z_][a-zA-Z0-9_]*`. [Script khởi tạo](../deploy/postgres/01-runtime.sh) chỉ tạo tài khoản trên volume trống. Với tài khoản đã tồn tại, đổi mật khẩu trong PostgreSQL và cập nhật `.env`.
 - **Cài đặt lần đầu** - Dùng cơ sở dữ liệu trống. [Flyway V1–V5](adr/ADR-010-manage-data-ownership-and-schema.md) có checksum khác lịch sử cũ, kể cả khi DB cũ cũng dừng ở V5.
-- <a id="quay-lui-phiên-bản-rollback"></a>**DB đã có dữ liệu** - Kiểm tra lịch sử và checksum trước khi phát hành. Nếu khác, tạo DB mới, chạy Flyway, chuyển dữ liệu cần giữ và đối soát trước khi chuyển kết nối. Giữ DB cũ để quay lui. Không dùng `repair` hoặc sửa bảng lịch sử để bỏ qua sai lệch.
+- **DB đã có dữ liệu** - Kiểm tra lịch sử và checksum trước khi phát hành. Nếu khác, tạo DB mới, chạy Flyway, chuyển dữ liệu cần giữ và đối soát trước khi chuyển kết nối. Giữ DB cũ để [quay lui phiên bản](#quay-lui-phiên-bản-rollback). Không dùng `repair` hoặc sửa bảng lịch sử để bỏ qua sai lệch.
 - **Docker Compose** - Service `migrate` dùng tài khoản chủ sở hữu để chạy Flyway rồi thoát. `backend` khởi động sau đó, chỉ nhận tài khoản ứng dụng và đặt `SPRING_FLYWAY_ENABLED=false`.
 - **Render** - API tự chạy Flyway lúc khởi động. Khi cần DB mới, chuẩn bị song song và giữ bản đang phục vụ kết nối với DB cũ cho đến khi phát hành được bản mới.
 - **Kiểm tra quyền** - [MigrationPreflight](../src/main/java/com/example/busbooking/audit/internal/MigrationPreflight.java) kiểm tra kết nối và quyền của cả hai tài khoản mỗi khi Flyway chạy. Backend tắt Flyway không chạy bước này, nên sau khi đổi quyền thủ công cần chạy lại `migrate`.
 
 ```powershell
 # Chạy riêng bước migration ngoài Compose, cùng JAR với backend
-$env:APP_MIGRATE_ONLY = "true"   # hoặc: java -jar app.jar --app.migrate-only=true
-java -jar target/busbooking-0.0.1-SNAPSHOT.jar
+java -jar target/busbooking-0.0.1-SNAPSHOT.jar --app.migrate-only=true
 ```
 
 ### Spring Profiles
@@ -169,6 +158,15 @@ docker compose -f compose.yaml -f deploy/compose.scale.yaml restart frontend
 - **Sau khi CI thành công** - Đối chiếu commit, xác nhận cả hai dịch vụ ở trạng thái `Live` và thực hiện [kiểm tra sau triển khai](#75-giám-sát-và-xác-minh-monitoring-and-verification).
 - **Khi tăng số bản sao** - Kiểm tra tổng số kết nối tối đa của các pool PostgreSQL. Blueprint hiện tại chưa cấu hình Redis hoặc *autoscaling*, nên cần thêm Redis với `AUTH_RATE_LIMIT_BACKEND=redis`, `SPRING_DATA_REDIS_*`, cùng `AUTH_RATE_REDIS_PREFIX` và `maxmemory-policy volatile-ttl` như [cấu hình nhiều bản sao](../deploy/compose.scale.yaml). Chính sách này giúp Redis bỏ cửa sổ sắp hết hạn khi đầy bộ nhớ, thay vì báo lỗi ghi khiến API xác thực trả `503`.
 
+#### Quay lui phiên bản (Rollback)
+
+| Thời điểm | Cách xử lý |
+|---|---|
+| Trước khi chuyển phiên bản | Sao lưu dữ liệu và ghi lại commit của API, worker cùng lịch sử Flyway. Thử từng cặp ứng dụng và DB trên bản sao cô lập, không gửi email thật. |
+| Khi lịch sử Flyway không tương thích | Tạm dừng ghi và dừng worker trước khi đồng bộ dữ liệu lần cuối. Chuyển ứng dụng và DB theo cặp. [Bản V1–V14 không khởi động được trên DB V1–V5](08-verification-and-validation.md#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị). |
+| Khi cần quay lui | Nếu chưa phát sinh ghi mới, khôi phục cặp ứng dụng và DB cũ. Nếu đã có ghi mới, ưu tiên bản sửa tương thích với DB hiện tại. Chỉ chuyển ngược sau khi đối soát và bảo toàn vé, quyền truy cập, nhật ký và trạng thái gửi thư. |
+| Trước khi mở lại ghi | Kiểm tra `/readyz`, đăng nhập, tìm chuyến, tồn ghế và hàng đợi email. Ghi nhận thời gian và kết quả [diễn tập chuyển phiên bản](08-verification-and-validation.md#chuyển-phiên-bản-và-phục-hồi-local). |
+
 ### Self-hosted Deployment
 
 Dùng máy chủ riêng với volume trống cho lần cài đầu. Tạo `.env` từ [.env.docker.example](../.env.docker.example) và điền [mật khẩu, khóa bí mật](#biến-môi-trường).
@@ -222,12 +220,10 @@ Invoke-RestMethod http://localhost:5173/api/locations
 
 - **Actuator** - Chỉ mở `health`, `metrics` và `prometheus` trong mạng nội bộ. [Script kiểm tải](../load-tests/phase-comparison/README.md) đọc trực tiếp `/actuator/prometheus` của từng JVM. Hệ thống không triển khai máy chủ Prometheus.
 - **Nhật ký kiểm toán** - Dùng `audit.audit_log` trong PostgreSQL để [tra cứu sự kiện](#tra-cứu-nhật-ký-kiểm-toán). Tệp `security-audit.log` chỉ hỗ trợ chẩn đoán và có thể chứa giao dịch đã hoàn tác.
-- **Yêu cầu bị chặn** - `401`, `403`, `429` theo IP và lần nhập sai OTP email chỉ có trong `security-audit.log`. Đăng nhập, làm mới phiên và đặt lại mật khẩu bị từ chối được ghi vào `audit.audit_log`. Xem [ghi nhật ký bảo mật](09-security-architecture.md#ghi-nhật-ký-và-giám-sát-bảo-mật-security-logging-and-monitoring).
+- **Yêu cầu bị chặn** - `401`, `403`, `429` theo IP và lần nhập sai OTP email chỉ có trong `security-audit.log`. Đăng nhập, làm mới phiên và đặt lại mật khẩu bị từ chối được ghi vào `audit.audit_log`. Xem [ghi nhật ký bảo mật](09-security-architecture.md#nhật-ký-bảo-mật).
 - **Xoay tệp log bảo mật** - [Logback](../src/main/resources/logback-spring.xml) xoay `security-audit.log` hằng ngày trong volume `audit_logs`, mặc định giữ tối đa 90 ngày (`SECURITY_AUDIT_RETENTION_DAYS`) và 1 GiB. Biến này không ảnh hưởng đến [thời hạn bảo vệ bản ghi trong DB](adr/ADR-006-isolate-audit-schema.md#quyền-và-thời-hạn-lưu).
 - **Chờ khóa** - PostgreSQL trong Compose ghi các lần chờ khóa dài hơn 1 giây vào log qua `log_lock_waits`.
 - **Redis** - Đặt `MANAGEMENT_HEALTH_REDIS=true` để đưa Redis vào trạng thái sức khỏe tổng thể.
-
-<a id="giám-sát-tài-nguyên-ứng-dụng"></a><a id="giám-sát-bộ-nhớ-đệm"></a><a id="giám-sát-tác-vụ-nền"></a>
 
 #### Chỉ số cần theo dõi
 
@@ -246,8 +242,14 @@ Invoke-RestMethod http://localhost:5173/api/locations
 | Giữ chỗ quá hạn | `booking.hold.expiry.lag` | Ghế quá hạn chưa được thu hồi trên 60 giây |
 
 - **Cảnh báo trong log** - `NOTIFICATION_CODE_DELAYED` khi OTP chờ từ 60 giây, `HOLD_EXPIRY_DELAYED` khi ghế quá hạn trên 60 giây, `WORKER_STALLED` khi worker không có lượt thành công trong 180 giây, `TRIP_NOTICE_DELIVERY_FAILED` khi thư hủy chuyến cần đối soát.
-- <a id="khôi-phục-thư-hủy-chuyến"></a>**Đối soát thư hủy chuyến** - Tìm `jobId` và `deliveryId` trong log `TRIP_NOTICE_DELIVERY_FAILED`, đối chiếu với nhà cung cấp SMTP. Chỉ khi chắc chắn thư chưa được nhận, chạy `SELECT * FROM public.retry_trip_notice(<jobId>);` bằng tài khoản sở hữu hàm để [gửi bù](adr/ADR-005-use-transactional-email-outbox.md).
+- **Bộ nhớ đệm** - Nếu cần tắt bước làm nóng danh mục khi khởi động, đặt `CATALOGUE_WARMUP_ENABLED=false`.
+- **Gửi email** - `EMAIL_OUTBOX_CONCURRENCY` giới hạn số tác vụ gửi đồng thời trên mỗi instance. `EMAIL_OUTBOX_BATCH_SIZE` quy định kích thước lô.
 - **Nhiều instance** - `notification.queue.pending`, `notification.queue.oldest`, `notification.queue.failed` và `booking.hold.expiry.lag` đọc từ PostgreSQL dùng chung, nên lấy `max` thay vì cộng. Hạn mức SMTP phải tính tổng lưu lượng của mọi instance dùng chung tài khoản.
+
+#### Đối soát thư hủy chuyến
+
+1. Tìm `jobId` và `deliveryId` trong log `TRIP_NOTICE_DELIVERY_FAILED`, rồi đối chiếu với nhà cung cấp SMTP.
+2. Chỉ khi xác nhận nhà cung cấp chưa nhận thư, dùng tài khoản sở hữu hàm để chạy `SELECT * FROM public.retry_trip_notice(<jobId>);` và [gửi bù](adr/ADR-005-use-transactional-email-outbox.md).
 
 ## 7.6. Quản trị hệ thống (System Administration)
 

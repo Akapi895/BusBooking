@@ -24,7 +24,7 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
   - Khi phiên bản không đổi, lần kiểm tra thành công gia hạn bản sao. Cơ chế dự phòng dùng TTL 30 giây tính từ lần nạp hoặc xác minh thành công gần nhất. Đặt `CATALOGUE_SNAPSHOT_TTL=0` để tắt cả hai bản sao và bỏ qua truy vấn phiên bản.
   - Nếu không xác minh được và TTL hết hạn, một luồng nạp lại. Các luồng khác có thể dùng dữ liệu cũ cùng thế hệ trong lúc nạp. Khi chưa có dữ liệu hoặc bản sao đã bị vô hiệu hóa, các luồng chờ lần nạp hiện tại.
 - **Sau commit**, thay đổi địa điểm vô hiệu hóa cả hai bản sao vì tên địa điểm xuất hiện trong tuyến. Thay đổi tuyến, xe hoặc nhà xe chỉ vô hiệu hóa `trips`. Các instance khác phát hiện thay đổi qua phiên bản dùng chung.
-- Theo dõi [chỉ số bộ nhớ đệm](../07-deployment-and-operations.md#giám-sát-bộ-nhớ-đệm) qua Micrometer.
+- Theo dõi [chỉ số bộ nhớ đệm](../07-deployment-and-operations.md#chỉ-số-cần-theo-dõi) qua Micrometer.
 - **Tra cứu theo ID.** Khi ghép dữ liệu của chuyến, `routeSummaries` và `vehicleSummaries` tra thêm trong DB theo lô nếu bản sao thiếu ID. Khi lọc theo điểm đi và đến, `routeIdsBetween` có thể chưa thấy tuyến mới cho tới lần kiểm tra phiên bản kế tiếp.
 - **Không đưa vào bản sao:** ghế trống, giá, trạng thái và giờ chạy luôn đọc từ Reservation. Đặt, xác nhận và hủy vé vẫn kiểm tra dưới khóa dòng chuyến.
 
@@ -53,7 +53,7 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 - Khi bản sao có đủ dữ liệu, Reservation lấy trang đầu và tổng số chuyến trong một câu SQL. Các trang sau dùng truy vấn đếm riêng theo [quy tắc phân trang](ADR-002-compose-trip-read-models.md#quyết-định-decision).
 - Nhất quán cuối cùng (eventual consistency). Khoảng kiểm tra một giây chưa tính thời gian chờ kết nối và nạp lại. Khi đọc phiên bản lỗi, instance chưa có mốc đối chiếu sẽ đọc trực tiếp PostgreSQL. Instance đã có mốc tiếp tục dùng TTL và thử lại ở kỳ tiếp theo.
 - Các lệnh ghi danh mục cùng cập nhật một dòng. Cần đo lại tranh chấp nếu danh mục thay đổi thường xuyên. Giữ ghế và xác nhận vé không ghi dòng này.
-- Bước làm nóng tăng thời gian chờ readiness. Có thể tắt qua `CATALOGUE_WARMUP_ENABLED=false` theo [hướng dẫn vận hành](../07-deployment-and-operations.md#giám-sát-bộ-nhớ-đệm).
+- Bước làm nóng tăng thời gian chờ readiness. Có thể tắt qua `CATALOGUE_WARMUP_ENABLED=false` theo [hướng dẫn vận hành](../07-deployment-and-operations.md#chỉ-số-cần-theo-dõi).
 - Profile `test` đặt TTL bằng 0, để các test chèn dữ liệu bằng SQL rồi tìm ngay vẫn đúng. Hành vi của bản sao có unit test riêng.
 
 ## Kiểm chứng (Compliance)

@@ -245,7 +245,7 @@ Tám ASR mô tả tình huống có thể làm thay đổi ranh giới giao dị
 | ASR-01, ASR-02 | Độ trễ trả ghế hết hạn, P99 chuyến nóng, thời gian giữ đủ ghế và mức tăng P95 theo cặp. Mốc tăng 20% và P99 nóng 2 giây chỉ dùng để so sánh. |
 | ASR-03 | Theo dõi P99 từng thao tác. Đề xuất độ trễ hiển thị tồn ghế tối đa 30 giây ở Normal và 60 giây ở High, Peak. Giá và thống kê ADMIN tối đa 60 giây, trạng thái hủy chuyến tối đa 30 giây. |
 | ASR-05 | Khi mất máy chủ dữ liệu, đề xuất RPO ≤ 1 phút cho vé, ≤ 5 phút cho dữ liệu khác và RTO ≤ 1 giờ. Cần xác nhận qua diễn tập. Theo dõi tính sẵn sàng theo chức năng. Chưa cam kết tỷ lệ sẵn sàng ở production. |
-| ASR-06 | Đo tỷ lệ gửi trùng, số công việc tồn và số thư chưa rõ kết quả. Kiểm tra [gửi bù thủ công](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến) khi SMTP mất xác nhận. |
+| ASR-06 | Đo tỷ lệ gửi trùng, số công việc tồn và số thư chưa rõ kết quả. Kiểm tra [gửi bù thủ công](07-deployment-and-operations.md#đối-soát-thư-hủy-chuyến) khi SMTP mất xác nhận. |
 | ASR-08 | Chưa xác nhận thời hạn tra cứu và lưu trữ booking hay chính sách xóa tài khoản. Mốc 90 ngày chỉ áp dụng cho nhật ký kiểm toán. |
 
 ## 2.6. Đánh đổi kiến trúc (Architecture Trade-offs)

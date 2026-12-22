@@ -41,7 +41,7 @@ Ngược lại, nếu chỉ đưa BCrypt ra ngoài transaction thì có khoảng
 | Số phép chạy đồng thời | Khi `AUTH_BCRYPT_MAX_CONCURRENT=0`, đặt `N = max(1, availableProcessors − 1)`. Có thể đặt N trực tiếp bằng số nguyên dương. Giới hạn số phép đồng thời không đảm bảo dành riêng một lõi CPU. |
 | Hàng đợi | Tối đa `min(2 × N, 16)` luồng HTTP chờ. Mỗi phép chờ tối đa 300 ms, theo thứ tự vào hàng. Không tạo executor riêng. |
 | Quá tải | Trả `503 SERVICE_UNAVAILABLE` với `Retry-After: 1` nếu hết chỗ chờ hoặc quá hạn. Giới hạn tần suất theo IP và tài khoản vẫn trả `429`. |
-| Kiểm chứng | [Kiểm thử quá tải BCrypt](../../src/test/java/com/example/busbooking/api/PasswordCapacityIntegrationTest.java) và [chỉ số vận hành](../07-deployment-and-operations.md#giám-sát-tài-nguyên-ứng-dụng). |
+| Kiểm chứng | [Kiểm thử quá tải BCrypt](../../src/test/java/com/example/busbooking/api/PasswordCapacityIntegrationTest.java) và [chỉ số vận hành](../07-deployment-and-operations.md#chỉ-số-cần-theo-dõi). |
 
 ### Đọc tài khoản trong giao dịch đăng nhập
 

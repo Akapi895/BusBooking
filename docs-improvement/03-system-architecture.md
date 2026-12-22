@@ -334,7 +334,7 @@ Module chủ trì hoặc `workflows` mở giao dịch. Các hợp đồng ghi d�
 | Trong giao dịch | LC-14 điều phối `reservation` hủy chuyến và trả ghế | Vé `HELD` chuyển sang `CANCELLED`, vé `CONFIRMED` chuyển sang `REFUND_PENDING` |
 | Trong giao dịch | LC-25 ghi `trip.cancelled`. `workflows` lấy thông tin tuyến và email chủ vé chờ hoàn tiền | LC-24 lưu tác vụ `TRIP_CANCELLED` cho từng vé đủ thông tin |
 | Thiếu tuyến hoặc email | Ghi `trip.cancellation_notice` để đối soát thủ công | Vé vẫn ở trạng thái `REFUND_PENDING` |
-| Sau commit | `notification` gửi thư qua SMTP và thử lại khi lỗi | Kết quả hủy chuyến đã được lưu. Thư thất bại kéo dài được [xử lý thủ công](07-deployment-and-operations.md#khôi-phục-thư-hủy-chuyến) |
+| Sau commit | `notification` gửi thư qua SMTP và thử lại khi lỗi | Kết quả hủy chuyến đã được lưu. Thư thất bại kéo dài được [xử lý thủ công](07-deployment-and-operations.md#đối-soát-thư-hủy-chuyến) |
 | Sau khi hoàn tiền bên ngoài | ADMIN ghi nhận kết quả qua LC-22 | Vé chuyển sang `REFUNDED` |
 
 #### Phạm vi ảnh hưởng của lỗi
