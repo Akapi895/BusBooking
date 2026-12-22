@@ -26,12 +26,18 @@
 
 ### Kết quả Kaggle
 
+**Mean ± Std** · Trung bình ± độ lệch chuẩn mẫu của chỉ số từng vòng. S1–S4 dùng 10 cặp mỗi cấu hình trong đợt này, lịch mặc định dùng 3. S8 cần 3 lượt hợp lệ cùng mức trong một phiên. Chấm SLO từng lượt trước khi tổng hợp.
+
 | Phạm vi | Kết quả | Dữ liệu |
 |---|---|---|
-| S1–S4 · Hai phiên bản | 15/18 cặp hợp lệ. Phase 1 dừng sớm ở Peak. | [Cặp đo](results/kaggle-1d9940a/pairs.csv) · [P95](results/kaggle-1d9940a/comparison.csv) · [Đối soát](results/kaggle-1d9940a/reconciliation.csv) |
-| S1–S2 · Phase 2 | 12/12 lượt đạt, gồm 3/3 cặp ASR-02. | [Fixed](results/kaggle-1d9940a/fixed.csv) · [ADR](results/kaggle-1d9940a/adr.csv) |
-| S5–S7 · Phase 2 | Soak 60 phút không lỗi. Chưa chốt ngưỡng S6. Spike vượt SLO tại đỉnh rồi phục hồi. | [Các giai đoạn](results/kaggle-1d9940a/stages.csv) |
-| S8 · `007bf3bc` | 24/24 lượt đạt trên ba trục. Ở 200 VU, P95 đọc/ghi 39/49 ms. Không lỗi khi đo, 1 lỗi 503 trước đo. | [Chấm lại](results/kaggle-s8-007bf3bc-evaluation.csv) · [Ba trục](../docs-improvement/08-verification-and-validation.md#s8--khả-năng-mở-rộng) |
+| S1–S4 · Hai phiên bản | 50/60 cặp hợp lệ trên `97886a6` → `370ee33`. Peak thiếu đối chứng cả 10 vòng. Đối soát DB đạt 140/140. | [Cặp đo](results/kaggle-370ee33/pairs.csv) · [P95](results/kaggle-370ee33/statistics.csv) · [Đối soát](results/kaggle-370ee33/reconciliation.csv) |
+| S1–S2 · `370ee33` | 12/12 lượt đạt, gồm 3/3 cặp ASR-02. | [Fixed](results/kaggle-370ee33/fixed.csv) · [ADR](results/kaggle-370ee33/adr.csv) |
+| S3 · Độ mới sau xác nhận | 12.000 lượt mỗi API và mỗi phiên bản, 0 lượt đọc cũ. | [Độ trễ từng vòng](results/kaggle-370ee33/s3-freshness.csv) |
+| S5 · Soak | 60 phút ở 171 VU, 0 lỗi ngoài dự kiến. | [Kết quả](results/kaggle-370ee33/s5-soak.csv) · [Tài nguyên](results/kaggle-370ee33/s5-resources.csv) |
+| S6 · Mixed | 264 VU đạt 3/3. 277 VU vượt SLO 3/3. | [Xác nhận và quá tải](results/kaggle-370ee33/s6-capacity.csv) |
+| S7 · `370ee33` | Xác nhận trực tiếp 3/3. Phục hồi trong 8,33 ± 1,15 giây. | [Xác nhận](results/kaggle-370ee33/s7-confirmation.csv) · [Hồi cứu](results/s7-370ee33-reassessment.csv) |
+| S8 · `370ee33` | 23/24 lượt đạt. 130 phản hồi 503 trước đo, gồm 104 ở lượt 06 dừng sớm. | [Phiên đầy đủ](results/kaggle-370ee33/s8-full.csv) · [Ba trục](../docs-improvement/08-verification-and-validation.md#s8--khả-năng-mở-rộng) |
+| S8 Transaction · chạy riêng | 3/3 đạt ở 20 giữ ghế/s. P95 giữ ghế 17,30 ± 1,28 ms. | [Từng lượt](results/kaggle-370ee33/s8-transaction20.csv) · [Biên nhận](results/kaggle-370ee33/receipts.csv) |
 
 <details>
 <summary>Tùy chọn chạy và cách đọc báo cáo</summary>
@@ -40,7 +46,7 @@
 - [Đối chứng ADR](phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) dùng `adr.py` đo cache và đăng nhập ngoài 18 cặp.
 - [S3 `mixed`](extended-scenarios.md) kiểm tra đọc sau ghi trên cùng chuyến. Locust `mixed` kết hợp đọc, giữ ghế, xác nhận, lịch sử và hủy vé.
 - Phase 2 dùng `summary.json` và `REPORT.md`. Thiếu ngưỡng S6 cho S5/S7 ghi `NOT_MEASURED`. Bài không chọn ghi `NOT_REQUESTED`.
-- Đối chiếu `suite.json` với `preflight.json` và `comparison.json`. `paired_p95` là trung vị tỷ lệ giảm P95 theo cặp hợp lệ.
+- Đối chiếu `suite.json` với `preflight.json` và `comparison.json`. `paired_p95` báo Mean ± Std của P95 từng pha và mức giảm tính riêng từng cặp hợp lệ.
 - ASR-02 chỉ chấm bằng `fixed` tại `scenarios.S2.status`. Dùng `steady-hold` để chẩn đoán.
 - `--request-timing` ghép mã `asr02-…` với log `asr02_ns`. Dùng JAR và bộ phát cùng phiên bản.
 - Kaggle dùng một JVM. Sau smoke, chạy mỗi chế độ trong một phiên riêng.
@@ -134,12 +140,63 @@ python -B load-tests/scripts/package_kaggle.py --jar $jar
 
 | Phạm vi Phase 2 | Thiết lập trước khi chạy notebook |
 |---|---|
-| S8 riêng | `MODE = 'scalability'`, giữ `OVERRIDES = {}` và dùng phiên CPU riêng |
+| S8 đầy đủ | `MODE = 'scalability'`, giữ `OVERRIDES = {}` và dùng phiên CPU riêng |
+| Chỉ S8 Transaction 20 giữ ghế/s | `MODE = 'scalability'`, `OVERRIDES = {"runtime": {"s8_transaction20": True}}`. Ba lượt, mỗi lượt một JVM mới. |
 | S6 Mixed và S5 mặc định | `MODE = 'acceptance'`, giữ `OVERRIDES = {}` |
 | S6 Mixed và Write, sau đó S5 | `OVERRIDES = {'workloads': ['mixed', 'write']}` trong chế độ `acceptance` |
 | Chỉ S6 | `OVERRIDES = {'supplementary': ['S6']}` trong chế độ `acceptance` |
 | S6 và Spike, bỏ Soak | `OVERRIDES = {'supplementary': ['S6', 'S7']}` trong chế độ `acceptance` |
 | Toàn bộ nhóm bổ sung | `OVERRIDES = {'supplementary': ['S6', 'S7', 'S5'], 'workloads': ['mixed', 'write', 'read', 'hotspot']}` trong chế độ `acceptance` |
+
+**Đối soát S8** · Dùng `python load-tests/scripts/evaluate_s8.py evidence.zip --output s8-transaction20.csv` cho ZIP chạy riêng. Kiểm tra `scope=transaction20`, ba dòng cùng SHA-256 của JAR, số yêu cầu, hiệu lực, đối soát và lỗi trước đo. `TRANSACTION20_PASS` xác nhận riêng mức này. Xuất phiên đầy đủ ra CSV khác.
+
+**Chạy lại riêng S7 trên Kaggle CPU** · Dùng [run_spike.py](scripts/run_spike.py) với cùng JAR và mốc Mixed đã xác nhận. Lượt này chỉ đánh giá S7 ở mốc cũ, không xác nhận lại năng lực S6 trên máy mới.
+
+Tạo `anchor.json` từ ZIP S6 đã đối chiếu SHA-256 với biên nhận hoặc dùng lại `anchor.json` trong ZIP S7.
+
+```python
+import hashlib, json, zipfile
+from pathlib import Path
+
+source = Path("evidence.zip")
+with zipfile.ZipFile(source) as archive:
+    anchor = {
+        "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
+        "config": json.loads(archive.read("config.json")),
+        "search": json.loads(archive.read("searches.json"))["mixed"],
+        "jar_sha256": json.loads(archive.read("environment.json"))["jar_sha256"],
+    }
+Path("anchor.json").write_text(json.dumps(anchor), encoding="utf-8")
+```
+
+```bash
+python scripts/run_spike.py --jar ../artifacts/busbooking.jar --anchor anchor.json --output results-s7
+```
+
+Đọc `endurance.json` và đối chiếu `requests-*.csv`, `per-second.json`, `recovery-analysis.json` trong thư mục stage. Chấm thời gian phục hồi ≤ 30 giây và P95 sau khi trở về tải nền theo [tiêu chí S7](ACCEPTANCE.md#cách-tìm-ngưỡng-và-đo-tải-dài). P95 toàn cửa sổ 120 giây dùng để đối chiếu.
+
+Chấm lại ZIP S7 độc lập có nhật ký từng request và `receipt.json` bên cạnh mỗi ZIP. Chọn tên CSV mới để giữ kết quả gốc.
+
+```bash
+python scripts/rescore_spike.py run1/evidence.zip run2/evidence.zip run3/evidence.zip --output s7-reassessment.csv
+```
+
+**Xác nhận S7** · Chạy ba phiên độc lập với cùng JAR, mốc S6 và bộ phát đã có tiêu chí phục hồi. Dùng `--confirm` để đối chiếu kết quả trực tiếp với nhật ký từng request. Lệnh từ chối phiên trùng, cấu hình khác nhau hoặc thiếu tiêu chí trực tiếp. Kiểm tra cả ba dòng `original` và `replay` trước khi kết luận. Lệnh xuất CSV thành công chỉ xác nhận tính nhất quán của dữ liệu.
+
+```powershell
+python load-tests/scripts/rescore_spike.py --confirm run1/evidence.zip run2/evidence.zip run3/evidence.zip --output s7-confirmation.csv
+```
+
+**Xuất S3, S5 và S6** · Đặt `receipt.json` cạnh từng ZIP. Chọn thư mục đầu ra mới.
+
+```powershell
+python load-tests/scripts/export_metrics.py --mixed mixed/evidence.zip --acceptance acceptance/evidence.zip --output evidence-csv
+```
+
+- S3 tính P95 từ khi nhận xác nhận đến khi đọc được tồn mới. Kiểm tra `comparable`, `fresh`, `reconciled` và số mẫu trước khi tổng hợp.
+- S5 so sánh trung bình 600 giây đầu và cuối cửa sổ đo. CPU tính theo một lõi. Mẫu DB thưa hơn mẫu JVM. Ô trống biểu thị thiếu dữ liệu.
+- S6 chỉ lấy `final_confirmation=true` để tính Mean ± Std tại hai đầu khoảng đã xác nhận. Giữ các lần xác nhận trước và từng lượt quá tải để đối chiếu.
+- S8 có hai bộ đếm tích lũy theo JVM là `jvm_read_queue_timeouts` và `jvm_http_db_timeouts`. Tách khỏi số HTTP 503 trước đo và lỗi khi đo. Không quy lỗi cho từng request chỉ từ các bộ đếm này.
 
 ### 2.5. Đọc và lưu kết quả
 
@@ -152,6 +209,7 @@ python -B load-tests/scripts/package_kaggle.py --jar $jar
 | Thiếu `throughput_pass` dù `latency_pass=true` | Kiểm tra số yêu cầu hợp lệ sau drain theo nhóm được lên lịch. `wall_clock_throughput_pass` ghi riêng số hoàn tất trước biên cửa sổ. |
 | `FIXED_PASS` | Đủ ba vòng Normal, High, Peak và tranh ghế theo tiêu chí tự động. |
 | `FIXTURE_EXHAUSTED`, `BUDGET_EXHAUSTED`, `INCOMPLETE`, `UNKNOWN` | Nêu rõ giới hạn. Chưa thể chốt phần thiếu. |
+| `TRANSACTION20_PASS` | Đạt 3/3 lượt ở 20 giữ ghế/s trong phiên riêng. Giữ nguyên trạng thái phiên S8 đầy đủ. |
 | `SCALABILITY_PASS` | Đủ 24 lượt S8 hợp lệ, đối soát đúng, đạt SLO ổn định và dọn môi trường thành công. Xem thêm kết quả gốc, lỗi khởi động và P99. |
 | `SUPPLEMENTARY_PASS` | Đạt trong phạm vi đã chọn. Các bài bỏ qua không được tính là đạt. |
 | `PASS_WITH_DECLARED_LIMITATIONS` | Suite acceptance đạt điều kiện tự động trong phạm vi đã công bố. Đọc riêng báo cáo `fixed` và bằng chứng độ mới dữ liệu. |

@@ -13,6 +13,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from bbtest.capacity import starting_point
+from bbtest.adaptive import Search
 from bbtest.common import save
 from bbtest.runner import Runner
 from bbtest.scalability import measured_trial, retryable
@@ -98,7 +99,64 @@ class OptimizationTests(unittest.TestCase):
             self.assertFalse(retryable(dict(result, stats=dict(stats, **changes)), self.runner.load))
         self.assertFalse(retryable(dict(result, oracle={"status": "UNKNOWN"}), self.runner.load))
 
-    def test_confirmation_disagreement_does_not_unlock_endurance(self):
+    def test_all_search_stages_budget_the_same_warmup(self):
+        self.runner.fx = SimpleNamespace(data={"users": [1]})
+        self.assertEqual(self.runner.load["warmup_seconds"], 180)
+        # One second short of the wall time required by the common warm-up.
+        load = self.runner.load
+        remaining = 180 + load["settle_seconds"] + 120 + load["drain_seconds"] + 90 - 1
+        with patch.object(self.runner, "remaining", return_value=remaining):
+            for label in ("calibration", "discovery", "refine", "overload", "generator-recheck", "confirm"):
+                result = self.runner.stage("mixed", 1, 120, label, worker_override=1)
+                self.assertEqual(result["status"], "BUDGET_EXHAUSTED")
+
+    def test_bracket_never_rounds_above_five_percent(self):
+        policy = Search(initial=195, precision=0.05)
+        policy.observe(195, "PASS")
+        self.assertEqual(policy.observe(205, "SLO_BREACH"), 200)
+        self.assertEqual(policy.phase, "refine")
+
+    def test_confirmed_pass_at_upper_reopens_and_reconfirms_both_ends(self):
+        self.config["supplementary"] = ["S6", "S7", "S5"]
+        calls = []
+        def stage(workload, vu, seconds=None, label="discovery", **kwargs):
+            calls.append((label, vu, seconds, kwargs))
+            # The first short probe fails too early. Long repeats locate a higher limit.
+            limit = 250 if len([c for c in calls if c[0] == "confirm"]) == 0 else 280
+            return dict(status="PASS" if vu <= limit else "SLO_BREACH", stats={"successful_rps": vu},
+                        oracle={"status": "PASS"})
+        with patch.object(self.runner, "stage", stage), patch.object(self.runner, "recovery_probe", return_value={}):
+            result = self.runner.search("mixed", self.history())
+            self.runner.endurance()
+        self.assertTrue(result["confirmed"] and result["stable"])
+        old, = result["previous_brackets"]
+        lo, hi = result["low_observed"], result["high_observed"]
+        self.assertLessEqual(old["high"], lo)
+        self.assertGreater(result["history"][old["history_end"]]["vu"], old["high"])
+        self.assertLessEqual(lo, 280)
+        self.assertGreater(hi, 280)
+        self.assertLessEqual((hi - lo) / lo, 0.05)
+        self.assertEqual(len(old["confirmations"]), 6)
+        self.assertEqual([c["vu"] for c in result["confirmations"]], [lo, hi, hi, lo, lo, hi])
+        self.assertEqual(result["variability"][str(lo)]["successful_rps"]["n"], 3)
+        self.assertEqual(calls[-2][3]["sequence"][1]["vu"], 2 * lo)
+        self.assertEqual(calls[-1][:3], ("soak", int(lo * 0.65), 3600))
+
+    def test_inconsistent_or_invalid_confirmations_do_not_reopen_search(self):
+        for status in ("SLO_BREACH", "GENERATOR_LIMITED", "CORRECTNESS_FAILURE", "BUDGET_EXHAUSTED"):
+            def stage(workload, vu, seconds=None, label="discovery", **kwargs):
+                if label == "confirm":
+                    outcome = next(outcomes)
+                else:
+                    outcome = "PASS" if vu <= 250 else "SLO_BREACH"
+                return dict(status=outcome, stats={"successful_rps": 500}, oracle={"status": "PASS"})
+            outcomes = iter(["PASS", status, "PASS", "PASS", "PASS", "PASS"])
+            with patch.object(self.runner, "stage", stage), patch.object(self.runner, "recovery_probe"):
+                result = self.runner.search("mixed", self.history())
+            self.assertFalse(result["confirmed"])
+            self.assertFalse(result["previous_brackets"])
+
+    def test_repeated_upper_pass_stops_after_one_retry_and_blocks_endurance(self):
         def stage(workload, vu, seconds=None, label="discovery", worker_override=None):
             ok = label in ("calibration", "confirm") or vu <= 250
             return dict(status="PASS" if ok else "SLO_BREACH", stats={"successful_rps": 500},
@@ -107,6 +165,7 @@ class OptimizationTests(unittest.TestCase):
             result = self.runner.search("mixed", self.history())
         self.assertFalse(result["confirmed"])
         self.assertTrue(result["stable"])
+        self.assertEqual(len(result["previous_brackets"]), 1)
         with patch.object(self.runner, "stage") as launch:
             self.runner.endurance()
             launch.assert_not_called()

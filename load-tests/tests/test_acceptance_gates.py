@@ -75,6 +75,9 @@ class AcceptanceGatesTest(unittest.TestCase):
         peak_stats = dict(stats, unexpected_errors=10)
         self.endurance = {
             "spike": {"status": "SLO_BREACH", "measured_seconds": 240, "stats": stats,
+                      "accounting": {"valid": True, "time_to_recovery_s": 10, "steady_seconds": 110,
+                                     "windows": {"steady": {"counts": {"started": 100}, "read_p95_ms": 10,
+                                     "write_p95_ms": 15, "endpoint_p95_ms": {"GET /api/trips": 15}}}},
                       "oracle": {"status": "PASS"},
                       "segments": [dict(seconds=duration, target_reached=True, stats=window.copy())
                                    for duration, window in ((60, stats), (60, peak_stats), (120, stats))]},
@@ -252,6 +255,21 @@ class AcceptanceGatesTest(unittest.TestCase):
                     incomplete["spike"]["segments"][segment]["stats"].update(defect)
                     save(self.root / "endurance.json", incomplete)
                     self.assertNotEqual(build(self.root)["endurance_status"], "PASS")
+
+    def test_recovery_latency_uses_steady_window_but_retains_error_gate(self):
+        spike = self.endurance["spike"]
+        recovery = spike["segments"][2]["stats"]
+        recovery["read_p95_ms"] = 670
+        save(self.root / "endurance.json", self.endurance)
+        self.assertEqual(build(self.root)["endurance_status"], "PASS")
+        for key, value in (("read_p95_ms", 301), ("write_p95_ms", 501)):
+            failed = copy.deepcopy(self.endurance)
+            failed["spike"]["accounting"]["windows"]["steady"][key] = value
+            save(self.root / "endurance.json", failed)
+            self.assertNotEqual(build(self.root)["endurance_status"], "PASS")
+        recovery["unexpected_errors"] = 1
+        save(self.root / "endurance.json", self.endurance)
+        self.assertNotEqual(build(self.root)["endurance_status"], "PASS")
 
     def test_soak_requires_declared_minimum_and_observed_duration(self):
         self.endurance["soak"]["measured_seconds"] = 3599.9

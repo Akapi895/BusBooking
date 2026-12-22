@@ -7,6 +7,7 @@ import zipfile
 from .common import save, read_journal
 from .contracts import ENDPOINTS, REQUIRED_CASES
 from .adaptive import classify
+from .spike import recovery_gate
 from .bottlenecks import inspect_stage
 from .scenarios import describe, LOCUST_OP
 
@@ -21,6 +22,8 @@ def has_correctness_failure(result):
 
 
 def complete_spike(spike, load):
+    if not recovery_gate(spike.get("accounting", {}), load):
+        return False
     segments = spike.get("segments", [])
     durations = [60, load.get("spike_seconds"), load.get("recovery_seconds")]
     if [s.get("seconds") for s in segments] != durations or any(not d or d <= 0 for d in durations):
@@ -30,7 +33,9 @@ def complete_spike(spike, load):
         if not segment.get("target_reached") or segment_stats.get("pending") != 0:
             return False
         status = classify(segment_stats, load)
-        if status != "PASS" and not (index == 1 and status == "SLO_BREACH"):
+        if index == 2 and segment_stats["unexpected_errors"] > segment_stats["requests"] * load["max_unexpected_error_ratio"]:
+            return False
+        if status != "PASS" and not (index in (1, 2) and status == "SLO_BREACH"):
             return False
     stats = spike.get("stats", {})
     return (
@@ -147,6 +152,12 @@ def build(root):
                                   ("S7", spike, spike_ok), ("S5", soak, soak_ok)):
             selected = workload if key != "S6" and workload in LOCUST_OP else None
             row = describe(key, workload=selected)
+            if key == "S7" and measured:
+                accounting = spike.get("accounting", {})
+                steady = accounting.get("windows", {}).get("steady", {})
+                row.update(time_to_recovery_s=accounting.get("time_to_recovery_s"),
+                           steady_read_p95_ms=steady.get("read_p95_ms"),
+                           steady_write_p95_ms=steady.get("write_p95_ms"))
             if key == "S6":
                 row["operational_profiles"] = [LOCUST_OP[w] for w in expected_workloads]
             row["status"] = ("NOT_REQUESTED" if key not in requested else
@@ -179,6 +190,13 @@ def build(root):
                 for key, s in evidence["scenarios"].items()]
         lines[2:2] = ["## Phase 2 scenarios", "", "| Scenario | Objective | Load | Status |",
                       "|---|---|---|---|", *rows, ""]
+        if "S7" in requested and spike:
+            row = evidence["scenarios"]["S7"]
+            start = lines.index("## Functional, concurrency and failure contracts")
+            lines[start:start] = ["## S7 recovery", "",
+                      f"Time to recovery (s): {row['time_to_recovery_s']}. "
+                      f"Post-spike steady read/write P95 (ms): {row['steady_read_p95_ms']}/{row['steady_write_p95_ms']}. "
+                      "The full recovery window includes ramp-down and is diagnostic for latency.", ""]
     if smoke_mode:
         lines[0] = "# BusBooking — sequential smoke check"
         lines[4:4] = ["**Smoke only:** checks startup, auth/business flow, one-VU load, data oracle and output export.",
@@ -197,18 +215,25 @@ def build(root):
                       f"{pilot['workers']} workers, {pilot['status']}. Discovery: {seed['initial_vu']} VU, "
                       f"growth {seed['growth']}, source {seed['source']}."]
     lines += ["", "## Repeat variability", "",
-              "Median and relative standard deviation (RSD) across confirmation repeats. RSD above "
+              "Mean ± sample SD and relative standard deviation (RSD) across confirmation repeats. RSD above "
               f"{config.get('load', {}).get('max_rsd_pct', '?')}% marks the level unstable.", "",
-              "| Workload | VU | Successful RPS median | RPS RSD % | Read p95 median | Write p95 median | Stable |",
+              "| Workload | VU | Successful RPS | RPS RSD % | Read p95 (ms) | Write p95 (ms) | Stable |",
               "|---|---:|---:|---:|---:|---:|---|"]
     for name, result in searches.items():
         for level, metrics in (result.get("variability") or {}).items():
             def cell(metric, key):
                 value = (metrics.get(metric) or {}).get(key)
                 return "-" if value is None else f"{value:.1f}"
+            def display(metric):
+                data = metrics.get(metric) or {}
+                if data.get("mean") is None:
+                    return cell(metric, "median") + " (median)" if data else "—"
+                if data.get("sd") is None:
+                    return cell(metric, "mean")
+                return f"{data['mean']:.2f} ± {data['sd']:.2f}"
             stable = result.get("stable") if str(result.get("low_observed")) == level else ""
-            lines.append(f"| {name} | {level} | {cell('successful_rps', 'median')} | {cell('successful_rps', 'rsd_pct')} | "
-                         f"{cell('read_p95_ms', 'median')} | {cell('write_p95_ms', 'median')} | {stable} |")
+            lines.append(f"| {name} | {level} | {display('successful_rps')} | {cell('successful_rps', 'rsd_pct')} | "
+                         f"{display('read_p95_ms')} | {display('write_p95_ms')} | {stable} |")
     lines += ["", "## Open model (fixed arrival rate, booking)", ""]
     if open_model.get("status") == "NOT_REQUESTED":
         lines.append("Not requested. Select the write workload in S6 to enable these trials.")

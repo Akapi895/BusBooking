@@ -1,0 +1,17 @@
+stage,vu,status,seconds,requests,successful_rps,read_p95_ms,write_p95_ms,errors,rejections,oracle,bookings,final_confirmation,slowest_read,slowest_read_p95_ms,run,sha256
+012-mixed-overload-u291,291,SLO_BREACH,120,77544,645.7333333333333,381.0,158.0,0,0,PASS,29937,False,GET /api/trips [filtered],402.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+013-mixed-overload-u321,321,SLO_BREACH,120,78200,651.1333333333333,505.0,192.0,0,0,PASS,30430,False,GET /api/trips [filtered],520.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+014-mixed-confirm-u256,256,PASS,300,199962,666.38,197.0,106.0,0,0,PASS,50616,False,GET /api/trips [filtered],218.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+015-mixed-confirm-u264,264,PASS,300,209061,696.8066666666666,164.0,96.0,0,0,PASS,52819,False,GET /api/trips [filtered],177.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+016-mixed-confirm-u264,264,PASS,300,209964,699.7266666666667,148.0,92.0,0,0,PASS,53121,False,GET /api/trips,174.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+017-mixed-confirm-u256,256,PASS,300,203048,676.78,161.0,97.0,0,0,PASS,51655,False,GET /api/trips,175.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+018-mixed-confirm-u256,256,PASS,300,204243,680.7833333333333,150.0,95.0,0,0,PASS,52283,False,GET /api/trips,176.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+019-mixed-confirm-u264,264,PASS,300,204563,681.8666666666667,211.0,111.0,0,0,PASS,50981,False,GET /api/trips/{id},230.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+022-mixed-overload-u305,305,SLO_BREACH,120,76268,634.6666666666666,449.0,182.0,0,0,PASS,29856,False,GET /api/trips [filtered],468.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+023-mixed-overload-u336,336,SLO_BREACH,120,74924,622.725,587.0,230.0,0,0,PASS,29252,False,GET /api/trips [filtered],604.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+024-mixed-confirm-u264,264,PASS,300,203327,677.5633333333334,204.0,109.0,0,0,PASS,50654,True,GET /api/trips [filtered],220.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+025-mixed-confirm-u277,277,SLO_BREACH,300,194457,647.96,352.0,151.0,0,0,PASS,48368,True,GET /api/trips/{id},383.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+026-mixed-confirm-u277,277,SLO_BREACH,300,201029,669.9766666666667,292.0,131.0,0,0,PASS,50192,True,GET /api/trips [filtered],318.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+027-mixed-confirm-u264,264,PASS,300,195918,652.9433333333334,255.0,124.0,0,0,PASS,49170,True,GET /api/trips [filtered],279.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+028-mixed-confirm-u264,264,PASS,300,193184,643.8633333333333,259.0,129.0,0,0,PASS,48703,True,GET /api/trips [filtered],280.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43
+029-mixed-confirm-u277,277,SLO_BREACH,300,189096,630.1966666666667,375.0,159.0,0,0,PASS,46897,True,GET /api/trips [filtered],397.0,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43

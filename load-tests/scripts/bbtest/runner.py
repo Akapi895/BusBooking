@@ -11,6 +11,7 @@ import sys
 import time
 
 from .adaptive import Search, classify, INVALID
+from .spike import analyze
 from .capacity import calibrate, starting_point
 from .common import append, effective_cpus, histogram_percentile, save
 from .telemetry import Collector, diagnostic
@@ -21,7 +22,8 @@ def spread(values):
     if not values:
         return None
     mean = statistics.fmean(values)
-    return {"n": len(values), "median": statistics.median(values), "min": min(values), "max": max(values),
+    return {"n": len(values), "mean": mean, "sd": statistics.stdev(values) if len(values) > 1 else None,
+            "median": statistics.median(values), "min": min(values), "max": max(values),
             "rsd_pct": statistics.stdev(values) / mean * 100 if len(values) > 1 and mean else None}
 
 
@@ -138,8 +140,7 @@ class Runner:
                     "reason": "Not enough distinct fixture accounts; increase fixture.users for a NEW experiment"}
         calibrated = self.mixed_workers if workload == "mixed" else None
         workers = min(vu, worker_override or calibrated or max(1, int(effective_cpus()["effective"] // 2)))
-        warmup = self.load.get("discovery_warmup_seconds", self.load["warmup_seconds"]) if label in (
-            "calibration", "discovery", "refine", "overload", "generator-recheck") else self.load["warmup_seconds"]
+        warmup = self.load["warmup_seconds"]
         expected_wall = vu / self.load["spawn_rate"] + warmup + self.load["settle_seconds"] + seconds + self.load["drain_seconds"] + 90
         if self.remaining() < expected_wall:
             return {"workload": workload, "vu": vu, "label": label, "status": "BUDGET_EXHAUSTED"}
@@ -287,6 +288,10 @@ class Runner:
                   "segments": segments,
                   "model": (f"open: one arrival every {pacing}s per VU, target {vu / pacing:.1f} req/s; late starts counted"
                             if pacing else "closed-loop fixed think time; not independently offered arrival rate")}
+        if label == "spike" and schedule and sequence:
+            result["accounting"] = analyze(directory, workers, schedule, stats, self.load)
+            if not result["accounting"]["valid"] and status != "CORRECTNESS_FAILURE":
+                result["status"] = status = "INCOMPLETE"
         save(directory / "result.json", result)
         self.stages.append(result)
         save(self.rt.root / "stages.json", self.stages)
@@ -305,24 +310,9 @@ class Runner:
                     pass
         return snapshots
 
-    def search(self, workload, hint=None):
-        options = starting_point(self.rt.config, self.rt.root, hint if workload == "mixed" else None)
-        pilot = None
-        if workload == "mixed":
-            target = min(self.rt.config["fixture"]["users"], options.get("previous_vu", 250))
-            pilot = calibrate(self, target, effective_cpus())
-            self.mixed_workers = pilot["workers"]
-            if pilot["status"] in ("SLO_BREACH", "OVERLOAD") and options["source"] != "config":
-                options = dict(starting_point(self.rt.config, self.rt.root), reason="pilot_below_prior_level")
-        policy = Search(options["initial_vu"], options["growth"], self.load["relative_precision"],
-                        self.load["overload_probes"], self.load["overload_factor"])
-        started = time.monotonic()
-        self.phase_deadline = started + self.load["discovery_budget_seconds"]
-        if pilot and pilot["status"] not in ("PASS", "SLO_BREACH", "OVERLOAD"):
-            policy.stopped, policy.next = pilot["status"], None
+    def _discover(self, workload, policy, pilot):
         vu = policy.next
-        confirmations = []
-        while vu is not None and time.monotonic() - started < self.load["discovery_budget_seconds"] and self.remaining() > 0:
+        while vu is not None and self.remaining() > 0:
             result = self.stage(workload, vu, label=policy.phase)
             if (not pilot and result["status"] == "GENERATOR_LIMITED"
                     and result.get("workers", 1) < int(effective_cpus()["effective"])):
@@ -335,31 +325,65 @@ class Runner:
                 break
         if policy.stopped is None:
             policy.stopped = "BUDGET_EXHAUSTED"
-        deadline = started + self.load["workload_budget_seconds"]
-        self.phase_deadline = deadline
-        if policy.low is not None and policy.high is not None and policy.stopped == "BRACKETED":
-            # Alternate order to expose drift instead of always running the failing level last.
-            for repeat in range(self.load["confirm_repeats"]):
-                if confirmations and confirmations[-1]["status"] in INVALID | {"CORRECTNESS_FAILURE"}:
+
+    def _confirm(self, workload, policy):
+        confirmations = []
+        # Alternate order to expose drift instead of always running the failing level last.
+        for repeat in range(self.load["confirm_repeats"]):
+            if confirmations and confirmations[-1]["status"] in INVALID | {"CORRECTNESS_FAILURE"}:
+                break
+            for target in ((policy.low, policy.high) if repeat % 2 == 0 else (policy.high, policy.low)):
+                if self.remaining() <= 0:
                     break
-                for target in ((policy.low, policy.high) if repeat % 2 == 0 else (policy.high, policy.low)):
-                    if time.monotonic() >= deadline:
-                        break
-                    result = self.stage(workload, target, self.load["confirm_seconds"], "confirm")
-                    stats = result.get("stats", {})
-                    confirmations.append({"vu": target, "status": result["status"], "repeat": repeat,
-                                          "successful_rps": stats.get("successful_rps"),
-                                          "read_p95_ms": stats.get("read_p95_ms"), "write_p95_ms": stats.get("write_p95_ms")})
-                    if result["status"] in INVALID or result["status"] == "CORRECTNESS_FAILURE":
-                        break
-            stable_low = [c for c in confirmations if c["vu"] == policy.low]
-            stable_high = [c for c in confirmations if c["vu"] == policy.high]
-            confirmed = (len(stable_low) == self.load["confirm_repeats"] and all(c["status"] == "PASS" for c in stable_low)
-                         and len(stable_high) == self.load["confirm_repeats"]
-                         and all(c["status"] in ("SLO_BREACH", "OVERLOAD") for c in stable_high)
-                         and not policy.contradictions)
-        else:
-            confirmed = False
+                result = self.stage(workload, target, self.load["confirm_seconds"], "confirm")
+                stats = result.get("stats", {})
+                confirmations.append({"vu": target, "status": result["status"], "repeat": repeat,
+                                      "successful_rps": stats.get("successful_rps"),
+                                      "read_p95_ms": stats.get("read_p95_ms"), "write_p95_ms": stats.get("write_p95_ms")})
+                if result["status"] in INVALID or result["status"] == "CORRECTNESS_FAILURE":
+                    break
+        return confirmations
+
+    def search(self, workload, hint=None):
+        options = starting_point(self.rt.config, self.rt.root, hint if workload == "mixed" else None)
+        pilot = None
+        if workload == "mixed":
+            target = min(self.rt.config["fixture"]["users"], options.get("previous_vu", 250))
+            pilot = calibrate(self, target, effective_cpus())
+            self.mixed_workers = pilot["workers"]
+            if pilot["status"] in ("SLO_BREACH", "OVERLOAD") and options["source"] != "config":
+                options = dict(starting_point(self.rt.config, self.rt.root), reason="pilot_below_prior_level")
+        policy = Search(options["initial_vu"], options["growth"], self.load["relative_precision"],
+                        self.load["overload_probes"], self.load["overload_factor"])
+        started = time.monotonic()
+        deadline = started + self.load["workload_budget_seconds"]
+        discovery_left = self.load["discovery_budget_seconds"]
+        if pilot and pilot["status"] not in ("PASS", "SLO_BREACH", "OVERLOAD"):
+            policy.stopped, policy.next = pilot["status"], None
+        previous_brackets = []
+        repeats = self.load["confirm_repeats"]
+        confirmed = False
+        while True:
+            before = time.monotonic()
+            self.phase_deadline = min(deadline, before + discovery_left)
+            self._discover(workload, policy, pilot)
+            discovery_left -= time.monotonic() - before
+            self.phase_deadline = deadline
+            confirmations = []
+            if policy.stopped != "BRACKETED":
+                break
+            confirmations = self._confirm(workload, policy)
+            low = [c["status"] for c in confirmations if c["vu"] == policy.low]
+            high = [c["status"] for c in confirmations if c["vu"] == policy.high]
+            if policy.contradictions or low != ["PASS"] * repeats or len(high) != repeats:
+                break
+            confirmed = all(status in ("SLO_BREACH", "OVERLOAD") for status in high)
+            if confirmed or previous_brackets or high != ["PASS"] * repeats:
+                break
+            # Only unanimous passes reopen the search. Never pool samples across brackets.
+            previous_brackets.append({"low": policy.low, "high": policy.high, "confirmations": confirmations,
+                                      "history_end": len(policy.history), "reason": "UPPER_PASSED"})
+            policy.promote_upper()
         variability = {str(level): {metric: spread([c[metric] for c in confirmations if c["vu"] == level])
                                     for metric in ("successful_rps", "read_p95_ms", "write_p95_ms")}
                        for level in (policy.low, policy.high) if level is not None}
@@ -369,7 +393,7 @@ class Runner:
                    # Repeats beyond this relative spread are reported as unstable, not averaged into one number.
                    "stable": throughput.get("rsd_pct") is not None and throughput["rsd_pct"] <= self.load["max_rsd_pct"],
                    "stop_reason": policy.stopped, "history": policy.history, "confirmations": confirmations,
-                   "non_monotonic_observations": policy.contradictions,
+                   "previous_brackets": previous_brackets, "non_monotonic_observations": policy.contradictions,
                    "capacity_authority": "colocated environment only"}
         self.searches[workload] = summary
         save(self.rt.root / "searches.json", self.searches)
@@ -451,16 +475,15 @@ class Runner:
         low = search["low_observed"]
         evidence = {"workload": workload, "anchor_vu": low, "scope": "confirmed mixed lower bound"}
         if "S7" in selected:
-            # Restore before the sequence, never between its low/peak/recovery segments.
-            base = max(1, int(low * 0.2))
-            high = math.ceil(low * 2)
-            spike_seconds = self.load["spike_seconds"]
-            duration = 60 + spike_seconds + self.load["recovery_seconds"]
-            spike = self.stage(workload, base, duration, "spike", sequence=[
-                {"at": 0, "vu": base}, {"at": 60, "vu": high}, {"at": 60 + spike_seconds, "vu": base}])
-            recovery = self.recovery_probe(workload, scenario="S7")
-            evidence.update(spike=spike, recovery=recovery)
+            evidence.update(self.spike(low))
             save(self.rt.root / "endurance.json", evidence)
         if "S5" in selected and evidence.get("spike", {}).get("status") != "CORRECTNESS_FAILURE":
             evidence["soak"] = self.stage(workload, max(1, int(low * 0.65)), self.load["soak_seconds"], "soak")
             save(self.rt.root / "endurance.json", evidence)
+
+    def spike(self, low):
+        base = max(1, int(low * 0.2))
+        down = 60 + self.load["spike_seconds"]
+        spike = self.stage("mixed", base, down + self.load["recovery_seconds"], "spike", sequence=[
+            {"at": 0, "vu": base}, {"at": 60, "vu": low * 2}, {"at": down, "vu": base}])
+        return dict(spike=spike, recovery=self.recovery_probe("mixed", scenario="S7"))

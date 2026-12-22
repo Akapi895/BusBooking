@@ -92,7 +92,7 @@ def main():
         else:
             save(rt.root / "cleanup.json", {"status": "PASS"})
         summary = build_report(rt.root)
-        if summary["overall_status"] not in ("PASS_WITH_DECLARED_LIMITATIONS", "SUPPLEMENTARY_PASS", "SMOKE_PASS", "FIXED_PASS", "SCALABILITY_PASS"):
+        if summary["overall_status"] not in ("PASS_WITH_DECLARED_LIMITATIONS", "SUPPLEMENTARY_PASS", "SMOKE_PASS", "FIXED_PASS", "SCALABILITY_PASS", "TRANSACTION20_PASS"):
             code = 2
         print("REPORT:", rt.root / "REPORT.md", flush=True)
         print("ARCHIVE:", archive(rt.root), flush=True)

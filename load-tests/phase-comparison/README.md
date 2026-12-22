@@ -159,7 +159,7 @@ Khi đủ lịch chạy và ngoài chế độ smoke, `suite.json` ghi `scenario
 
 - Chỉ ghép hai pha cùng vòng có `schedule_match=true` và `comparable=true`. Dùng `latency` của thao tác thành công, loại `sold_out` và warm-up. Với hành trình USER, so sánh `journey.end_to_end` và tách riêng tải nền.
 - Mỗi cặp có P95 Phase 1 dương đóng góp một tỷ lệ `100 × (A − B) / A`, với A là P95 Phase 1, B là P95 Phase 2. Giá trị dương nghĩa là giảm độ trễ.
-- `pairs` giữ P95 hai pha và tỷ lệ từng vòng. `count` đếm cặp đủ dữ liệu cho chỉ số, `median_reduction_pct` là trung vị các tỷ lệ. Một cặp chỉ mô tả lượt quan sát.
+- `pairs` giữ P95 hai pha và tỷ lệ từng vòng. `count` đếm cặp đủ dữ liệu cho chỉ số. Báo Mean ± Std qua các trường `mean_*` và `sd_*` của `phase1_ms`, `phase2_ms` và `reduction_pct`. Std dùng mẫu số n − 1, trả `null` khi chỉ có một cặp. Giữ `median_reduction_pct` để đối chiếu báo cáo cũ. Một cặp chỉ mô tả lượt quan sát.
 
 Chỉ so sánh các cặp có `comparable=true`. Bộ phát tải phải ghi đủ mẫu và tối đa 1% lượt được trễ hơn 100 ms. Với Hotspot, áp dụng giới hạn này cho cả thời điểm bắt đầu và ghi dữ liệu ở từng nhóm. Mọi lượt tạo vé đầu tiên phải dùng kết nối có sẵn. Chỉ nhóm nóng cần `dispatch_span_ms ≤ 100` vì nhóm thường được phát trong một giây. Mốc ghi tại client không xác định chính xác thời điểm server nhận yêu cầu.
 

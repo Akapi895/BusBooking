@@ -7,7 +7,6 @@ fixture:
 load:
   initial_vu: 1
   warmup_seconds: 1
-  discovery_warmup_seconds: 1
   settle_seconds: 1
   measure_seconds: 5
   confirm_seconds: 5

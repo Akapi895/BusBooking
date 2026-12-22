@@ -155,6 +155,8 @@ class ContractTest(unittest.TestCase):
         result = spread([90.0, 100.0, 110.0, None])
         self.assertEqual((result["n"], result["median"], result["min"], result["max"]), (3, 100.0, 90.0, 110.0))
         self.assertAlmostEqual(result["rsd_pct"], 10.0)
+        self.assertEqual((result["mean"], result["sd"]), (100.0, 10.0))
+        self.assertIsNone(spread([5.0])["sd"])
         self.assertIsNone(spread([5.0])["rsd_pct"])
         self.assertIsNone(spread([None]))
 
