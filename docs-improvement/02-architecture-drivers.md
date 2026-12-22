@@ -1,6 +1,6 @@
 # 2. Các yếu tố chi phối kiến trúc (Architecture Drivers)
 
-- [2.1. Động lực nghiệp vụ](#21-động-lực-nghiệp-vụ-business-drivers)
+- [2.1. Ba động lực thiết kế](#21-ba-động-lực-thiết-kế)
 - [2.2. Đặc tính kiến trúc](#22-đặc-tính-kiến-trúc-architecture-characteristics)
 - [2.3. Đánh giá kiến trúc Phase 1 (Phase 1 Architecture Assessment)](#23-đánh-giá-kiến-trúc-phase-1-phase-1-architecture-assessment)
 - [2.4. Ràng buộc kiến trúc](#24-ràng-buộc-kiến-trúc-architecture-constraints)
@@ -8,21 +8,17 @@
 - [2.6. Đánh đổi kiến trúc (Architecture Trade-offs)](#26-đánh-đổi-kiến-trúc-architecture-trade-offs)
 - [2.7. Truy vết yêu cầu](#27-truy-vết-yêu-cầu-requirements-traceability)
 
-Khi hai người cùng đặt những ghế cuối, hệ thống phải quyết định ai được giữ chỗ. Khi hàng trăm người cùng đặt một chuyến, hệ thống còn phải giữ cho các chuyến khác hoạt động bình thường. Hai tình huống cùng xuất phát từ chức năng đặt vé nhưng cần hai phép kiểm chứng khác nhau, một cho tính đúng đắn và một cho khả năng cô lập tải.
+## 2.1. Ba động lực thiết kế
 
-## 2.1. Động lực nghiệp vụ (Business Drivers)
+Từ [yêu cầu nghiệp vụ](01-overview-and-requirements.md#131-yêu-cầu-nghiệp-vụ-business-requirements) và [hạn chế của Phase 1](#232-phân-tích-khoảng-cách-gap-analysis), nhóm xác định ba vấn đề cần giải quyết khi chọn kiến trúc Phase 2.
 
-Từ [9 yêu cầu nghiệp vụ](01-overview-and-requirements.md#131-yêu-cầu-nghiệp-vụ-business-requirements), nhóm xác định bảy vấn đề ảnh hưởng trực tiếp đến cách phân chia trách nhiệm, quản lý dữ liệu và vận hành hệ thống.
+| Động lực | Câu hỏi thiết kế | Đặc tính ưu tiên | ASR chính |
+|---|---|---|---|
+| **Hotspot Booking** | Khi nhiều người tranh những ghế cuối trên một chuyến, làm sao tránh bán vượt ghế và vẫn phục vụ các chuyến khác? | Data integrity, Responsiveness, Fault tolerance | ASR-01, ASR-02 |
+| **Peak Load Handling** | Khi tổng lượng tra cứu và giữ chỗ tăng, làm sao duy trì thời gian phản hồi, kiểm soát quá tải và phục hồi sau đỉnh? | Responsiveness, Scalability, Fault tolerance | ASR-03, ASR-05 |
+| **Architecture Evolution** | Làm sao thay đổi từng miền nghiệp vụ mà vẫn giữ một đơn vị triển khai backend? | Modularity, Simplicity | ASR-07 |
 
-| Động lực | Nguồn | Câu hỏi thiết kế |
-|---|---|---|
-| Tìm chuyến phù hợp | BReq-01 | Dữ liệu nào có thể hiển thị chậm và khi nào phải kiểm tra lại số ghế? |
-| Giữ đủ ghế và quản lý vé | BReq-02, BReq-03 | Làm sao để trừ ghế và tạo vé cùng thành công, kể cả khi người đặt gửi lại yêu cầu sau khi mất kết nối? |
-| Duy trì bán vé lúc cao điểm | BReq-04 | Khi nhiều người tranh ghế trên một chuyến, làm sao giới hạn thời gian chờ của người đặt chuyến khác? |
-| Điều phối xe và lịch chạy | BReq-05 | Khi đổi xe, ai kiểm tra trùng lịch và sức chứa so với các vé đã cam kết? |
-| Hủy vé, hủy chuyến và hoàn tiền | BReq-06 | Những thay đổi nào phải ghi trong cùng giao dịch để tránh trả ghế hai lần hoặc bỏ sót vé chờ hoàn tiền? |
-| Bảo vệ tài khoản và giải trình | BReq-07, BReq-08 | Ai được xem từng vé và làm sao truy vết thao tác quản trị mà vẫn bảo vệ dữ liệu cá nhân? |
-| Gửi thông báo đúng người | BReq-09 | Khi email gián đoạn, làm sao gửi bù thư hủy chuyến nhưng vẫn loại bỏ OTP hết hiệu lực? |
+Dịp lễ, Tết là [bối cảnh giả định](01-overview-and-requirements.md#141-bối-cảnh-vận-hành-operational-context). Phase 2 đo khả năng xử lý tải trên cùng cấu hình. Tự động co giãn hạ tầng nằm ngoài phạm vi AC-05.
 
 ## 2.2. Đặc tính kiến trúc (Architecture Characteristics)
 
@@ -35,8 +31,7 @@ Một đặc tính mô tả phẩm chất cần có của hệ thống. Trong t�
 | Căn cứ | Điều phải bảo đảm | Đặc tính |
 |---|---|---|
 | FR-14, FR-15, BR-10, BR-16 | Giữ đủ ghế cho cả nhóm hoặc từ chối toàn bộ. Gửi lại hợp lệ không tạo vé trùng. | Data integrity |
-| BReq-04, FR-12, FR-15 | Người đặt chuyến khác vẫn tra cứu và đặt vé được khi tải tăng. Người bị từ chối biết khi nào có thể thử lại. | Responsiveness, Scalability |
-| FR-09, FR-10, BR-05, BR-19 | Kiểm tra chủ vé, yêu cầu 2FA cho quản trị và thu hồi phiên đã cấp. | Security |
+| BReq-04, FR-12, FR-15 | Duy trì tra cứu và giữ chỗ khi tổng số yêu cầu tăng. Người bị từ chối biết khi nào có thể thử lại. | Responsiveness, Scalability |
 
 ### 2.2.2. Đặc tính ngầm định (Implicit Characteristics)
 
@@ -47,11 +42,11 @@ Các tình huống dưới đây cho thấy những rủi ro cần xử lý ngay
 | Hủy chuyến đúng lúc SMTP ngừng hoạt động | Lưu công việc gửi thư cùng giao dịch hủy chuyến để có thể gửi bù sau khi khôi phục. | Fault tolerance |
 | Đổi chính sách hủy sau khi đã bán vé | Cô lập thay đổi trong nghiệp vụ vé và giữ điều kiện đã cam kết trên từng vé. | Modularity, Data integrity |
 | Nhóm cần chạy bản demo trên một máy nhỏ | Hạn chế số dịch vụ bắt buộc và số bước khởi chạy. | Simplicity |
-| Nhiều yêu cầu cùng chờ ghi trên một chuyến | Đo tác động lên các chuyến khác ngay cả khi tổng thông lượng vẫn cao. | Responsiveness, Scalability |
+| Nhiều yêu cầu cùng chờ ghi trên một chuyến | Đo tác động lên các chuyến khác ngay cả khi tổng thông lượng vẫn cao. | Responsiveness, Fault tolerance |
 
 ### 2.2.3. Lựa chọn đặc tính (Characteristics Selection)
 
-Nhóm chọn bảy đặc tính trực tiếp ảnh hưởng đến cách quản lý giao dịch, phân chia nghiệp vụ và vận hành trong giới hạn của dự án. Một số mục tiêu liên quan được kiểm tra riêng để tránh tính điểm hai lần khi so sánh kiến trúc.
+Nhóm chọn sáu đặc tính trực tiếp ảnh hưởng đến cách quản lý giao dịch, phân chia nghiệp vụ và vận hành trong giới hạn của dự án. Một số mục tiêu liên quan được kiểm tra riêng để tránh tính điểm hai lần khi so sánh kiến trúc.
 
 | Yếu tố được cân nhắc | Cách xử lý trong Phase 2 |
 |---|---|
@@ -63,15 +58,14 @@ Nhóm chọn bảy đặc tính trực tiếp ảnh hưởng đến cách quản
 
 ### 2.2.4. Thứ tự ưu tiên (Characteristics Prioritization)
 
-**Data integrity** và **Security** là hai điều kiện bắt buộc khi xét phương án. Nếu vi phạm một trong hai, phương án cần được điều chỉnh trước khi so sánh năm tiêu chí còn lại. Mức ưu tiên dùng để phân bổ công sức phát triển và kiểm chứng. Vai trò cho biết cách dùng đặc tính khi chọn kiến trúc.
+**Data integrity** là điều kiện bắt buộc. Nhóm so sánh các phương án đáp ứng điều kiện này theo năm đặc tính còn lại. [Security](01-overview-and-requirements.md#133-yêu-cầu-phi-chức-năng-non-functional-requirements) được kiểm chứng riêng qua ASR-04 và ASR-08, không chấm điểm khi chọn kiểu kiến trúc.
 
 | Đặc tính | Ưu tiên | Vai trò | Căn cứ lựa chọn |
 |---|---|---|---|
 | Data integrity | Rất cao | Bắt buộc | Sai lệch một lần có thể dẫn đến hai nhóm cùng nhận những ghế cuối. |
 | Responsiveness | Rất cao | So sánh | Người đặt cần biết sớm đã giữ được ghế hay phải chọn chuyến khác. |
-| Scalability | Rất cao | So sánh | Lưu lượng tăng theo mùa và có thể tập trung vào một số chuyến. |
+| Scalability | Rất cao | So sánh | Cần phục vụ nhiều người dùng, giao dịch và dữ liệu hơn trên cùng cấu hình. |
 | Modularity | Rất cao | So sánh | Đổi quy tắc đặt vé hoặc nhà cung cấp email cần giới hạn phạm vi sửa đổi. |
-| Security | Cao | Bắt buộc | Vé và thao tác quản trị phải được bảo vệ trên mọi instance. |
 | Fault tolerance | Cao | So sánh | Lỗi gửi thư hoặc lỗi một tiến trình có thể xảy ra khi đang bán vé. |
 | Simplicity | Cao | So sánh | Nhóm cần khởi chạy, kiểm thử và phát hành trong giới hạn AC-03. |
 
@@ -87,11 +81,10 @@ Phase 1 tổ chức backend theo lớp kỹ thuật, chạy trong một tiến t
 | Responsiveness | 3/5 | Với 20 người dùng ảo, P95 đọc chuyến là 6 ms và đặt vé rải đều là 25 ms. Chưa đo tải tập trung trong hai lượt này. |
 | Scalability | 1/5 | Mở rộng cả backend. Các bản sao vẫn dùng chung DB và chờ khóa trên cùng chuyến. Chưa đo mức tăng thông lượng. |
 | Modularity | 1/5 | Phân lớp theo kỹ thuật. Ranh giới giữa các miền chủ yếu dựa vào quy ước. |
-| Security | 3/5 | Có JWT, phân quyền theo vai trò và kiểm tra chủ vé. Chưa bắt buộc 2FA cho quản trị. |
 | Fault tolerance | 1/5 | Compose có một backend và một PostgreSQL. Có tự khởi động lại nhưng chưa có bản dự phòng tiếp quản. |
 | Simplicity | 5/5 | Một ứng dụng backend, một đơn vị triển khai và một cơ sở dữ liệu. |
 
-**Cách đọc điểm.** Năm điểm về kiểu kiến trúc phân lớp lấy từ hình 10-6 của *Fundamentals of Software Architecture*, ấn bản 2. Điểm Data integrity và Security là đánh giá định tính riêng cho BusBooking. Các điểm chỉ biểu thị mức hỗ trợ, không thay thế số đo nghiệm thu. Xem [tiêu chí của FoSA](adr/ADR-001-adopt-modular-monolith.md#tiêu-chí-so-sánh-của-fosa).
+**Cách đọc điểm.** Năm điểm về kiểu kiến trúc phân lớp lấy từ hình 10-6 của *Fundamentals of Software Architecture*, ấn bản 2. Điểm Data integrity là đánh giá định tính riêng cho BusBooking. Các điểm chỉ biểu thị mức hỗ trợ, không thay thế số đo nghiệm thu. Xem [tiêu chí của FoSA](adr/ADR-001-adopt-modular-monolith.md#tiêu-chí-so-sánh-của-fosa).
 
 **Căn cứ Phase 1.** Xem [luồng đặt vé](../docs-upstream/03-system-architecture.md#35-luồng-xử-lý-nghiệp-vụ-điển-hình), [phân quyền](../docs-upstream/01-overview-and-requirements.md#141-tài-khoản-xác-thực-và-phân-quyền) và [cấu hình thực thi tại `fd6b5f3`](https://github.com/BuiHuy16/Bus-booking-system/blob/fd6b5f3026412d2359d70bfad681fc0773c8bcae/compose.yaml). [Kết quả kiểm tải Phase 1](../load-tests/phase1-baseline/README.md) đến từ hai lượt chạy riêng, mỗi lượt 60 giây trên Kaggle. Chưa xác định được commit tạo JAR kiểm thử. Phase 1 đặt vé trực tiếp, còn Phase 2 tách giữ chỗ và xác nhận, nên không thể dùng hai số P95 trên để kết luận mức cải thiện giữa hai phiên bản.
 
@@ -259,12 +252,12 @@ Tám ASR mô tả tình huống có thể làm thay đổi ranh giới giao dị
 
 Hai quyết định khi mất kết nối cho thấy cách áp dụng thứ tự ưu tiên. Nếu mất kết nối với nơi quyết định số ghế, hệ thống phải dừng nhận đặt vé bị ảnh hưởng. Nếu mất kết nối SMTP, hệ thống vẫn có thể hủy chuyến khi lưu được cả thay đổi nghiệp vụ lẫn công việc gửi thư.
 
-| Đặc tính cần cân bằng | Quyết định cho BusBooking | Chi phí hoặc giới hạn chấp nhận | ASR và ràng buộc |
+| Mục tiêu cần cân bằng | Quyết định cho BusBooking | Chi phí hoặc giới hạn chấp nhận | ASR và ràng buộc |
 |---|---|---|---|
 | Data integrity và Responsiveness | Kiểm tra tồn ghế và ghi vé trong cùng giao dịch. Giới hạn số yêu cầu đi vào giao dịch. | Có thể phải chờ hoặc thử lại khi nhiều người tranh ghế. | ASR-01, ASR-02 |
 | Data integrity và Availability | Từ chối ghi khi không xác minh được ghế. | Tạm ngừng bán trên phần dữ liệu bị ảnh hưởng. | ASR-01, ASR-05 |
-| Scalability và Simplicity | Tăng số bản sao của toàn backend trước khi cân nhắc tách dịch vụ. | Mỗi bản sao chạy đủ các module. Tăng số bản sao vẫn có thể làm tăng tranh chấp trên cùng chuyến. | ASR-02, ASR-03, AC-06 |
-| Security và Responsiveness | Kiểm tra quyền, phiên và điều kiện 2FA trên yêu cầu được bảo vệ. | Cần đo và kiểm soát chi phí xác thực trên đường xử lý yêu cầu. | ASR-03, ASR-04 |
+| Scalability và Simplicity | Giảm truy vấn lặp và giới hạn số giao dịch đồng thời trong một backend. | Các module dùng chung tài nguyên và phải mở rộng cùng nhau. | ASR-02, ASR-03, AC-06 |
+| Security (NFR) và Responsiveness | Kiểm tra quyền, phiên và điều kiện 2FA trên yêu cầu được bảo vệ. | Cần đo và kiểm soát chi phí xác thực trên đường xử lý yêu cầu. | ASR-03, ASR-04 |
 | Modularity và Simplicity | Tách trách nhiệm bằng hợp đồng và kiểm thử phụ thuộc trong cùng một ứng dụng. | Nhóm phải duy trì các hợp đồng và phát hành chung. | ASR-07 |
 | Fault tolerance và Simplicity | Ghi yêu cầu gửi thư trong giao dịch, chuyển thư qua SMTP sau khi giao dịch thành công. | Cần quản lý hàng đợi, phát hiện lỗi, đối soát và xử lý khả năng gửi trùng. | ASR-05, ASR-06 |
 
@@ -272,18 +265,18 @@ Hai quyết định khi mất kết nối cho thấy cách áp dụng thứ tự
 
 ## 2.7. Truy vết yêu cầu (Requirements Traceability)
 
-Mỗi dòng nối [nhu cầu nghiệp vụ](01-overview-and-requirements.md#131-yêu-cầu-nghiệp-vụ-business-requirements) với một ASR và các quyết định liên quan. Đặc tính đầu tiên là đặc tính chính theo [mục 1.3.3](01-overview-and-requirements.md#133-yêu-cầu-phi-chức-năng-non-functional-requirements). Các đặc tính tiếp theo giải thích tác động liên quan. Chọn mã ASR để xem tiêu chí và phương pháp đo.
+Mỗi dòng nối [nhu cầu nghiệp vụ](01-overview-and-requirements.md#131-yêu-cầu-nghiệp-vụ-business-requirements) với một ASR và các quyết định liên quan. Cột mục tiêu chất lượng bao gồm cả yêu cầu bảo mật theo [mục 1.3.3](01-overview-and-requirements.md#133-yêu-cầu-phi-chức-năng-non-functional-requirements). Chọn mã ASR để xem tiêu chí và phương pháp đo.
 
-| Nhu cầu nghiệp vụ | Đặc tính | ASR | Quyết định liên quan |
+| Nhu cầu nghiệp vụ | Mục tiêu chất lượng | ASR | Quyết định liên quan |
 |---|---|---|---|
 | BReq-02, BReq-03, BReq-05, BReq-06 | Data integrity | [ASR-01](#asr-01--tính-toàn-vẹn-giao-dịch) · Transactional Integrity | [ADR-004](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md), [ADR-010](adr/ADR-010-manage-data-ownership-and-schema.md), [ADR-012](adr/ADR-012-control-booking-concurrency-and-admission.md) |
-| BReq-04 | Responsiveness, Scalability | [ASR-02](#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng) · Hotspot Isolation | [ADR-001](adr/ADR-001-adopt-modular-monolith.md), [ADR-012](adr/ADR-012-control-booking-concurrency-and-admission.md) |
+| BReq-04 | Responsiveness, Fault tolerance | [ASR-02](#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng) · Hotspot Isolation | [ADR-001](adr/ADR-001-adopt-modular-monolith.md), [ADR-012](adr/ADR-012-control-booking-concurrency-and-admission.md) |
 | BReq-01, BReq-02, BReq-04, BReq-08 | Responsiveness, Scalability | [ASR-03](#asr-03--khả-năng-đáp-ứng-và-mở-rộng) · Responsiveness and Scalability | [ADR-002](adr/ADR-002-compose-trip-read-models.md), [ADR-008](adr/ADR-008-cache-catalogue-snapshots.md), [ADR-009](adr/ADR-009-use-two-phase-authentication.md), [ADR-012](adr/ADR-012-control-booking-concurrency-and-admission.md) |
-| BReq-07, BReq-08 | Security | [ASR-04](#asr-04--xác-thực-và-kiểm-soát-truy-cập) · Authentication and Access Control | [ADR-007](adr/ADR-007-manage-admin-privileges-externally.md), [ADR-009](adr/ADR-009-use-two-phase-authentication.md), [ADR-011](adr/ADR-011-secure-browser-sessions.md) |
+| BReq-07, BReq-08 | Security (NFR) | [ASR-04](#asr-04--xác-thực-và-kiểm-soát-truy-cập) · Authentication and Access Control | [ADR-007](adr/ADR-007-manage-admin-privileges-externally.md), [ADR-009](adr/ADR-009-use-two-phase-authentication.md), [ADR-011](adr/ADR-011-secure-browser-sessions.md) |
 | BReq-01, BReq-03, BReq-04, BReq-06, BReq-09 | Fault tolerance, Data integrity | [ASR-05](#asr-05--khả-năng-chịu-lỗi-và-phục-hồi) · Fault Tolerance and Recoverability | [ADR-001](adr/ADR-001-adopt-modular-monolith.md), [ADR-005](adr/ADR-005-use-transactional-email-outbox.md), [ADR-010](adr/ADR-010-manage-data-ownership-and-schema.md) |
 | BReq-06, BReq-09 | Fault tolerance | [ASR-06](#asr-06--độ-tin-cậy-của-thông-báo) · Reliable Notification Delivery | [ADR-005](adr/ADR-005-use-transactional-email-outbox.md) |
 | BReq-02, BReq-05, BReq-06, BReq-09 | Modularity, Simplicity | [ASR-07](#asr-07--khả-năng-thay-đổi-và-tích-hợp) · Modifiability and Integration | [ADR-001](adr/ADR-001-adopt-modular-monolith.md), [ADR-003](adr/ADR-003-enforce-catalogue-usage-rules.md), [ADR-004](adr/ADR-004-manage-seat-inventory-and-booking-lifecycle.md), [ADR-010](adr/ADR-010-manage-data-ownership-and-schema.md) |
-| BReq-07, BReq-08 | Security, Data integrity | [ASR-08](#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu) · Auditability and Data Protection | [ADR-006](adr/ADR-006-isolate-audit-schema.md), [ADR-010](adr/ADR-010-manage-data-ownership-and-schema.md) |
+| BReq-07, BReq-08 | Security (NFR), Data integrity | [ASR-08](#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu) · Auditability and Data Protection | [ADR-006](adr/ADR-006-isolate-audit-schema.md), [ADR-010](adr/ADR-010-manage-data-ownership-and-schema.md) |
 
 **Ví dụ truy vết** · BReq-04 yêu cầu duy trì bán vé lúc cao điểm. [ASR-02](#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng) giữ giới hạn P95 chuyến thường ở 500 ms và theo dõi mức tăng so với đối chứng. LC-16 kiểm soát tải, LC-17 cấp ghế và LC-18 quản lý giữ chỗ. [Phép đo trên chuyến nóng](08-verification-and-validation.md#giữ-ghế-trên-chuyến-thường-asr-02) kiểm tra cả tính đúng đắn lẫn độ trễ.
 

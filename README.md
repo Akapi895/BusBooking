@@ -89,6 +89,8 @@ Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailp
 - [Thiết kế API](docs-improvement/05-api-design.md) · [Đặc tả OpenAPI](docs-improvement/openapi.json) · [OpenAPI local](http://localhost:8086/v3/api-docs) khi bật Springdoc
 - [Kiểm thử tự động trên database riêng](docs-improvement/08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động) · [Hướng dẫn kiểm tải](load-tests/README.md)
 
+[CI trên `dev` · `1d45844`](docs-improvement/08-verification-and-validation.md#ci-trên-nhánh-dev) đạt 3/3 job. [Nghiệm thu kiến trúc](docs-improvement/08-verification-and-validation.md#ma-trận-nghiệm-thu) đạt 30/30 tiêu chí thuộc 8 ASR trong phạm vi đo.
+
 ### So sánh hiệu năng Phase 1 và Phase 2
 
 Kaggle CPU · `176facf` → `1d9940a` · [15/18 cặp hợp lệ](load-tests/results/kaggle-1d9940a/pairs.csv) · [42/42 lượt đối soát DB đạt](load-tests/results/kaggle-1d9940a/reconciliation.csv).
@@ -104,9 +106,9 @@ Kaggle CPU · `176facf` → `1d9940a` · [15/18 cặp hợp lệ](load-tests/res
 
 Trung vị P95 theo vòng, tỷ lệ thay đổi theo cặp. Đặt vé đo đến `CONFIRMED`.
 
-**S8 riêng Phase 2** · [`1586bcf4` đạt 3/3 lượt ở 200 VU](load-tests/results/kaggle-s8-1586bcf4-user-200.csv). P95 đọc/ghi 28/35 ms, 0 lỗi khi đo, 4 lỗi 503 khi tăng tải.
+**S8 riêng Phase 2** · [`007bf3bc` đạt 24/24 lượt](load-tests/results/kaggle-s8-007bf3bc-evaluation.csv) trên cả ba trục. Ở 200 VU, trung vị P95 đọc/ghi 39/49 ms. Toàn phiên có 0 lỗi khi đo, 1 lỗi 503 lúc làm nóng.
 
-[Kết quả và giới hạn S1–S8](docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) · [Ma trận nghiệm thu ASR](docs-improvement/08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
+[Kết quả và giới hạn S1–S8](docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng)
 
 **[Nguồn tham chiếu kiểm tải](load-tests/ACCEPTANCE.md#1-tổng-quan)**
 
@@ -120,7 +122,7 @@ Xem [mục lục tài liệu](docs-improvement/README.md) hoặc đọc theo [tr
 | Tài liệu | Nội dung |
 |---|---|
 | [01 · Tổng quan và yêu cầu](docs-improvement/01-overview-and-requirements.md) | Ai sử dụng hệ thống và những quy tắc nào phải được bảo đảm? |
-| [02 · Các yếu tố chi phối kiến trúc](docs-improvement/02-architecture-drivers.md) | Vì sao chọn [7 đặc tính](docs-improvement/02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization) và [8 ASR](docs-improvement/02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability) liên quan đến quyết định nào? |
+| [02 · Các yếu tố chi phối kiến trúc](docs-improvement/02-architecture-drivers.md) | [3 động lực thiết kế](docs-improvement/02-architecture-drivers.md#21-ba-động-lực-thiết-kế), [6 đặc tính](docs-improvement/02-architecture-drivers.md#224-thứ-tự-ưu-tiên-characteristics-prioritization), [8 ASR](docs-improvement/02-architecture-drivers.md#27-truy-vết-yêu-cầu-requirements-traceability) và các quyết định liên quan. |
 | [03 · Kiến trúc hệ thống](docs-improvement/03-system-architecture.md) | [27 Logical Components](docs-improvement/03-system-architecture.md#321-thành-phần-logic-logical-components) được [phân bổ vào 9 module](docs-improvement/03-system-architecture.md#331-phân-chia-module-module-decomposition) ra sao? [Ánh xạ 26 FR và 20 BR](docs-improvement/03-system-architecture.md#322-ánh-xạ-yêu-cầu-requirements-mapping) |
 | [04 · Thiết kế cơ sở dữ liệu](docs-improvement/04-database-design.md) | Bảng, ràng buộc, chỉ mục và migration nằm ở đâu? |
 | [05 · Thiết kế API](docs-improvement/05-api-design.md) | Client gọi API nào và cần quyền gì? |

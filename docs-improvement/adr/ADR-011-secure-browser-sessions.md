@@ -6,27 +6,58 @@
 
 ## Bối cảnh (Context)
 
-Bản gốc cấp JWT mặc định 24 giờ. Hệ thống cần thu hồi quyền truy cập khi người dùng đăng xuất hoặc đổi mật khẩu (BR-19), đồng thời cho phép tiếp tục đặt vé khi JWT hết hạn. Lưu refresh token trong bộ nhớ mà JavaScript đọc được sẽ để lộ thông tin dùng để gia hạn phiên nếu mã trên trang bị can thiệp.
+Bản gốc cấp một JWT có hạn 24 giờ và không thu hồi được. BR-19 yêu cầu:
+
+- đăng xuất hoặc đổi mật khẩu thì quyền truy cập cũ mất hiệu lực;
+- người dùng vẫn đặt vé tiếp được khi JWT hết hạn, không phải đăng nhập lại.
+
+Nếu lưu refresh token ở nơi JavaScript đọc được, một đoạn mã độc chèn vào trang có thể lấy token đó để gia hạn phiên.
 
 ## Quyết định (Decision)
 
-- Sau [đăng nhập](ADR-009-use-two-phase-authentication.md), trình duyệt lưu access JWT trong `sessionStorage`. JWT mặc định có hạn 15 phút. Claim `ver` phải khớp `users.token_version`.
-- [AuthSessionCookies](../../src/main/java/com/example/busbooking/identity/internal/security/AuthSessionCookies.java) đặt refresh token trong cookie `HttpOnly`, `SameSite=Strict`. Production dùng `Secure` và tiền tố `__Host-`. PostgreSQL lưu giá trị băm SHA-256, phiên bản và thời điểm hết hạn trong `refresh_tokens`.
-- [Client trình duyệt](../../frontend/shared/api.js) lấy mã từ `GET /api/auth/csrf`. Khi refresh hoặc logout với refresh cookie, client phải gửi cả CSRF cookie và header `X-XSRF-TOKEN`. Nếu có refresh cookie, gửi thêm Bearer JWT vẫn cần CSRF. Client không có refresh cookie có thể đăng xuất chỉ bằng Bearer JWT. Hai giao diện gọi `/api` cùng origin. Xem [hợp đồng HTTP](../05-api-design.md#531-authentication).
-- [AuthService](../../src/main/java/com/example/busbooking/identity/internal/application/AuthService.java) khóa tài khoản và xoay refresh token trong một giao dịch. Hạn phiên tính từ khi đăng nhập: mặc định 7 ngày với `USER`, 12 giờ với `ADMIN` (`AUTH_ADMIN_SESSION_ABSOLUTE`). Mỗi lần xoay giữ nguyên hạn đã lưu. Với `ADMIN`, nếu refresh token hiện hành được cấp cách đây từ 30 phút trở lên (`AUTH_ADMIN_SESSION_IDLE`), lần làm mới bị từ chối bằng `401` và ghi `auth.token_refreshed` `DENIED` lý do `idle_timeout`. Token hết hạn được dọn theo lô.
-- Đăng xuất, đổi hoặc đặt lại mật khẩu làm tăng `token_version` và thu hồi mọi phiên của tài khoản. Việc cấp quyền hoặc thay yếu tố 2FA cũng buộc đăng nhập lại theo [ADR-007](ADR-007-manage-admin-privileges-externally.md).
+| Thành phần | Lưu ở đâu | Hạn | Kiểm tra |
+|---|---|---|---|
+| Access JWT | `sessionStorage` của trình duyệt | 15 phút | Claim `ver` phải bằng `users.token_version` |
+| Refresh token | Cookie `HttpOnly`, `SameSite=Strict`. Production thêm `Secure` và tiền tố `__Host-` ([AuthSessionCookies](../../src/main/java/com/example/busbooking/identity/internal/security/AuthSessionCookies.java)) | 7 ngày với `USER`, 12 giờ với `ADMIN`, tính từ lúc đăng nhập | PostgreSQL lưu SHA-256 của token, phiên bản và hạn trong `refresh_tokens` |
+| Mã CSRF | Cookie và header `X-XSRF-TOKEN`, lấy từ `GET /api/auth/csrf` | — | Hai giá trị phải khớp |
+
+**Đăng nhập** theo [ADR-009](ADR-009-use-two-phase-authentication.md).
+
+**Làm mới phiên.** [AuthService](../../src/main/java/com/example/busbooking/identity/internal/application/AuthService.java) khóa dòng tài khoản, rồi xoay refresh token trong cùng một giao dịch. Mỗi lần xoay giữ nguyên hạn đã lưu, nên phiên không kéo dài quá hạn tính từ lúc đăng nhập. Token hết hạn được dọn theo lô.
+
+**Giới hạn riêng cho `ADMIN`**
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `AUTH_ADMIN_SESSION_ABSOLUTE` | 12 giờ | Hạn tối đa của phiên kể từ lúc đăng nhập |
+| `AUTH_ADMIN_SESSION_IDLE` | 30 phút | Nếu refresh token hiện tại đã được cấp từ 30 phút trở lên, lần làm mới bị từ chối bằng `401` và ghi `auth.token_refreshed` `DENIED` với lý do `idle_timeout` |
+
+**CSRF.** [Client](../../frontend/shared/api.js) và [quy tắc phía server](../../src/main/java/com/example/busbooking/identity/internal/security/SecurityConfig.java) áp dụng như sau:
+
+- Yêu cầu refresh hoặc logout có gửi refresh cookie thì phải kèm cả cookie CSRF và header `X-XSRF-TOKEN`, kể cả khi đã gửi Bearer JWT.
+- Client không có refresh cookie có thể đăng xuất chỉ bằng Bearer JWT.
+- Hai giao diện (người dùng và quản trị) gọi `/api` cùng origin.
+
+Chi tiết hợp đồng HTTP xem ở [05 §5.3.1](../05-api-design.md#531-authentication).
+
+**Thu hồi phiên.** Đăng xuất, đổi mật khẩu hoặc đặt lại mật khẩu làm tăng `token_version`, mọi phiên của tài khoản mất hiệu lực. Cấp quyền hoặc thay yếu tố 2FA cũng buộc đăng nhập lại ([ADR-007](ADR-007-manage-admin-privileges-externally.md)).
 
 ## Hệ quả (Consequences)
 
-Nếu dùng lại token đã xoay, còn hạn và thuộc phiên bản hiện hành của tài khoản hợp lệ, hệ thống thu hồi mọi phiên và trả `401`. Điều này cũng xảy ra nếu phản hồi bị mất sau khi giao dịch đã commit và client gửi lại token cũ. Client phối hợp các lần refresh đồng thời và chỉ thử lại yêu cầu ban đầu một lần.
+**Phát hiện dùng lại token.** Hệ thống thu hồi mọi phiên của tài khoản và trả `401` khi một refresh token đã xoay được gửi lại mà vẫn thỏa cả ba điều kiện: token còn hạn, tài khoản hợp lệ, `token_version` khớp phiên bản hiện tại.
 
-Giao diện chỉ làm mới khi access token hết hạn (15 phút), nên mốc 30 phút đo từ lần làm mới gần nhất: trên thực tế ADMIN bị đăng xuất sau khoảng 15–30 phút không thao tác. Phiên `ADMIN` cấp trước khi áp dụng thay đổi này giữ hạn tuyệt đối cũ nhưng vẫn chịu giới hạn 30 phút. Phiên `USER` giữ 7 ngày vì trải nghiệm đặt vé; đây là rủi ro chấp nhận với ASVS 3.3.2 (chỉ đạt L1 cho `USER`).
+Trường hợp này cũng xảy ra với người dùng thật nếu phản hồi bị mất sau khi giao dịch đã commit và client gửi lại token cũ. Để giảm rủi ro, client gộp các lần refresh chạy đồng thời thành một, và chỉ thử lại yêu cầu ban đầu một lần.
+
+**Thời gian chờ thực tế của `ADMIN`.** Giao diện chỉ làm mới khi access token hết hạn (sau 15 phút). Vì vậy mốc 30 phút được tính từ lần làm mới gần nhất, và `ADMIN` thực tế bị đăng xuất sau khoảng 15–30 phút không thao tác. Phiên `ADMIN` cấp trước khi có thay đổi này vẫn giữ hạn tuyệt đối cũ, nhưng bị giới hạn 30 phút như phiên mới.
+
+**Rủi ro chấp nhận.** Phiên `USER` kéo dài 7 ngày để việc đặt vé không bị gián đoạn. Do đó `USER` chỉ đạt mức L1 của ASVS 3.3.2.
 
 ## Kiểm chứng (Compliance)
 
-Đối chiếu [kiểm thử HTTP về cookie và CSRF](../../src/test/java/com/example/busbooking/api/AuthHttpIntegrationTest.java) với [quy tắc CSRF](../../src/main/java/com/example/busbooking/identity/internal/security/SecurityConfig.java). Khi kiểm tra qua trình duyệt, xác nhận cookie được xoay, yêu cầu dùng cookie thiếu mã CSRF trả `403` và phiên cũ bị từ chối sau khi đăng xuất.
-
-Kiểm tra hợp đồng HTTP của phiên trình duyệt và điều kiện làm mới phiên. Xem [`AuthHttpIntegrationTest`](../../src/test/java/com/example/busbooking/api/AuthHttpIntegrationTest.java). Hạn phiên `ADMIN` được kiểm tra trong [`AdminSessionHardeningIntegrationTest`](../../src/test/java/com/example/busbooking/integration/AdminSessionHardeningIntegrationTest.java) và `AuthServiceTest`.
+| Kiểm tra | Test |
+|---|---|
+| Cookie được xoay; yêu cầu dùng cookie nhưng thiếu mã CSRF bị trả `403`; phiên cũ bị từ chối sau đăng xuất | [`AuthHttpIntegrationTest`](../../src/test/java/com/example/busbooking/api/AuthHttpIntegrationTest.java) |
+| Hạn tuyệt đối và hạn không hoạt động của phiên `ADMIN` | [`AdminSessionHardeningIntegrationTest`](../../src/test/java/com/example/busbooking/integration/AdminSessionHardeningIntegrationTest.java), `AuthServiceTest` |
 
 **Yêu cầu liên quan** · [ASR-04](../02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập)
 

@@ -6,62 +6,102 @@
 
 ## Bối cảnh (Context)
 
-BR-15 yêu cầu truy vết thao tác nhạy cảm. Một số thay đổi phải được hoàn tác nếu thiếu nhật ký. Các lần truy cập bị từ chối vẫn cần để lại bằng chứng ngay cả khi giao dịch nghiệp vụ thất bại.
+[BR-15](../01-overview-and-requirements.md) yêu cầu truy vết các thao tác nhạy cảm. Từ yêu cầu này có hai đòi hỏi:
+
+1. Với một số thay đổi, nếu không ghi được nhật ký thì thay đổi đó phải bị hủy.
+2. Một lần truy cập bị từ chối vẫn phải để lại dấu vết, kể cả khi giao dịch nghiệp vụ bị rollback.
 
 ## Quyết định (Decision)
 
-Dùng `audit.audit_log` làm nguồn đối soát cho các thao tác nhạy cảm trong [BR-15](../01-overview-and-requirements.md). Dữ liệu nghiệp vụ ở `public` và nhật ký ở `audit` dùng chung một PostgreSQL, một lịch sử Flyway và một pool kết nối ứng dụng. [V5](../../src/main/resources/db/migration/V5__audit.sql) tạo schema, bảng, chỉ mục, trigger và cấp quyền.
+Lưu nhật ký trong bảng `audit.audit_log`, đặt cùng cơ sở dữ liệu PostgreSQL với dữ liệu nghiệp vụ (`public`). Hai schema dùng chung một lịch sử Flyway và một pool kết nối. [V5](../../src/main/resources/db/migration/V5__audit.sql) tạo schema, bảng, index, trigger và cấp quyền. Cấu trúc bảng xem ở [04 §4.3.4](../04-database-design.md#434-hàng-đợi-email-và-nhật-ký-kiểm-toán).
 
 ### Khi nào sự kiện được lưu?
 
-[JdbcAuditRecorder](../../src/main/java/com/example/busbooking/audit/internal/JdbcAuditRecorder.java) chọn cách ghi theo lời gọi của nghiệp vụ. Chỉ nhìn `outcome` sẽ không xác định được giao dịch nào đã ghi sự kiện.
+[JdbcAuditRecorder](../../src/main/java/com/example/busbooking/audit/internal/JdbcAuditRecorder.java) có hai cách ghi. Mã nghiệp vụ chọn cách ghi khi gọi. Vì vậy chỉ nhìn `outcome` thì không biết sự kiện được ghi trong giao dịch nào.
 
-| Cách ghi | Thời điểm và xử lý lỗi | Ví dụ |
-|---|---|---|
-| `record` | Bắt buộc có giao dịch đang mở. Thay đổi nghiệp vụ và sự kiện cùng commit hoặc cùng rollback. Lỗi ghi chặn thao tác. | Cấp phiên đăng nhập, hủy chuyến, xác nhận hoàn tiền. |
-| `recordOutcome` | Dùng giao dịch riêng. Ghi ngay khi không có đồng bộ giao dịch, hoặc ghi trong `afterCompletion` sau cả commit lẫn rollback. Lỗi khi ghi ngay được trả về cho mã gọi. Lỗi trong callback tạo log `audit_write_failed` và không được tự động thử lại. | Đăng nhập bị từ chối, refresh token không hợp lệ (`invalid`). |
-| [Script quản trị](../../deploy/admin-account.sql) | Ghi trực tiếp bằng SQL trong cùng giao dịch với thay đổi tài khoản và thu hồi phiên. | Cấp hoặc thu quyền `ADMIN`, khôi phục TOTP. |
+| Cách ghi | Giao dịch | Khi ghi lỗi | Dùng cho |
+|---|---|---|---|
+| `record` | Bắt buộc ghi chung giao dịch nghiệp vụ đang mở. Thay đổi và sự kiện cùng commit hoặc cùng rollback | Thao tác nghiệp vụ thất bại theo | Cấp phiên đăng nhập, hủy chuyến, ghi nhận hoàn tiền |
+| `recordOutcome` | Giao dịch riêng. Ghi ngay nếu không có giao dịch nào đang mở. Nếu có, ghi sau khi giao dịch đó kết thúc, dù commit hay rollback | Ghi ngay: lỗi trả về cho mã gọi. Ghi sau: chỉ ghi log `audit_write_failed`, không thử lại | Đăng nhập bị từ chối, refresh token không hợp lệ |
+| [`deploy/admin-account.sql`](../../deploy/admin-account.sql) | Ghi bằng SQL, chung giao dịch với thay đổi tài khoản | Script dừng, không có gì thay đổi | Cấp hoặc thu quyền `ADMIN`, khôi phục TOTP |
 
-Hai trường hợp `DENIED` vẫn dùng `record`. Khi phát hiện [dùng lại refresh token](../../src/main/java/com/example/busbooking/identity/internal/application/AuthService.java), hệ thống giữ kết quả thu hồi phiên. Khi [mã đặt lại mật khẩu sai](../../src/main/java/com/example/busbooking/identity/internal/application/PasswordResetService.java), hệ thống giữ số lần thử sai nếu có cập nhật. Cả hai khai báo `noRollbackFor` cho ngoại lệ tương ứng.
+Có hai trường hợp `DENIED` vẫn dùng `record`, vì thay đổi đi kèm phải được giữ lại. Cả hai khai báo `noRollbackFor` cho ngoại lệ tương ứng.
+
+- [Dùng lại refresh token](../../src/main/java/com/example/busbooking/identity/internal/application/AuthService.java): giữ việc thu hồi mọi phiên.
+- [Nhập sai mã đặt lại mật khẩu](../../src/main/java/com/example/busbooking/identity/internal/application/PasswordResetService.java): giữ số lần nhập sai.
 
 ### Sự kiện được ghi
 
-| Nguồn | Hành động | Kết quả và phạm vi |
+| Module | `action` | `outcome` và ghi chú |
 |---|---|---|
-| identity | `auth.login` | `SUCCEEDED` hoặc `DENIED`. Lý do từ chối gồm `invalid_credentials`, `email_unverified`, `totp_required`, `security_state_changed` và `throttled`. `throttled` áp dụng cho giới hạn theo tài khoản. Bộ lọc theo IP chưa ghi sự kiện này. |
-| identity | `auth.token_refreshed`, `auth.password_reset` | `SUCCEEDED` hoặc `DENIED`. Refresh phân biệt `invalid` và `reuse_detected`. Đặt lại mật khẩu ghi `invalid_code` khi mã sai. |
+| identity | `auth.login` | `SUCCEEDED` hoặc `DENIED`. Lý do từ chối: `invalid_credentials`, `email_unverified`, `totp_required`, `security_state_changed`, `throttled`. `throttled` chỉ áp dụng cho giới hạn theo tài khoản. Giới hạn theo IP không ghi sự kiện |
+| identity | `auth.token_refreshed` | `SUCCEEDED` hoặc `DENIED`, lý do `invalid`, `reuse_detected` hoặc `idle_timeout` |
+| identity | `auth.password_reset` | `SUCCEEDED`, hoặc `DENIED` với lý do `invalid_code` |
 | identity | `auth.logout`, `auth.password_changed`, `auth.totp_setup`, `auth.totp_enabled` | `SUCCEEDED` |
 | reservation | `booking.cancelled_by_admin`, `booking.refunded` | `SUCCEEDED` |
 | workflows | `trip.created`, `trip.updated`, `trip.cancelled` | `SUCCEEDED` |
-| workflows | `trip.cancellation_notice` | `FAILED` khi [thiếu tuyến hoặc email](../../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java) lúc chuẩn bị thông báo. Vé vẫn chờ hoàn tiền. Tra theo `subject_id` của booking và `metadata.trip_id`. Lỗi gửi SMTP được xử lý qua `notification_jobs`. |
+| workflows | `trip.cancellation_notice` | `FAILED` khi [thiếu tuyến hoặc email](../../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java) lúc chuẩn bị thư báo. Vé vẫn ở trạng thái chờ hoàn tiền. Tra cứu bằng `subject_id` (mã vé) và `metadata.trip_id`. Lỗi gửi SMTP được xử lý riêng trong `notification_jobs` |
 | catalogue | `route.updated`, `vehicle.updated`, `operator.updated` | `SUCCEEDED` |
-| Vận hành | `admin.role_granted`, `admin.role_revoked`, `admin.totp_recovered` | `SUCCEEDED`. Đối chiếu `metadata.change_ref` với yêu cầu vận hành và `metadata.db_role` với tài khoản PostgreSQL. |
+| Vận hành (SQL) | `admin.role_granted`, `admin.role_revoked`, `admin.totp_recovered` | `SUCCEEDED`. Đối chiếu `metadata.change_ref` với yêu cầu vận hành, `metadata.db_role` với tài khoản PostgreSQL đã chạy script |
 
 ### Truy vết và quyền riêng tư
 
-- [Cấu trúc bảng](../04-database-design.md#434-hàng-đợi-email-và-nhật-ký-kiểm-toán) phân biệt tác nhân (`actor_id`) và đối tượng (`subject_type`, `subject_id`). `event_id` là UUID duy nhất. Nhiều sự kiện có thể chung `request_id` từ `X-Request-Id`.
-- Với đăng nhập bị từ chối và đặt lại mật khẩu, [AccountRef](../../src/main/java/com/example/busbooking/identity/internal/application/AccountRef.java) dùng 12 ký tự hex đầu của SHA-256 trên email đã chuẩn hóa hoặc `invalid`. Chỉ dùng tham chiếu này để đối chiếu, vì có thể trùng.
-- Không đưa email thô, mật khẩu, mã xác minh hay token vào nhật ký. [AuditEvent](../../src/main/java/com/example/busbooking/audit/api/AuditEvent.java) giới hạn độ dài và chặn giá trị metadata giống email. Người viết mã vẫn phải chọn trường an toàn.
+- Mỗi sự kiện có `event_id` (UUID) riêng. Các sự kiện của cùng một request HTTP có chung `request_id`, lấy từ header `X-Request-Id`.
+- `actor_id` là người thực hiện, còn `subject_type` và `subject_id` là đối tượng bị tác động.
+- Với đăng nhập bị từ chối và đặt lại mật khẩu, [AccountRef](../../src/main/java/com/example/busbooking/identity/internal/application/AccountRef.java) ghi 12 ký tự hex đầu của SHA-256 trên email đã chuẩn hóa, hoặc ghi `invalid`. Giá trị này chỉ dùng để đối chiếu, vì hai email có thể cho cùng một giá trị.
+- Không ghi email gốc, mật khẩu, mã xác minh hay token. [AuditEvent](../../src/main/java/com/example/busbooking/audit/api/AuditEvent.java) giới hạn độ dài và chặn giá trị metadata có dạng email. Ngoài hai giới hạn này, người viết mã vẫn phải tự chọn trường an toàn để ghi.
 
 ### Quyền và thời hạn lưu
 
-[MigrationPreflight](../../src/main/java/com/example/busbooking/audit/internal/MigrationPreflight.java) yêu cầu tách tài khoản ứng dụng và Flyway ngoài profile `dev`, `test`. Khi tách, tài khoản ứng dụng không được là thành viên của role Flyway. Sau migration, backend kiểm tra `USAGE` trên schema và `SELECT`, `INSERT` trên bảng cùng `EXECUTE` trên hàm dọn sự kiện. Với hai tài khoản riêng, backend từ chối khởi động nếu ứng dụng có `CREATE` trên schema `audit` hoặc `UPDATE`, `DELETE`, `TRUNCATE`, `TRIGGER` trên bảng.
+**Quyền của tài khoản ứng dụng**
 
-Trigger chặn `UPDATE` và `TRUNCATE` ở mọi thời điểm. Chỉ tài khoản có quyền `DELETE` mới có thể xóa dòng thỏa `occurred_at < now() - interval '90 days'`. Ứng dụng không có quyền này khi tách role. [V5](../../src/main/resources/db/migration/V5__audit.sql) cấp quyền thực thi `audit.prune_expired()` cho role ứng dụng và thu hồi quyền này khỏi `PUBLIC`. Hàm chạy với quyền chủ sở hữu, dùng `search_path` cố định, tính ngưỡng theo UTC và không nhận tham số. Trigger V5 vẫn kiểm tra từng dòng.
+| Đối tượng | Được phép | Không được phép |
+|---|---|---|
+| Schema `audit` | `USAGE` | `CREATE` |
+| Bảng `audit.audit_log` | `SELECT`, `INSERT` | `UPDATE`, `DELETE`, `TRUNCATE`, `TRIGGER` |
+| Hàm `audit.prune_expired()` | `EXECUTE` | |
 
-[AuditRetentionJob](../../src/main/java/com/example/busbooking/audit/internal/AuditRetentionJob.java) chạy lượt đầu sau một phút rồi chờ năm phút giữa các lượt. Mỗi lượt xóa tối đa 1.000 sự kiện cũ nhất quá 90 ngày, bỏ qua dòng đang khóa bằng `SKIP LOCKED`. Khi backend ngủ hoặc có nhiều bản ghi chờ, dữ liệu có thể tồn tại lâu hơn 90 ngày.
+[MigrationPreflight](../../src/main/java/com/example/busbooking/audit/internal/MigrationPreflight.java) kiểm tra các quyền này khi khởi động:
 
-`GET /api/admin/audit-logs` dùng quyền `ADMIN` đã xác thực 2FA. API chỉ cho phép đọc, phân trang, lọc và chỉ xuất `reason` cùng `changeRef` từ metadata. Không có endpoint xóa.
+- Ngoài profile `dev` và `test`, tài khoản ứng dụng phải khác tài khoản chạy Flyway và không được là thành viên của role Flyway.
+- Sau khi migrate, backend kiểm tra tài khoản ứng dụng có đủ quyền ở cột "Được phép".
+- Nếu tài khoản ứng dụng có bất kỳ quyền nào ở cột "Không được phép", backend không khởi động.
+
+**Chặn sửa và xóa.** Trigger chặn `UPDATE` và `TRUNCATE` trong mọi trường hợp. `DELETE` chỉ được phép với dòng có `occurred_at` quá 90 ngày, và chỉ với tài khoản có quyền `DELETE`. Tài khoản ứng dụng không có quyền này.
+
+**Dọn dữ liệu quá 90 ngày.** Tài khoản ứng dụng gọi `audit.prune_expired()`. Hàm có các đặc điểm sau:
+
+- chạy bằng quyền chủ sở hữu (`SECURITY DEFINER`);
+- `search_path` cố định;
+- tính mốc 90 ngày theo UTC;
+- không nhận tham số, nên bên gọi không tự chọn được mốc xóa;
+- quyền gọi hàm đã bị thu hồi khỏi `PUBLIC`.
+
+Trigger vẫn kiểm tra từng dòng bị xóa.
+
+[AuditRetentionJob](../../src/main/java/com/example/busbooking/audit/internal/AuditRetentionJob.java) chạy lượt đầu sau 1 phút, sau đó cứ 5 phút chạy một lần. Mỗi lượt xóa tối đa 1.000 dòng cũ nhất, bỏ qua dòng đang bị khóa (`SKIP LOCKED`). Dữ liệu có thể nằm lâu hơn 90 ngày nếu backend ngủ hoặc số dòng chờ xóa lớn.
+
+**Đọc qua API.** `GET /api/admin/audit-logs` yêu cầu `ADMIN` đã xác thực 2FA. API chỉ đọc, có phân trang và bộ lọc. Từ `metadata`, API chỉ trả `reason` và `changeRef`. Không có endpoint xóa.
 
 ## Hệ quả (Consequences)
 
-Có thể [tra cứu trong Admin Dashboard hoặc bằng SQL](../07-deployment-and-operations.md#tra-cứu-nhật-ký-kiểm-toán) ngay sau commit. Ghi trực tiếp loại bỏ hàng đợi chuyển nhật ký, nhưng nghiệp vụ và nhật ký cùng chịu ảnh hưởng khi PostgreSQL gặp sự cố hoặc được phục hồi. Chủ sở hữu vẫn có thể thay đổi bảng và trigger. Trong Compose, credential chủ sở hữu chỉ cấp cho service `migrate` chạy một lần rồi thoát, nên tiến trình backend phục vụ API không giữ quyền này (xem [07 §7.2](../07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql)). Render gói miễn phí vẫn chạy Flyway trong backend, là rủi ro chấp nhận cho môi trường demo.
+**Được**
 
-Logger `security.audit` phục vụ chẩn đoán. Java phát log sau `INSERT`, trước commit, nên giao dịch rollback vẫn có thể để lại dòng log. Script SQL không đi qua logger này. [Chính sách xoay file](../07-deployment-and-operations.md#nhật-ký-và-chỉ-số-vận-hành) độc lập với thời hạn bảo vệ dữ liệu trong PostgreSQL.
+- Sự kiện [tra cứu được trên Admin Dashboard hoặc bằng SQL](../07-deployment-and-operations.md#tra-cứu-nhật-ký-kiểm-toán) ngay sau commit.
+- Không cần hàng đợi trung gian để chuyển nhật ký đi nơi khác.
+
+**Mất**
+
+- Nhật ký và dữ liệu nghiệp vụ cùng chịu ảnh hưởng khi PostgreSQL gặp sự cố hoặc được khôi phục từ bản sao lưu.
+- Chủ sở hữu DB vẫn sửa được bảng và trigger. Trong Compose, chỉ service `migrate` nhận credential chủ sở hữu, service này chạy một lần rồi thoát. Backend phục vụ API không giữ quyền này ([07 §7.2](../07-deployment-and-operations.md#khởi-tạo-và-phân-quyền-postgresql)).
+- Render gói miễn phí vẫn chạy Flyway bên trong backend. Đây là rủi ro chấp nhận cho môi trường demo.
+
+**Lưu ý về log file.** Logger `security.audit` chỉ dùng để chẩn đoán, không thay thế bảng `audit_log`. Java ghi log ngay sau `INSERT` và trước commit, nên giao dịch bị rollback vẫn có thể để lại dòng log. Script SQL không đi qua logger này. [Chính sách xoay log file](../07-deployment-and-operations.md#nhật-ký-và-chỉ-số-vận-hành) độc lập với thời hạn 90 ngày trong PostgreSQL.
 
 ## Kiểm chứng (Compliance)
 
-Kiểm tra sự kiện đã ghi và khả năng hoàn tác thay đổi khi ghi nhật ký cùng giao dịch thất bại. Xem [`AuditTrailIntegrationTest`](../../src/test/java/com/example/busbooking/audit/internal/AuditTrailIntegrationTest.java), [`AuditFailureRollsBackChangeIntegrationTest`](../../src/test/java/com/example/busbooking/audit/internal/AuditFailureRollsBackChangeIntegrationTest.java).
+- [`AuditTrailIntegrationTest`](../../src/test/java/com/example/busbooking/audit/internal/AuditTrailIntegrationTest.java): sự kiện được ghi đúng.
+- [`AuditFailureRollsBackChangeIntegrationTest`](../../src/test/java/com/example/busbooking/audit/internal/AuditFailureRollsBackChangeIntegrationTest.java): ghi nhật ký thất bại thì thay đổi nghiệp vụ bị hủy.
 
 **Yêu cầu liên quan** · [ASR-08](../02-architecture-drivers.md#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu)
 

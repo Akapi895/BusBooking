@@ -44,7 +44,7 @@ Tài liệu đánh giá bảo mật ở tầng ứng dụng của BusBooking, g�
 
 ## 9.2. Nguyên tắc và yêu cầu bảo mật (Security Principles and Requirements)
 
-Yêu cầu bảo mật xuất phát từ [ASR-04](02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập), [ASR-08](02-architecture-drivers.md#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu), đặc tính Security tại [1.3.3](01-overview-and-requirements.md#133-yêu-cầu-phi-chức-năng-non-functional-requirements) và các quy tắc BR-01 đến BR-05, BR-19. Cả hai ASR hiện ở mức [đáp ứng một phần](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr).
+Yêu cầu bảo mật của dự án được xác định tại [ASR-04 · Xác thực và kiểm soát truy cập](02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập), [ASR-08 · Khả năng kiểm toán và bảo vệ dữ liệu](02-architecture-drivers.md#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu), yêu cầu phi chức năng [Security trong mục 1.3.3](01-overview-and-requirements.md#133-yêu-cầu-phi-chức-năng-non-functional-requirements) và các quy tắc BR-01 đến BR-05, BR-19. Theo [ma trận kiểm chứng ASR](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr), ASR-04 đạt trong phạm vi đo, bao gồm thu hồi phiên giữa hai JVM. ASR-08 đạt trong phạm vi [kiểm thử bản sao lưu local](08-verification-and-validation.md#chuyển-phiên-bản-và-phục-hồi-local). Quyền truy cập bản sao trên Neon chưa được kiểm chứng.
 
 | Nguyên tắc | Cách áp dụng | Giới hạn chính |
 |---|---|---|
