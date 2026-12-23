@@ -66,6 +66,28 @@ python -B load-tests/tools/recovery/check_asr_transition.py "$env:OLD_JAR" targe
 
 </details>
 
+### Kiểm tra và cập nhật OpenAPI
+
+[OpenApiConsoleContractTest](java/com/example/busbooking/api/OpenApiConsoleContractTest.java) sinh đặc tả từ mã nguồn ra `target/openapi.actual.json` rồi đối chiếu với bản trong repo, bỏ qua `servers` và thứ tự khóa. CI chạy test này trong `mvn verify`. Dùng [cơ sở dữ liệu kiểm thử](#chạy-lại-các-kiểm-tra-tự-động) khi chạy riêng.
+
+```powershell
+.\mvnw.cmd -B "-Dtest=OpenApiConsoleContractTest" test
+```
+
+Khi thay đổi hợp đồng có chủ đích, dùng lệnh sau để cập nhật bản trong repo. Xem diff, chạy lại kiểm thử rồi commit đặc tả cùng mã nguồn.
+
+```powershell
+@"
+import json
+from pathlib import Path
+
+spec = json.loads(Path("target/openapi.actual.json").read_text(encoding="utf-8"))
+Path("docs-improvement/openapi.json").write_text(
+    json.dumps(spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+"@ | python -
+git diff -- docs-improvement/openapi.json
+```
+
 ## CI trên nhánh dev
 
 [GitHub Actions tại commit `1d45844`](https://github.com/Akapi895/BusBooking/actions/runs/50835653102) hoàn tất **3/3 tác vụ** trong 3 phút 21 giây. Các kịch bản S1–S8 chạy riêng trên Kaggle.
@@ -455,7 +477,7 @@ Nhóm tự đánh giá **54 tiêu chí** theo các tiêu chuẩn và hướng d�
 | Hỗ trợ mật khẩu dài, không cắt bớt | Đáp ứng | Chấp nhận tới 128 ký tự Unicode. Băm SHA-256 trước BCrypt nên không bị cắt. |
 | Chặn mật khẩu phổ biến | Đáp ứng | Từ chối khoảng 10.000 mật khẩu phổ biến khi đăng ký, đổi và đặt lại mật khẩu. |
 | Hàm băm chậm có salt | Đáp ứng | BCrypt cost 10 có salt. |
-| Giới hạn số lần thử | Đáp ứng | Giới hạn theo IP cho API xác thực và theo tài khoản cho đăng nhập, đổi mật khẩu và 2FA ([quy định](../../docs-improvement/05-api-design.md#531-authentication)). |
+| Giới hạn số lần thử | Đáp ứng | Giới hạn theo IP cho API xác thực và theo tài khoản cho đăng nhập, đổi mật khẩu và 2FA ([bảng giới hạn](../../docs-improvement/09-security-architecture.md#giới-hạn-tần-suất)). |
 | Không ép đổi mật khẩu định kỳ | Đáp ứng | Mật khẩu không có hạn dùng. |
 | Mã gửi qua kênh ngoài | Đáp ứng | Mã 8 số ngẫu nhiên, hạn 10 phút, tối đa 5 lần sai, lưu dạng HMAC và so sánh thời gian hằng. |
 | MFA (AAL2) cho tài khoản đặc quyền | Đáp ứng một phần | ADMIN phải bật TOTP và đăng nhập lại mới dùng được quyền quản trị. Mỗi mã chỉ dùng một lần. Khóa 1 giờ sau 5 lần sai. Khôi phục 2FA [cần người vận hành](../../docs-improvement/07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration) và thao tác quản trị chưa yêu cầu xác thực lại. |

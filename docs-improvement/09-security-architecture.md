@@ -73,11 +73,23 @@ Bằng chứng: [đặt vé và quản lý chuyến](../src/test/README.md#đặ
 
 ### Chống lạm dụng
 
-- **Giới hạn tần suất** - Các API xác thực giới hạn theo IP từ 5 đến 20 lượt mỗi phút. Đăng nhập, đổi mật khẩu và thiết lập 2FA còn giới hạn 5 lượt mỗi phút cho từng tài khoản. Khi chạy nhiều instance, bộ đếm dùng chung trên Redis. Xem [bảng giới hạn](05-api-design.md#531-authentication).
 - **BCrypt** - Giới hạn số phép chạy đồng thời và số request chờ, vượt mức trả `503`.
 - **Đặt vé** - Mỗi tài khoản giữ tối đa 10 ghế trên một chuyến và có tối đa 2 yêu cầu đồng thời trên mỗi instance.
 - **API đọc công khai** - Mỗi trang tối đa 100 dòng. Truy vấn chuyến dùng tối đa 60% connection pool.
 - **Kích thước request** - Nginx của dự án giới hạn 1 MiB. Request gửi thẳng tới API không qua giới hạn này, và ngưỡng trên Render chưa được xác minh ([kiểm tra](../src/test/README.md#giới-hạn-thân-yêu-cầu-http)).
+
+#### Giới hạn tần suất
+
+| Phạm vi | Endpoint | Mặc định trong 60 giây |
+| --- | --- | --- |
+| Theo IP, mỗi endpoint một bộ đếm | `register`, `resend-verification`, `forgot-password` | 5 lượt |
+|  | `login` | 10 lượt |
+|  | `verify-email`, `reset-password`, `refresh` | 20 lượt |
+| Theo tài khoản | `login` | 5 lượt |
+|  | `PUT /api/users/me/password` | 5 lượt |
+|  | `2fa/setup` và `2fa/enable` (chung một bộ đếm, ngưỡng `AUTH_RATE_LOGIN_ACCOUNT_LIMIT`) | 5 lượt |
+
+Các instance có thể chia sẻ bộ đếm qua Redis. Các API dùng bộ đếm này trả `503 SERVICE_UNAVAILABLE` nếu Redis tạm thời không khả dụng.
 
 ### Bảo vệ dữ liệu
 
