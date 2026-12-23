@@ -44,11 +44,11 @@ Từ [yêu cầu nghiệp vụ](01-overview-and-requirements.md#131-yêu-cầu-n
 | AC-05 | Ngoài phạm vi | Triển khai độc lập từng miền, đa vùng, tự động co giãn, đồng bộ ghế với quầy vé và FIFO tuyệt đối. |
 | AC-06 | Nhiều instance | Thu hồi phiên, giới hạn tần suất và xử lý yêu cầu gửi lại phải nhất quán giữa các instance, không phụ thuộc định tuyến cố định. |
 
-AC-06 kiểm tra tính nhất quán giữa các instance. [S8](08-verification-and-validation.md#s8--khả-năng-mở-rộng) đo khả năng mở rộng của ứng dụng trên một JVM.
+AC-06 kiểm tra tính nhất quán giữa các instance. [S8](../load-tests/RESULTS.md#s8--khả-năng-mở-rộng) đo khả năng mở rộng của ứng dụng trên một JVM.
 
 ## 2.4. Yêu cầu có ý nghĩa kiến trúc (Architecturally Significant Requirements)
 
-Mỗi ASR liên kết với các [yêu cầu và quy tắc nghiệp vụ](01-overview-and-requirements.md) cùng ràng buộc áp dụng. [Chương 08](08-verification-and-validation.md#ma-trận-nghiệm-thu) trình bày 30 tiêu chí nghiệm thu và bằng chứng.
+Mỗi ASR liên kết với các [yêu cầu và quy tắc nghiệp vụ](01-overview-and-requirements.md) cùng ràng buộc áp dụng. [Chương 08](08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix) trình bày 30 tiêu chí nghiệm thu và bằng chứng.
 
 | Mã | Yêu cầu | Điều kiện cần đạt | Mã liên quan |
 |---|---|---|---|
@@ -63,8 +63,8 @@ Mỗi ASR liên kết với các [yêu cầu và quy tắc nghiệp vụ](01-ove
 
 **Phạm vi đo**
 
-- P95 là phân vị thứ 95 của độ trễ. [Bộ kiểm tải](../load-tests/ACCEPTANCE.md) quy định mức tải và cửa sổ đo cho từng kịch bản. Các [chỉ số đề xuất](08-verification-and-validation.md#87-giới-hạn-và-kiểm-chứng-tiếp-theo) chỉ dùng để theo dõi.
-- [So sánh Phase 1 và Phase 2](08-verification-and-validation.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) đo đến khi xác nhận vé (`CONFIRMED`). [ASR-02](08-verification-and-validation.md#giữ-ghế-trên-chuyến-thường-asr-02) đo đến khi giữ ghế (`HELD`).
+- P95 là phân vị thứ 95 của độ trễ. [Bộ kiểm tải](../load-tests/ACCEPTANCE.md) quy định mức tải và cửa sổ đo cho từng kịch bản. Các [chỉ số đề xuất](08-verification-and-validation.md#85-giới-hạn-đánh-giá-evaluation-limitations) chỉ dùng để theo dõi.
+- [So sánh Phase 1 và Phase 2](../load-tests/RESULTS.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) đo đến khi xác nhận vé (`CONFIRMED`). [ASR-02](../load-tests/RESULTS.md#giữ-ghế-trên-chuyến-thường-asr-02) đo đến khi giữ ghế (`HELD`).
 
 ## 2.5. Đánh đổi kiến trúc (Architecture Trade-offs)
 

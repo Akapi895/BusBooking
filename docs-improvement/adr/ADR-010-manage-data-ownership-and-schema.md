@@ -93,7 +93,7 @@ Module sở hữu từng bảng xem [04 §4.1](../04-database-design.md#41-tổn
 
 - **So sánh hai schema.** Truy vấn `information_schema.tables`, `information_schema.columns`, `pg_constraint` (loại `p`, `u`, `f`, `c`, `x`), `pg_indexes` và `pg_trigger` (lọc `NOT tgisinternal`).
 - **Đối chiếu kiểu và ràng buộc** với [DDL](../../src/main/resources/db/migration/), không dựa vào tài liệu. Ví dụ, [tài liệu gốc](../../docs-upstream/02-database-design.md) ghi `trips.status` dài 20 ký tự, nhưng SQL của cả hai bản đều dùng `VARCHAR(30)`.
-- **Flyway.** [`FlywaySchemaIntegrationTest`](../../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java) kiểm tra khởi tạo trên DB trống, chạy lại không đổi gì, và từ chối checksum khác. Xem thêm [kiểm tra Flyway và quyền](../08-verification-and-validation.md#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị) và [đối chiếu Java với schema](../08-verification-and-validation.md#đối-chiếu-java-với-schema).
+- **Flyway.** [`FlywaySchemaIntegrationTest`](../../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java) kiểm tra khởi tạo trên DB trống, chạy lại không đổi gì, và từ chối checksum khác. Xem thêm [kiểm tra Flyway và quyền](../../src/test/README.md#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị) và [đối chiếu Java với schema](../../src/test/README.md#đối-chiếu-java-với-schema).
 - **Chưa kiểm chứng:** diễn tập khôi phục đồng thời ứng dụng, dữ liệu và worker.
 
 **Yêu cầu liên quan** · [ASR-01](../02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch), [ASR-05](../02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi), [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp), [ASR-08](../02-architecture-drivers.md#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu)
@@ -103,4 +103,4 @@ Module sở hữu từng bảng xem [04 §4.1](../04-database-design.md#41-tổn
 **Đọc tiếp**
 
 - [Danh mục ADR](README.md)
-- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
+- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix)

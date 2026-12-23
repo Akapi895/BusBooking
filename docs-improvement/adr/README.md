@@ -1,6 +1,6 @@
 # Quyết định kiến trúc (ADR)
 
-Mười hai quyết định dưới đây có trạng thái **Accepted** theo thiết kế đang áp dụng cho BusBooking. Trạng thái này cho biết nhóm đã chọn phương án. [Ma trận kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) cho biết các yêu cầu liên quan đã đạt đến đâu.
+Mười hai quyết định dưới đây có trạng thái **Accepted** theo thiết kế đang áp dụng cho BusBooking. Trạng thái này cho biết nhóm đã chọn phương án. [Ma trận kiểm chứng](../08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix) cho biết các yêu cầu liên quan đã đạt đến đâu.
 
 Mỗi bản ghi nêu trạng thái, bối cảnh, quyết định, hệ quả và cách kiểm chứng. Bắt đầu với ADR-001 để xem các phương án kiến trúc đã cân nhắc.
 

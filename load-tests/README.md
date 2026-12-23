@@ -8,7 +8,7 @@
 
 ## 1. Chọn bài kiểm thử
 
-[`ACCEPTANCE.md`](ACCEPTANCE.md) quy định mức tải và SLO. [Chương 08](../docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) tổng hợp kết quả và giới hạn phép đo.
+[`ACCEPTANCE.md`](ACCEPTANCE.md) quy định mức tải và SLO. [Báo cáo S1–S8](RESULTS.md) trình bày kết quả chi tiết. [Chương 08](../docs-improvement/08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix) kết luận theo từng tiêu chí ASR.
 
 **[Nguồn tham chiếu kiểm tải](ACCEPTANCE.md#1-tổng-quan)**
 
@@ -36,7 +36,7 @@
 | S5 · Soak | 60 phút ở 171 VU, 0 lỗi ngoài dự kiến. | [Kết quả](results/kaggle-370ee33/s5-soak.csv) · [Tài nguyên](results/kaggle-370ee33/s5-resources.csv) |
 | S6 · Mixed | 264 VU đạt 3/3. 277 VU vượt SLO 3/3. | [Xác nhận và quá tải](results/kaggle-370ee33/s6-capacity.csv) |
 | S7 · `370ee33` | Xác nhận trực tiếp 3/3. Phục hồi trong 8,33 ± 1,15 giây. | [Xác nhận](results/kaggle-370ee33/s7-confirmation.csv) · [Hồi cứu](results/s7-370ee33-reassessment.csv) |
-| S8 · `370ee33` | 23/24 lượt đạt. 130 phản hồi 503 trước đo, gồm 104 ở lượt 06 dừng sớm. | [Phiên đầy đủ](results/kaggle-370ee33/s8-full.csv) · [Ba trục](../docs-improvement/08-verification-and-validation.md#s8--khả-năng-mở-rộng) |
+| S8 · `370ee33` | 23/24 lượt đạt. 130 phản hồi 503 trước đo, gồm 104 ở lượt 06 dừng sớm. | [Phiên đầy đủ](results/kaggle-370ee33/s8-full.csv) · [Ba trục](RESULTS.md#s8--khả-năng-mở-rộng) |
 | S8 Transaction · chạy riêng | 3/3 đạt ở 20 giữ ghế/s. P95 giữ ghế 17,30 ± 1,28 ms. | [Từng lượt](results/kaggle-370ee33/s8-transaction20.csv) · [Biên nhận](results/kaggle-370ee33/receipts.csv) |
 
 <details>

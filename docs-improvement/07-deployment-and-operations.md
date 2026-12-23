@@ -69,7 +69,7 @@ java -jar target/busbooking-0.0.1-SNAPSHOT.jar --app.migrate-only=true
 |---|---|---|
 | `dev` | Chạy thêm [danh mục và chuyến](../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [tài khoản và vé](../src/main/resources/db/seed/R__dev_seed_data.sql) | Bật |
 | `prod` | Chỉ chạy `classpath:db/migration`. Có hai vai trò `USER` và `ADMIN`, chưa có tài khoản demo trên cơ sở dữ liệu mới | Tắt |
-| `test` | [Cơ sở dữ liệu kiểm thử riêng](08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động), không nạp dữ liệu demo mặc định | Bật |
+| `test` | [Cơ sở dữ liệu kiểm thử riêng](../src/test/README.md#chạy-lại-các-kiểm-tra-tự-động), không nạp dữ liệu demo mặc định | Bật |
 
 Chọn profile bằng `SPRING_PROFILES_ACTIVE`. Flyway chạy lại *repeatable migrations* khi checksum thay đổi. Dữ liệu demo vẫn tồn tại sau khi chuyển từ `dev` sang `prod`.
 
@@ -163,9 +163,9 @@ docker compose -f compose.yaml -f deploy/compose.scale.yaml restart frontend
 | Thời điểm | Cách xử lý |
 |---|---|
 | Trước khi chuyển phiên bản | Sao lưu dữ liệu và ghi lại commit của API, worker cùng lịch sử Flyway. Thử từng cặp ứng dụng và DB trên bản sao cô lập, không gửi email thật. |
-| Khi lịch sử Flyway không tương thích | Tạm dừng ghi và dừng worker trước khi đồng bộ dữ liệu lần cuối. Chuyển ứng dụng và DB theo cặp. [Bản V1–V14 không khởi động được trên DB V1–V5](08-verification-and-validation.md#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị). |
+| Khi lịch sử Flyway không tương thích | Tạm dừng ghi và dừng worker trước khi đồng bộ dữ liệu lần cuối. Chuyển ứng dụng và DB theo cặp. [Bản V1–V14 không khởi động được trên DB V1–V5](../src/test/README.md#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị). |
 | Khi cần quay lui | Nếu chưa phát sinh ghi mới, khôi phục cặp ứng dụng và DB cũ. Nếu đã có ghi mới, ưu tiên bản sửa tương thích với DB hiện tại. Chỉ chuyển ngược sau khi đối soát và bảo toàn vé, quyền truy cập, nhật ký và trạng thái gửi thư. |
-| Trước khi mở lại ghi | Kiểm tra `/readyz`, đăng nhập, tìm chuyến, tồn ghế và hàng đợi email. Ghi nhận thời gian và kết quả [diễn tập chuyển phiên bản](08-verification-and-validation.md#chuyển-phiên-bản-và-phục-hồi-local). |
+| Trước khi mở lại ghi | Kiểm tra `/readyz`, đăng nhập, tìm chuyến, tồn ghế và hàng đợi email. Ghi nhận thời gian và kết quả [diễn tập chuyển phiên bản](../src/test/README.md#chuyển-phiên-bản-và-phục-hồi-local). |
 
 ### Self-hosted Deployment
 
@@ -214,7 +214,7 @@ Invoke-RestMethod http://localhost:5173/api/locations
 
 - **Thử nghiệm** - Đăng ký, xác minh OTP qua Mailpit và [giữ chỗ, xác nhận, hủy vé](05-api-design.md#534-booking).
 - **Production** - Ưu tiên thao tác chỉ đọc với tài khoản đã cấp.
-- **Tham khảo** - [kiểm thử tự động](08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động) và [đồng bộ OpenAPI](05-api-design.md#55-openapi-swagger).
+- **Tham khảo** - [kiểm thử tự động](../src/test/README.md#chạy-lại-các-kiểm-tra-tự-động) và [đồng bộ OpenAPI](05-api-design.md#55-openapi-swagger).
 
 ### Nhật ký và chỉ số vận hành
 
@@ -249,7 +249,7 @@ Invoke-RestMethod http://localhost:5173/api/locations
 #### Đối soát thư hủy chuyến
 
 1. Tìm `jobId` và `deliveryId` trong log `TRIP_NOTICE_DELIVERY_FAILED`, rồi đối chiếu với nhà cung cấp SMTP.
-2. Chỉ khi xác nhận nhà cung cấp chưa nhận thư, dùng tài khoản sở hữu hàm để chạy `SELECT * FROM public.retry_trip_notice(<jobId>);` và [gửi bù](08-verification-and-validation.md#xử-lý-bất-đồng-bộ-và-phục-hồi).
+2. Chỉ khi xác nhận nhà cung cấp chưa nhận thư, dùng tài khoản sở hữu hàm để chạy `SELECT * FROM public.retry_trip_notice(<jobId>);` và [gửi bù](../src/test/README.md#xử-lý-bất-đồng-bộ-và-phục-hồi).
 
 ## 7.6. Quản trị hệ thống (System Administration)
 

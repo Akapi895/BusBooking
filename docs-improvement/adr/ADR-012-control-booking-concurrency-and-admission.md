@@ -40,7 +40,7 @@ Mỗi giao dịch xử lý tối đa 128 chuyến, ưu tiên chuyến có vé qu
 
 - Kiểm tra tranh chấp, rollback và hết hạn bằng [TripBookingIntegrationTest](../../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java) và [BookingAdmissionTest](../../src/test/java/com/example/busbooking/api/BookingAdmissionTest.java).
 - [S2 trong fixed](../../load-tests/ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc) nghiệm thu ASR-02. S1, S6 và S8 cung cấp bằng chứng về độ trễ và hành vi theo tải cho ASR-03. Đối soát ASR-01 cho giao dịch ghi.
-- [Chương 08](../08-verification-and-validation.md#giữ-ghế-trên-chuyến-thường-asr-02) ghi kết quả theo từng phiên bản và điều kiện đo.
+- [Kết quả S2](../../load-tests/RESULTS.md#giữ-ghế-trên-chuyến-thường-asr-02) ghi kết quả theo từng phiên bản và điều kiện đo.
 
 **Yêu cầu liên quan** · [ASR-01](../02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch), [ASR-02](../02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng), [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
 
@@ -49,4 +49,4 @@ Mỗi giao dịch xử lý tối đa 128 chuyến, ưu tiên chuyến có vé qu
 **Đọc tiếp**
 
 - [Danh mục ADR](README.md)
-- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
+- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix)
