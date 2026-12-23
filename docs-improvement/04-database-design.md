@@ -5,7 +5,6 @@
 - [4.3. Các bảng và trường chính](#43-các-bảng-và-trường-chính)
 - [4.4. Ràng buộc toàn vẹn](#44-ràng-buộc-toàn-vẹn)
 - [4.5. Index và tra cứu](#45-index-và-tra-cứu)
-- [4.6. Kiểm tra dữ liệu](#46-kiểm-tra-dữ-liệu)
 
 ## 4.1. Tổng quan
 
@@ -484,32 +483,6 @@ Mỗi `PRIMARY KEY` và `UNIQUE` đều có index tương ứng. Bảng dưới 
 | Nhật ký kiểm toán   | `idx_audit_log_occurred`, `idx_audit_log_actor`, `idx_audit_log_subject`                                                                                                  | Tra cứu theo thời gian, theo người thực hiện, theo đối tượng                                            |
 
 Khi xác nhận, hủy vé hoặc ghi nhận hoàn tiền, `reservation` dùng `UPDATE ... RETURNING` để lấy luôn dòng vừa ghi, không cần đọc lại. Khóa dòng và kiểm tra nghiệp vụ chạy trước câu UPDATE.
-
-## 4.6. Kiểm tra dữ liệu
-
-**Kiểm tra lịch xe chồng nhau** trước khi nhập dữ liệu từ hệ thống khác:
-
-```sql
-SELECT a.vehicle_id, a.id AS first_trip, b.id AS second_trip
-FROM trips a
-JOIN trips b ON a.vehicle_id = b.vehicle_id AND a.id < b.id
-WHERE a.status <> 'CANCELLED' AND b.status <> 'CANCELLED'
-  AND a.departure_time < b.arrival_time
-  AND b.departure_time < a.arrival_time;
-```
-
-**Đối soát ghế** của các chuyến sắp đi. Với mỗi chuyến, số ghế trống cộng số ghế của vé `HELD` và `CONFIRMED` phải bằng sức chứa. Câu lệnh dưới trả về các chuyến bị lệch:
-
-```sql
-SELECT t.id, t.available_seats,
-       COALESCE(SUM(b.quantity), 0) AS taken_seats, t.seat_capacity
-FROM trips t
-LEFT JOIN bookings b ON b.trip_id = t.id AND b.status IN ('HELD', 'CONFIRMED')
-WHERE t.status = 'SCHEDULED'
-  AND t.departure_time > CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh'
-GROUP BY t.id, t.seat_capacity
-HAVING t.available_seats + COALESCE(SUM(b.quantity), 0) <> t.seat_capacity;
-```
 
 **Đọc tiếp**
 
