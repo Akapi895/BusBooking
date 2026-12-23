@@ -1,6 +1,6 @@
 # System Architecture Diagram
 
-Kiến trúc tổng thể: static frontend, Nginx reverse proxy, backend Java 21 / Spring Boot 4.0.10 tổ chức thành modular monolith 9 module (mũi tên giữa các module là phụ thuộc được phép), PostgreSQL 16 (public và audit), Redis 7 (optional shared rate limit) và SMTP / Mailpit. Chi tiết xem [System Architecture](../../03-system-architecture.md).
+Kiến trúc tổng thể: static frontend, Nginx reverse proxy, backend Java 21 / Spring Boot 4.0.11 tổ chức thành modular monolith 9 module (mũi tên giữa các module là phụ thuộc được phép), PostgreSQL 16 (public và audit), Redis 7 (optional shared rate limit) và SMTP / Mailpit. Chi tiết xem [System Architecture](../../03-system-architecture.md).
 
 [Sơ đồ logic](../logical-components/) mô tả 27 thành phần. LC-13 và LC-14 xuất hiện ở hai module vì `workflows` điều phối và `reservation` quyết định thay đổi dữ liệu. Mũi tên `workflows → catalogue` bao gồm cả việc triển khai SPI `CatalogueUsageGuard`. [Giao tiếp giữa các module](../../03-system-architecture.md#332-ranh-giới-và-giao-tiếp-giữa-các-module) phân biệt chiều phụ thuộc mã nguồn với chiều gọi khi chạy. Bộ lọc HTTP nằm trong `identity`. Sơ đồ tổng thể lược bỏ các cạnh tới `platform`. [Sơ đồ phụ thuộc module](../../03-system-architecture.md#sơ-đồ-phụ-thuộc-module-module-dependency-diagram) trình bày đầy đủ các cạnh này.
 

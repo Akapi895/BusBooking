@@ -9,7 +9,7 @@ package "Client / Presentation Layer" {
     component "Frontend Nginx\n(Local / TLS / Scale proxy)" as nginx
 }
 
-package "Backend: modular monolith (Java 21 + Spring Boot 4.0.10)" {
+package "Backend: modular monolith (Java 21 + Spring Boot 4.0.11)" {
     component "Spring Security & HTTP Filters\n(identity: CORS, Rate Limit, JWT, CSRF)" as security
     component "workflows\nLC-13, LC-14\n(ADMIN trip coordination)" as workflows
     component "reporting\nLC-27\n(ADMIN dashboard summary)" as reporting

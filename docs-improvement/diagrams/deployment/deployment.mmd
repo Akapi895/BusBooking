@@ -3,7 +3,7 @@ flowchart TB
 
     subgraph local["Local / Self-Hosted Docker Compose (compose.yaml + deploy/)"]
         local_fe["frontend container<br/>Nginx 1.27 Alpine + GUEST / USER / ADMIN UI<br/>HTTP :5173 (or HTTPS :80/:443 via deploy/compose.tls.yaml)"]
-        local_be["backend container (1..N via deploy/compose.scale.yaml)<br/>Spring Boot 4.0.10 / Java 21<br/>API :8085 (127.0.0.1:8086) | Actuator :8081 (127.0.0.1:8087)"]
+        local_be["backend container (1..N via deploy/compose.scale.yaml)<br/>Spring Boot 4.0.11 / Java 21<br/>API :8085 (127.0.0.1:8086) | Actuator :8081 (127.0.0.1:8087)"]
         local_mig["migrate container (one-shot, same image)<br/>APP_MIGRATE_ONLY=true, holds DB_MIGRATION_*<br/>Flyway + preflight, then exits"]
         local_db[("postgres container<br/>PostgreSQL 16 (127.0.0.1:5435)<br/>public + audit")]
         local_vol[("busbooking_data volume")]
