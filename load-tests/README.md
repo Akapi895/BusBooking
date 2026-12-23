@@ -1,14 +1,14 @@
 # Kết quả kiểm thử tải Pha 1
 
-[Kiểm thử hiệu năng so sánh (Comparative Performance Testing)](phase-comparison/README.md)
+[Kiểm thử hiệu năng so sánh (Comparative Performance Testing)](comparison/README.md)
 
 - **Core Architecture Verification** · S1–S4 dùng phương pháp so sánh theo cặp (Paired Comparison). Mặc định có 18 cặp đo hoặc 6 cặp smoke. S4 dùng nền High, Normal và Peak là tùy chọn.
 - **Scalability Evaluation** · S8 đo riêng User, Transaction và Data trên nhánh `dev`.
 - **Supplementary Testing** · Chọn `--group supplementary` để so sánh S5. S6, S7 và Soak theo ngưỡng Mixed dùng kit Phase 2.
 
-[Đối chứng cache và tải đăng nhập](phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) chỉ chạy JAR Phase 2 trong kit chung.
+[Đối chứng cache và tải đăng nhập](comparison/README.md#kiểm-chứng-adr-trên-phase-2) chỉ chạy JAR Phase 2 trong kit chung.
 
-[Điều phối Kaggle](phase-comparison/README.md#điều-phối-kaggle) dùng bộ so sánh chung và gói nghiệm thu tạo trên `dev`. Hiệu chuẩn, tìm ngưỡng Mixed và chạy lại có chọn lọc áp dụng cho Phase 2. Giữ nguyên nghiệp vụ và dữ liệu baseline Phase 1.
+[Điều phối Kaggle](comparison/README.md#điều-phối-kaggle) dùng bộ so sánh chung và gói nghiệm thu tạo trên `dev`. Hiệu chuẩn, tìm ngưỡng Mixed và chạy lại có chọn lọc áp dụng cho Phase 2. Giữ nguyên nghiệp vụ và dữ liệu baseline Phase 1.
 
 Các số liệu dưới đây thuộc đợt đo baseline ban đầu.
 

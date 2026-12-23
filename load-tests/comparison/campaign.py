@@ -36,9 +36,9 @@ with tempfile.TemporaryDirectory(prefix="bb-campaign-") as tmp:
     venv = root / "venv"
     env = {k:v for k,v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV")}
     env.update(PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1", PYTHONUNBUFFERED="1")
-    subprocess.run([sys.executable, "-B", source / "scripts/bootstrap_environment.py",
-                    "--venv", venv, "--requirements", source / "requirements-kaggle.txt"], check=True, env=env)
-    subprocess.run([venv / "bin/python", "-B", root / "comparison/load-tests/phase-comparison/kaggle_job.py",
+    subprocess.run([sys.executable, "-B", source / "tools/kaggle/bootstrap_environment.py",
+                    "--venv", venv, "--requirements", source / "requirements.txt"], check=True, env=env)
+    subprocess.run([venv / "bin/python", "-B", root / "comparison/load-tests/comparison/kaggle_job.py",
                     job, root, "/kaggle/working", nonce], env=env, check=True)
 """
 

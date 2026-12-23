@@ -14,7 +14,7 @@ def paired(job, root, result, config):
 
     kit = root / "comparison"
     verify(kit)
-    scripts = kit / "load-tests/phase-comparison"
+    scripts = kit / "load-tests/comparison"
     rt = Runtime(root / "services", kit / "artifacts/phase2.jar", config)
     try:
         rt.start_postgres()
@@ -28,7 +28,7 @@ def paired(job, root, result, config):
         env = dict(os.environ, JAVA_HOME=str(rt.jdk), PGPASSWORD=rt.password,
                    PATH=str(rt.jdk / "bin") + os.pathsep + os.environ["PATH"])
         py = [sys.executable, "-B"]
-        subprocess.run([*py, "-m", "unittest", "discover", "-s", str(scripts)], check=True, env=env)
+        subprocess.run([*py, "-m", "unittest", "discover", "-s", str(kit / "load-tests/tests/comparison")], check=True, env=env)
         if job == "adr":
             args = [scripts / "adr.py", "--experiment", "all"]
         else:
@@ -48,7 +48,7 @@ def paired(job, root, result, config):
 
 
 def execute(job, root, output):
-    scripts = root / "phase2/load-tests/scripts"
+    scripts = root / "phase2/load-tests/runner"
     sys.path.insert(0, str(scripts))
     from bbtest.configuration import select
     import yaml
@@ -67,7 +67,7 @@ def execute(job, root, output):
         config["supplementary"] = ["S6", "S7", "S5"]
     if job in ("acceptance", "scalability"):
         os.environ["BB_VALIDATION_DIR"] = str(root / "validation")
-        subprocess.run([*py, "-m", "unittest", "discover", "-s", scripts.parent / "tests"], check=True)
+        subprocess.run([*py, "-m", "unittest", "discover", "-s", scripts.parent / "tests/runner"], check=True)
     cfg = root / "config.yaml"
     cfg.write_text(yaml.safe_dump(config), encoding="utf-8")
     args = [*py, scripts / "run_acceptance.py", "--jar", root / "phase2/artifacts/busbooking.jar",
@@ -77,7 +77,7 @@ def execute(job, root, output):
     if job == "acceptance" and (root / "hint.bin").exists():
         args.extend(["--capacity-hint", root / "hint.bin"])
     process = subprocess.run(args)
-    subprocess.run([*py, scripts / "export_results.py", result], check=True)
+    subprocess.run([*py, scripts.parent / "tools/analysis/export_results.py", result], check=True)
     shutil.copyfile(result.with_suffix(".zip"), output)
     return process.returncode
 

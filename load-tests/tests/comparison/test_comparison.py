@@ -3,12 +3,16 @@
 from datetime import date, datetime
 from contextlib import closing
 import json
-from pathlib import Path
 import sqlite3
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
+
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "comparison"))
 
 import build_kit
 import run
@@ -167,7 +171,7 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
             path.write_text(json.dumps(manifest))
             self.assertEqual(build_kit.verify(root), manifest)
             for script in ("extended.py", "test_extended.py"):
-                runner = root / "load-tests/phase-comparison" / script
+                runner = root / ("load-tests/tests/comparison" if script.startswith("test_") else "load-tests/comparison") / script
                 original = runner.read_bytes()
                 runner.write_bytes(b"changed")
                 with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
@@ -176,7 +180,7 @@ class ComparisonTests(unittest.IsolatedAsyncioTestCase):
             (root / build_kit.JARS["phase1"]).write_text("changed")
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
                 build_kit.verify(root)
-            del hashes["load-tests/phase-comparison/run.py"]
+            del hashes["load-tests/comparison/run.py"]
             path.write_text(json.dumps(manifest))
             with self.assertRaisesRegex(ValueError, "Incomplete"):
                 build_kit.verify(root)

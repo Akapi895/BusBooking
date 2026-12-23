@@ -3,13 +3,13 @@ import argparse
 from collections import defaultdict
 import json
 from pathlib import Path
-from statistics import median
+from statistics import mean, median, stdev
 import subprocess
 import sys
 
 from build_kit import ROOT, verify
 
-sys.path.insert(0, str(ROOT / "load-tests/scripts"))
+sys.path.insert(0, str(ROOT / "load-tests/runner"))
 from bbtest.common import save
 from bbtest.scenarios import PAIRED_PROFILES, DIAGNOSTICS, GROUPS, JOURNEY_LEVELS, SCENARIOS, paired_scenario, describe
 
@@ -68,8 +68,17 @@ def paired_p95(folder, rows):
             if a[key] > 0:
                 metrics[key].append(dict(round=number, phase1_ms=a[key], phase2_ms=b[key],
                                          reduction_pct=100 * (a[key] - b[key]) / a[key]))
-    return {profile: {key: dict(pairs=values, count=len(values),
-                                median_reduction_pct=median(item["reduction_pct"] for item in values))
+
+    def aggregate(values):
+        result = dict(pairs=values, count=len(values),
+                      median_reduction_pct=median(item["reduction_pct"] for item in values))
+        for field in ("phase1_ms", "phase2_ms", "reduction_pct"):
+            samples = [item[field] for item in values]
+            result["mean_" + field] = mean(samples)
+            result["sd_" + field] = stdev(samples) if len(samples) > 1 else None
+        return result
+
+    return {profile: {key: aggregate(values)
                       for key, values in metrics.items()} for profile, metrics in by_profile.items()}
 
 

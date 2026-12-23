@@ -1,9 +1,13 @@
 """Regression tests for architecture scenario selection and evidence."""
 import json
-from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "comparison"))
 
 import build_kit
 import extended
@@ -85,11 +89,15 @@ class ScenarioSuiteTest(unittest.TestCase):
             metrics = result["S2"]["paired_p95"]["hotspot"]
             self.assertEqual(set(metrics), {"regular_alone.booking", "journey.end_to_end"})
             self.assertEqual(metrics["regular_alone.booking"]["median_reduction_pct"], 80)
+            metric = metrics["regular_alone.booking"]
+            self.assertAlmostEqual(metric["mean_reduction_pct"], sum(p["reduction_pct"] for p in metric["pairs"]) / 3)
+            self.assertGreater(metric["sd_reduction_pct"], 0)
             self.assertNotIn("paired_p95", suite.collect(group, folder, 0, smoke=True)[0]["S2"])
             rows[0]["comparable"] = False
             rows[2]["schedule_match"] = False
             only = suite.paired_p95(folder, rows)["hotspot"]["regular_alone.booking"]
             self.assertEqual((only["count"], only["median_reduction_pct"]), (1, -20))
+            self.assertIsNone(only["sd_reduction_pct"])
 
     def test_plan_needs_no_database_or_kit(self):
         with patch("builtins.print") as out, patch.object(suite, "verify") as check:
@@ -102,8 +110,8 @@ class ScenarioSuiteTest(unittest.TestCase):
             self.assertEqual([s["scenario"] for s in plan["catalog"] if s["group"] == "core"],
                              ["S1", "S2", "S3", "S4"])
             self.assertEqual(plan["paired"][0]["profiles"], ["normal", "high", "peak", "hotspot"])
-        self.assertIn("load-tests/scripts/bbtest/scenarios.py", build_kit.FILES)
-        self.assertIn("load-tests/phase-comparison/suite.py", build_kit.FILES)
+        self.assertIn("load-tests/runner/bbtest/scenarios.py", build_kit.FILES)
+        self.assertIn("load-tests/comparison/suite.py", build_kit.FILES)
 
     def test_paired_scopes(self):
         for flags, count in [(["--smoke"], 6), (["--group", "supplementary"], 1),

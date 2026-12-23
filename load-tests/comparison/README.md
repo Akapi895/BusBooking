@@ -11,12 +11,12 @@ Trong kết quả `--plan` và `suite.json`, `comparison.objective` ghi mục đ
 Chạy từ thư mục gốc của kit đã giải nén, sau khi cài phụ thuộc và chuẩn bị PostgreSQL theo hướng dẫn bên dưới.
 
 ```bash
-python -B load-tests/phase-comparison/suite.py --plan
-python -B load-tests/phase-comparison/suite.py --smoke --output ../paired-smoke
-python -B load-tests/phase-comparison/suite.py --scenario S2 S3 --output ../paired-selected
-python -B load-tests/phase-comparison/suite.py --output ../paired-core
-python -B load-tests/phase-comparison/suite.py --group supplementary --output ../paired-soak
-python -B load-tests/phase-comparison/suite.py --group all --diagnostics --output ../paired-expanded
+python -B load-tests/comparison/suite.py --plan
+python -B load-tests/comparison/suite.py --smoke --output ../paired-smoke
+python -B load-tests/comparison/suite.py --scenario S2 S3 --output ../paired-selected
+python -B load-tests/comparison/suite.py --output ../paired-core
+python -B load-tests/comparison/suite.py --group supplementary --output ../paired-soak
+python -B load-tests/comparison/suite.py --group all --diagnostics --output ../paired-expanded
 ```
 
 | Nhóm | Mã | Cấu hình | Cặp đủ tải |
@@ -57,7 +57,7 @@ Mỗi lần mở JVM, runner chờ Phase 1 trả HTTP 200 tại `/api/locations`
 | Mixed Read-Write (`mixed`) | 200 lượt đọc/s và 10 lượt đặt/s trên cùng nhóm chuyến | Kiểm tra số ghế sau ghi qua tìm kiếm và chi tiết |
 | User Journey (`journey-normal`, `journey-high`, `journey-peak`) | 10 hành trình trên mỗi mức tải nền | Đăng nhập, tìm chuyến, xem chi tiết, đặt vé, kiểm tra lịch sử và hủy |
 
-`run.py` chạy S1 (Normal, High, Peak), S2 (Hotspot), S5 (Soak) và hai tải chẩn đoán Read, Write. [extended.py](extended.py) mặc định chạy S3 và S4 trên nền High. [Hướng dẫn bổ sung](../extended-scenarios.md) mô tả biến thể Peak tăng ghi và phép đo riêng của Phase 2.
+`run.py` chạy S1 (Normal, High, Peak), S2 (Hotspot), S5 (Soak) và hai tải chẩn đoán Read, Write. [extended.py](extended.py) mặc định chạy S3 và S4 trên nền High. Mục **Biến thể trên cùng cặp JAR** trong `load-tests/TEST-PLAN.md` trên `dev` mô tả biến thể Peak tăng ghi và phép đo riêng của Phase 2.
 
 **ASR-02** chỉ nghiệm thu bằng `fixed` trên Phase 2, đo đến `HELD` sau 30 giây Normal. Kịch bản `hotspot` so sánh hai phiên bản đến `CONFIRMED` vì Phase 1 đặt trực tiếp. Các biến thể như `steady-hold` dùng JVM riêng cho từng nhóm và chỉ phục vụ chẩn đoán.
 
@@ -86,13 +86,13 @@ Mỗi lần mở JVM, runner chờ Phase 1 trả HTTP 200 tại `/api/locations`
 3. Chuẩn bị PostgreSQL 16 tại `127.0.0.1:55433`. Tài khoản `busbooking_test` cần quyền tạo database tạm. Đặt `PGPASSWORD` trong shell và chỉ dùng thông tin đăng nhập dành cho kiểm thử.
 
 ```powershell
-python -B load-tests/phase-comparison/build_kit.py
+python -B load-tests/comparison/build_kit.py
 Expand-Archive load-tests/local-runs/busbooking-phase-comparison.zip -DestinationPath target/phase-kit
 Set-Location target/phase-kit
-python -B load-tests/phase-comparison/build_kit.py --verify
-python -m pip install -r load-tests/phase-comparison/requirements.txt
-python -B -m unittest discover -s load-tests/phase-comparison -v
-python -B load-tests/phase-comparison/suite.py --smoke --output ../paired-smoke
+python -B load-tests/comparison/build_kit.py --verify
+python -m pip install -r load-tests/comparison/requirements.txt
+python -B -m unittest discover -s load-tests/tests/comparison -v
+python -B load-tests/comparison/suite.py --smoke --output ../paired-smoke
 ```
 
 Runner trong ZIP kiểm tra manifest trước khi tạo DB và tự chọn JAR theo pha. Chỉ `run.py` hỗ trợ truyền trực tiếp `--phase1-jar` và `--phase2-jar` ngoài ZIP. Giữ ZIP cùng báo cáo để có thể chạy lại đúng hai bản đã đo.
@@ -104,10 +104,10 @@ Nếu chọn thêm S5, smoke rút ngắn Soak còn 3 giây đo. Bộ cơ bản d
 Chạy [adr.py](adr.py) trong kit đã giải nén với PostgreSQL local như bước smoke. Mỗi phép đo dùng một JAR Phase 2, một JVM mới và một bản sao dữ liệu riêng cho từng lượt. Các lượt này nằm ngoài S1–S8 và tổng số cặp so sánh hai phiên bản.
 
 ```powershell
-python -B load-tests/phase-comparison/adr.py --experiment all --plan
-python -B load-tests/phase-comparison/adr.py --experiment all --smoke --output ../adr-smoke
-python -B load-tests/phase-comparison/adr.py --experiment cache --output ../adr-cache
-python -B load-tests/phase-comparison/adr.py --experiment login --output ../adr-login
+python -B load-tests/comparison/adr.py --experiment all --plan
+python -B load-tests/comparison/adr.py --experiment all --smoke --output ../adr-smoke
+python -B load-tests/comparison/adr.py --experiment cache --output ../adr-cache
+python -B load-tests/comparison/adr.py --experiment login --output ../adr-login
 ```
 
 | Thí nghiệm | A | B | Đọc kết quả |
@@ -126,9 +126,9 @@ python -B load-tests/phase-comparison/adr.py --experiment login --output ../adr-
 Gắn ZIP của bộ kiểm thử so sánh dưới dạng Kaggle Dataset riêng. Chạy trong thư mục đã giải nén, có `phase-comparison-manifest.json`. Dùng cùng một phiên CPU cho cả hai bản. Chuẩn bị JDK 21, Python 3.12, PostgreSQL 16 local và `PGPASSWORD` như khi chạy smoke.
 
 ```bash
-python -B load-tests/phase-comparison/build_kit.py --verify
-python -m pip install -r load-tests/phase-comparison/requirements.txt
-python -B load-tests/phase-comparison/suite.py --output /kaggle/working/paired-core --client-cpus 2
+python -B load-tests/comparison/build_kit.py --verify
+python -m pip install -r load-tests/comparison/requirements.txt
+python -B load-tests/comparison/suite.py --output /kaggle/working/paired-core --client-cpus 2
 ```
 
 Mặc định chạy S1–S4, ba vòng mỗi cấu hình. Với tải cố định, warm-up 30 giây rồi đo 120 giây. Khi gọi trực tiếp `run.py`, có thể chỉ định `--profile read write` hoặc `--profile soak --rounds 1` và thư mục kết quả mới. `--client-cpus 2` yêu cầu phiên có ít nhất 3 CPU khả dụng. Tùy chọn này phân affinity của bộ phát tải và JVM. Cấu hình CPU của PostgreSQL theo cách nó được khởi động trong notebook.
@@ -159,7 +159,7 @@ Khi đủ lịch chạy và ngoài chế độ smoke, `suite.json` ghi `scenario
 
 - Chỉ ghép hai pha cùng vòng có `schedule_match=true` và `comparable=true`. Dùng `latency` của thao tác thành công, loại `sold_out` và warm-up. Với hành trình USER, so sánh `journey.end_to_end` và tách riêng tải nền.
 - Mỗi cặp có P95 Phase 1 dương đóng góp một tỷ lệ `100 × (A − B) / A`, với A là P95 Phase 1, B là P95 Phase 2. Giá trị dương nghĩa là giảm độ trễ.
-- `pairs` giữ P95 hai pha và tỷ lệ từng vòng. `count` đếm cặp đủ dữ liệu cho chỉ số, `median_reduction_pct` là trung vị các tỷ lệ. Một cặp chỉ mô tả lượt quan sát.
+- `pairs` giữ P95 hai pha và tỷ lệ từng vòng. `count` đếm cặp đủ dữ liệu cho chỉ số. Báo Mean ± Std qua các trường `mean_*` và `sd_*` của `phase1_ms`, `phase2_ms` và `reduction_pct`. Std dùng mẫu số n − 1, trả `null` khi chỉ có một cặp. Giữ `median_reduction_pct` để đối chiếu báo cáo cũ. Một cặp chỉ mô tả lượt quan sát.
 
 Chỉ so sánh các cặp có `comparable=true`. Bộ phát tải phải ghi đủ mẫu và tối đa 1% lượt được trễ hơn 100 ms. Với Hotspot, áp dụng giới hạn này cho cả thời điểm bắt đầu và ghi dữ liệu ở từng nhóm. Mọi lượt tạo vé đầu tiên phải dùng kết nối có sẵn. Chỉ nhóm nóng cần `dispatch_span_ms ≤ 100` vì nhóm thường được phát trong một giây. Mốc ghi tại client không xác định chính xác thời điểm server nhận yêu cầu.
 
@@ -182,8 +182,8 @@ Chỉ so sánh các cặp có `comparable=true`. Bộ phát tải phải ghi đ�
 
 ```powershell
 $jobs = 'load-tests/local-runs/campaign-01'
-$cli = 'load-tests/phase-comparison/campaign.py'
-python -B load-tests/scripts/package_kaggle.py --jar target/phase-kit/artifacts/phase2.jar
+$cli = 'load-tests/comparison/campaign.py'
+python -B load-tests/tools/kaggle/package_kaggle.py --jar target/phase-kit/artifacts/phase2.jar
 python -B $cli prepare --output $jobs --dataset yourname/busbooking-campaign-01 `
   --comparison load-tests/local-runs/busbooking-phase-comparison.zip `
   --phase2 load-tests/local-runs/busbooking-kaggle-kit.zip

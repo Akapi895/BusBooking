@@ -23,7 +23,7 @@ import psutil
 from build_kit import JARS, MANIFEST, PHASES, ROOT, verify
 from environment import CAPACITY, JVM_ARGS, LOCATION_COUNT, PRICE, ROUTES, VIETNAM, backend, database, reconcile, seed
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runner"))
 from bbtest.scenarios import PAIRED_PROFILES, paired_scenario
 from bbtest.common import digest, jwt, percentile, save, slot_permutation, slot_trip_index
 
@@ -503,8 +503,8 @@ def main():
     settings = {name: value for name, value in vars(args).items() if name not in ("output", "phase1_jar", "phase2_jar")}
     identity_files = [Path(__file__), Path(__file__).with_name("environment.py"),
                       Path(__file__).with_name("requirements.txt"),
-                      ROOT / "load-tests/scripts/bbtest/scenarios.py",
-                      Path(__file__).resolve().parents[1] / "scripts" / "bbtest" / "common.py"]
+                      ROOT / "load-tests/runner/bbtest/scenarios.py",
+                      Path(__file__).resolve().parents[1] / "runner" / "bbtest" / "common.py"]
     scenarios = {}
     for profile in args.profile:
         if profile == "hotspot":

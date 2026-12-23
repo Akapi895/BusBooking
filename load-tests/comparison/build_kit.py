@@ -13,11 +13,14 @@ from zipfile import ZipFile, ZIP_DEFLATED
 ROOT = Path(__file__).resolve().parents[2]
 PHASES = ("phase1", "phase2")
 JARS = {phase: f"artifacts/{phase}.jar" for phase in PHASES}
-FILES = tuple("load-tests/phase-comparison/" + name for name in (
-    "campaign.py", "test_campaign.py", "kaggle_job.py",
-    "adr.py", "test_adr.py", "suite.py", "test_suite.py", "run.py", "extended.py", "test_extended.py", "build_kit.py", "environment.py", "test_comparison.py", "requirements.txt", "README.md",
-)) + ("load-tests/extended-scenarios.md", "load-tests/scripts/bbtest/__init__.py", "load-tests/scripts/bbtest/common.py",
-      "load-tests/scripts/bbtest/scenarios.py")
+FILES = tuple("load-tests/comparison/" + name for name in (
+    "campaign.py", "kaggle_job.py", "adr.py", "suite.py", "run.py", "extended.py",
+    "build_kit.py", "environment.py", "requirements.txt", "README.md",
+)) + tuple("load-tests/tests/comparison/test_" + name + ".py" for name in (
+    "campaign", "adr", "suite", "extended", "comparison",
+)) + tuple("load-tests/runner/bbtest/" + name for name in (
+    "__init__.py", "common.py", "scenarios.py",
+))
 MANIFEST = "phase-comparison-manifest.json"
 
 

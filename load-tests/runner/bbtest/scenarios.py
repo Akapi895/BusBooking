@@ -1,4 +1,4 @@
-"""BusBooking architecture experiments. OP/LP identifiers follow ACCEPTANCE.md."""
+"""BusBooking architecture experiments. OP/LP identifiers follow TEST-PLAN.md."""
 
 GROUPS = {
     "core": ("S1", "S2", "S3", "S4"),
