@@ -352,7 +352,7 @@ flowchart TD
 
 ### 1.4.1. Bối cảnh vận hành (Operational Context)
 
-Phase 2 chưa có số liệu sử dụng thực tế. Các giả định dưới đây là cơ sở xây dựng [kịch bản kiểm thử hiệu năng](../load-tests/ACCEPTANCE.md#ma-trận-kịch-bản-kiến-trúc) và [các mức tải giả định](../load-tests/ACCEPTANCE.md#các-mức-tải-phase-2).
+Phase 2 chưa có số liệu sử dụng thực tế. Các giả định dưới đây là cơ sở xây dựng [kịch bản kiểm thử hiệu năng](../load-tests/TEST-PLAN.md#ma-trận-kịch-bản-kiến-trúc) và [các mức tải giả định](../load-tests/TEST-PLAN.md#các-mức-tải-phase-2).
 
 | Điều kiện | Mô tả |
 |---|---|

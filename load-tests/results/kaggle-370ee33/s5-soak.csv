@@ -1,2 +1,0 @@
-stage,vu,status,seconds,requests,successful_rps,read_p95_ms,write_p95_ms,errors,rejections,oracle,bookings,run,sha256
-032-mixed-soak-u171,171,PASS,3600,1770993,491.9411111111111,28.0,34.0,0,0,PASS,309945,d72c84bcc1db,f357b6cadc793fe403b28154c5a200879fe789f1af6a1ebb1e7eeea5d5df1f43

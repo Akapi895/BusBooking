@@ -63,7 +63,7 @@ Mỗi ASR liên kết với các [yêu cầu và quy tắc nghiệp vụ](01-ove
 
 **Phạm vi đo**
 
-- P95 là phân vị thứ 95 của độ trễ. [Bộ kiểm tải](../load-tests/ACCEPTANCE.md) quy định mức tải và cửa sổ đo cho từng kịch bản. Các [chỉ số đề xuất](08-verification-and-validation.md#85-giới-hạn-đánh-giá-evaluation-limitations) chỉ dùng để theo dõi.
+- P95 là phân vị thứ 95 của độ trễ. [Bộ kiểm tải](../load-tests/TEST-PLAN.md) quy định mức tải và cửa sổ đo cho từng kịch bản. Các [chỉ số đề xuất](08-verification-and-validation.md#85-giới-hạn-đánh-giá-evaluation-limitations) chỉ dùng để theo dõi.
 - [So sánh Phase 1 và Phase 2](../load-tests/RESULTS.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) đo đến khi xác nhận vé (`CONFIRMED`). [ASR-02](../load-tests/RESULTS.md#giữ-ghế-trên-chuyến-thường-asr-02) đo đến khi giữ ghế (`HELD`).
 
 ## 2.5. Đánh đổi kiến trúc (Architecture Trade-offs)

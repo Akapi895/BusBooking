@@ -1,4 +1,0 @@
-round,sha256,normal_reads,normal_holds,alone,mixed,growth,alone_success,mixed_success,hot_success,sold_out,remaining,first503,reconciled,asr02_pair_pass
-1,78d0e088553404eedb8a9a2d3aba82f0c3d039e2b14e1ffd9a72d09d81643350,1500,30,30.0,101.67,238.9,20,20,40,120,0,0,True,True
-2,78d0e088553404eedb8a9a2d3aba82f0c3d039e2b14e1ffd9a72d09d81643350,1500,30,37.24,114.12,206.44,20,20,40,120,0,0,True,True
-3,78d0e088553404eedb8a9a2d3aba82f0c3d039e2b14e1ffd9a72d09d81643350,1500,30,35.85,159.74,345.58,20,20,40,120,0,0,True,True

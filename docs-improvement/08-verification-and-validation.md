@@ -15,7 +15,7 @@
 | Kiểm thử tự động | API, nghiệp vụ và dữ liệu có tuân thủ hợp đồng? | [CI tại `1d45844`](../src/test/README.md#ci-trên-nhánh-dev) đạt 3/3 tác vụ. [Hướng dẫn chạy lại](../src/test/README.md#chạy-lại-các-kiểm-tra-tự-động). |
 | Kiểm tra cấu trúc | Các phụ thuộc giữa module có đúng quy định? | [Spring Modulith, ArchUnit và kiểm tra JAR](../src/test/README.md#kiểm-tra-ranh-giới-9-module). |
 | Diễn tập local | Mất kết nối hoặc dừng một JVM có làm sai dữ liệu? | [Phiên và phục hồi](../src/test/README.md#kiểm-thử-phục-hồi-và-phiên-local), [chuyển phiên bản](../src/test/README.md#chuyển-phiên-bản-và-phục-hồi-local). |
-| Kiểm tải trên Kaggle | Phase 2 đáp ứng SLO nào và thay đổi ra sao so với Phase 1? | [Kế hoạch và SLO](../load-tests/ACCEPTANCE.md) · [Kết quả S1–S8](../load-tests/RESULTS.md). |
+| Kiểm tải trên Kaggle | Phase 2 đáp ứng SLO nào và thay đổi ra sao so với Phase 1? | [Kế hoạch và SLO](../load-tests/TEST-PLAN.md) · [Kết quả S1–S8](../load-tests/RESULTS.md). |
 
 ### Quy tắc nghiệm thu
 
@@ -75,7 +75,7 @@
 <details>
 <summary>Sáu tài liệu tham chiếu về kiểm tải</summary>
 
-**[Nguồn tham chiếu kiểm tải](../load-tests/ACCEPTANCE.md#1-tổng-quan)**
+**[Nguồn tham chiếu kiểm tải](../load-tests/TEST-PLAN.md#1-tổng-quan)**
 
 - **Quy trình và thiết kế** · [ISO/IEC/IEEE 29119-2:2021](https://www.iso.org/standard/79428.html) · [ISO/IEC/IEEE 29119-3:2021](https://www.iso.org/standard/79429.html) · [ISTQB CT-PT v1.0](https://istqb.org/wp-content/uploads/2024/11/ISTQB-CT-PT_Syllabus_v1.0_2018.pdf#page=33)
 - **Đo lường và so sánh** · [ISO/IEC 25010:2023](https://www.iso.org/standard/78176.html) · [ISO/IEC 25023:2016](https://www.iso.org/standard/35747.html) · [ISO/IEC 14756:1999](https://www.iso.org/standard/25492.html)
@@ -104,14 +104,14 @@
 
 | Mã | Tiêu chí nghiệm thu | Kết quả | Bằng chứng và giới hạn |
 |---|---|---|---|
-| 01.1 | Không bán vượt ghế hoặc tạo vé trùng. Vé, tồn ghế và khóa chống trùng cùng ghi hoặc cùng hoàn tác. | Đạt | [42/42 lượt đối soát](../load-tests/results/kaggle-370ee33/reconciliation.csv). [Chờ khóa và mất phản hồi](../src/test/README.md#đặt-vé-và-quản-lý-chuyến) cho hai kết quả khác nhau trước và sau commit. |
+| 01.1 | Không bán vượt ghế hoặc tạo vé trùng. Vé, tồn ghế và khóa chống trùng cùng ghi hoặc cùng hoàn tác. | Đạt | [42/42 lượt đối soát](../load-tests/results/comparative/kaggle-370ee33/reconciliation.csv). [Chờ khóa và mất phản hồi](../src/test/README.md#đặt-vé-và-quản-lý-chuyến) cho hai kết quả khác nhau trước và sau commit. |
 | 01.2 | Giữ giá và điều kiện hủy đã chốt. Hết hạn hoặc hủy chỉ trả ghế một lần. Từ chối xác nhận quá hạn kể cả khi worker chưa chạy. | Đạt | [TripBookingIntegrationTest](../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java) kiểm tra xác nhận, hủy lặp và tranh chấp với job hết hạn. |
 | 01.3 | Hủy chuyến cập nhật vé, ghế và trạng thái hoàn tiền trong cùng giao dịch. | Đạt | [Quản lý chuyến](../src/test/README.md#đặt-vé-và-quản-lý-chuyến), [AdminManagementIntegrationTest](../src/test/java/com/example/busbooking/integration/AdminManagementIntegrationTest.java) và [hoàn tác khi ghi thông báo lỗi](../src/test/README.md#kiểm-thử-phục-hồi-và-phiên-local). |
 | 01.4 | Khởi động lại API hoặc PostgreSQL vẫn giữ vé đã xác nhận. Thử lại trong 24 giờ trả vé cũ. | Đạt | [Thử nghiệm phục hồi local](../src/test/README.md#kiểm-thử-phục-hồi-và-phiên-local) đối soát mã vé, chủ vé, giá, số ghế và khóa trước và sau mỗi lần khởi động lại. |
 | 02.1 | Cả 3 cặp giữ đủ 20/20 ghế thường ở từng nhóm, P95 đến HELD ≤ 500 ms, lỗi ngoài dự kiến ≤ 0,1%. | Đạt | [S2](../load-tests/RESULTS.md#giữ-ghế-trên-chuyến-thường-asr-02) có P95 cao nhất 391,49 ms khi thêm 160 yêu cầu tranh 40 ghế. |
 | 02.2 | Phân biệt hết ghế với quá tải tạm thời, cho phép thử lại và đối soát tồn ghế. | Đạt | [S2 theo cặp](../load-tests/RESULTS.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) bán đủ 40 ghế, 120 kết quả hết ghế. [Từ chối tạm thời](../src/test/README.md#đặt-vé-và-quản-lý-chuyến) trả 503 và Retry-After. |
 | 03.1 | P95 tìm chuyến, chi tiết và địa điểm ≤ 300 ms, giữ ghế thường ≤ 500 ms, lỗi ngoài dự kiến ≤ 0,1% từng thao tác. | Đạt | [Tải cố định](../load-tests/RESULTS.md#tải-cố-định-trên-phase-2) đạt 12/12 lượt S1 và S2. |
-| 03.2 | P95 đăng nhập, xác nhận và hủy ≤ 500 ms, lỗi ngoài dự kiến ≤ 0,1% từng thao tác. | Đạt | [720/720 đăng nhập](../load-tests/RESULTS.md#kiểm-chứng-quyết-định-kiến-trúc). [S4 High](../load-tests/results/kaggle-370ee33/phase2.csv) hoàn tất 1.000/1.000 hành trình, P95 cao nhất trong 10 vòng khi xác nhận 13,09 ms, khi hủy 15,19 ms. |
+| 03.2 | P95 đăng nhập, xác nhận và hủy ≤ 500 ms, lỗi ngoài dự kiến ≤ 0,1% từng thao tác. | Đạt | [720/720 đăng nhập](../load-tests/RESULTS.md#kiểm-chứng-quyết-định-kiến-trúc). [S4 High](../load-tests/results/acceptance/kaggle-370ee33/phase2.csv) hoàn tất 1.000/1.000 hành trình, P95 cao nhất trong 10 vòng khi xác nhận 13,09 ms, khi hủy 15,19 ms. |
 | 03.3 | Đọc lại đúng vé, lịch sử và tồn ghế sau xác nhận hoặc hủy. | Đạt | [S3 và S4](../load-tests/RESULTS.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) không ghi nhận mẫu sai trong phạm vi đo. |
 | 03.4 | Kiểm tra tải thực phát và SLO theo User, Transaction và Data trên cùng bản. | Đạt | [S8](../load-tests/RESULTS.md#s8--khả-năng-mở-rộng) đạt 23/24. [Phiên riêng](../load-tests/RESULTS.md#transaction-scalability-ở-20-lượt-giữ-ghếs) đạt 3/3 cùng JAR, đủ tải và đối soát khớp. Lỗi khởi động được báo riêng. |
 
