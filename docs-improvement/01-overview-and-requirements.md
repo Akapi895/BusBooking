@@ -115,7 +115,7 @@ Xem [API quản trị](05-api-design.md#535-admin-trip-và-booking) để đối
 
 ### 1.3.3. Yêu cầu phi chức năng (Non-functional Requirements)
 
-[Ba động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế) định hướng việc lựa chọn sáu đặc tính kiến trúc. **Security** là yêu cầu phi chức năng bắt buộc cho mọi phương án. Các quy tắc nghiệp vụ luôn phải đúng. Mục tiêu chất lượng dịch vụ (SLO) được đánh giá theo từng kịch bản và môi trường đo. [Chương 02](02-architecture-drivers.md#24-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) tóm tắt điều kiện cần đạt của từng ASR. [Chương 08](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) ghi kết quả kiểm chứng thực tế.
+[Ba động lực thiết kế](02-architecture-drivers.md#21-ba-động-lực-thiết-kế) định hướng việc lựa chọn sáu đặc tính kiến trúc. **Security** là yêu cầu phi chức năng bắt buộc cho mọi phương án. Các quy tắc nghiệp vụ luôn phải đúng. Mục tiêu chất lượng dịch vụ (SLO) được đánh giá theo từng kịch bản và môi trường đo. [Chương 02](02-architecture-drivers.md#24-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) tóm tắt điều kiện cần đạt của từng ASR. [Chương 08](08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix) ghi kết quả kiểm chứng thực tế.
 
 | Yêu cầu phi chức năng | Mục tiêu chính | Yêu cầu kiến trúc |
 |---|---|---|
@@ -382,4 +382,4 @@ Phase 2 chưa có số liệu sử dụng thực tế. Các giả định dướ
 - [Mục lục tài liệu](README.md#từ-bài-toán-đến-quyết-định-kiến-trúc)
 - [Chương 02 · Đặc tính kiến trúc và tiêu chí nghiệm thu](02-architecture-drivers.md)
 - [Chương 03 · Trách nhiệm của từng thành phần](03-system-architecture.md#321-thành-phần-logic-logical-components)
-- [Chương 08 · Kiểm chứng các yêu cầu](08-verification-and-validation.md#truy-vết-yêu-cầu-đến-dữ-liệu)
+- [Chương 08 · Kiểm chứng kiến trúc](08-verification-and-validation.md#82-kiểm-chứng-kiến-trúc-architecture-verification)

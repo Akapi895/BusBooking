@@ -75,4 +75,4 @@ Kiểm tra đăng nhập đồng thời và thay đổi trạng thái tài kho�
 **Đọc tiếp**
 
 - [Danh mục ADR](README.md)
-- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
+- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix)

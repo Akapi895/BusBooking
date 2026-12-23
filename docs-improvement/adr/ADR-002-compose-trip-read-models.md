@@ -56,7 +56,7 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
 - [Ghép thông tin chuyến với danh mục](../../src/test/java/com/example/busbooking/discovery/DiscoveryModuleTest.java)
 - [Gộp yêu cầu trùng và phục hồi sau lỗi](../../src/test/java/com/example/busbooking/discovery/TripControllerTest.java)
 - [Thứ tự và tổng số chuyến khi phân trang](../../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java)
-- [Kết quả đọc chuyến và lỗi khi tăng tải ở 200 VU](../08-verification-and-validation.md#user-scalability-ở-200-vu) trên tải hỗn hợp.
+- [Kết quả đọc chuyến và lỗi khi tăng tải ở 200 VU](../../load-tests/RESULTS.md#user-scalability-ở-200-vu) trên tải hỗn hợp.
 - [Đối chứng TTL danh mục](../../load-tests/phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) đo tác động của cache lên luồng đọc. Hai lượt cùng dùng cách ghép dữ liệu qua hợp đồng module.
 
 **Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
@@ -66,4 +66,4 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
 **Đọc tiếp**
 
 - [Danh mục ADR](README.md)
-- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
+- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix)

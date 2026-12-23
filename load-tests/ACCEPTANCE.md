@@ -8,7 +8,7 @@
 | Trạng thái | Thiết kế thí nghiệm theo [8 kịch bản kiến trúc](#ma-trận-kịch-bản-kiến-trúc). Kết quả công bố riêng theo phiên bản. |
 | Quản lý phiên bản | Git lưu lịch sử tài liệu. Ghi commit ứng dụng, SHA-256 của JAR và phiên bản bộ kiểm tải cho mỗi đợt. |
 | Thực thi | [Hướng dẫn chạy trên Kaggle](README.md#2-chạy-trên-kaggle) · [Notebook](notebook/busbooking-architecture-acceptance.ipynb) |
-| Bằng chứng | [Baseline Phase 1](phase1-baseline/README.md) · [Báo cáo Phase 2](../docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng) |
+| Bằng chứng | [Baseline Phase 1](phase1-baseline/README.md) · [Báo cáo S1–S8](RESULTS.md) |
 
 - [1. Tổng quan](#1-tổng-quan)
 - [2. Bối cảnh kiểm thử](#2-bối-cảnh-kiểm-thử)
@@ -54,7 +54,7 @@ Các mục 7.1–7.10 dưới đây do dự án cụ thể hóa. Nhóm sử dụ
 | [Yêu cầu Phase 2](../docs-improvement/01-overview-and-requirements.md#131-yêu-cầu-nghiệp-vụ-business-requirements) · BReq-01–04, BReq-06 | Chọn hành trình người dùng, trường hợp tranh chấp và kết quả nghiệp vụ cần kiểm tra. |
 | [Yêu cầu kiến trúc](../docs-improvement/02-architecture-drivers.md#24-yêu-cầu-có-ý-nghĩa-kiến-trúc-architecturally-significant-requirements) · ASR-01, ASR-02, ASR-03, ASR-05 | Xác định quy tắc bắt buộc, SLO nội bộ và chỉ số theo dõi. |
 | [Hợp đồng API](../docs-improvement/05-api-design.md) và [thiết kế dữ liệu](../docs-improvement/04-database-design.md) | Kiểm tra phản hồi, danh tính chủ vé, chuyển trạng thái, số tiền và tồn ghế trong DB. |
-| [So sánh theo cặp](../docs-improvement/08-verification-and-validation.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) | Chọn bài đối chứng và nhận diện sai khác về dữ liệu, môi trường, phiên bản và cách đặt vé. |
+| [So sánh theo cặp](RESULTS.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) | Chọn bài đối chứng và nhận diện sai khác về dữ liệu, môi trường, phiên bản và cách đặt vé. |
 
 ## 3. Giả định và ràng buộc
 
@@ -80,7 +80,7 @@ Các mục 7.1–7.10 dưới đây do dự án cụ thể hóa. Nhóm sử dụ
 | Trước thử nghiệm | Mục tiêu, phạm vi, commit, SHA-256, môi trường, cấu hình, lịch tải và tiêu chí đã chọn | Hồ sơ của đợt chạy |
 | Sau mỗi lượt | Mã lượt, trạng thái, số liệu từng cửa sổ, đối soát, sai lệch so với kế hoạch và đường dẫn bằng chứng | Thư mục riêng trong `/kaggle/working/` |
 | Khi phát hiện sai dữ liệu | Dừng tăng tải, giữ bằng chứng, ghi thao tác gây lỗi và bước tái hiện, báo nhóm phát triển | Nhật ký sự cố của đợt chạy |
-| Khi kết thúc | Mức đạt từng ASR, giới hạn so sánh, rủi ro còn lại và quyết định | [Chương 08](../docs-improvement/08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr) sau khi duyệt |
+| Khi kết thúc | Mức đạt từng ASR, giới hạn so sánh, rủi ro còn lại và quyết định | [Chương 08](../docs-improvement/08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix) sau khi duyệt |
 
 Giữ riêng kết quả thô và báo cáo tổng hợp. Chỉ chia sẻ dữ liệu giả lập đã rà soát. Loại mật khẩu, token, OTP, DB dump và thông tin cá nhân khỏi bản công bố.
 
@@ -122,7 +122,7 @@ Giữ riêng kết quả thô và báo cáo tổng hợp. Chỉ chia sẻ dữ l
 | Spike Testing | Sau đỉnh tải đột ngột, hệ thống có tự trở lại trạng thái ổn định? | S7 |
 | Scalability Testing | Khi tăng số USER đồng thời, tốc độ giao dịch hoặc số vé lịch sử, hệ thống còn đáp ứng SLO trên cùng cấu hình không? | S8 |
 
-Smoke xác minh môi trường và luồng thực thi. Đo phục hồi nằm trong S6 và S7. [Ranh giới module](../docs-improvement/08-verification-and-validation.md#83-kiến-trúc-và-kiểm-toán) được kiểm tra riêng.
+Smoke xác minh môi trường và luồng thực thi. Đo phục hồi nằm trong S6 và S7. [Ranh giới module](../docs-improvement/08-verification-and-validation.md#82-kiểm-chứng-kiến-trúc-architecture-verification) được kiểm tra riêng.
 
 ### 7.3. Hành vi sử dụng (Operational Profiles)
 
@@ -160,7 +160,7 @@ Ba nhóm dưới đây phân loại theo mục đích kiểm chứng của BusBo
 | Scalability Evaluation | S8 | `scalability` chạy 24 lượt Phase 2 trên một JVM, thay đổi riêng User, Transaction và Data. |
 | Supplementary Testing | S6, S5, S7 | `acceptance` chạy S6 rồi S5. S7 tùy chọn sau S6. Chỉ chạy Soak theo cặp khi cần so sánh độ ổn định giữa hai phiên bản. |
 
-ASR-01 áp dụng cho mọi thao tác ghi. ASR-02 chấm riêng khả năng cô lập chuyến nóng. ASR-03 quy định SLO chung và theo dõi độ mới dữ liệu cùng xu hướng theo tải. S7 chỉ kiểm chứng phục hồi sau quá tải trong ASR-05. Các bằng chứng còn lại theo [ma trận ASR](../docs-improvement/08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr).
+ASR-01 áp dụng cho mọi thao tác ghi. ASR-02 chấm riêng khả năng cô lập chuyến nóng. ASR-03 quy định SLO chung và theo dõi độ mới dữ liệu cùng xu hướng theo tải. S7 chỉ kiểm chứng phục hồi sau quá tải trong ASR-05. Các bằng chứng còn lại theo [ma trận ASR](../docs-improvement/08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix).
 
 | Kịch bản | Hành vi × tải | Phép đo hiện có | Căn cứ kết luận | ADR liên quan |
 |---|---|---|---|---|
@@ -340,7 +340,7 @@ Bộ [kiểm tra Phase 2](scripts/bbtest/acceptance.py) chạy riêng với các
 
 - Cả hai ca timeout phải trả lại cùng vé khi gửi lại đúng khóa và nội dung. Đổi số lượng với khóa đó phải nhận `409 IDEMPOTENCY_CONFLICT`. Cuối cùng chỉ có một vé, trừ ghế một lần.
 - Trong năm ca trên, chỉ chấp nhận `503` khi chủ động giữ khóa DB đến hết hạn hoặc chiếm đủ hai suất hủy của tài khoản. Các phép đo S1–S8 giữ nguyên SLO và cách phân loại lỗi.
-- [Báo cáo Kaggle cũ](../docs-improvement/08-verification-and-validation.md#đối-chiếu-kiểm-tra-kaggle-và-local) gồm 18 ca. Giữ nguyên kết quả gốc, không suy ra hai ca bổ sung đã đạt.
+- [Báo cáo Kaggle cũ](RESULTS.md#đối-chiếu-kiểm-tra-kaggle-và-local) gồm 18 ca. Giữ nguyên kết quả gốc, không suy ra hai ca bổ sung đã đạt.
 
 #### Hiệu lực và giới hạn
 
@@ -444,5 +444,5 @@ Ghi mã kịch bản S1–S8, hành vi OP, tải LP, ASR, ngày, mã lượt, ph
 | … | … | … | … | … | … | … | … | … |
 
 - Báo số lượt đạt trên tổng số lượt và **Mean ± Std** theo từng cấu hình. Tính trung bình và độ lệch chuẩn mẫu (mẫu số n − 1) trên chỉ số từng vòng, không gộp request giữa các vòng. Một lượt chỉ ghi giá trị quan sát. Giữ trung vị và min–max cho phân tích bổ sung. Giữ nguyên số mẫu, lần đo thiếu và lý do loại. Ghi “chưa đo” khi công cụ không cung cấp chỉ số.
-- Khi cập nhật [ma trận ASR](../docs-improvement/08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr), dùng **Đạt trong kịch bản**, **Chưa đạt**, **Một phần** hoặc **Chưa đo**. Ghi rõ điều kiện vi phạm và phần chưa đủ bằng chứng.
+- Khi cập nhật [ma trận ASR](../docs-improvement/08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix), dùng **Đạt trong kịch bản**, **Chưa đạt**, **Một phần** hoặc **Chưa đo**. Ghi rõ điều kiện vi phạm và phần chưa đủ bằng chứng.
 - `SUPPLEMENTARY_PASS` xác nhận phạm vi được chọn. `PASS_WITH_DECLARED_LIMITATIONS` yêu cầu đủ bốn workload cùng S6, S7 và S5. Cả hai chỉ phản ánh các điều kiện của [báo cáo notebook](scripts/bbtest/report.py). Đối chiếu riêng bài tải cố định, cặp tranh ghế, độ mới dữ liệu, độ ổn định và đối chứng trước khi công bố.

@@ -87,9 +87,9 @@ Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailp
 ## 5. API và kiểm thử
 
 - [Thiết kế API](docs-improvement/05-api-design.md) · [Đặc tả OpenAPI](docs-improvement/openapi.json) · [OpenAPI local](http://localhost:8086/v3/api-docs) khi bật Springdoc
-- [Kiểm thử tự động trên database riêng](docs-improvement/08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động) · [Hướng dẫn kiểm tải](load-tests/README.md)
+- [Kiểm thử tự động trên database riêng](src/test/README.md#chạy-lại-các-kiểm-tra-tự-động) · [Hướng dẫn kiểm tải](load-tests/README.md)
 
-[CI trên `dev` · `1d45844`](docs-improvement/08-verification-and-validation.md#ci-trên-nhánh-dev) đạt 3/3 job. [Nghiệm thu kiến trúc](docs-improvement/08-verification-and-validation.md#ma-trận-nghiệm-thu) tách kết quả từng mức tải và trạng thái phiên đầy đủ.
+[CI trên `dev` · `1d45844`](src/test/README.md#ci-trên-nhánh-dev) đạt 3/3 job. [Nghiệm thu kiến trúc](docs-improvement/08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix) tách kết quả từng mức tải và trạng thái phiên đầy đủ.
 
 ### So sánh hiệu năng Phase 1 và Phase 2
 
@@ -115,7 +115,7 @@ Kaggle CPU · `97886a6` → `370ee33` · [50/60 cặp hợp lệ](load-tests/res
 
 **S8 · `370ee33`** · [Phiên đầy đủ đạt 23/24](load-tests/results/kaggle-370ee33/s8-full.csv). [Chạy riêng 20 lượt giữ ghế/s đạt 3/3](load-tests/results/kaggle-370ee33/s8-transaction20.csv), P95 giữ ghế **17,30 ± 1,28 ms**. Phiên gốc có 130 phản hồi 503 trước đo, trong đó 104 ở lượt dừng sớm. Phiên riêng đủ 7.200 lượt giữ ghế, 0 lỗi 500/503 trước đo và 0 lỗi khi đo.
 
-[Kết quả và giới hạn S1–S8](docs-improvement/08-verification-and-validation.md#84-đánh-giá-hiệu-năng)
+[Kết quả và giới hạn S1–S8](load-tests/RESULTS.md)
 
 **[Nguồn tham chiếu kiểm tải](load-tests/ACCEPTANCE.md#1-tổng-quan)**
 
@@ -136,7 +136,7 @@ Xem [mục lục tài liệu](docs-improvement/README.md) hoặc đọc theo [tr
 | [06 · Tổ chức mã nguồn](docs-improvement/06-code-organization.md) | Từ một yêu cầu HTTP, cần tìm đến lớp và kiểm thử nào? |
 | [07 · Triển khai và vận hành](docs-improvement/07-deployment-and-operations.md) | Hướng dẫn Local Deployment, Cloud Deployment, giám sát và khôi phục hệ thống |
 | [08 · Kiểm chứng và đánh giá](docs-improvement/08-verification-and-validation.md) | Bằng chứng nào hỗ trợ từng yêu cầu và còn thiếu phép đo nào? |
-| [Đối chiếu database](docs-improvement/04-database-design.md#41-tổng-quan) | [Ánh xạ Java và schema](docs-improvement/08-verification-and-validation.md#đối-chiếu-java-với-schema), [truy vết yêu cầu](docs-improvement/08-verification-and-validation.md#truy-vết-yêu-cầu-đến-dữ-liệu), [kiểm tra chỉ mục](load-tests/sql/README.md) |
+| [Đối chiếu database](docs-improvement/04-database-design.md#41-tổng-quan) | [Ánh xạ Java và schema](src/test/README.md#đối-chiếu-java-với-schema), [truy vết yêu cầu](src/test/README.md#truy-vết-yêu-cầu-đến-dữ-liệu), [kiểm tra chỉ mục](load-tests/sql/README.md) |
 | [Kiểu kiến trúc](docs-improvement/03-system-architecture.md#31-tổng-quan-kiến-trúc-architecture-overview) | [Đặc tính kiến trúc](docs-improvement/02-architecture-drivers.md), [kiến trúc logic](docs-improvement/03-system-architecture.md#32-kiến-trúc-logic-logical-architecture), [ranh giới module](docs-improvement/03-system-architecture.md#332-ranh-giới-và-giao-tiếp-giữa-các-module) |
 | [Biểu đồ hệ thống](docs-improvement/diagrams/) | Use Case, [Logical Components](docs-improvement/diagrams/logical-components/), System Architecture, ERD (Mermaid/PlantUML/DBML), Sequence và Deployment |
 | [Hướng dẫn kiểm tải](load-tests/README.md) | Chuẩn bị kit Kaggle, chạy từng bài, đối soát và lưu bằng chứng |

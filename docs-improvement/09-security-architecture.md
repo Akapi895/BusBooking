@@ -22,7 +22,7 @@ Yêu cầu bảo mật xuất phát từ [ASR-04](02-architecture-drivers.md#asr
 | Bảo vệ mật khẩu, OTP và token khi lưu trữ, loại thông tin nhạy cảm khỏi log | ASR-04, ASR-08 | [Bảo vệ dữ liệu](#bảo-vệ-dữ-liệu) |
 | Ghi nhật ký thao tác nhạy cảm và giữ ít nhất 90 ngày                        | BR-15, ASR-08  | [Nhật ký](#nhật-ký-bảo-mật)       |
 
-Kết quả kiểm chứng và phạm vi đo nằm trong [ma trận ASR](08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr).
+Kết quả kiểm chứng và phạm vi đo nằm trong [ma trận ASR](08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix).
 
 ## 9.2. Ranh giới tin cậy và mối đe dọa chính (Trust Boundaries and Key Threats)
 
@@ -52,7 +52,7 @@ Các mối đe dọa được phân tích theo STRIDE trên sơ đồ này. Bả
 - **Thời hạn và thu hồi** - Phiên USER tối đa 7 ngày, phiên ADMIN tối đa 12 giờ và kết thúc sau 30 phút không làm mới. Mỗi request đối chiếu `token_version` trong database, nên đăng xuất, đổi mật khẩu hoặc thay đổi quyền có hiệu lực ngay trên mọi instance.
 - **Cảnh báo** - Gửi email khi mật khẩu thay đổi, khi 2FA được bật hoặc thay thiết bị, và khi TOTP bị khóa.
 
-Bằng chứng: [hợp đồng xác thực](08-verification-and-validation.md#hợp-đồng-openapi-của-luồng-xác-thực), [email và giới hạn tần suất](08-verification-and-validation.md#email-xác-thực-và-giới-hạn-tần-suất).
+Bằng chứng: [hợp đồng xác thực](../src/test/README.md#hợp-đồng-openapi-của-luồng-xác-thực), [email và giới hạn tần suất](../src/test/README.md#email-xác-thực-và-giới-hạn-tần-suất).
 
 ### Phân quyền
 
@@ -61,7 +61,7 @@ Bằng chứng: [hợp đồng xác thực](08-verification-and-validation.md#h�
 - **Cấp quyền ADMIN** - Không có API đổi vai trò. Người vận hành dùng [script SQL](../deploy/admin-account.sql), thu hồi phiên và ghi audit trong cùng giao dịch.
 - **Tại database** - Tài khoản ứng dụng không có quyền sửa `role_id`. Trigger chặn việc tạo ADMIN hoặc đổi vai trò bằng tài khoản này.
 
-Bằng chứng: [nâng cấp cơ sở dữ liệu và quyền quản trị](08-verification-and-validation.md#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị).
+Bằng chứng: [nâng cấp cơ sở dữ liệu và quyền quản trị](../src/test/README.md#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị).
 
 ### Đầu vào và nghiệp vụ
 
@@ -69,7 +69,7 @@ Bằng chứng: [nâng cấp cơ sở dữ liệu và quyền quản trị](08-v
 - **Giá và tồn ghế** - Giá lấy từ chuyến, không nhận từ client. Trừ ghế bằng một câu `UPDATE` có điều kiện, kèm ràng buộc `CHECK` trong database.
 - **Phản hồi lỗi** - Trả `ApiError` kèm mã yêu cầu, không chứa stack trace hay câu SQL.
 
-Bằng chứng: [đặt vé và quản lý chuyến](08-verification-and-validation.md#đặt-vé-và-quản-lý-chuyến).
+Bằng chứng: [đặt vé và quản lý chuyến](../src/test/README.md#đặt-vé-và-quản-lý-chuyến).
 
 ### Chống lạm dụng
 
@@ -77,7 +77,7 @@ Bằng chứng: [đặt vé và quản lý chuyến](08-verification-and-validat
 - **BCrypt** - Giới hạn số phép chạy đồng thời và số request chờ, vượt mức trả `503`.
 - **Đặt vé** - Mỗi tài khoản giữ tối đa 10 ghế trên một chuyến và có tối đa 2 yêu cầu đồng thời trên mỗi instance.
 - **API đọc công khai** - Mỗi trang tối đa 100 dòng. Truy vấn chuyến dùng tối đa 60% connection pool.
-- **Kích thước request** - Nginx của dự án giới hạn 1 MiB. Request gửi thẳng tới API không qua giới hạn này, và ngưỡng trên Render chưa được xác minh ([kiểm tra](08-verification-and-validation.md#giới-hạn-thân-yêu-cầu-http)).
+- **Kích thước request** - Nginx của dự án giới hạn 1 MiB. Request gửi thẳng tới API không qua giới hạn này, và ngưỡng trên Render chưa được xác minh ([kiểm tra](../src/test/README.md#giới-hạn-thân-yêu-cầu-http)).
 
 ### Bảo vệ dữ liệu
 
@@ -93,7 +93,7 @@ Bằng chứng: [đặt vé và quản lý chuyến](08-verification-and-validat
 - **Security log** - `security-audit.log` ghi request bị từ chối (`401`, `403`, `429` theo IP) kèm địa chỉ IP.
 - **Riêng tư** - Audit log lưu mã tham chiếu băm thay cho email.
 
-Bằng chứng: [tính toàn vẹn của nhật ký kiểm toán](08-verification-and-validation.md#tính-toàn-vẹn-của-nhật-ký-kiểm-toán).
+Bằng chứng: [tính toàn vẹn của nhật ký kiểm toán](../src/test/README.md#tính-toàn-vẹn-của-nhật-ký-kiểm-toán).
 
 ### Triển khai và chuỗi cung ứng
 
@@ -107,14 +107,14 @@ Bằng chứng: [tính toàn vẹn của nhật ký kiểm toán](08-verificatio
 
 | Tiêu chuẩn                                                                                               | Ý nghĩa                                           | Áp dụng vào                                                         |
 | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------- |
-| [OWASP API Security Top 10 (2023)](08-verification-and-validation.md#852-owasp-api-security-top-10-2023) | Danh sách 10 rủi ro bảo mật phổ biến nhất của API | Phân quyền theo vé và theo route, giới hạn tài nguyên, cấu hình API |
-| [OWASP ASVS 4.0.3, Level 1-2](08-verification-and-validation.md#853-owasp-asvs-v403-levels-12)           | Bộ yêu cầu để kiểm tra bảo mật ứng dụng web       | Rà soát 14 nhóm yêu cầu, từ kiến trúc đến cấu hình                  |
-| [NIST SP 800-63B](08-verification-and-validation.md#854-nist-sp-800-63b)                                 | Hướng dẫn về xác thực và quản lý phiên            | Chính sách mật khẩu, mã qua email, 2FA, thời hạn phiên              |
-| [RFC 7519, RFC 8725](08-verification-and-validation.md#855-rfc-7519-rfc-8725-rfc-6238--rfc-9110)         | Định dạng JWT và cách dùng JWT an toàn            | Access token: thuật toán ký, claim, thời hạn                        |
-| [RFC 6238](08-verification-and-validation.md#855-rfc-7519-rfc-8725-rfc-6238--rfc-9110)                   | Thuật toán mã dùng một lần theo thời gian (TOTP)  | 2FA cho ADMIN                                                       |
-| [RFC 9110](08-verification-and-validation.md#855-rfc-7519-rfc-8725-rfc-6238--rfc-9110)                   | Ngữ nghĩa của giao thức HTTP                      | Mã trạng thái, `Retry-After`                                        |
+| [OWASP API Security Top 10 (2023)](../src/test/README.md#owasp-api-security-top-10-2023) | Danh sách 10 rủi ro bảo mật phổ biến nhất của API | Phân quyền theo vé và theo route, giới hạn tài nguyên, cấu hình API |
+| [OWASP ASVS 4.0.3, Level 1-2](../src/test/README.md#owasp-asvs-v403-levels-12)           | Bộ yêu cầu để kiểm tra bảo mật ứng dụng web       | Rà soát 14 nhóm yêu cầu, từ kiến trúc đến cấu hình                  |
+| [NIST SP 800-63B](../src/test/README.md#nist-sp-800-63b)                                 | Hướng dẫn về xác thực và quản lý phiên            | Chính sách mật khẩu, mã qua email, 2FA, thời hạn phiên              |
+| [RFC 7519, RFC 8725](../src/test/README.md#rfc-7519-rfc-8725-rfc-6238--rfc-9110)         | Định dạng JWT và cách dùng JWT an toàn            | Access token: thuật toán ký, claim, thời hạn                        |
+| [RFC 6238](../src/test/README.md#rfc-7519-rfc-8725-rfc-6238--rfc-9110)                   | Thuật toán mã dùng một lần theo thời gian (TOTP)  | 2FA cho ADMIN                                                       |
+| [RFC 9110](../src/test/README.md#rfc-7519-rfc-8725-rfc-6238--rfc-9110)                   | Ngữ nghĩa của giao thức HTTP                      | Mã trạng thái, `Retry-After`                                        |
 
-Kết quả tự đánh giá nằm trong [mục 8.5](08-verification-and-validation.md#85-đối-chiếu-tiêu-chuẩn). Dự án không tuyên bố đạt ASVS Level 2 vì còn ba yêu cầu chưa đạt: 2.2.1 (số lần thử sai mỗi giờ trên một tài khoản), 3.3.2 ([thời hạn phiên USER](05-api-design.md#51-quy-ước-chung)) và 9.2.2 (mã hóa kết nối tới database).
+Kết quả tự đánh giá nằm trong [bảng đối chiếu tiêu chuẩn](../src/test/README.md#đối-chiếu-tiêu-chuẩn). Dự án không tuyên bố đạt ASVS Level 2 vì còn ba yêu cầu chưa đạt: 2.2.1 (số lần thử sai mỗi giờ trên một tài khoản), 3.3.2 ([thời hạn phiên USER](05-api-design.md#51-quy-ước-chung)) và 9.2.2 (mã hóa kết nối tới database).
 
 **Đọc tiếp**
 

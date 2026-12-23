@@ -243,7 +243,7 @@ flowchart LR
 ```
 
 - **[Triển khai](diagrams/deployment/).** Frontend và backend phát hành riêng. Mỗi bản sao backend chạy đủ 9 module trong một JAR. [Local](07-deployment-and-operations.md#73-local-deployment) dùng Docker Compose, [Cloud](07-deployment-and-operations.md#74-cloud-deployment) dùng Render và Neon.
-- **Dữ liệu chung.** PostgreSQL lưu nghiệp vụ và hàng đợi email trong `public`, nhật ký trong `audit`. Hai schema [cùng chịu ảnh hưởng khi mất kết nối](08-verification-and-validation.md#kiểm-thử-phục-hồi-và-phiên-local).
+- **Dữ liệu chung.** PostgreSQL lưu nghiệp vụ và hàng đợi email trong `public`, nhật ký trong `audit`. Hai schema [cùng chịu ảnh hưởng khi mất kết nối](../src/test/README.md#kiểm-thử-phục-hồi-và-phiên-local).
 - **Cache và giới hạn tần suất.** Mỗi JVM kiểm tra phiên bản danh mục trong PostgreSQL để cập nhật cache. Khi bật Redis, các JVM dùng chung bộ đếm giới hạn tần suất xác thực.
 
 **Giới hạn mở rộng.** Thêm bản sao backend giúp phân phối yêu cầu giữa các JVM. Các yêu cầu giữ ghế trên cùng một chuyến vẫn phải cập nhật cùng một dòng trong PostgreSQL.

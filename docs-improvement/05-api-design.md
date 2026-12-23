@@ -515,7 +515,7 @@ Header CSRF luôn là `X-XSRF-TOKEN`.
 | `GET /api/auth/csrf`                               | `CsrfResponse`: `token`                                                                | Dùng giá trị này cho header `X-XSRF-TOKEN`                                |
 | `POST /api/auth/2fa/setup`                         | `TotpSetupResponse`: `secret`, `otpauthUri`                                          | Đầu vào xem [5.3.1](#531-authentication)                                      |
 
-**Kiểm tra và cập nhật `openapi.json`.** [OpenApiConsoleContractTest](../src/test/java/com/example/busbooking/api/OpenApiConsoleContractTest.java) sinh đặc tả từ mã nguồn ra `target/openapi.actual.json` rồi so với bản trong repo, bỏ qua `servers` và thứ tự khóa. CI chạy test này trong `mvn verify`. Chạy riêng (cần [DB kiểm thử](08-verification-and-validation.md#chạy-lại-các-kiểm-tra-tự-động)):
+**Kiểm tra và cập nhật `openapi.json`.** [OpenApiConsoleContractTest](../src/test/java/com/example/busbooking/api/OpenApiConsoleContractTest.java) sinh đặc tả từ mã nguồn ra `target/openapi.actual.json` rồi so với bản trong repo, bỏ qua `servers` và thứ tự khóa. CI chạy test này trong `mvn verify`. Chạy riêng (cần [DB kiểm thử](../src/test/README.md#chạy-lại-các-kiểm-tra-tự-động)):
 
 ```powershell
 .\mvnw.cmd -B "-Dtest=OpenApiConsoleContractTest" test

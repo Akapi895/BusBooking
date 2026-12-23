@@ -62,7 +62,7 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 - [Đồng bộ phiên bản danh mục và rollback](../../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java)
 - [Readiness và nạp cache](../../src/test/java/com/example/busbooking/api/ActuatorIntegrationTest.java)
 - [ETag và phản hồi 304](../../src/test/java/com/example/busbooking/integration/LocationManagementIntegrationTest.java)
-- [Kết quả đối chứng TTL trên một JVM](../08-verification-and-validation.md#kiểm-chứng-quyết-định-kiến-trúc) đo P95 tìm chuyến và số lệnh SQL.
+- [Kết quả đối chứng TTL trên một JVM](../../load-tests/RESULTS.md#kiểm-chứng-quyết-định-kiến-trúc) đo P95 tìm chuyến và số lệnh SQL.
 - [Đối chứng cache](../../load-tests/phase-comparison/README.md#kiểm-chứng-adr-trên-phase-2) so sánh TTL `0` và `30s` ở High. Kiểm tra cache hit, P95 tìm chuyến và mức sử dụng connection.
 
 **Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
@@ -72,4 +72,4 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 **Đọc tiếp**
 
 - [Danh mục ADR](README.md)
-- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#86-ma-trận-kiểm-chứng-asr)
+- [Chương 08 · Kết quả kiểm chứng](../08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix)
