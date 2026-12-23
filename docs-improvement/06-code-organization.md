@@ -178,7 +178,7 @@ flowchart TD
 
 - [Sơ đồ tuần tự từ trình duyệt đến PostgreSQL](diagrams/sequence/README.md)
 - [Hợp đồng HTTP và mã lỗi khi đặt vé](05-api-design.md#534-booking)
-- [Kiểm tra chờ khóa DB và mất phản hồi sau khi ghi](../load-tests/ACCEPTANCE.md#kiểm-tra-hợp-đồng-và-lỗi-giả-lập)
+- [Kiểm tra chờ khóa DB và mất phản hồi sau khi ghi](../load-tests/TEST-PLAN.md#kiểm-tra-hợp-đồng-và-lỗi-giả-lập)
 
 ## 6.6. Tổ chức kiểm thử (Test Organization)
 

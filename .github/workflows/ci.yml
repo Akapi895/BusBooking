@@ -56,7 +56,7 @@ jobs:
           cache: maven
       - run: mvn -B verify
       - name: Check module boundaries in the packaged JAR
-        run: python3 -B load-tests/scripts/bbtest/architecture.py target/busbooking-*.jar
+        run: python3 -B load-tests/runner/bbtest/architecture.py target/busbooking-*.jar
       - run: mvn -B -Dtest=AuthLiveHttpSmokeIT,SmtpMailpitSmokeIT test
       - uses: actions/setup-node@v5
         with:
@@ -129,7 +129,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: pip
-          cache-dependency-path: load-tests/requirements-kaggle.txt
-      - run: python -m pip install -r load-tests/requirements-kaggle.txt
-      - run: python -B -m unittest discover -s load-tests/tests -v
-      - run: python -B -m unittest discover -s load-tests/phase-comparison -v
+          cache-dependency-path: load-tests/requirements.txt
+      - run: python -m pip install -r load-tests/requirements.txt
+      - run: python -B -m unittest discover -s load-tests/tests/runner -v
+      - run: python -B -m unittest discover -s load-tests/tests/comparison -v

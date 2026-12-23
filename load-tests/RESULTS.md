@@ -8,7 +8,7 @@
 - [S8 · Khả năng mở rộng](#s8--khả-năng-mở-rộng)
 - [Đối chiếu Kaggle và local](#đối-chiếu-kiểm-tra-kaggle-và-local)
 
-[Hướng dẫn chạy](README.md) · [Kế hoạch và SLO](ACCEPTANCE.md) · [Chương 08 · Ma trận nghiệm thu ASR](../docs-improvement/08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix)
+[Hướng dẫn chạy](README.md) · [Kế hoạch và SLO](TEST-PLAN.md) · [Chương 08 · Ma trận nghiệm thu ASR](../docs-improvement/08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix)
 
 | Phép đo | Điểm kết thúc và phạm vi |
 |---|---|
@@ -20,7 +20,7 @@
 
 ## Đối chiếu hiệu năng Phase 1 và Phase 2
 
-Kaggle CPU · `97886a6` → `370ee33` · [50/60 cặp hợp lệ](results/kaggle-370ee33/pairs.csv) · [140/140 lượt đối soát DB đạt](results/kaggle-370ee33/reconciliation.csv).
+Kaggle CPU · `97886a6` → `370ee33` · 50/60 cặp hợp lệ (artifact ngoài Git) · 140/140 lượt đối soát DB đạt (artifact ngoài Git).
 
 Mỗi mức có 10 vòng. Mức giảm P95 được tính cho từng cặp rồi lấy trung bình. Giá trị âm cho biết Phase 2 chậm hơn. Các vòng cùng cấu hình dùng chung phiên CPU.
 
@@ -46,18 +46,18 @@ Mỗi mức có 10 vòng. Mức giảm P95 được tính cho từng cặp rồi
 <summary>Đối soát S2–S4 và dữ liệu từng cặp đo</summary>
 
 - **S2 Hotspot** · Mỗi vòng, mỗi phiên bản bán đủ 40 ghế, ghi nhận 120 kết quả hết ghế và phục vụ 20/20 yêu cầu chuyến thường.
-- **S3 Mixed** · [Đọc ngay sau xác nhận](results/kaggle-370ee33/s3-freshness.csv) trên mỗi phiên bản có 12.000 lượt tìm chuyến và 12.000 lượt xem chi tiết, 0 phản hồi cũ, 0 lỗi kiểm tra. P95 từ lúc nhận xác nhận đến phản hồi mới đầu tiên qua 10 vòng giảm từ **23,66 ± 4,27 xuống 4,57 ± 0,56 ms** khi tìm chuyến và từ **8,78 ± 1,89 xuống 4,01 ± 0,46 ms** khi xem chi tiết. Số đo gồm cả thời gian gọi API.
+- **S3 Mixed** · Đọc ngay sau xác nhận (artifact ngoài Git) trên mỗi phiên bản có 12.000 lượt tìm chuyến và 12.000 lượt xem chi tiết, 0 phản hồi cũ, 0 lỗi kiểm tra. P95 từ lúc nhận xác nhận đến phản hồi mới đầu tiên qua 10 vòng giảm từ **23,66 ± 4,27 xuống 4,57 ± 0,56 ms** khi tìm chuyến và từ **8,78 ± 1,89 xuống 4,01 ± 0,46 ms** khi xem chi tiết. Số đo gồm cả thời gian gọi API.
 - **S4 High** · Mỗi phiên bản hoàn tất 1.000/1.000 hành trình, 100 mỗi vòng.
 
-[So sánh theo cặp](phase-comparison/README.md) gồm 120 lượt chính và 20 lượt đối chứng chuyến thường khi đối soát dữ liệu.
+[So sánh theo cặp](comparison/README.md) gồm 120 lượt chính và 20 lượt đối chứng chuyến thường khi đối soát dữ liệu.
 
-[Thống kê](results/kaggle-370ee33/statistics.csv) · [Từng cặp P95](results/kaggle-370ee33/rounds.csv) · [Cửa sổ đo](results/kaggle-370ee33/windows.csv) · [Peak và hành trình Phase 2](results/kaggle-370ee33/phase2.csv) · [Baseline Locust riêng](phase1-baseline/README.md)
+Thống kê (artifact ngoài Git) · Từng cặp P95 (artifact ngoài Git) · Cửa sổ đo (artifact ngoài Git) · Peak và hành trình Phase 2 (artifact ngoài Git) · [Baseline Locust riêng](results/baseline/README.md)
 
 </details>
 
 ## Tải cố định trên Phase 2
 
-[`fixed` đạt 12/12 lượt](results/kaggle-370ee33/fixed.csv) gồm 9 lượt S1 và 3 cặp S2. Đo đến `HELD`. S1 báo Mean ± Std của P95 qua ba vòng, mỗi vòng đo 120 giây sau 30 giây làm nóng.
+`fixed` đạt 12/12 lượt (artifact ngoài Git) gồm 9 lượt S1 và 3 cặp S2. Đo đến `HELD`. S1 báo Mean ± Std của P95 qua ba vòng, mỗi vòng đo 120 giây sau 30 giây làm nóng.
 
 | S1 | Lượt đọc/s | Lượt giữ ghế/s | P95 tìm chuyến (ms) | P95 giữ ghế (ms) |
 |---|---:|---:|---:|---:|
@@ -76,7 +76,7 @@ Mỗi mức có 10 vòng. Mức giảm P95 được tính cho từng cặp rồi
 
 ## Kiểm chứng quyết định kiến trúc
 
-[6/6 cặp đối chứng](results/kaggle-370ee33/adr.csv) trên cùng JAR Phase 2 ở High. Mỗi thử nghiệm dùng ba cặp.
+6/6 cặp đối chứng (artifact ngoài Git) trên cùng JAR Phase 2 ở High. Mỗi thử nghiệm dùng ba cặp.
 
 | Cơ chế | Kết quả | Giới hạn |
 |---|---|---|
@@ -90,16 +90,16 @@ Phase 2 `370ee33` trên Kaggle CPU, một JVM. S5 và S7 lấy 264 VU làm mốc
 
 | Kịch bản | Kết quả | Kết luận |
 |---|---|---|
-| [S5 · Soak](results/kaggle-370ee33/s5-soak.csv) | 171 VU trong 60 phút, 1.770.993 yêu cầu. P95 đọc/ghi 28/34 ms. | 0 lỗi ngoài dự kiến, đối soát khớp 309.945 booking. |
-| [S6 · Capacity](results/kaggle-370ee33/s6-capacity.csv) | 264 VU đạt 3/3, 277 VU vượt SLO 3/3. | Khoảng rộng 4,92%, RSD thông lượng cận dưới 2,65%. |
-| S7 · Spike | 52 → 528 → 52 VU. Phục hồi lần lượt 7, 9 và 9 giây. | [Xác nhận trực tiếp 3/3](results/kaggle-370ee33/s7-confirmation.csv). Đối soát đủ 227.822 request và 54.186 booking, gồm cả booking khi làm nóng. |
+| S5 · Soak (artifact ngoài Git) | 171 VU trong 60 phút, 1.770.993 yêu cầu. P95 đọc/ghi 28/34 ms. | 0 lỗi ngoài dự kiến, đối soát khớp 309.945 booking. |
+| S6 · Capacity (artifact ngoài Git) | 264 VU đạt 3/3, 277 VU vượt SLO 3/3. | Khoảng rộng 4,92%, RSD thông lượng cận dưới 2,65%. |
+| S7 · Spike | 52 → 528 → 52 VU. Phục hồi lần lượt 7, 9 và 9 giây. | Xác nhận trực tiếp 3/3 (artifact ngoài Git). Đối soát đủ 227.822 request và 54.186 booking, gồm cả booking khi làm nóng. |
 
 **Ở đỉnh 528 VU, P95 đọc vượt ngưỡng 300 ms trong cả ba lượt S7.** Tiêu chí phục hồi được chấm riêng từ lúc bắt đầu hạ tải. Sau khi trở về 52 VU, P95 đọc đạt 9,00 ± 1,00 ms và P95 ghi đạt 13,67 ± 2,08 ms.
 
 <details>
 <summary>S5 · So sánh tài nguyên trong 10 phút đầu và 10 phút cuối</summary>
 
-| [Trung bình theo cửa sổ](results/kaggle-370ee33/s5-resources.csv) | 10 phút đầu | 10 phút cuối |
+| Trung bình theo cửa sổ (artifact ngoài Git) | 10 phút đầu | 10 phút cuối |
 |---|---:|---:|
 | CPU Java (% một lõi) | 81,65 | 74,63 |
 | RSS Java (MiB) | 608,07 | 612,91 |
@@ -127,7 +127,7 @@ RSS tăng 4,84 MiB (+0,8%). Không thấy phiên bị chặn trong 118 mẫu DB 
 <details>
 <summary>S7 · Phân biệt thời gian hạ tải, thời gian phục hồi và độ trễ sau đỉnh</summary>
 
-Ba phiên Kaggle độc lập dùng cùng JAR, mốc S6 và tiêu chí đã chốt trước khi chạy. [Chấm lại từ nhật ký](scripts/rescore_spike.py) khớp cả ba kết quả trực tiếp. Không có lỗi, timeout hay request chưa kết thúc. Hậu kiểm API đạt 5/5 mỗi lượt.
+Ba phiên Kaggle độc lập dùng cùng JAR, mốc S6 và tiêu chí đã chốt trước khi chạy. [Chấm lại từ nhật ký](tools/analysis/rescore_spike.py) khớp cả ba kết quả trực tiếp. Không có lỗi, timeout hay request chưa kết thúc. Hậu kiểm API đạt 5/5 mỗi lượt.
 
 | Chỉ số | Lượt 1 | Lượt 2 | Lượt 3 | Mean ± Std |
 |---|---:|---:|---:|---:|
@@ -140,13 +140,13 @@ Ba phiên Kaggle độc lập dùng cùng JAR, mốc S6 và tiêu chí đã ch�
 
 - **Tại đỉnh** · P95 đọc vượt 300 ms ở cả ba lượt. Trạng thái chung của giai đoạn phát tải là `SLO_BREACH`. Kết quả S7 xác nhận khả năng phục hồi, chưa chứng minh hệ thống duy trì SLO ở 528 VU.
 - **Phục hồi** · Tính từ lúc bắt đầu hạ tải đến hết 5 giây liên tiếp đạt SLO, giới hạn 30 giây. Độ trễ có thể trở lại ngưỡng trước khi số VU giảm về 52. Chấm riêng 50.380 request ở mức nền sau đỉnh.
-- **Đối chiếu** · [Ba lượt chấm hồi cứu](results/s7-370ee33-reassessment.csv) trước đây phục hồi trong 9–10 giây. Giữ riêng dữ liệu này, không đưa vào thống kê xác nhận.
+- **Đối chiếu** · Ba lượt chấm hồi cứu (artifact ngoài Git) trước đây phục hồi trong 9–10 giây. Giữ riêng dữ liệu này, không đưa vào thống kê xác nhận.
 
 </details>
 
 ## S8 · Khả năng mở rộng
 
-**[Phiên đầy đủ](results/kaggle-370ee33/s8-full.csv) · 23/24 lượt đạt** trên Phase 2 `370ee33`. User 9/9, Transaction 8/9, Data 9/9. Transaction và Data dùng chung ba lượt ở 10 giữ ghế/s với 100.000 vé. Mỗi lượt chạy trên một JVM mới.
+**Phiên đầy đủ (artifact ngoài Git) · 23/24 lượt đạt** trên Phase 2 `370ee33`. User 9/9, Transaction 8/9, Data 9/9. Transaction và Data dùng chung ba lượt ở 10 giữ ghế/s với 100.000 vé. Mỗi lượt chạy trên một JVM mới.
 
 | Trục · thao tác | Mức | Đạt | P95 (ms) | Thông lượng | P99 tối đa (ms) | 503 trước đo |
 |---|---|---:|---:|---:|---:|---:|
@@ -178,7 +178,7 @@ Bộ đếm Micrometer cộng dồn theo JVM. Tổng số lần hết thời gia
 
 ### Transaction Scalability ở 20 lượt giữ ghế/s
 
-**[Chạy riêng đạt 3/3](results/kaggle-370ee33/s8-transaction20.csv)** · Cùng JAR, 100.000 vé lịch sử. Mỗi JVM làm nóng 30 giây và đo 120 giây. Đủ 72.000/72.000 lượt đọc và 7.200/7.200 lượt giữ ghế, không lỗi trong cửa sổ đo. Đối soát dữ liệu khớp cả ba lượt.
+**Chạy riêng đạt 3/3 (artifact ngoài Git)** · Cùng JAR, 100.000 vé lịch sử. Mỗi JVM làm nóng 30 giây và đo 120 giây. Đủ 72.000/72.000 lượt đọc và 7.200/7.200 lượt giữ ghế, không lỗi trong cửa sổ đo. Đối soát dữ liệu khớp cả ba lượt.
 
 <details>
 <summary>P95 và thông lượng của 3 lượt xác nhận riêng</summary>
@@ -192,7 +192,7 @@ Bộ đếm Micrometer cộng dồn theo JVM. Tổng số lần hết thời gia
 
 </details>
 
-[Chấm lại từ ZIP](scripts/evaluate_s8.py) · [SHA-256 và mã thoát](results/kaggle-370ee33/receipts.csv). Phiên riêng xác nhận mức 20 giữ ghế/s, không thay thế lượt 06. Phiên đầy đủ vẫn là **23/24**, chưa đạt `SCALABILITY_PASS`. Ba lần khởi động thành công chưa chứng minh đã loại bỏ lỗi 503.
+[Chấm lại từ ZIP](tools/analysis/evaluate_s8.py) · SHA-256 và mã thoát (artifact ngoài Git). Phiên riêng xác nhận mức 20 giữ ghế/s, không thay thế lượt 06. Phiên đầy đủ vẫn là **23/24**, chưa đạt `SCALABILITY_PASS`. Ba lần khởi động thành công chưa chứng minh đã loại bỏ lỗi 503.
 
 ### User Scalability ở 200 VU
 
@@ -207,15 +207,15 @@ Bộ đếm Micrometer cộng dồn theo JVM. Tổng số lần hết thời gia
 
 | JAR | Phạm vi và kết quả |
 |---|---|
-| [`007bf3bc`](results/kaggle-s8-007bf3bc-evaluation.csv) | Phiên trước đạt 24/24, 1 phản hồi 503 trước đo. |
-| [`1586bcf4`](results/kaggle-s8-1586bcf4-user-200.csv) | Chỉ 200 VU, 3/3 đạt. Trung vị P95 đọc/ghi 28/35 ms, 4 lỗi 503 trước đo. |
-| [Ban đầu](results/kaggle-1d9940a/scalability.csv) | Đạt 34/48 lượt theo cách chấm gốc. Tại 200 VU, P95 đọc cao nhất 685 ms. |
-| [`58c295db`](results/kaggle-s8-58c295db.csv) | Tối ưu truy vấn và làm nóng. Đạt 48/48, còn 50 phản hồi 503 trước đo ở 200 VU. |
-| [`9e29318b`](results/kaggle-s8-9e29318b.csv) | Chia sẻ truy vấn trùng. [48/48 lượt đạt](results/kaggle-s8-9e29318b-evaluation.csv), 0 lỗi khi đo. Trước đo có 2 phản hồi 500 và 1 phản hồi 503. |
-| [`d9549ecd`](results/kaggle-s8-d9549ecd.csv) | 47/48 theo cách chấm gốc, [48/48 theo SLO](results/kaggle-s8-d9549ecd-evaluation.csv). Có 71 lỗi 503 trước đo và 4 khi đo. Lượt 11 phiên A đạt 199,967/200 lượt đọc/s, tỷ lệ lỗi cao nhất theo thao tác 0,0417%. |
-| [`a59ca155`](results/kaggle-s8-a59ca155-evaluation.csv) | Bản kết hợp đạt 24/24, 0 lỗi khi đo. [Trước đo](results/kaggle-s8-a59ca155-diagnostics.csv) ở 200 VU có 1 phản hồi 500 và 17 phản hồi 503. |
+| `007bf3bc` (artifact ngoài Git) | Phiên trước đạt 24/24, 1 phản hồi 503 trước đo. |
+| `1586bcf4` (artifact ngoài Git) | Chỉ 200 VU, 3/3 đạt. Trung vị P95 đọc/ghi 28/35 ms, 4 lỗi 503 trước đo. |
+| Ban đầu (artifact ngoài Git) | Đạt 34/48 lượt theo cách chấm gốc. Tại 200 VU, P95 đọc cao nhất 685 ms. |
+| `58c295db` (artifact ngoài Git) | Tối ưu truy vấn và làm nóng. Đạt 48/48, còn 50 phản hồi 503 trước đo ở 200 VU. |
+| `9e29318b` (artifact ngoài Git) | Chia sẻ truy vấn trùng. 48/48 lượt đạt (artifact ngoài Git), 0 lỗi khi đo. Trước đo có 2 phản hồi 500 và 1 phản hồi 503. |
+| `d9549ecd` (artifact ngoài Git) | 47/48 theo cách chấm gốc, 48/48 theo SLO (artifact ngoài Git). Có 71 lỗi 503 trước đo và 4 khi đo. Lượt 11 phiên A đạt 199,967/200 lượt đọc/s, tỷ lệ lỗi cao nhất theo thao tác 0,0417%. |
+| `a59ca155` (artifact ngoài Git) | Bản kết hợp đạt 24/24, 0 lỗi khi đo. Trước đo (artifact ngoài Git) ở 200 VU có 1 phản hồi 500 và 17 phản hồi 503. |
 
-[Trung vị theo mức tải](results/kaggle-s8-a59ca155-comparison.csv) · Các phiên độc lập, chưa tách được ảnh hưởng của CPU và thay đổi mã nguồn.
+Trung vị theo mức tải (artifact ngoài Git) · Các phiên độc lập, chưa tách được ảnh hưởng của CPU và thay đổi mã nguồn.
 
 | Chỉ số | `9e29318b` · 2 phiên | `a59ca155` · 1 phiên |
 |---|---:|---:|
@@ -224,7 +224,7 @@ Bộ đếm Micrometer cộng dồn theo JVM. Tổng số lần hết thời gia
 | P95 giữ ghế ở 20 lượt/s | 16,33 ms | 20,05 ms |
 | P95 lịch sử với 5 triệu vé | 11,18 ms | 13,30 ms |
 
-[Quy tắc chấm S8](ACCEPTANCE.md#s8--scalability-testing) · [Công cụ và dữ liệu từng phiên](README.md#kết-quả-kaggle)
+[Quy tắc chấm S8](TEST-PLAN.md#s8--scalability-testing) · [Công cụ và dữ liệu từng phiên](README.md#đọc-kết-quả)
 
 </details>
 
@@ -235,7 +235,7 @@ Nhóm kiểm tra nghiệp vụ, đồng thời và lỗi giả lập được ch
 | Môi trường | Kết quả | Phạm vi |
 |---|---|---|
 | Kaggle · bộ cũ | `acceptance` 15/18, `two` 15/18, `reference` 14/18 | Cả ba phiên trả mã 2. Giữ nguyên kết quả gốc. |
-| Local · bộ mới | [20/20 ca](ACCEPTANCE.md#kiểm-tra-hợp-đồng-và-lỗi-giả-lập), 44/44 thao tác API | Đối soát DB sau từng ca. Chưa có kết quả chạy lại trọn bộ 20 ca này trên Kaggle. |
+| Local · bộ mới | [20/20 ca](TEST-PLAN.md#kiểm-tra-hợp-đồng-và-lỗi-giả-lập), 44/44 thao tác API | Đối soát DB sau từng ca. Chưa có kết quả chạy lại trọn bộ 20 ca này trên Kaggle. |
 
 <details>
 <summary>Bốn khác biệt giữa hai bộ kiểm tra</summary>
@@ -251,3 +251,14 @@ Nhóm kiểm tra nghiệp vụ, đồng thời và lỗi giả lập được ch
 | Phục hồi sau chờ khóa | `fault.db_lock_wait_recovery` trượt riêng ở phiên `reference`. | Quan sát được 2 giao dịch chờ khóa. Trong 50 yêu cầu, 48 nhận `503` và 2 nhận `201`. Tồn ghế khớp. S7 đo riêng phục hồi sau quá tải. |
 
 </details>
+
+## Dữ liệu theo phiên bản
+
+- [Baseline Phase 1](results/baseline/README.md) · [Mốc kỹ thuật `919bcef`](results/diagnostics/phase2-before-after.json)
+- S8 · Ban đầu (artifact ngoài Git) · `58c295db` (artifact ngoài Git) · `9e29318b` (artifact ngoài Git) · `d9549ecd` (artifact ngoài Git)
+- ASR-02 · Ba cặp sau tải Normal (artifact ngoài Git)
+- [Peak và Hotspot sau khi cải thiện khởi động](results/diagnostics/kaggle-78d0e088.md) · Hai bản Phase 2 (artifact ngoài Git) · Đối chiếu với Phase 1 và đo bổ sung (artifact ngoài Git)
+- [Bảy kịch bản trước khi thay đổi warm-up](results/diagnostics/kaggle-b13d4d65.md) · CSV từng lượt (artifact ngoài Git)
+- [Kết quả trước tối ưu tại `102b973`](results/diagnostics/kaggle-102b973.md) · CSV từng lượt (artifact ngoài Git)
+- [Tối ưu đặt vé trong Phase 2](results/diagnostics/booking-optimization.md) · So sánh trước và sau thay đổi ở Write, Peak và Hotspot.
+- [Đối chứng kiểm soát tiếp nhận](results/diagnostics/admission-78d0e088.md) · Các lượt so sánh trước khi tích hợp (artifact ngoài Git)

@@ -38,25 +38,25 @@ Nếu PostgreSQL đang khởi động, chạy lại lệnh `pg_isready` trong co
 
 `FlywaySchemaIntegrationTest` cần quyền `CREATEDB` để tạo và dọn cơ sở dữ liệu tạm. Bộ kiểm thử kiểm tra bảng theo module, khả năng chạy lại migration, trigger thu hồi phiên khi thay đổi TOTP và việc từ chối lịch sử có checksum khác.
 
-Hai lớp `*SmokeIT` chạy riêng với Mailpit cục bộ trên cổng SMTP `1025` và HTTP `8025`. Cài [phụ thuộc Python](../../load-tests/requirements-kaggle.txt) trong môi trường ảo trước khi chạy hai bộ kiểm thử công cụ.
+Hai lớp `*SmokeIT` chạy riêng với Mailpit cục bộ trên cổng SMTP `1025` và HTTP `8025`. Cài [phụ thuộc Python](../../load-tests/requirements.txt) trong môi trường ảo trước khi chạy hai bộ kiểm thử công cụ.
 
 ```powershell
 .\mvnw.cmd -B "-Dtest=AuthLiveHttpSmokeIT,SmtpMailpitSmokeIT" "-Dmailpit.burst=true" test
-python -B -m unittest discover -s load-tests/tests -v
-python -B -m unittest discover -s load-tests/phase-comparison -v
+python -B -m unittest discover -s load-tests/tests/runner -v
+python -B -m unittest discover -s load-tests/tests/comparison -v
 ```
 
 **Kiểm tra phục hồi và thu hồi phiên** sau khi build JAR. Dừng Mailpit thử nghiệm trước khi chạy để trống cổng 1025 và 8025. Dùng PostgreSQL 16 có ICU, tài khoản hệ điều hành có thể chạy `initdb` và hai biến đường dẫn `PG_BIN` (thư mục chứa `pg_ctl`) và `MAILPIT_BIN` (tệp thực thi). Script tạo cụm DB riêng, dừng PostgreSQL 5 lần và ngắt 3 kết nối đang cập nhật ghế. Script tự dọn cụm DB, hai JVM và Mailpit. Thêm `--instance-loss-only` để chỉ chạy 05.4.
 
 ```powershell
-python -B load-tests/scripts/check_asr_recovery.py target/busbooking-0.0.1-SNAPSHOT.jar --pg-bin "$env:PG_BIN" --mailpit "$env:MAILPIT_BIN"
+python -B load-tests/tools/recovery/check_asr_recovery.py target/busbooking-0.0.1-SNAPSHOT.jar --pg-bin "$env:PG_BIN" --mailpit "$env:MAILPIT_BIN"
 ```
 
 **Kiểm tra chuyển phiên bản** dùng cùng môi trường và hai JAR. Build JAR cũ từ `b930d98` trong thư mục riêng bằng `.\mvnw.cmd -B -DskipTests package`, đặt `OLD_JAR` trỏ tới tệp đó. Chỉ cài hai phụ thuộc bổ sung trong môi trường Python local.
 
 ```powershell
 python -m pip install aiosmtpd==1.4.6 cryptography==51.0.1
-python -B load-tests/scripts/check_asr_transition.py "$env:OLD_JAR" target/busbooking-0.0.1-SNAPSHOT.jar --pg-bin "$env:PG_BIN" --mailpit "$env:MAILPIT_BIN"
+python -B load-tests/tools/recovery/check_asr_transition.py "$env:OLD_JAR" target/busbooking-0.0.1-SNAPSHOT.jar --pg-bin "$env:PG_BIN" --mailpit "$env:MAILPIT_BIN"
 ```
 
 - Dừng container tạm sau khi kiểm thử bằng `docker stop busbooking-test-db`. Docker tự xóa container đã chạy với `--rm`.
@@ -180,7 +180,7 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 | Phép kiểm tra | Kết quả |
 |---|---|
 | [Spring Modulith](java/com/example/busbooking/architecture/ModularityTests.java) và [ArchUnit](java/com/example/busbooking/architecture/ArchitectureRulesTest.java) | Nhận diện đủ 9 module và kiểm tra các phụ thuộc được phép. Các thành phần chuyến và đặt vé cùng thuộc `reservation`. |
-| [Kiểm tra JAR](../../load-tests/scripts/bbtest/architecture.py) | Duyệt 375 lớp của JAR `9a6b0ab6`. Đủ 9 module. Không phát hiện tham chiếu gói trái quy định trong constant pool. |
+| [Kiểm tra JAR](../../load-tests/runner/bbtest/architecture.py) | Duyệt 375 lớp của JAR `9a6b0ab6`. Đủ 9 module. Không phát hiện tham chiếu gói trái quy định trong constant pool. |
 | [Dashboard](java/com/example/busbooking/reporting/ReportingModuleTest.java) | `reporting` tổng hợp dữ liệu danh mục và phân biệt số chuyến với số vé có cùng tên trạng thái. |
 
 ### Kiểm thử phục hồi và phiên local
@@ -193,11 +193,11 @@ Các mã dưới đây tham chiếu [yêu cầu chức năng và quy tắc nghi�
 | Maven `verify` · JAR `9a6b0ab6` | 592 đạt, 0 lỗi, 1 bỏ qua trong 593 ca. `RedisRateLimitIntegrationTest` cần Redis riêng. |
 | Hợp đồng HTTP · JAR `9a6b0ab6` | 47/47 ca trong [ErrorContractTest](java/com/example/busbooking/api/ErrorContractTest.java) và [PoolTimeoutContractTest](java/com/example/busbooking/api/PoolTimeoutContractTest.java), đã tính trong Maven `verify`. |
 | HTTP và Mailpit · `1d45844` | 4/4 ca đạt, gồm 20 đăng ký và thử gửi bù. |
-| Công cụ kiểm tải · `1d45844` | 108/108 ca trong `load-tests/tests`, 41/41 ca trong `load-tests/phase-comparison`. Đây là kiểm thử công cụ, không phải lượt đo hiệu năng. |
+| Công cụ kiểm tải · `1d45844` | 108/108 ca kiểm thử runner và 41/41 ca kiểm thử so sánh. Đây là kiểm thử công cụ, không phải lượt đo hiệu năng. |
 
 </details>
 
-[Kiểm thử tích hợp qua HTTP](../../load-tests/scripts/check_asr_recovery.py) dùng JDK 21, PostgreSQL 16.4 với ICU và Mailpit 1.32.0 trên loopback. Mỗi lần chạy tạo cụm DB riêng, không khôi phục snapshot giữa các bước. JAR local kiểm thử mất kết nối trên mã nguồn của `1d45844` có SHA-256 `9a6b0ab6172be3fc5f13cd63a626d3d54c16c25e3c5a5e8d45bf4775c0c9c6be`.
+[Kiểm thử tích hợp qua HTTP](../../load-tests/tools/recovery/check_asr_recovery.py) dùng JDK 21, PostgreSQL 16.4 với ICU và Mailpit 1.32.0 trên loopback. Mỗi lần chạy tạo cụm DB riêng, không khôi phục snapshot giữa các bước. JAR local kiểm thử mất kết nối trên mã nguồn của `1d45844` có SHA-256 `9a6b0ab6172be3fc5f13cd63a626d3d54c16c25e3c5a5e8d45bf4775c0c9c6be`.
 
 Khi PostgreSQL mất kết nối, cả 13 yêu cầu thử nghiệm trên JAR `9a6b0ab6` đều trả HTTP 503. Trước khi sửa, 4/5 yêu cầu giữ ghế trên `007bf3bc` trả HTTP 500 khi DB dừng.
 
@@ -291,7 +291,7 @@ Hai lớp SmokeIT chạy lại trên PostgreSQL 16.4 và Mailpit 1.32.0 với ba
 
 ### Chuyển phiên bản và phục hồi local
 
-[Kiểm thử chuyển phiên bản](../../load-tests/scripts/check_asr_transition.py) chỉ tạo và dọn cụm PostgreSQL 16.4 tạm với dữ liệu giả lập. DB local đang dùng và Neon không cần chạy lại migration. Bản `b930d98` dùng 14 migration (JAR `eb4162fc`). Nhánh `dev` tại `c4a0944` dùng lại JAR `007bf3bc` của `a523a90` vì `src/main` và `pom.xml` không đổi.
+[Kiểm thử chuyển phiên bản](../../load-tests/tools/recovery/check_asr_transition.py) chỉ tạo và dọn cụm PostgreSQL 16.4 tạm với dữ liệu giả lập. DB local đang dùng và Neon không cần chạy lại migration. Bản `b930d98` dùng 14 migration (JAR `eb4162fc`). Nhánh `dev` tại `c4a0944` dùng lại JAR `007bf3bc` của `a523a90` vì `src/main` và `pom.xml` không đổi.
 
 <details>
 <summary>Đổi cấu hình, chuyển phiên bản, sao lưu và phục hồi</summary>
@@ -488,9 +488,9 @@ Nhóm tự đánh giá **54 tiêu chí** theo các tiêu chuẩn và hướng d�
 
 | Yêu cầu | Đánh giá | Cơ sở đánh giá |
 |---|---|---|
-| Loại kiểm thử | Đáp ứng | [Kế hoạch kiểm thử hiệu năng](../../load-tests/ACCEPTANCE.md#72-các-loại-kiểm-thử) phân biệt tải dự kiến, tranh ghế, khả năng mở rộng, ngưỡng tải, tải đột biến và tải dài. Smoke kiểm tra môi trường. Phục hồi được đo sau quá tải. |
+| Loại kiểm thử | Đáp ứng | [Kế hoạch kiểm thử hiệu năng](../../load-tests/TEST-PLAN.md#72-các-loại-kiểm-thử) phân biệt tải dự kiến, tranh ghế, khả năng mở rộng, ngưỡng tải, tải đột biến và tải dài. Smoke kiểm tra môi trường. Phục hồi được đo sau quá tải. |
 | Mục tiêu độ trễ và lỗi | Đáp ứng | [ASR-03](../../docs-improvement/02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng) đặt SLO nội bộ. [Cấu hình](../../load-tests/config/acceptance.yaml) dùng P95 đọc ≤ 300 ms, ghi ≤ 500 ms và lỗi ngoài dự kiến ≤ 0,1%. |
-| Phép đo hiệu năng | Đáp ứng | [Quy tắc đo](../../load-tests/ACCEPTANCE.md#78-chỉ-số-hiệu-năng) tách độ trễ, thông lượng, tài nguyên và năng lực phục vụ. [Kết quả so sánh theo cặp](../../load-tests/RESULTS.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) chỉ áp dụng cho phiên bản và môi trường đã đo. |
+| Phép đo hiệu năng | Đáp ứng | [Quy tắc đo](../../load-tests/TEST-PLAN.md#78-chỉ-số-hiệu-năng) tách độ trễ, thông lượng, tài nguyên và năng lực phục vụ. [Kết quả so sánh theo cặp](../../load-tests/RESULTS.md#đối-chiếu-hiệu-năng-phase-1-và-phase-2) chỉ áp dụng cho phiên bản và môi trường đã đo. |
 | Kiểm tra bộ công cụ | Đáp ứng | [CI](../../.github/workflows/ci.yml) chạy kiểm thử bộ phát tải. [Quy trình Kaggle](../../load-tests/README.md#2-chạy-trên-kaggle) cần chạy riêng để đánh giá ứng dụng. |
 
 </details>

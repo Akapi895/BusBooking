@@ -2,3 +2,11 @@ __pycache__/
 *.pyc
 .validation/
 local-runs/
+
+# Generated evidence and raw exports
+results/**/*.csv
+results/**/*.log
+results/**/*.png
+results/**/*.zip
+results/**/*.ipynb
+results/**/backend.log

@@ -93,7 +93,7 @@ Giao diện ở `http://localhost:5173`, backend publish `127.0.0.1:8086`, Mailp
 
 ### So sánh hiệu năng Phase 1 và Phase 2
 
-Kaggle CPU · `97886a6` → `370ee33` · [50/60 cặp hợp lệ](load-tests/results/kaggle-370ee33/pairs.csv) · [140/140 lượt đối soát DB đạt](load-tests/results/kaggle-370ee33/reconciliation.csv).
+Kaggle CPU · `97886a6` → `370ee33` · [50/60 cặp hợp lệ](load-tests/results/comparative/kaggle-370ee33/pairs.csv) · [140/140 lượt đối soát DB đạt](load-tests/results/comparative/kaggle-370ee33/reconciliation.csv).
 
 **Mean ± Std** của P95 từng vòng (n = 10, độ lệch chuẩn mẫu). Mức giảm tính riêng từng cặp rồi tổng hợp. Số âm nghĩa là Phase 2 chậm hơn. Đặt vé đo đến `CONFIRMED`.
 
@@ -107,17 +107,17 @@ Kaggle CPU · `97886a6` → `370ee33` · [50/60 cặp hợp lệ](load-tests/res
 | S4 High | Toàn hành trình USER | 377,49 ± 46,08 | 232,35 ± 16,41 | 37,5 ± 10,1 |
 
 - **S1 Normal** · P95 đặt vé tăng 2,55 ms (+11,1%), chi tiết chuyến tăng 0,40 ms (+9,1%). Cả hai giảm ở High.
-- **[S3 Mixed](load-tests/results/kaggle-370ee33/s3-freshness.csv)** · 24.000 lượt kiểm tra sau xác nhận trên mỗi phiên bản, không ghi nhận tồn ghế cũ.
-- **[S5 Soak](load-tests/results/kaggle-370ee33/s5-soak.csv)** · 171 VU trong 60 phút, 0 lỗi ngoài dự kiến. [RSS Java](load-tests/results/kaggle-370ee33/s5-resources.csv) tăng 0,8% giữa 10 phút đầu và cuối.
-- **[S6 Mixed](load-tests/results/kaggle-370ee33/s6-capacity.csv)** · 264 VU đạt 3/3 với 658,12 ± 17,44 request/s. 277 VU vượt SLO đọc cả ba lượt.
+- **[S3 Mixed](load-tests/results/comparative/kaggle-370ee33/s3-freshness.csv)** · 24.000 lượt kiểm tra sau xác nhận trên mỗi phiên bản, không ghi nhận tồn ghế cũ.
+- **[S5 Soak](load-tests/results/acceptance/kaggle-370ee33/s5-soak.csv)** · 171 VU trong 60 phút, 0 lỗi ngoài dự kiến. [RSS Java](load-tests/results/acceptance/kaggle-370ee33/s5-resources.csv) tăng 0,8% giữa 10 phút đầu và cuối.
+- **[S6 Mixed](load-tests/results/acceptance/kaggle-370ee33/s6-capacity.csv)** · 264 VU đạt 3/3 với 658,12 ± 17,44 request/s. 277 VU vượt SLO đọc cả ba lượt.
 
-**S7 · `370ee33`** · [3/3 lượt xác nhận](load-tests/results/kaggle-370ee33/s7-confirmation.csv) với 52 → 528 → 52 VU. P95 đọc vượt SLO ở đỉnh. Phục hồi trong **8,33 ± 1,15 giây**. Sau khi về 52 VU, P95 đọc/ghi là 9,00 ± 1,00 / 13,67 ± 2,08 ms.
+**S7 · `370ee33`** · [3/3 lượt xác nhận](load-tests/results/acceptance/kaggle-370ee33/s7-confirmation.csv) với 52 → 528 → 52 VU. P95 đọc vượt SLO ở đỉnh. Phục hồi trong **8,33 ± 1,15 giây**. Sau khi về 52 VU, P95 đọc/ghi là 9,00 ± 1,00 / 13,67 ± 2,08 ms.
 
-**S8 · `370ee33`** · [Phiên đầy đủ đạt 23/24](load-tests/results/kaggle-370ee33/s8-full.csv). [Chạy riêng 20 lượt giữ ghế/s đạt 3/3](load-tests/results/kaggle-370ee33/s8-transaction20.csv), P95 giữ ghế **17,30 ± 1,28 ms**. Phiên gốc có 130 phản hồi 503 trước đo, trong đó 104 ở lượt dừng sớm. Phiên riêng đủ 7.200 lượt giữ ghế, 0 lỗi 500/503 trước đo và 0 lỗi khi đo.
+**S8 · `370ee33`** · [Phiên đầy đủ đạt 23/24](load-tests/results/acceptance/kaggle-370ee33/s8-full.csv). [Chạy riêng 20 lượt giữ ghế/s đạt 3/3](load-tests/results/acceptance/kaggle-370ee33/s8-transaction20.csv), P95 giữ ghế **17,30 ± 1,28 ms**. Phiên gốc có 130 phản hồi 503 trước đo, trong đó 104 ở lượt dừng sớm. Phiên riêng đủ 7.200 lượt giữ ghế, 0 lỗi 500/503 trước đo và 0 lỗi khi đo.
 
 [Kết quả và giới hạn S1–S8](load-tests/RESULTS.md)
 
-**[Nguồn tham chiếu kiểm tải](load-tests/ACCEPTANCE.md#1-tổng-quan)**
+**[Nguồn tham chiếu kiểm tải](load-tests/TEST-PLAN.md#1-tổng-quan)**
 
 - **Quy trình và thiết kế** · [ISO/IEC/IEEE 29119-2:2021](https://www.iso.org/standard/79428.html) · [ISO/IEC/IEEE 29119-3:2021](https://www.iso.org/standard/79429.html) · [ISTQB CT-PT v1.0](https://istqb.org/wp-content/uploads/2024/11/ISTQB-CT-PT_Syllabus_v1.0_2018.pdf#page=33)
 - **Đo lường và so sánh** · [ISO/IEC 25010:2023](https://www.iso.org/standard/78176.html) · [ISO/IEC 25023:2016](https://www.iso.org/standard/35747.html) · [ISO/IEC 14756:1999](https://www.iso.org/standard/25492.html)
@@ -140,8 +140,8 @@ Xem [mục lục tài liệu](docs-improvement/README.md) hoặc đọc theo [tr
 | [Kiểu kiến trúc](docs-improvement/03-system-architecture.md#31-tổng-quan-kiến-trúc-architecture-overview) | [Đặc tính kiến trúc](docs-improvement/02-architecture-drivers.md), [kiến trúc logic](docs-improvement/03-system-architecture.md#32-kiến-trúc-logic-logical-architecture), [ranh giới module](docs-improvement/03-system-architecture.md#332-ranh-giới-và-giao-tiếp-giữa-các-module) |
 | [Biểu đồ hệ thống](docs-improvement/diagrams/) | Use Case, [Logical Components](docs-improvement/diagrams/logical-components/), System Architecture, ERD (Mermaid/PlantUML/DBML), Sequence và Deployment |
 | [Hướng dẫn kiểm tải](load-tests/README.md) | Chuẩn bị kit Kaggle, chạy từng bài, đối soát và lưu bằng chứng |
-| [Kế hoạch kiểm thử hiệu năng Phase 2](load-tests/ACCEPTANCE.md) | Mục tiêu, rủi ro, mô hình tải, tiêu chí theo ASR và điều kiện so sánh với Phase 1 |
-| [Hướng dẫn baseline Pha 1](load-tests/phase1-baseline/scripts/load_testing.md) | Hướng dẫn chạy Locust Pha 1, tạo fixture và phân tích kết quả |
+| [Kế hoạch kiểm thử hiệu năng Phase 2](load-tests/TEST-PLAN.md) | Mục tiêu, rủi ro, mô hình tải, tiêu chí theo ASR và điều kiện so sánh với Phase 1 |
+| [Hướng dẫn baseline Pha 1](load-tests/results/baseline/scripts/load_testing.md) | Hướng dẫn chạy Locust Pha 1, tạo fixture và phân tích kết quả |
 
 Bản tài liệu gốc của upstream được giữ nguyên, chỉ đọc, trong [`docs-upstream/`](docs-upstream/).
 

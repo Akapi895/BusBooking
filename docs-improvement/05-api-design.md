@@ -304,7 +304,7 @@ Giới hạn đồng thời trên mỗi instance
 | Thời gian chờ suất giao dịch chung, sau khi có suất theo chuyến        | Phần còn lại của thời gian chờ, tối đa 500 ms (`BOOKING_GLOBAL_WAIT_MS`)                                 |
 | Yêu cầu giữ, xác nhận hoặc hủy vé đang xử lý của một tài khoản | 2 (`BOOKING_MAX_IN_FLIGHT_PER_USER`). Yêu cầu thứ ba bị từ chối ngay, không chiếm chỗ chờ chung        |
 
-Quá tải hoặc hết thời gian chờ khóa DB thì trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Nếu client hết thời gian chờ phản hồi, giao dịch có thể đã commit. Trong cả hai trường hợp, client gửi lại với cùng `Idempotency-Key` và cùng nội dung ([kiểm tra hợp đồng và lỗi giả lập](../load-tests/ACCEPTANCE.md#kiểm-tra-hợp-đồng-và-lỗi-giả-lập)).
+Quá tải hoặc hết thời gian chờ khóa DB thì trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After: 1`. Nếu client hết thời gian chờ phản hồi, giao dịch có thể đã commit. Trong cả hai trường hợp, client gửi lại với cùng `Idempotency-Key` và cùng nội dung ([kiểm tra hợp đồng và lỗi giả lập](../load-tests/TEST-PLAN.md#kiểm-tra-hợp-đồng-và-lỗi-giả-lập)).
 
 **Số ghế và trạng thái vé**
 

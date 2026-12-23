@@ -218,7 +218,7 @@ Invoke-RestMethod http://localhost:5173/api/locations
 
 ### Nhật ký và chỉ số vận hành
 
-- **Actuator** - Chỉ mở `health`, `metrics` và `prometheus` trong mạng nội bộ. [Script kiểm tải](../load-tests/phase-comparison/README.md) đọc trực tiếp `/actuator/prometheus` của từng JVM. Hệ thống không triển khai máy chủ Prometheus.
+- **Actuator** - Chỉ mở `health`, `metrics` và `prometheus` trong mạng nội bộ. [Script kiểm tải](../load-tests/comparison/README.md) đọc trực tiếp `/actuator/prometheus` của từng JVM. Hệ thống không triển khai máy chủ Prometheus.
 - **Nhật ký kiểm toán** - Dùng `audit.audit_log` trong PostgreSQL để [tra cứu sự kiện](#tra-cứu-nhật-ký-kiểm-toán). Tệp `security-audit.log` chỉ hỗ trợ chẩn đoán và có thể chứa giao dịch đã hoàn tác.
 - **Yêu cầu bị chặn** - `401`, `403`, `429` theo IP và lần nhập sai OTP email chỉ có trong `security-audit.log`. Đăng nhập, làm mới phiên và đặt lại mật khẩu bị từ chối được ghi vào `audit.audit_log`. Xem [ghi nhật ký bảo mật](09-security-architecture.md#nhật-ký-bảo-mật).
 - **Xoay tệp log bảo mật** - [Logback](../src/main/resources/logback-spring.xml) xoay `security-audit.log` hằng ngày trong volume `audit_logs`, mặc định giữ tối đa 90 ngày (`SECURITY_AUDIT_RETENTION_DAYS`) và 1 GiB. Biến này không ảnh hưởng đến [thời hạn bảo vệ bản ghi trong DB](09-security-architecture.md#nhật-ký-bảo-mật).
