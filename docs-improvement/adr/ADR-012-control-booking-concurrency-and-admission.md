@@ -1,8 +1,8 @@
-# ADR-012 — Xử lý đồng thời và tiếp nhận yêu cầu đặt vé (Booking Concurrency & Admission Control)
+# ADR-012 — Kiểm soát đồng thời đặt vé
 
-## Trạng thái (Status)
+**Trạng thái** · Accepted · **ASR liên quan** · [ASR-01](../02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch), [ASR-02](../02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng), [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
 
-**Accepted** · Đã áp dụng.
+Giới hạn yêu cầu giữ ghế trước giao dịch, trừ ghế bằng UPDATE có điều kiện và thống nhất thứ tự khóa.
 
 ## Bối cảnh (Context)
 
@@ -20,11 +20,16 @@ Các giao dịch xác nhận, hủy từng vé và ghi nhận hoàn tiền đọ
 
 ### Kiểm soát tiếp nhận (Admission Control)
 
-Sau xác thực, [BookingAdmission](../../src/main/java/com/example/busbooking/reservation/internal/booking/BookingAdmission.java) cấp suất theo chuyến trước khi cấp suất giao dịch. Tối đa 8 giao dịch giữ ghế trên mỗi JVM, 2 giao dịch trên cùng chuyến. Trên mỗi JVM, các chuyến dùng chung tối đa 160 chỗ chờ theo chuyến trong tổng số 168 chỗ chờ. Nhóm đã phải chờ theo chuyến dùng tối đa 6 trong 8 suất giao dịch. Tổng thời gian chờ tối đa là 2 giây, trong đó các bước chờ suất giao dịch chung chiếm tối đa 500 ms. Yêu cầu đang xếp hàng chưa lấy kết nối DB.
+[BookingAdmission](../../src/main/java/com/example/busbooking/reservation/internal/booking/BookingAdmission.java) kiểm tra suất theo tài khoản và chuyến trước khi cấp suất toàn JVM. Yêu cầu chờ bên ngoài transaction nên chưa chiếm kết nối DB.
 
-Giới hạn theo chuyến áp dụng trên từng JVM. Với 1, 2 và 3 JVM, tối đa 2, 4 và 6 yêu cầu cùng chuyến có thể vào giao dịch đồng thời. PostgreSQL tuần tự hóa cập nhật cùng dòng. Xem xét giới hạn tiếp nhận trên toàn cụm nếu thời gian chờ khóa DB tăng theo số JVM.
+| Giới hạn mặc định | Phạm vi mỗi JVM |
+|---|---|
+| Giữ ghế đang xử lý | 2 lượt mỗi chuyến, 8 lượt tổng cộng. Các yêu cầu đã chờ theo chuyến dùng tối đa 6 trong 8 suất. |
+| Yêu cầu vé đang xử lý | Tối đa 2 lượt mỗi tài khoản, tính cả giữ, xác nhận và hủy vé. |
+| Hàng chờ | 168 yêu cầu tổng cộng, gồm tối đa 160 yêu cầu chờ theo chuyến. |
+| Thời gian chờ | Tối đa 2 giây, trong đó chờ suất chung tối đa 500 ms. |
 
-Tomcat dùng platform thread. Xác thực và nghiệp vụ dùng chung một pool HikariCP. [Bộ đếm timeout theo giai đoạn](../07-deployment-and-operations.md#chỉ-số-cần-theo-dõi) giúp xác định bước nào hết thời gian chờ lấy kết nối.
+Với 1, 2 và 3 JVM, tối đa 2, 4 và 6 yêu cầu cùng chuyến có thể vào giao dịch đồng thời. PostgreSQL tuần tự hóa cập nhật cùng dòng. Xem [chỉ số timeout theo giai đoạn](../07-deployment-and-operations.md#chỉ-số-cần-theo-dõi) để xác định nơi phát sinh chờ.
 
 ### Thu hồi ghế hết hạn
 
@@ -41,10 +46,6 @@ Mỗi giao dịch xử lý tối đa 128 chuyến, ưu tiên chuyến có vé qu
 - Kiểm tra tranh chấp, rollback và hết hạn bằng [TripBookingIntegrationTest](../../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java) và [BookingAdmissionTest](../../src/test/java/com/example/busbooking/api/BookingAdmissionTest.java).
 - [S2 trong fixed](../../load-tests/TEST-PLAN.md#ma-trận-kịch-bản-kiến-trúc) nghiệm thu ASR-02. S1, S6 và S8 cung cấp bằng chứng về độ trễ và hành vi theo tải cho ASR-03. Đối soát ASR-01 cho giao dịch ghi.
 - [Kết quả S2](../../load-tests/RESULTS.md#giữ-ghế-trên-chuyến-thường-asr-02) ghi kết quả theo từng phiên bản và điều kiện đo.
-
-**Yêu cầu liên quan** · [ASR-01](../02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch), [ASR-02](../02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng), [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
-
----
 
 **Đọc tiếp**
 

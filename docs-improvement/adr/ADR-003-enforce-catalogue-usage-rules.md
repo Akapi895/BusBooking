@@ -1,8 +1,8 @@
-# ADR-003 — Điều phối quản trị chuyến qua Workflows và kiểm tra sử dụng danh mục qua SPI
+# ADR-003 — Điều phối liên module
 
-## Trạng thái (Status)
+**Trạng thái** · Accepted · **ASR liên quan** · [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)
 
-**Accepted** · Đã áp dụng trong [kiến trúc 9 module](../03-system-architecture.md#33-kiến-trúc-module-module-architecture).
+Workflows điều phối quản trị chuyến và triển khai SPI kiểm tra danh mục đang được sử dụng.
 
 ## Bối cảnh (Context)
 
@@ -50,10 +50,6 @@ Giữ `workflows` là module hỗ trợ riêng cho các thao tác quản trị c
 | [ReservationCatalogWorkflowIntegrationTest](../../src/test/java/com/example/busbooking/integration/ReservationCatalogWorkflowIntegrationTest.java) | Kiểm tra quản trị chuyến, quyền truy cập và các xung đột khi thay đổi danh mục đang được sử dụng. |
 | [AdminTripServiceTest](../../src/test/java/com/example/busbooking/business/AdminTripServiceTest.java) | Kiểm tra thứ tự khóa khi tạo, sửa chuyến và xử lý vé khi hủy chuyến. |
 | [WorkflowsModuleTest](../../src/test/java/com/example/busbooking/workflows/WorkflowsModuleTest.java) | Kiểm tra ghi nhật ký khi thiếu tuyến hoặc email và tiếp tục xếp thư cho người nhận đủ thông tin. |
-
-**Yêu cầu liên quan** · [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)
-
----
 
 **Đọc tiếp**
 

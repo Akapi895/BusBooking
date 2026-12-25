@@ -254,11 +254,11 @@ Nhóm kiểm tra nghiệp vụ, đồng thời và lỗi giả lập được ch
 
 ## Dữ liệu theo phiên bản
 
-- [Baseline Phase 1](results/baseline/README.md) · [Mốc kỹ thuật `919bcef`](results/diagnostics/phase2-before-after.json)
+- [Baseline Phase 1](results/baseline/README.md) · [Mốc kỹ thuật `919bcef`](https://github.com/Akapi895/BusBooking/blob/91c021af0b1cfed158f0f97702b6a5e3be01fb15/load-tests/results/phase2-before-after.json)
 - S8 · Ban đầu (artifact ngoài Git) · `58c295db` (artifact ngoài Git) · `9e29318b` (artifact ngoài Git) · `d9549ecd` (artifact ngoài Git)
 - ASR-02 · Ba cặp sau tải Normal (artifact ngoài Git)
-- [Peak và Hotspot sau khi cải thiện khởi động](results/diagnostics/kaggle-78d0e088.md) · Hai bản Phase 2 (artifact ngoài Git) · Đối chiếu với Phase 1 và đo bổ sung (artifact ngoài Git)
-- [Bảy kịch bản trước khi thay đổi warm-up](results/diagnostics/kaggle-b13d4d65.md) · CSV từng lượt (artifact ngoài Git)
-- [Kết quả trước tối ưu tại `102b973`](results/diagnostics/kaggle-102b973.md) · CSV từng lượt (artifact ngoài Git)
-- [Tối ưu đặt vé trong Phase 2](results/diagnostics/booking-optimization.md) · So sánh trước và sau thay đổi ở Write, Peak và Hotspot.
-- [Đối chứng kiểm soát tiếp nhận](results/diagnostics/admission-78d0e088.md) · Các lượt so sánh trước khi tích hợp (artifact ngoài Git)
+- [Peak và Hotspot sau khi cải thiện khởi động](https://github.com/Akapi895/BusBooking/blob/91c021af0b1cfed158f0f97702b6a5e3be01fb15/load-tests/results/kaggle-78d0e088.md) · Hai bản Phase 2 (artifact ngoài Git) · Đối chiếu với Phase 1 và đo bổ sung (artifact ngoài Git)
+- [Bảy kịch bản trước khi thay đổi warm-up](https://github.com/Akapi895/BusBooking/blob/91c021af0b1cfed158f0f97702b6a5e3be01fb15/load-tests/results/kaggle-b13d4d65.md) · CSV từng lượt (artifact ngoài Git)
+- [Kết quả trước tối ưu tại `102b973`](https://github.com/Akapi895/BusBooking/blob/91c021af0b1cfed158f0f97702b6a5e3be01fb15/load-tests/results/kaggle-102b973.md) · CSV từng lượt (artifact ngoài Git)
+- [Tối ưu đặt vé trong Phase 2](https://github.com/Akapi895/BusBooking/blob/91c021af0b1cfed158f0f97702b6a5e3be01fb15/load-tests/results/booking-optimization.md) · So sánh trước và sau thay đổi ở Write, Peak và Hotspot.
+- [Đối chứng kiểm soát tiếp nhận](https://github.com/Akapi895/BusBooking/blob/91c021af0b1cfed158f0f97702b6a5e3be01fb15/load-tests/results/admission-78d0e088.md) · Các lượt so sánh trước khi tích hợp (artifact ngoài Git)

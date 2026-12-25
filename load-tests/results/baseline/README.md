@@ -6,7 +6,7 @@
 **Công cụ:** Locust (Python), `psutil`; output notebook ghi `psutil 5.9.5` dù cell cài yêu cầu `>=6,<9` — nguyên nhân khác biệt phiên bản chưa xác minh.  
 **Mục đích:** ghi nhận hiệu năng gốc (*baseline*) để nhóm Pha 2 đối chiếu sau khi cải tiến kiến trúc.
 
-> Đây là kết quả các lượt kiểm thử đã thực hiện, không phải giới hạn chịu tải tối đa hay cam kết hiệu năng. Xem [hướng dẫn chạy kiểm thử tải](./scripts/load_testing.md) để tái lập.
+> Đây là kết quả các lượt kiểm thử đã thực hiện, không phải giới hạn chịu tải tối đa hay cam kết hiệu năng. Xem [hướng dẫn chạy kiểm thử tải](https://github.com/Akapi895/BusBooking/blob/91c021af0b1cfed158f0f97702b6a5e3be01fb15/load-tests/phase1-baseline/scripts/load_testing.md) để tái lập.
 
 ## 1. Thiết lập kiểm thử
 
@@ -23,7 +23,7 @@
 | Wait time | Ngẫu nhiên 0,2–0,6 giây giữa các request |
 | Theo dõi tài nguyên | `psutil.Process` của Java, lấy mẫu khoảng 1 giây khi Locust còn chạy; CPU = trung bình `cpu_percent(interval=None)` chưa chia số CPU logic; RAM = max(RSS/1024²), đơn vị MiB |
 
-[`manifest.json`](results/busbooking_baseline/manifest.json) ghi Intel Xeon @ 2,20 GHz, 4 CPU logic, Java 21.0.13, PostgreSQL client 16.15 và Locust 2.47.0. SHA-256 JAR được đối chiếu khớp artifact hiện có trong `target/`; Git commit tạo JAR, trạng thái source lúc build và hash fixture/script chưa được ghi nhận, nên liên hệ với commit source hiện tại **chưa xác minh**.
+[`manifest.json`](https://github.com/Akapi895/BusBooking/blob/91c021af0b1cfed158f0f97702b6a5e3be01fb15/load-tests/phase1-baseline/results/busbooking_baseline/manifest.json) ghi Intel Xeon @ 2,20 GHz, 4 CPU logic, Java 21.0.13, PostgreSQL client 16.15 và Locust 2.47.0. SHA-256 JAR được đối chiếu khớp artifact hiện có trong `target/`; Git commit tạo JAR, trạng thái source lúc build và hash fixture/script chưa được ghi nhận, nên liên hệ với commit source hiện tại **chưa xác minh**.
 
 
 ## 2. Kết quả GET Trip
@@ -39,9 +39,9 @@
 
 ### Biểu đồ GET
 
-![RPS theo số người dùng](results/busbooking_baseline/get_throughput.png)
+[RPS theo số người dùng](https://github.com/Akapi895/BusBooking/blob/91c021af0b1cfed158f0f97702b6a5e3be01fb15/load-tests/phase1-baseline/results/busbooking_baseline/get_throughput.png)
 
-![p95 theo số người dùng](results/busbooking_baseline/get_p95_latency.png)
+[p95 theo số người dùng](https://github.com/Akapi895/BusBooking/blob/91c021af0b1cfed158f0f97702b6a5e3be01fb15/load-tests/phase1-baseline/results/busbooking_baseline/get_p95_latency.png)
 
 ## 3. Kết quả POST Booking
 
@@ -85,9 +85,9 @@ Bảng so sánh dùng snapshot CSV, chưa chốt là thống kê cuối lượt 
 
 ### Biểu đồ tài nguyên
 
-![So sánh CPU](results/busbooking_baseline/cpu_comparison.png)
+[So sánh CPU](https://github.com/Akapi895/BusBooking/blob/91c021af0b1cfed158f0f97702b6a5e3be01fb15/load-tests/phase1-baseline/results/busbooking_baseline/cpu_comparison.png)
 
-![So sánh RAM](results/busbooking_baseline/ram_comparison.png)
+[So sánh RAM](https://github.com/Akapi895/BusBooking/blob/91c021af0b1cfed158f0f97702b6a5e3be01fb15/load-tests/phase1-baseline/results/busbooking_baseline/ram_comparison.png)
 
 ## 5. Giới hạn và ý nghĩa của kết quả
 

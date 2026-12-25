@@ -1,8 +1,8 @@
-# ADR-004 — Tồn ghế và vòng đời vé (Seat Inventory & Booking Lifecycle)
+# ADR-004 — Tồn ghế và vòng đời vé
 
-## Trạng thái (Status)
+**Trạng thái** · Accepted · **ASR liên quan** · [ASR-01](../02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch), [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)
 
-**Accepted** · Đã áp dụng.
+Chốt sức chứa theo chuyến. Reservation quản lý tồn ghế, vòng đời vé và hoàn tiền.
 
 ## Bối cảnh (Context)
 
@@ -41,10 +41,6 @@ Reservation ghi vé, thay đổi tồn ghế và liên kết khóa idempotency t
 ## Kiểm chứng (Compliance)
 
 Đối chiếu sức chứa khi đổi xe bằng [AdminTripServiceTest](../../src/test/java/com/example/busbooking/business/AdminTripServiceTest.java). Kiểm tra chuyển trạng thái, gửi lại yêu cầu, hết hạn, chính sách hủy và đối soát ghế bằng [TripBookingIntegrationTest](../../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java) và [kiểm thử đặt vé và quản lý chuyến](../../src/test/README.md#đặt-vé-và-quản-lý-chuyến).
-
-**Yêu cầu liên quan** · [ASR-01](../02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch), [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)
-
----
 
 **Đọc tiếp**
 

@@ -1,8 +1,8 @@
-# ADR-010 — Sở hữu dữ liệu và quản lý schema (Data Ownership & Schema Management)
+# ADR-010 — Sở hữu dữ liệu và Flyway
 
-## Trạng thái (Status)
+**Trạng thái** · Accepted · **ASR liên quan** · [ASR-01](../02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch), [ASR-05](../02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi), [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp), [ASR-08](../02-architecture-drivers.md#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu)
 
-**Accepted** · Đã áp dụng.
+Dùng chung PostgreSQL và lịch sử Flyway. Mỗi bảng có một module sở hữu.
 
 ## Bối cảnh (Context)
 
@@ -46,6 +46,9 @@ Quyền riêng của `ADMIN` và nhật ký kiểm toán xem [ADR-007](ADR-007-m
 
 ### Thay đổi so với bản gốc
 
+<details>
+<summary>Số liệu schema và danh sách bảng thay đổi</summary>
+
 Hai DB được khởi tạo độc lập trên PostgreSQL 16, sau đó đếm đối tượng. Số liệu không tính bảng lịch sử Flyway và các đối tượng phụ thuộc của nó.
 
 | Đối tượng | Bản gốc (V1–V16) | Phase 2 (V1–V5) |
@@ -76,7 +79,9 @@ Hai DB được khởi tạo độc lập trên PostgreSQL 16, sau đó đếm �
 | `trips` | Lưu [sức chứa tại lúc gán xe](ADR-004-manage-seat-inventory-and-booking-lifecycle.md). Ràng buộc GiST chặn hai chuyến chồng giờ trên cùng xe. Giờ đi và giờ đến lưu theo giờ Việt Nam |
 | `bookings` | Thêm hạn giữ chỗ và thời điểm hoàn tiền. `total_amount` mở rộng từ `NUMERIC(12,2)` lên `NUMERIC(22,2)` |
 
-Module sở hữu từng bảng xem [04 §4.1](../04-database-design.md#41-tổng-quan).
+</details>
+
+Xem [quyền sở hữu từng bảng](../04-database-design.md#41-tổng-quan).
 
 ## Hệ quả (Consequences)
 
@@ -94,11 +99,7 @@ Module sở hữu từng bảng xem [04 §4.1](../04-database-design.md#41-tổn
 - **So sánh hai schema.** Truy vấn `information_schema.tables`, `information_schema.columns`, `pg_constraint` (loại `p`, `u`, `f`, `c`, `x`), `pg_indexes` và `pg_trigger` (lọc `NOT tgisinternal`).
 - **Đối chiếu kiểu và ràng buộc** với [DDL](../../src/main/resources/db/migration/), không dựa vào tài liệu. Ví dụ, [tài liệu gốc](../../docs-upstream/02-database-design.md) ghi `trips.status` dài 20 ký tự, nhưng SQL của cả hai bản đều dùng `VARCHAR(30)`.
 - **Flyway.** [`FlywaySchemaIntegrationTest`](../../src/test/java/com/example/busbooking/integration/FlywaySchemaIntegrationTest.java) kiểm tra khởi tạo trên DB trống, chạy lại không đổi gì, và từ chối checksum khác. Xem thêm [kiểm tra Flyway và quyền](../../src/test/README.md#nâng-cấp-cơ-sở-dữ-liệu-và-quyền-quản-trị) và [đối chiếu Java với schema](../../src/test/README.md#đối-chiếu-java-với-schema).
-- **Chưa kiểm chứng:** diễn tập khôi phục đồng thời ứng dụng, dữ liệu và worker.
-
-**Yêu cầu liên quan** · [ASR-01](../02-architecture-drivers.md#asr-01--tính-toàn-vẹn-giao-dịch), [ASR-05](../02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi), [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp), [ASR-08](../02-architecture-drivers.md#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu)
-
----
+- **Phục hồi.** Đã [diễn tập local](../../src/test/README.md#chuyển-phiên-bản-và-phục-hồi-local) chuyển và quay lui theo cặp phiên bản ứng dụng và DB, rồi kiểm tra API, email và hoàn tiền. Chưa đo RPO, RTO hoặc quyền truy cập bản sao lưu trên Neon.
 
 **Đọc tiếp**
 
