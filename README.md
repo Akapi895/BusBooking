@@ -126,6 +126,20 @@ Kaggle CPU · `97886a6` → `370ee33` · [50/60 cặp hợp lệ](load-tests/res
 
 Xem [mục lục tài liệu](docs-improvement/README.md) hoặc đọc theo [trình tự phân tích kiến trúc](docs-improvement/README.md#từ-bài-toán-đến-quyết-định-kiến-trúc).
 
+### Đọc tài liệu bằng MkDocs
+
+Dùng Python 3.12 và chạy từ thư mục gốc. Môi trường Python và site tĩnh được tạo trong `target/`.
+
+```powershell
+python -m venv target/mkdocs-env
+.\target\mkdocs-env\Scripts\python.exe -m pip install -r requirements-docs.txt
+.\target\mkdocs-env\Scripts\python.exe -m mkdocs serve
+```
+
+Mở [BusBooking Docs](http://127.0.0.1:8000/) để tìm kiếm, xem sơ đồ Mermaid và tra cứu kết quả kiểm thử. MkDocs đọc trực tiếp [các chương](docs-improvement/README.md), [tài liệu kiểm tải](load-tests/README.md) và [hướng dẫn kiểm thử](src/test/README.md).
+
+Để kiểm tra liên kết nội bộ và tạo site tĩnh trong `target/site-docs/`, chạy `.\target\mkdocs-env\Scripts\python.exe -m mkdocs build --strict`. Trên Linux và macOS, dùng `target/mkdocs-env/bin/python` thay cho đường dẫn Python trên Windows.
+
 | Tài liệu | Nội dung |
 |---|---|
 | [01 · Tổng quan và yêu cầu](docs-improvement/01-overview-and-requirements.md) | Ai sử dụng hệ thống và những quy tắc nào phải được bảo đảm? |

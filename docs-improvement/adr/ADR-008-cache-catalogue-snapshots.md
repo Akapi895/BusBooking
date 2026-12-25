@@ -1,8 +1,8 @@
-# ADR-008 — Bản sao danh mục trong bộ nhớ cho tìm chuyến
+# ADR-008 — Cache danh mục
 
-## Trạng thái (Status)
+**Trạng thái** · Accepted · **ASR liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
 
-**Accepted** · Đã áp dụng.
+Lưu snapshot danh mục trên từng instance. Kiểm tra phiên bản dùng chung để làm mới.
 
 ## Bối cảnh (Context)
 
@@ -64,10 +64,6 @@ Ba trong bốn câu đọc lại cùng một tập dữ liệu nhỏ và hầu n
 - [ETag và phản hồi 304](../../src/test/java/com/example/busbooking/integration/LocationManagementIntegrationTest.java)
 - [Kết quả đối chứng TTL trên một JVM](../../load-tests/RESULTS.md#kiểm-chứng-quyết-định-kiến-trúc) đo P95 tìm chuyến và số lệnh SQL.
 - [Đối chứng cache](../../load-tests/comparison/README.md#kiểm-chứng-adr-trên-phase-2) so sánh TTL `0` và `30s` ở High. Kiểm tra cache hit, P95 tìm chuyến và mức sử dụng connection.
-
-**Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
-
----
 
 **Đọc tiếp**
 

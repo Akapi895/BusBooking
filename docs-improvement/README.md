@@ -44,4 +44,4 @@ Tài liệu Phase 2 mô tả yêu cầu nghiệp vụ, kiến trúc **Modular Mo
 | API | [Đặc tả OpenAPI](openapi.json) · [Quy trình đồng bộ](05-api-design.md#55-openapi-swagger) |
 | Quản trị | [Cấp và thu hồi quyền ADMIN](07-deployment-and-operations.md#cấp-và-thu-hồi-quyền-admin) · [Quản trị hệ thống](07-deployment-and-operations.md#76-quản-trị-hệ-thống-system-administration) |
 | Kiểm tải | [Kịch bản và ngưỡng SLO](../load-tests/TEST-PLAN.md) · [Kiểm tra chỉ mục](../load-tests/sql/README.md) · [Kết quả S1–S8](../load-tests/RESULTS.md) |
-| Phương pháp đánh giá | [Đối chiếu tiêu chuẩn](../src/test/README.md#đối-chiếu-tiêu-chuẩn) · [Mốc kỹ thuật Phase 2 `919bcef`](../load-tests/results/diagnostics/phase2-before-after.json) |
+| Phương pháp đánh giá | [Đối chiếu tiêu chuẩn](../src/test/README.md#đối-chiếu-tiêu-chuẩn) · [Mốc kỹ thuật Phase 2 `919bcef`](https://github.com/Akapi895/BusBooking/blob/91c021af0b1cfed158f0f97702b6a5e3be01fb15/load-tests/results/phase2-before-after.json) |

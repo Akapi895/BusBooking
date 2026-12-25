@@ -1,8 +1,8 @@
-# ADR-001 — Chọn Modular Monolith cho backend BusBooking Phase 2
+# ADR-001 — Modular Monolith
 
-## Trạng thái (Status)
+**Trạng thái** · Accepted · **ASR liên quan** · [ASR-02](../02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng), [ASR-05](../02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi), [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)
 
-**Accepted** · Đã áp dụng cho backend Spring Boot.
+Chọn Modular Monolith cho backend Phase 2. Giữ lịch chuyến, tồn ghế và vòng đời vé trong cùng module Reservation.
 
 ## Bối cảnh (Context)
 
@@ -40,7 +40,7 @@ Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.m
 
 ## Quyết định (Decision)
 
-**Dùng Modular Monolith cho Phase 2.** Giữ lịch chuyến, tồn ghế và vé trong `reservation` để thực thi các quy tắc giao dịch tại một nơi. Tách trách nhiệm tra cứu, danh mục và thông báo qua hợp đồng nội bộ. Với ngân sách và quy mô nhóm hiện tại, lợi ích của việc phát hành độc lập chưa đủ bù chi phí vận hành phân tán.
+Phát hành backend như một đơn vị. Ngân sách và quy mô nhóm hiện tại ưu tiên giao dịch cục bộ và vận hành đơn giản.
 
 **Ranh giới module.** `reservation` giữ chung lịch chuyến, tồn ghế và vòng đời vé. Tách thành hai module đòi hỏi phối hợp hai chiều khi đổi xe và hủy chuyến, đồng thời làm phức tạp thao tác thu hồi vé hết hạn bằng một câu SQL. `reporting` chỉ đọc số liệu tổng hợp, còn `workflows` điều phối thay đổi liên module.
 
@@ -75,13 +75,7 @@ Trong [luồng giữ chỗ và hủy chuyến](../01-overview-and-requirements.m
 
 - CI chạy [kiểm thử kiến trúc](../../src/test/java/com/example/busbooking/architecture/) qua `mvn verify`. `ModularityTests` gọi `ApplicationModules.verify()` của Spring Modulith. `ArchitectureRulesTest` dùng ArchUnit và kiểm tra SQL tĩnh để phát hiện vi phạm quyền sở hữu bảng, kiểu persistence lộ qua API và controller mở giao dịch. `GateRejectsViolationsTest` xác nhận các mẫu vi phạm bị phát hiện.
 
-Kiểm tra chiều phụ thuộc, API công khai và quyền sở hữu dữ liệu của các module. Xem [`ModularityTests`](../../src/test/java/com/example/busbooking/architecture/ModularityTests.java), [`ArchitectureRulesTest`](../../src/test/java/com/example/busbooking/architecture/ArchitectureRulesTest.java).
-
 **Ràng buộc mở rộng** · [AC-06](../02-architecture-drivers.md#23-ràng-buộc-kiến-trúc-architecture-constraints) yêu cầu các instance dùng chung trạng thái cần thiết để xác thực, thu hồi phiên và chống trùng. Phase 2 chưa yêu cầu triển khai độc lập hoặc tự động co giãn.
-
-**Yêu cầu liên quan** · [ASR-02](../02-architecture-drivers.md#asr-02--cô-lập-ảnh-hưởng-của-chuyến-nóng), [ASR-05](../02-architecture-drivers.md#asr-05--khả-năng-chịu-lỗi-và-phục-hồi), [ASR-07](../02-architecture-drivers.md#asr-07--khả-năng-thay-đổi-và-tích-hợp)
-
----
 
 **Đọc tiếp**
 

@@ -1,8 +1,8 @@
-# ADR-006 — Nhật ký kiểm toán trong schema audit
+# ADR-006 — Schema nhật ký kiểm toán
 
-## Trạng thái (Status)
+**Trạng thái** · Accepted · **ASR liên quan** · [ASR-08](../02-architecture-drivers.md#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu)
 
-**Accepted** · Đã áp dụng.
+Lưu nhật ký trong schema `audit` của PostgreSQL dùng chung và giới hạn quyền sửa, xóa.
 
 ## Bối cảnh (Context)
 
@@ -32,6 +32,9 @@ Có hai trường hợp `DENIED` vẫn dùng `record`, vì thay đổi đi kèm 
 
 ### Sự kiện được ghi
 
+<details>
+<summary>Danh mục sự kiện theo module</summary>
+
 | Module | `action` | `outcome` và ghi chú |
 |---|---|---|
 | identity | `auth.login` | `SUCCEEDED` hoặc `DENIED`. Lý do từ chối: `invalid_credentials`, `email_unverified`, `totp_required`, `security_state_changed`, `throttled`. `throttled` chỉ áp dụng cho giới hạn theo tài khoản. Giới hạn theo IP không ghi sự kiện |
@@ -43,6 +46,8 @@ Có hai trường hợp `DENIED` vẫn dùng `record`, vì thay đổi đi kèm 
 | workflows | `trip.cancellation_notice` | `FAILED` khi [thiếu tuyến hoặc email](../../src/main/java/com/example/busbooking/workflows/internal/trip/TripScheduling.java) lúc chuẩn bị thư báo. Vé vẫn ở trạng thái chờ hoàn tiền. Tra cứu bằng `subject_id` (mã vé) và `metadata.trip_id`. Lỗi gửi SMTP được xử lý riêng trong `notification_jobs` |
 | catalogue | `route.updated`, `vehicle.updated`, `operator.updated` | `SUCCEEDED` |
 | Vận hành (SQL) | `admin.role_granted`, `admin.role_revoked`, `admin.totp_recovered` | `SUCCEEDED`. Đối chiếu `metadata.change_ref` với yêu cầu vận hành, `metadata.db_role` với tài khoản PostgreSQL đã chạy script |
+
+</details>
 
 ### Truy vết và quyền riêng tư
 
@@ -102,10 +107,6 @@ Trigger vẫn kiểm tra từng dòng bị xóa.
 
 - [`AuditTrailIntegrationTest`](../../src/test/java/com/example/busbooking/audit/internal/AuditTrailIntegrationTest.java): sự kiện được ghi đúng.
 - [`AuditFailureRollsBackChangeIntegrationTest`](../../src/test/java/com/example/busbooking/audit/internal/AuditFailureRollsBackChangeIntegrationTest.java): ghi nhật ký thất bại thì thay đổi nghiệp vụ bị hủy.
-
-**Yêu cầu liên quan** · [ASR-08](../02-architecture-drivers.md#asr-08--khả-năng-kiểm-toán-và-bảo-vệ-dữ-liệu)
-
----
 
 **Đọc tiếp**
 

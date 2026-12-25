@@ -1,8 +1,8 @@
-# ADR-002 — Discovery ghép dữ liệu qua hợp đồng, không JOIN chéo module
+# ADR-002 — Ghép dữ liệu tìm chuyến
 
-## Trạng thái (Status)
+**Trạng thái** · Accepted · **ASR liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
 
-**Accepted** · Đã áp dụng.
+Discovery ghép chuyến, tuyến và xe theo lô qua hợp đồng đọc của Reservation và Catalogue.
 
 ## Bối cảnh (Context)
 
@@ -58,10 +58,6 @@ Một câu JPQL `JOIN FETCH` qua năm bảng buộc entity chuyến giữ quan h
 - [Thứ tự và tổng số chuyến khi phân trang](../../src/test/java/com/example/busbooking/integration/TripBookingIntegrationTest.java)
 - [Kết quả đọc chuyến và lỗi khi tăng tải ở 200 VU](../../load-tests/RESULTS.md#user-scalability-ở-200-vu) trên tải hỗn hợp.
 - [Đối chứng TTL danh mục](../../load-tests/comparison/README.md#kiểm-chứng-adr-trên-phase-2) đo tác động của cache lên luồng đọc. Hai lượt cùng dùng cách ghép dữ liệu qua hợp đồng module.
-
-**Yêu cầu liên quan** · [ASR-03](../02-architecture-drivers.md#asr-03--khả-năng-đáp-ứng-và-mở-rộng)
-
----
 
 **Đọc tiếp**
 

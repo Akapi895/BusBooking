@@ -1,8 +1,8 @@
-# ADR-011 — Phiên trình duyệt với refresh cookie và CSRF
+# ADR-011 — Phiên trình duyệt và CSRF
 
-## Trạng thái (Status)
+**Trạng thái** · Accepted · **ASR liên quan** · [ASR-04](../02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập)
 
-**Accepted** · Đã áp dụng.
+Lưu refresh token trong cookie HttpOnly, xoay token và kiểm tra CSRF khi dùng cookie.
 
 ## Bối cảnh (Context)
 
@@ -58,10 +58,6 @@ Trường hợp này cũng xảy ra với người dùng thật nếu phản h�
 |---|---|
 | Cookie được xoay; yêu cầu dùng cookie nhưng thiếu mã CSRF bị trả `403`; phiên cũ bị từ chối sau đăng xuất | [`AuthHttpIntegrationTest`](../../src/test/java/com/example/busbooking/api/AuthHttpIntegrationTest.java) |
 | Hạn tuyệt đối và hạn không hoạt động của phiên `ADMIN` | [`AdminSessionHardeningIntegrationTest`](../../src/test/java/com/example/busbooking/integration/AdminSessionHardeningIntegrationTest.java), `AuthServiceTest` |
-
-**Yêu cầu liên quan** · [ASR-04](../02-architecture-drivers.md#asr-04--xác-thực-và-kiểm-soát-truy-cập)
-
----
 
 **Đọc tiếp**
 
