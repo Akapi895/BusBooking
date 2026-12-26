@@ -3,7 +3,7 @@ target/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
-docs-improvement/__pycache__/
+docs/__pycache__/
 
 # Environment variables
 .env

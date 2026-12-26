@@ -1,4 +1,4 @@
-# Kiểm thử hiệu năng BusBooking · Hướng dẫn thực thi
+# Hướng dẫn kiểm thử hiệu năng (Performance Testing Guide)
 
 - [Mô hình ISTQB và 8 kịch bản kiến trúc](TEST-PLAN.md#ma-trận-kịch-bản-kiến-trúc)
 - [1. Chọn bài kiểm thử](#1-chọn-bài-kiểm-thử)
@@ -17,7 +17,7 @@
 
 ## 1. Chọn bài kiểm thử
 
-[`TEST-PLAN.md`](TEST-PLAN.md) quy định mức tải và SLO. [Báo cáo S1–S8](RESULTS.md) trình bày kết quả chi tiết. [Chương 08](../docs-improvement/08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix) kết luận theo từng tiêu chí ASR.
+[`TEST-PLAN.md`](TEST-PLAN.md) quy định mức tải và SLO. [Báo cáo S1–S8](RESULTS.md) trình bày kết quả chi tiết. [Chương 08](../docs/08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix) kết luận theo từng tiêu chí ASR.
 
 **[Nguồn tham chiếu kiểm tải](TEST-PLAN.md#1-tổng-quan)**
 

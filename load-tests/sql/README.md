@@ -1,4 +1,4 @@
-# Kiểm tra kế hoạch truy vấn PostgreSQL trên schema Phase 2
+# Kiểm tra kế hoạch truy vấn PostgreSQL (Query Plan Verification)
 
 Chỉ chạy trên DB tạm có thể bỏ sau kiểm thử. Script tạo dữ liệu ghi thêm chuyến và vé. Script so sánh chỉ mục dùng `DROP INDEX` trong giao dịch và giữ khóa đến khi `ROLLBACK`. Không chạy trên DB dùng chung.
 
@@ -6,7 +6,7 @@ Kịch bản này đo các câu SQL của schema hiện tại. Khi so sánh kế
 
 ## Chuẩn bị
 
-Dùng PostgreSQL 16 với DB riêng đã áp dụng [V1–V5](../../docs-improvement/04-database-design.md#41-tổng-quan), [danh mục mẫu](../../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [dữ liệu dev](../../src/main/resources/db/seed/R__dev_seed_data.sql). Dừng ứng dụng trước khi đo để các job nền không thay đổi dữ liệu.
+Dùng PostgreSQL 16 với DB riêng đã áp dụng [V1–V5](../../docs/04-database-design.md#41-tổng-quan-overview), [danh mục mẫu](../../src/main/resources/db/catalogue/R__demo_catalogue.sql) và [dữ liệu dev](../../src/main/resources/db/seed/R__dev_seed_data.sql). Dừng ứng dụng trước khi đo để các job nền không thay đổi dữ liệu.
 
 Từ thư mục gốc repo, chạy bằng `psql` trong Linux hoặc container PostgreSQL. Thay `busbooking_explain` bằng tên DB tạm đã chuẩn bị. Giữ năm file SQL trong cùng thư mục để `\ir` tìm được hai file truy vấn con.
 
@@ -51,4 +51,4 @@ Lặp năm vòng, đảo thứ tự ở vòng chẵn. Lấy trung vị thời gi
 
 ## Cách diễn giải
 
-Đọc `Execution Time`, số dòng, `Buffers` và loại scan. Chú ý số dòng thực tế ở cả hai lượt, nhất là khi hàng đợi trống. Đo riêng chi phí lọc, cập nhật và duy trì chỉ mục. Q1–Q2 đo câu lấy trang chuyến. Q1c và Q2c đo [truy vấn đếm tổng](../../docs-improvement/05-api-design.md#533-public-location-và-public-trip). Thời gian gọi HTTP và ghép dữ liệu danh mục nằm ngoài phép đo này. Để kiểm tra SLO của ứng dụng, dùng [bộ nghiệm thu](../TEST-PLAN.md).
+Đọc `Execution Time`, số dòng, `Buffers` và loại scan. Chú ý số dòng thực tế ở cả hai lượt, nhất là khi hàng đợi trống. Đo riêng chi phí lọc, cập nhật và duy trì chỉ mục. Q1–Q2 đo câu lấy trang chuyến. Q1c và Q2c đo [truy vấn đếm tổng](../../docs/05-api-design.md#533-tra-cứu-địa-điểm-và-chuyến-xe-public-locations-and-trips). Thời gian gọi HTTP và ghép dữ liệu danh mục nằm ngoài phép đo này. Để kiểm tra SLO của ứng dụng, dùng [bộ nghiệm thu](../TEST-PLAN.md).

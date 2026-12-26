@@ -1,4 +1,4 @@
-# Kết quả kiểm thử hiệu năng S1–S8
+# Kết quả kiểm thử hiệu năng S1–S8 (Performance Test Results)
 
 - [S1–S4 · So sánh Phase 1 và Phase 2](#đối-chiếu-hiệu-năng-phase-1-và-phase-2)
 - [S1 · Tải cố định](#tải-cố-định-trên-phase-2)
@@ -6,9 +6,9 @@
 - [Kiểm chứng quyết định kiến trúc](#kiểm-chứng-quyết-định-kiến-trúc)
 - [S5–S7 · Độ bền, ngưỡng tải và phục hồi](#s5s7--tải-dài-ngưỡng-tải-và-phục-hồi)
 - [S8 · Khả năng mở rộng](#s8--khả-năng-mở-rộng)
-- [Đối chiếu Kaggle và local](#đối-chiếu-kiểm-tra-kaggle-và-local)
+- [Đối chiếu Kaggle và local](#đối-chiếu-kiểm-tra-trên-kaggle-và-môi-trường-cục-bộ)
 
-[Hướng dẫn chạy](README.md) · [Kế hoạch và SLO](TEST-PLAN.md) · [Chương 08 · Ma trận nghiệm thu ASR](../docs-improvement/08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix)
+[Hướng dẫn chạy](README.md) · [Kế hoạch và SLO](TEST-PLAN.md) · [Chương 08 · Ma trận nghiệm thu ASR](../docs/08-verification-and-validation.md#84-ma-trận-nghiệm-thu-asr-asr-acceptance-matrix)
 
 | Phép đo | Điểm kết thúc và phạm vi |
 |---|---|
@@ -176,7 +176,7 @@ Bộ đếm Micrometer cộng dồn theo JVM. Tổng số lần hết thời gia
 
 </details>
 
-### Transaction Scalability ở 20 lượt giữ ghế/s
+### Khả năng mở rộng theo giao dịch (Transaction Scalability) ở 20 lượt giữ ghế/s
 
 **Chạy riêng đạt 3/3 (artifact ngoài Git)** · Cùng JAR, 100.000 vé lịch sử. Mỗi JVM làm nóng 30 giây và đo 120 giây. Đủ 72.000/72.000 lượt đọc và 7.200/7.200 lượt giữ ghế, không lỗi trong cửa sổ đo. Đối soát dữ liệu khớp cả ba lượt.
 
@@ -194,7 +194,7 @@ Bộ đếm Micrometer cộng dồn theo JVM. Tổng số lần hết thời gia
 
 [Chấm lại từ ZIP](tools/analysis/evaluate_s8.py) · SHA-256 và mã thoát (artifact ngoài Git). Phiên riêng xác nhận mức 20 giữ ghế/s, không thay thế lượt 06. Phiên đầy đủ vẫn là **23/24**, chưa đạt `SCALABILITY_PASS`. Ba lần khởi động thành công chưa chứng minh đã loại bỏ lỗi 503.
 
-### User Scalability ở 200 VU
+### Khả năng mở rộng theo người dùng (User Scalability) ở 200 VU
 
 | Lượt | HTTP 500 / 503 trước đo | P95 đọc (ms) | P95 ghi (ms) | Request thành công/s | Lỗi khi đo |
 |---|---:|---:|---:|---:|---:|
@@ -228,7 +228,7 @@ Trung vị theo mức tải (artifact ngoài Git) · Các phiên độc lập, c
 
 </details>
 
-## Đối chiếu kiểm tra Kaggle và local
+## Đối chiếu kiểm tra trên Kaggle và môi trường cục bộ
 
 Nhóm kiểm tra nghiệp vụ, đồng thời và lỗi giả lập được chấm riêng với các cặp đo hiệu năng.
 
@@ -246,7 +246,7 @@ Nhóm kiểm tra nghiệp vụ, đồng thời và lỗi giả lập được ch
 | Kiểm tra | Kết quả Kaggle với bộ cũ | Kết quả local với bộ mới |
 |---|---|---|
 | Hủy vé | `concurrency.cancel` kỳ vọng 10 lần `200`. Lượt đầu có 2 lần `200` và 8 lần `503`. | [Hủy lặp](../src/test/README.md#đặt-vé-và-quản-lý-chuyến) trả cùng vé. Khi giữ đủ hai suất, 8 yêu cầu vượt hạn mức nhận `503`. Sau khi thử lại, số ghế khớp. |
-| Gửi lại OTP | `concurrency.otp` kỳ vọng `202` và `429`, thực tế cùng trả `202`. | Hai phản hồi `202` đúng [hợp đồng](../docs-improvement/05-api-design.md#531-authentication). Mỗi tài khoản có một thư, mã dùng được một lần. |
+| Gửi lại OTP | `concurrency.otp` kỳ vọng `202` và `429`, thực tế cùng trả `202`. | Hai phản hồi `202` đúng [hợp đồng](../docs/05-api-design.md#531-xác-thực-authentication). Mỗi tài khoản có một thư, mã dùng được một lần. |
 | Thử lại sau timeout | `fault.timeout_retry` nhận `503` trước hạn đọc 400 ms của client. | [Chờ khóa DB](../src/test/README.md#đặt-vé-và-quản-lý-chuyến) trả `503` và không ghi vé. Khi mất phản hồi sau `201`, thử lại nhận đúng vé đã ghi. |
 | Phục hồi sau chờ khóa | `fault.db_lock_wait_recovery` trượt riêng ở phiên `reference`. | Quan sát được 2 giao dịch chờ khóa. Trong 50 yêu cầu, 48 nhận `503` và 2 nhận `201`. Tồn ghế khớp. S7 đo riêng phục hồi sau quá tải. |
 

@@ -79,7 +79,7 @@ Mỗi lần mở JVM, runner chờ Phase 1 trả HTTP 200 tại `/api/locations`
 | Thử lại khi giữ ghế | N/A | Tối đa một lần khi tạo vé trả `503 SERVICE_UNAVAILABLE` kèm `Retry-After` từ 1–3 giây. Cộng độ trễ 0–499 ms xác định theo thứ tự người dùng để tái lập phép đo. |
 | Chuyến thường | Mọi `503` làm lượt đo không đạt | Mọi `503` làm lượt đo không đạt, kể cả khi thử lại thành công |
 
-## Đóng gói và chạy smoke local
+## Đóng gói và chạy kiểm thử smoke cục bộ
 
 1. Chuẩn bị Git, Maven, JDK 21 và Python 3.12. Chạy từ thư mục gốc repo có cả hai nhánh local. Có thể chỉ định hai commit bằng `--phase1 <SHA>` và `--phase2 <SHA>`.
 2. `build_kit.py` đối chiếu các tệp dùng chung đã commit, build từng backend trong thư mục tạm và tạo ZIP riêng. ZIP chứa runner, kiểm thử, hai JAR và `phase-comparison-manifest.json` ghi commit và SHA-256. Các thay đổi chưa commit không đi vào gói. Dùng `--output` để chọn tên ZIP mới cho mỗi lần build.
@@ -175,9 +175,9 @@ Chỉ so sánh các cặp có `comparable=true`. Bộ phát tải phải ghi đ�
 | `s12`, `s34` | Sau smoke | 12 và 6 cặp đo. Hai phiên bản trong mỗi cặp luôn chạy lần lượt trên cùng máy |
 | `fixed`, `adr` | Sau smoke | 12 lượt tải cố định và tranh ghế, 6 cặp đối chứng ADR |
 
-### Chuẩn bị trên máy local
+### Chuẩn bị trên máy cục bộ
 
-1. Tạo gói so sánh theo [hướng dẫn đóng gói](#đóng-gói-và-chạy-smoke-local). Giải nén vào `target/phase-kit`.
+1. Tạo gói so sánh theo [hướng dẫn đóng gói](#đóng-gói-và-chạy-kiểm-thử-smoke-cục-bộ). Giải nén vào `target/phase-kit`.
 2. Trên `dev`, đóng gói đúng JAR đã giải nén. Đặt tên dataset mới trong tài khoản của người chạy. Dùng thư mục đầu ra chưa tồn tại.
 
 ```powershell

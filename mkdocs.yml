@@ -2,7 +2,7 @@ site_name: BusBooking
 site_description: Tài liệu kiến trúc, triển khai và kiểm thử hệ thống đặt vé xe khách BusBooking
 repo_url: https://github.com/Akapi895/BusBooking
 repo_name: Akapi895/BusBooking
-docs_dir: docs-improvement
+docs_dir: docs
 site_dir: target/site-docs
 
 theme:
@@ -38,7 +38,7 @@ plugins:
   - search:
       lang: [vi, en]
 hooks:
-  - docs-improvement/mkdocs_hooks.py
+  - docs/mkdocs_hooks.py
 exclude_docs: |
   mkdocs_hooks.py
   __pycache__/
@@ -61,10 +61,10 @@ markdown_extensions:
 nav:
   - Tổng quan: README.md
   - Tài liệu hệ thống:
-    - 01 · Tổng quan và yêu cầu: 01-overview-and-requirements.md
+    - 01 · Tổng quan và yêu cầu hệ thống: 01-overview-and-requirements.md
     - 02 · Các yếu tố chi phối kiến trúc: 02-architecture-drivers.md
     - 03 · Kiến trúc hệ thống: 03-system-architecture.md
-    - 04 · Cơ sở dữ liệu: 04-database-design.md
+    - 04 · Thiết kế cơ sở dữ liệu: 04-database-design.md
     - 05 · Thiết kế API: 05-api-design.md
     - 06 · Tổ chức mã nguồn: 06-code-organization.md
     - 07 · Triển khai và vận hành: 07-deployment-and-operations.md
@@ -75,11 +75,11 @@ nav:
     - Ca sử dụng: diagrams/use-case/README.md
     - Thành phần logic: diagrams/logical-components/README.md
     - Kiến trúc hệ thống: diagrams/system-architecture/README.md
-    - Mô hình dữ liệu: diagrams/erd/README.md
-    - Trình tự xử lý: diagrams/sequence/README.md
+    - Thực thể – mối quan hệ (ERD): diagrams/erd/README.md
+    - Trình tự API: diagrams/sequence/README.md
     - Triển khai: diagrams/deployment/README.md
     - Luồng dữ liệu bảo mật: diagrams/security-dfd/README.md
-  - Quyết định kiến trúc:
+  - Bản ghi quyết định kiến trúc:
     - adr/README.md
     - ADR-001 · Modular Monolith: adr/ADR-001-adopt-modular-monolith.md
     - ADR-002 · Ghép dữ liệu tìm chuyến: adr/ADR-002-compose-trip-read-models.md
@@ -98,5 +98,5 @@ nav:
     - Hướng dẫn kiểm tải: load-tests/README.md
     - Kế hoạch S1–S8: load-tests/TEST-PLAN.md
     - Kết quả S1–S8: load-tests/RESULTS.md
-    - So sánh hai phiên bản: load-tests/comparison/README.md
+    - Kiểm thử hiệu năng so sánh: load-tests/comparison/README.md
     - Kế hoạch truy vấn SQL: load-tests/sql/README.md

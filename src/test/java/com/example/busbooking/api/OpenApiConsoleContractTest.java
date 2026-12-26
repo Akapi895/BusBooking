@@ -33,14 +33,14 @@ class OpenApiConsoleContractTest {
     @Test
     void publishedOpenApiMatchesSpringdoc() throws Exception {
         var generated = generatedSpec();
-        var published = json.readValue(Files.readString(Path.of("docs-improvement/openapi.json")), ObjectNode.class);
+        var published = json.readValue(Files.readString(Path.of("docs/openapi.json")), ObjectNode.class);
         // Springdoc builds this list from the host and port of the request.
         generated.remove("servers");
         published.remove("servers");
         Files.writeString(Path.of("target/openapi.actual.json"), generated.toPrettyString());
         assertThat(generated).withFailMessage(
-                "OpenAPI drift: compare docs-improvement/openapi.json with target/openapi.actual.json "
-                        + "and refresh the published spec (docs-improvement/05-api-design.md, section 5.5).")
+                "OpenAPI drift: compare docs/openapi.json with target/openapi.actual.json "
+                        + "and refresh the published spec (docs/05-api-design.md, section 5.5).")
                 .isEqualTo(published);
     }
 
